@@ -65,6 +65,15 @@ interface Props {
   canEditBlock?: (block: MgmtBlock, casinoId: string | null) => boolean;
 }
 
+/** Actual worked hours typed into an attendance cell ("7", "10.5"). */
+export const parseAttHours = (tok: string): string | undefined => {
+  const t = tok.trim().replace(",", ".");
+  if (!/^[0-9]{1,2}(\.[0-9]{1,2})?$/.test(t)) return undefined;
+  const n = Number(t);
+  return n > 0 && n <= 24 ? String(n) : undefined;
+};
+const isHours = (v: string | null | undefined) => !!v && /^[0-9]/.test(v);
+
 export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false, canEditBlock }: Props) {
   const blockEditable = (block: MgmtBlock, casinoId: string | null) =>
     canEditBlock ? canEditBlock(block, casinoId) : canEdit && (!cctvOnly || block === "cctv");
@@ -178,9 +187,14 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
           })),
         }];
 
+  const hourOpt = (h: number) => ({ value: String(h), label: String(h), title: `${h}h worked`, className: "bg-muted text-foreground" });
   const attRows = [
     { label: "Status", options: (["A", "L", "S"] as const).map((v) => ({ value: v, label: v, className: UNIFIED_ATT_COLORS[v] })) },
+    { label: "Hours", options: Array.from({ length: 12 }, (_, i) => hourOpt(i + 1)) },
+    { label: "", options: Array.from({ length: 12 }, (_, i) => hourOpt(i + 13)) },
   ];
+  // Two quick digits on the same cell combine into one value (e.g. 1 then 0 = 10h).
+  const digitBuf = useRef<{ key: string; text: string; at: number } | null>(null);
 
   // ---- Keyboard entry (same rules as the other rotas) --------------------
   // Letters type a value straight into the cell, Space moves on, Backspace
@@ -264,6 +278,16 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
     if (key === "ArrowDown") { e.preventDefault(); focusCell(el, "down"); return; }
     if (key === "ArrowUp") { e.preventDefault(); focusCell(el, "up"); return; }
     if (key.length !== 1) return;
+    if (mode === "attendance" && /[0-9]/.test(key)) {
+      e.preventDefault();
+      const cellKey = `${slot.id}|${date}`;
+      const prev = digitBuf.current;
+      const combined = prev && prev.key === cellKey && Date.now() - prev.at < 900 ? prev.text + key : key;
+      const hrs = parseAttHours(combined) ?? parseAttHours(key);
+      digitBuf.current = { key: cellKey, text: hrs === combined ? combined : key, at: Date.now() };
+      if (hrs) applyValue(slot, date, hrs);
+      return;
+    }
     const parsed =
       mode === "attendance"
         ? (["A", "L", "S"].includes(key.toUpperCase()) ? key.toUpperCase() : undefined)
@@ -284,7 +308,7 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
       if (!d) return;
       const v =
         mode === "attendance"
-          ? (["A", "L", "S"].includes(tok) ? tok : ["-", "·", "."].includes(tok) ? null : undefined)
+          ? (["A", "L", "S"].includes(tok) ? tok : ["-", "·", "."].includes(tok) ? null : parseAttHours(tok))
           : ["-", "·", "."].includes(tok)
             ? null
             : parseToken(tok, isCctv, null, slot.casino_id);
@@ -326,7 +350,7 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
     const auto = worked ? (isCctv ? String(CCTV_HOURS) : String(mgmtHours(slot.casino_id, r!.shift || "D"))) : "";
     const display = manual || (auto ? auto : "·");
     const cls = manual
-      ? UNIFIED_ATT_COLORS[manual]
+      ? isHours(manual) ? "bg-primary/20 text-foreground font-bold" : UNIFIED_ATT_COLORS[manual]
       : worked
         ? "bg-muted/60 text-foreground"
         : "text-muted-foreground/40";
@@ -336,7 +360,7 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
         display={display}
         disabled={!editable}
         rows={attRows}
-        title={manual ? undefined : worked ? `${auto}h (auto)` : undefined}
+        title={manual ? (isHours(manual) ? `${manual}h worked (manual)` : undefined) : worked ? `${auto}h (auto)` : undefined}
         cellClassName={`w-full h-6 rounded text-[10px] font-mono focus:outline-none focus:ring-1 focus:ring-primary ${cls} ${editable ? "hover:ring-1 hover:ring-primary" : ""}`}
         onSelect={(v) => applyValue(slot, date, v)}
         onKeyDown={(e) => editable && handleKeyDown(e, slot, date, isCctv, manual || null)}
@@ -348,11 +372,16 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
   const totalsFor = (slot: MgmtSlot, isCctv: boolean) => {
     let days = 0;
     let hours = 0;
+    let manualHours = 0;
+    let manualDays = 0;
     const cities = new Map<string, number>();
     const shifts = new Map<string, number>();
     for (const date of dates) {
       const manual = attMap.get(`${slot.id}|${date}`);
-      if (mode === "attendance" && manual) continue;
+      if (mode === "attendance" && manual) {
+        if (isHours(manual)) { days++; hours += Number(manual); manualHours += Number(manual); manualDays++; }
+        continue;
+      }
       const r = rotaMap.get(`${slot.id}|${date}`);
       if (!r) continue;
       if (r.city) {
@@ -368,7 +397,10 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
     const cityText = isCctv
       ? [...cities.entries()].map(([id, n]) => `${cityCodeById.get(id)} ${n}`).join(" · ")
       : "";
-    const formula = [...shifts.entries()].map(([c, n]) => `${c} ${n}×${mgmtHours(slot.casino_id, c)}h`).join(" + ");
+    const formula = [
+      ...[...shifts.entries()].map(([c, n]) => `${c} ${n}×${mgmtHours(slot.casino_id, c)}h`),
+      ...(manualDays ? [`actual ${manualDays}d ${manualHours}h`] : []),
+    ].join(" + ");
     return { days, hours, cityText, shifts, formula };
   };
 

@@ -8,7 +8,7 @@
  *  - management_rota   : one shift (D/M/N/L) per slot per day. For CCTV slots
  *                        the shift is always 18:00–06:00, so instead of a shift
  *                        the city (city_casino_id) is picked.
- *  - management_attendance : manual A/L/S overrides on top of the rota.
+ *  - management_attendance : manual A/L/S or actual-hours overrides on top of the rota.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -46,7 +46,8 @@ export type MgmtAttRow = {
   id: string;
   slot_id: string;
   date: string;
-  value: "A" | "L" | "S" | null;
+  /** A / L / S status, or actually worked hours as a number string ("7", "10.5"). */
+  value: string | null;
 };
 
 /** Manager shift → planned hours. CCTV is always 12h. */
@@ -239,7 +240,7 @@ export const useSetManagementAttendance = () => {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
-    mutationFn: async ({ slotId, date, value }: { slotId: string; date: string; value: "A" | "L" | "S" | null; month: string }) => {
+    mutationFn: async ({ slotId, date, value }: { slotId: string; date: string; value: string | null; month: string }) => {
       if (!value) {
         const { error } = await supabase.from("management_attendance" as any).delete().eq("slot_id", slotId).eq("date", date);
         if (error) throw error;
