@@ -5819,6 +5819,44 @@ export type Database = {
           },
         ]
       }
+      fin_month_final_collection: {
+        Row: {
+          amount_tzs: number
+          casino_id: string
+          id: string
+          month: number
+          updated_at: string
+          updated_by: string | null
+          year: number
+        }
+        Insert: {
+          amount_tzs?: number
+          casino_id: string
+          id?: string
+          month: number
+          updated_at?: string
+          updated_by?: string | null
+          year: number
+        }
+        Update: {
+          amount_tzs?: number
+          casino_id?: string
+          id?: string
+          month?: number
+          updated_at?: string
+          updated_by?: string | null
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_month_final_collection_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_month_opening: {
         Row: {
           basic_float_override_tzs: number | null
@@ -14118,6 +14156,15 @@ export type Database = {
         Args: { _casino_id: string; _currency: string; _date: string }
         Returns: number
       }
+      boss_month_final_rows: {
+        Args: { _casino_ids: string[]; _month: number; _year: number }
+        Returns: {
+          casino_id: string
+          final_collection: number
+          month_closed: boolean
+          transactions_total: number
+        }[]
+      }
       boss_monthly_report: {
         Args: { _casino_ids: string[]; _month: number; _year: number }
         Returns: Json
@@ -15692,6 +15739,15 @@ export type Database = {
           raw_user_meta_data: Json
           role: string
         }[]
+      }
+      set_month_final_collection: {
+        Args: {
+          _amount: number
+          _casino_id: string
+          _month: number
+          _year: number
+        }
+        Returns: undefined
       }
       set_player_category: {
         Args: { _category: string; _player_id: string }

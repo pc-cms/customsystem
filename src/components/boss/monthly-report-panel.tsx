@@ -12,6 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useBossMonthlyReport, type CasinoRef } from "@/hooks/use-boss-monthly-report";
 import { useBossReportExtras, useUpsertBossReportExtra, useDeleteBossReportExtra } from "@/hooks/use-boss-report-extras";
+import { useBossFinalRows, useSetFinalCollection, visibleTransactions } from "@/hooks/use-boss-final-rows";
 import { UnplannedExpensesDialog } from "@/components/boss/UnplannedExpensesDialog";
 import { formatMoneyFull } from "@/lib/format-money";
 import { useAuth } from "@/lib/auth-context";
@@ -224,6 +225,9 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
   const sortedIds = useMemo(() => [...casinoIds].sort().join(","), [casinoIds]);
   const { data: extrasRaw } = useBossReportExtras(casinoIds, reportYear, reportMonth);
   const upsert = useUpsertBossReportExtra();
+  const { data: finalRows = [] } = useBossFinalRows(casinoIds, reportYear, reportMonth);
+  const setFinal = useSetFinalCollection();
+  const finalById = useMemo(() => new Map(finalRows.map((r) => [r.casino_id, r])), [finalRows]);
   const del = useDeleteBossReportExtra();
 
   const extrasById = useMemo(() => {
@@ -489,6 +493,39 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                   {canEdit && <td />}
                 </tr>
               ))}
+
+              <tr className="border-t border-white/5">
+                <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
+                  Final Collection
+                  <HintIcon text="Final collection for the month, entered manually by Finance Manager or Super Admin. Does not change Balance." />
+                </td>
+                {casinos.map((c) => (
+                  <EditableAmountCell
+                    key={c.id}
+                    value={Number(finalById.get(c.id)?.final_collection || 0)}
+                    disabled={!canEdit}
+                    onCommit={(v) =>
+                      setFinal.mutate(
+                        { casinoId: c.id, year: reportYear, month: reportMonth, amount: v },
+                        { onError: (err) => toast({ title: "Save failed", description: String(err), variant: "destructive" }) },
+                      )
+                    }
+                  />
+                ))}
+                <AmountCell value={casinos.reduce((s, c) => s + Number(finalById.get(c.id)?.final_collection || 0), 0)} bold />
+                {canEdit && <td />}
+              </tr>
+              <tr className="border-t border-white/5">
+                <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
+                  Transactions
+                  <HintIcon text="Month total from Office → Transactions. Shown only after the month is closed. Does not change Balance." />
+                </td>
+                {casinos.map((c) => (
+                  <AmountCell key={c.id} value={visibleTransactions(finalById.get(c.id))} />
+                ))}
+                <AmountCell value={casinos.reduce((s, c) => s + visibleTransactions(finalById.get(c.id)), 0)} bold />
+                {canEdit && <td />}
+              </tr>
 
               {/* Extras section */}
               <tr className="border-t-2 border-white/10 bg-white/[0.02]">
