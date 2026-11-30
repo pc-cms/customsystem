@@ -25,8 +25,9 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
   const columns: ColumnDef<RankingRow>[] = [
     { key: "rank", header: "#", type: "int", accessor: (_r, i) => i + 1 },
     { key: "name", header: "Manager", type: "name", accessor: (r) => r.name, sortValue: (r) => r.name },
-    { key: "days", header: "Days", type: "int", accessor: (r) => r.days, sortValue: (r) => r.days },
+    { key: "days", header: "Shifts", type: "int", accessor: (r) => r.days, sortValue: (r) => r.days },
     { key: "total", header: "Total", type: "money", accessor: (r) => money(r.total), sortValue: (r) => r.total },
+    { key: "avg", header: "Avg / Day", type: "money", accessor: (r) => money(r.days ? r.total / r.days : 0), sortValue: (r) => (r.days ? r.total / r.days : 0) },
     { key: "live", header: "Live Game", type: "money", accessor: (r) => money(r.live), sortValue: (r) => r.live },
     { key: "drop", header: "Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(r.drop)), sortValue: (r) => r.drop },
     { key: "hold", header: "Hold %", type: "money", accessor: (r) => (r.hold == null ? "·" : `${r.hold.toFixed(1)}%`), sortValue: (r) => r.hold ?? -Infinity },
