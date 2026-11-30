@@ -3,9 +3,10 @@ export interface RankingDay {
   business_date: string;
   live: number;
   slots: number;
+  drop: number;
   managers: { id: string; name: string; shift: string }[];
 }
-export interface RankingRow { id: string; name: string; days: number; live: number; slots: number; total: number }
+export interface RankingRow { id: string; name: string; days: number; live: number; slots: number; total: number; drop: number; hold: number | null }
 
 /** Night (N) and Middle (M) managers share a closed day's result: both present = 50/50, one shift only = 100%. */
 export function rankManagers(days: RankingDay[]): RankingRow[] {
@@ -17,11 +18,13 @@ export function rankManagers(days: RankingDay[]): RankingRow[] {
     for (const group of groups) {
       const share = 1 / groups.length / group.length;
       for (const m of group) {
-        const row = acc.get(m.id) ?? { id: m.id, name: m.name, days: 0, live: 0, slots: 0, total: 0 };
+        const row = acc.get(m.id) ?? { id: m.id, name: m.name, days: 0, live: 0, slots: 0, total: 0, drop: 0, hold: null };
         row.days += 1;
         row.live += Number(day.live) * share;
         row.slots += Number(day.slots) * share;
+        row.drop += Number(day.drop || 0) * share;
         row.total = row.live + row.slots;
+        row.hold = row.drop > 0 ? (row.live / row.drop) * 100 : null;
         acc.set(m.id, row);
       }
     }

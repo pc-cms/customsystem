@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { rankManagers } from "@/lib/manager-ranking";
 
 const day = (managers: { id: string; shift: string }[]) => ({
-  casino_id: "c", business_date: "2026-11-01", live: 1000, slots: 200,
+  casino_id: "c", business_date: "2026-11-01", live: 1000, slots: 200, drop: 10000,
   managers: managers.map((m) => ({ ...m, name: m.id })),
 });
 
@@ -15,6 +15,8 @@ describe("manager ranking", () => {
     const rows = rankManagers([day([{ id: "a", shift: "N" }, { id: "b", shift: "M" }])]);
     expect(rows.map((r) => r.total)).toEqual([600, 600]);
     expect(rows[0].live).toBe(500);
+    expect(rows[0].drop).toBe(5000);
+    expect(rows[0].hold).toBe(10);
   });
   it("day without night/middle managers counts for nobody", () => {
     expect(rankManagers([day([])])).toEqual([]);

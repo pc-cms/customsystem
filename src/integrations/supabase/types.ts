@@ -15294,6 +15294,7 @@ export type Database = {
         Returns: {
           business_date: string
           casino_id: string
+          drop: number
           live: number
           managers: Json
           slots: number

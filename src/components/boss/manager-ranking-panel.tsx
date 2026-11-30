@@ -28,6 +28,8 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
     { key: "days", header: "Days", type: "int", accessor: (r) => r.days, sortValue: (r) => r.days },
     { key: "total", header: "Total", type: "money", accessor: (r) => money(r.total), sortValue: (r) => r.total },
     { key: "live", header: "Live Game", type: "money", accessor: (r) => money(r.live), sortValue: (r) => r.live },
+    { key: "drop", header: "Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(r.drop)), sortValue: (r) => r.drop },
+    { key: "hold", header: "Hold %", type: "money", accessor: (r) => (r.hold == null ? "·" : `${r.hold.toFixed(1)}%`), sortValue: (r) => r.hold ?? -Infinity },
     { key: "slots", header: "Slots", type: "money", accessor: (r) => money(r.slots), sortValue: (r) => r.slots },
   ];
 
