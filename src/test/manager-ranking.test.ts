@@ -1,0 +1,22 @@
+import { describe, it, expect } from "vitest";
+import { rankManagers } from "@/lib/manager-ranking";
+
+const day = (managers: { id: string; shift: string }[]) => ({
+  casino_id: "c", business_date: "2026-11-01", live: 1000, slots: 200,
+  managers: managers.map((m) => ({ ...m, name: m.id })),
+});
+
+describe("manager ranking", () => {
+  it("night only gets 100%", () => {
+    const [r] = rankManagers([day([{ id: "a", shift: "N" }])]);
+    expect(r.total).toBe(1200);
+  });
+  it("night and middle split 50/50", () => {
+    const rows = rankManagers([day([{ id: "a", shift: "N" }, { id: "b", shift: "M" }])]);
+    expect(rows.map((r) => r.total)).toEqual([600, 600]);
+    expect(rows[0].live).toBe(500);
+  });
+  it("day without night/middle managers counts for nobody", () => {
+    expect(rankManagers([day([])])).toEqual([]);
+  });
+});

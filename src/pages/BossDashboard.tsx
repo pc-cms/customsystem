@@ -46,6 +46,8 @@ import {
 import { tvDensityVars } from "@/components/boss/tv/density";
 import type { TvCasino } from "@/components/boss/tv/types";
 import { MonthlyReportPanel } from "@/components/boss/monthly-report-panel";
+import { ManagerRankingPanel } from "@/components/boss/manager-ranking-panel";
+import { useAuth } from "@/lib/auth-context";
 import { useAceLiveSlotsResultMany } from "@/hooks/use-ace-finance";
 import { deriveDisplayedToday, deriveDisplayedMonthly, sumDisplayedToday } from "@/lib/boss-display-metrics";
 import { useDutyManagers } from "@/hooks/use-duty-managers";
@@ -102,6 +104,8 @@ const accentFor = (slug: string | null, idx: number) => {
 
 export default function BossDashboard() {
   const { accessibleCasinos: ctxCasinos } = useCasino();
+  const { hasRole } = useAuth();
+  const canSeeRanking = hasRole("boss") || hasRole("super_admin");
 
   const { data: allCasinos = [] } = useQuery({
     queryKey: ["boss-dashboard-casinos"],
@@ -572,7 +576,10 @@ export default function BossDashboard() {
       >
 
         {isReport ? (
-          <MonthlyReportPanel casinos={casinos} accentFor={accentFor} year={reportYM.y} month={reportYM.m} />
+          <>
+            <MonthlyReportPanel casinos={casinos} accentFor={accentFor} year={reportYM.y} month={reportYM.m} />
+            {canSeeRanking && <ManagerRankingPanel casinos={casinos} year={reportYM.y} month={reportYM.m} />}
+          </>
         ) : (
           <LiveStage
             style={tvStyle}

@@ -6,3 +6,5 @@
 - Break List game assignments use TABLE_ROLES with existing dealer/inspector enum values for card games; avoid new role enums so assignments remain compatible with database validation.
 - Filter expense print sources at callers using expense-print-source, never inside ExpensesDayReport, so Office printing and existing approval/snapshot contracts remain independent.
 - fin_month_opening.basic_float_override_tzs, when set, replaces the wallet-sum Opening Basic Float in fin_balance_snapshot for whole-month windows; wallets stay untouched so Variance shows the gap.
+
+- Manager Ranking (Dashboard TV, Boss/Super Admin): locked fin_day_closing days credited to rota N/M managers via RPC manager_day_ranking; split logic lives in src/lib/manager-ranking.ts so it stays testable.

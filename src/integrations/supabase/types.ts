@@ -15289,6 +15289,16 @@ export type Database = {
           user_id: string
         }[]
       }
+      manager_day_ranking: {
+        Args: { _casino_ids: string[]; _from: string; _to: string }
+        Returns: {
+          business_date: string
+          casino_id: string
+          live: number
+          managers: Json
+          slots: number
+        }[]
+      }
       manager_edit_blacklist_reason: {
         Args: { _player_id: string; _reason: string }
         Returns: Json
