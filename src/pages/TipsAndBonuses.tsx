@@ -1,8 +1,8 @@
 /**
  * TipsAndBonuses — single sidebar entry that hosts 5 tabs:
- *   Weekly Bonus · Monthly Tips · Tips (IN/OUT ledger) · Live · Slot Lottery
+ *   Weekly Bonus · Monthly Tips · Tips (IN/OUT ledger) · Live Lottery · Slot Lottery
  *
- * "Live" keeps the legacy ?tab=lottery value so old deep links still work.
+ * "Live Lottery" keeps the legacy ?tab=lottery value so old deep links still work.
  *
  * Each tab keeps its own period navigator (week / 16→15 / month). Visible to
  * manager / shift_manager / surveillance / finance_manager / super_admin.
@@ -46,7 +46,7 @@ export default function TipsAndBonuses() {
       <TabsTrigger value="weekly" className="gap-1.5"><Gift className="w-3.5 h-3.5" />Weekly Bonus</TabsTrigger>
       <TabsTrigger value="monthly" className="gap-1.5"><Coins className="w-3.5 h-3.5" />Monthly Tips</TabsTrigger>
       <TabsTrigger value="tips" className="gap-1.5"><HandCoins className="w-3.5 h-3.5" />Tips</TabsTrigger>
-      <TabsTrigger value="lottery" className="gap-1.5"><Dices className="w-3.5 h-3.5" />Live</TabsTrigger>
+      <TabsTrigger value="lottery" className="gap-1.5"><Dices className="w-3.5 h-3.5" />Live Lottery</TabsTrigger>
       <TabsTrigger value="slot-lottery" className="gap-1.5"><Ticket className="w-3.5 h-3.5" />Slot Lottery</TabsTrigger>
     </TabsList>
   );

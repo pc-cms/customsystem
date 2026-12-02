@@ -13,14 +13,15 @@
  * per-casino rules. This is NOT the Club lottery (sold tickets).
  */
 import { ReactNode, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Printer, RefreshCw, Save, Search, Ticket, Undo2 } from "lucide-react";
+import { Save, Search, Ticket, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { FormGrid } from "@/components/ui/form-grid";
 import { SmartTable, type ColumnDef, type SortState } from "@/components/ui/smart-table";
-import { PageShell, PageSection } from "@/components/layout/PageShell";
+import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
@@ -39,7 +40,7 @@ import {
   lotteryErrorMessage, useLotteryRules, useSaveLiveRules, type LotteryRulesSaved,
 } from "@/hooks/use-lottery-reports";
 import {
-  LotteryLoading, LotteryNotice, LotteryRuleField, LotteryStat, RuleStatus, type RuleState,
+  LotteryLoading, LotteryNotice, LotteryPeriodToolbar, LotteryRuleField, LotteryRulesPanel, LotteryStat, type RuleState,
 } from "@/components/lottery/LotteryParts";
 import { LotteryPrint } from "@/components/lottery/LotteryPrint";
 
@@ -105,8 +106,8 @@ export default function LotteryTab({ belowHeader }: { belowHeader?: ReactNode })
     <PageShell>
       <PageHeader
         icon={Ticket}
-        title="Live"
-        subtitle="Weekly lottery tickets from each player's daily result · report only, nothing is issued or paid"
+        title="Live Lottery"
+        subtitle="Weekly tickets from live games"
         belowHeader={belowHeader}
       />
       {body}
@@ -246,56 +247,58 @@ function LiveReport({ casinoId, casinoName, businessDate, saved }: {
   return (
     <>
       {/* Period */}
-      <PageSection>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setSelectedPeriodStart(addDaysIso(periodStart, -7))}>
-              <ChevronLeft className="w-4 h-4" />
+      <LotteryPeriodToolbar
+        periodTestId="live-period"
+        periodLabel={<>{dayLabel(periodStart)} – {dayLabel(periodEnd)}</>}
+        periodHint="7 days, both dates included"
+        onPrevious={() => setSelectedPeriodStart(addDaysIso(periodStart, -7))}
+        onNext={() => setSelectedPeriodStart(addDaysIso(periodStart, 7))}
+        shortcuts={(
+          <>
+            <Button variant={periodStart === addDaysIso(currentStart, -7) ? "secondary" : "outline"} size="compact" onClick={() => setSelectedPeriodStart(addDaysIso(currentStart, -7))}>
+              Last complete week
             </Button>
-            <div className="px-2 text-center min-w-[250px]" data-testid="live-period">
-              <div className="text-sm font-mono font-semibold">{dayLabel(periodStart)} – {dayLabel(periodEnd)}</div>
-              <div className="text-[11px] text-muted-foreground">7 days, both dates included</div>
-            </div>
-            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setSelectedPeriodStart(addDaysIso(periodStart, 7))}>
-              <ChevronRight className="w-4 h-4" />
+            <Button variant={periodStart === currentStart ? "secondary" : "outline"} size="compact" onClick={() => setSelectedPeriodStart(null)}>
+              Current week
             </Button>
-          </div>
-          <Button variant={periodStart === currentStart ? "secondary" : "outline"} size="sm" onClick={() => setSelectedPeriodStart(null)}>
-            Current week
-          </Button>
-          <div className="flex items-center gap-2 ml-auto">
-            <Button variant="outline" size="sm" className="gap-2" onClick={refetchAll} disabled={fetching}>
-              <RefreshCw className={`w-4 h-4 ${fetching ? "animate-spin" : ""}`} /> Refresh
-            </Button>
-            <Button size="sm" className="gap-2" onClick={() => window.print()} disabled={!canPrint}>
-              <Printer className="w-4 h-4" /> Print
-            </Button>
-          </div>
-        </div>
-      </PageSection>
+          </>
+        )}
+        onRefresh={refetchAll}
+        refreshing={fetching}
+        refreshDisabled={fetching}
+        onPrint={() => window.print()}
+        printDisabled={!canPrint}
+        printTitle="Print all players with at least 1 ticket for this week; search does not change the printout"
+      />
 
       {/* Rules */}
-      <PageSection title="Rules" titleRight={<RuleStatus state={ruleState} savedAt={saved.liveUpdatedAt ? fmtDateTime(saved.liveUpdatedAt) : undefined} />}>
-        <div className="flex flex-wrap items-start gap-3">
+      <LotteryRulesPanel
+        state={ruleState}
+        savedAt={saved.liveUpdatedAt ? fmtDateTime(saved.liveUpdatedAt) : undefined}
+        summary={draftRules
+          ? `1 ticket per ${fmt(draftRules.lossPerTicket)} TZS lost or ${fmt(draftRules.winPerTicket)} TZS won each day · Round up from ${fmt(draftRules.roundUpFrom)} TZS`
+          : "Enter valid amounts to calculate tickets."}
+      >
+        <FormGrid>
           <LotteryRuleField id="live-loss" label="Player loss per ticket (TZS)" value={text.loss} onChange={(loss) => setText((value) => ({ ...value, loss }))} error={errors.lossPerTicket} disabled={save.isPending} />
           <LotteryRuleField id="live-win" label="Player win per ticket (TZS)" value={text.win} onChange={(win) => setText((value) => ({ ...value, win }))} error={errors.winPerTicket} disabled={save.isPending} />
           <LotteryRuleField id="live-round" label="Round up from remainder (TZS)" value={text.round} onChange={(round) => setText((value) => ({ ...value, round }))} error={errors.roundUpFrom} disabled={save.isPending} />
-          <div className="flex items-center gap-2 pt-5">
-            <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || !draftRules || !dirty || save.isPending}>
+        </FormGrid>
+        <div className="mt-2 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
+            Each day is calculated separately, then added to the weekly total. A remainder reaching the round-up amount adds one ticket.
+            {!saved.canWrite && " You have view-only access: you can try amounts, but they are not saved."}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
+            <Button size="compact" onClick={onSave} disabled={!saved.canWrite || !draftRules || !dirty || save.isPending}>
               <Save className="w-4 h-4" /> {save.isPending ? "Saving…" : "Save rules"}
             </Button>
-            <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty || save.isPending}>
+            <Button variant="ghost" size="compact" onClick={resetDraft} disabled={!dirty || save.isPending}>
               <Undo2 className="w-4 h-4" /> Reset
             </Button>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground mt-1">
-          {draftRules
-            ? `Each day is counted on its own. A player gets 1 ticket for every full ${fmt(draftRules.lossPerTicket)} lost or ${fmt(draftRules.winPerTicket)} won that day. If ${fmt(draftRules.roundUpFrom)} or more is left over, that adds 1 more ticket. The week's tickets are the daily tickets added together.`
-            : "Fix the amounts above to calculate tickets."}
-          {!saved.canWrite && " You have view-only access: you can try amounts, but they are not saved."}
-        </p>
-      </PageSection>
+      </LotteryRulesPanel>
 
       {/* Report */}
       {failed ? (
@@ -319,9 +322,9 @@ function LiveReport({ casinoId, casinoName, businessDate, saved }: {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <div className="relative w-full min-w-0 flex-1 sm:max-w-sm">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input aria-label="Search by name" placeholder="Search name" className="h-9 pl-8"
+              <Input aria-label="Search by name" placeholder="Search name" className="pl-8"
                 value={searchText} onChange={(e) => setSearchText(e.target.value)} />
             </div>
             <div className="flex items-center gap-2">
@@ -365,7 +368,7 @@ function LiveReport({ casinoId, casinoName, businessDate, saved }: {
       )}
 
       {canPrint && (
-        <LotteryPrint title="Live" casinoName={casinoName} periodLabel={periodLabel} rows={printRows} />
+        <LotteryPrint title="Live Lottery" casinoName={casinoName} periodLabel={periodLabel} rows={printRows} />
       )}
     </>
   );

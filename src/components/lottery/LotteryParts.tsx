@@ -1,11 +1,14 @@
 /**
  * Small shared pieces for the Live and Slot Lottery reports.
  */
-import type { ReactNode } from "react";
-import { AlertTriangle, Info } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Info, Printer, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { FormField } from "@/components/ui/form-grid";
+import { PageSection } from "@/components/layout/PageShell";
 import { cn } from "@/lib/utils";
 import { formatNumberSpaces } from "@/lib/currency";
 
@@ -17,7 +20,7 @@ export const formatAmountInput = (text: string): string => {
 };
 
 export const LotteryRuleField = ({
-  id, label, value, onChange, error, disabled = false,
+  id, label, value, onChange, error, disabled = false, span = 4,
 }: {
   id: string;
   label: string;
@@ -25,8 +28,9 @@ export const LotteryRuleField = ({
   onChange: (v: string) => void;
   error?: string;
   disabled?: boolean;
+  span?: 4 | 6 | 12;
 }) => (
-  <div className="space-y-1 min-w-[180px] flex-1 sm:max-w-[240px]">
+  <FormField span={span} className="space-y-1">
     <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
     <Input
       id={id}
@@ -36,12 +40,13 @@ export const LotteryRuleField = ({
       disabled={disabled}
       onChange={(e) => onChange(formatAmountInput(e.target.value))}
       aria-invalid={!!error}
-      className={cn("h-9 font-mono text-right", error && "border-destructive focus-visible:ring-destructive")}
+      aria-describedby={error ? `${id}-error` : undefined}
+      className={cn("min-w-0 font-mono text-right", error && "border-destructive focus-visible:ring-destructive")}
     />
-    <p className={cn("text-[11px] min-h-[14px]", error ? "text-destructive" : "text-transparent")}>
+    <p id={`${id}-error`} className={cn("text-[11px] min-h-[14px]", error ? "text-destructive" : "text-transparent")}>
       {error ?? "."}
     </p>
-  </div>
+  </FormField>
 );
 
 export type RuleState = "invalid" | "draft" | "saved" | "default";
@@ -49,15 +54,106 @@ export type RuleState = "invalid" | "draft" | "saved" | "default";
 export const RuleStatus = ({ state, savedAt }: { state: RuleState; savedAt?: string }) => {
   const map: Record<RuleState, { text: string; cls: string }> = {
     invalid: { text: "Not valid — no results shown", cls: "bg-destructive/10 text-destructive border-destructive/30" },
-    draft: { text: "Unsaved draft — results below use it", cls: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30" },
-    saved: { text: savedAt ? `Saved ${savedAt}` : "Saved", cls: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" },
+    draft: { text: "Unsaved draft — results below use it", cls: "bg-warning/10 text-warning border-warning/30" },
+    saved: { text: savedAt ? `Saved ${savedAt}` : "Saved", cls: "bg-success/10 text-success border-success/30" },
     default: { text: "Default rules — not saved yet", cls: "bg-muted text-muted-foreground border-border" },
   };
   const s = map[state];
   return (
-    <span data-testid="lottery-rule-status" className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium", s.cls)}>
+    <span data-testid="lottery-rule-status" aria-live="polite" className={cn("inline-flex min-w-0 max-w-full items-center rounded-md border px-2 py-1 text-[11px] font-medium leading-snug whitespace-normal break-words", s.cls)}>
       {s.text}
     </span>
+  );
+};
+
+/** The same compact period navigation and report actions in both lottery tabs. */
+export const LotteryPeriodToolbar = ({
+  periodTestId, periodLabel, periodHint, onPrevious, onNext,
+  previousDisabled = false, nextDisabled = false, shortcuts, dateControls,
+  onRefresh, refreshing, refreshDisabled, onPrint, printDisabled, printTitle,
+}: {
+  periodTestId: string;
+  periodLabel: ReactNode;
+  periodHint: ReactNode;
+  onPrevious: () => void;
+  onNext: () => void;
+  previousDisabled?: boolean;
+  nextDisabled?: boolean;
+  shortcuts: ReactNode;
+  dateControls?: ReactNode;
+  onRefresh: () => void;
+  refreshing: boolean;
+  refreshDisabled: boolean;
+  onPrint: () => void;
+  printDisabled: boolean;
+  printTitle?: string;
+}) => (
+  <PageSection bodyClassName="min-w-0 p-3">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="Previous week" onClick={onPrevious} disabled={previousDisabled}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <div className="min-w-0 flex-1 px-1 text-center" data-testid={periodTestId}>
+            <div className="break-words font-mono text-sm font-semibold leading-snug">{periodLabel}</div>
+            <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{periodHint}</div>
+          </div>
+          <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label="Next week" onClick={onNext} disabled={nextDisabled}>
+            <ChevronRight aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="flex min-w-0 flex-wrap justify-end gap-2 lg:shrink-0">
+          <Button type="button" variant="outline" size="compact" onClick={onRefresh} disabled={refreshDisabled}>
+            <RefreshCw className={cn(refreshing && "animate-spin")} aria-hidden="true" /> Refresh
+          </Button>
+          <Button type="button" size="compact" onClick={onPrint} disabled={printDisabled} title={printTitle}>
+            <Printer aria-hidden="true" /> Print full report
+          </Button>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-3 xl:flex-row xl:items-end">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-2">{shortcuts}</div>
+        {dateControls && <div className="w-full min-w-0 xl:w-[360px] xl:shrink-0">{dateControls}</div>}
+      </div>
+    </div>
+  </PageSection>
+);
+
+/** Rules stay readable when collapsed; invalid fields and new edits open the form. */
+export const LotteryRulesPanel = ({
+  state, savedAt, summary, children,
+}: {
+  state: RuleState;
+  savedAt?: string;
+  summary: ReactNode;
+  children: ReactNode;
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (state === "invalid" || state === "draft") setExpanded(true);
+  }, [state]);
+  const open = state === "invalid" || expanded;
+  return (
+    <PageSection bodyClassName="min-w-0 p-3">
+      <Collapsible open={open} onOpenChange={setExpanded}>
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="ghost" size="compact" className="self-start" aria-label="Rules">
+              <SlidersHorizontal aria-hidden="true" /> Rules
+              <ChevronDown className={cn("transition-transform", open && "rotate-180")} aria-hidden="true" />
+            </Button>
+          </CollapsibleTrigger>
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="break-words text-xs leading-relaxed text-foreground">{summary}</div>
+            <RuleStatus state={state} savedAt={savedAt} />
+          </div>
+        </div>
+        <CollapsibleContent forceMount hidden={!open} className="mt-3 border-t border-border pt-3">
+          {children}
+        </CollapsibleContent>
+      </Collapsible>
+    </PageSection>
   );
 };
 

@@ -101,6 +101,7 @@ describe("Live lottery access, business week and editable rules", () => {
 
   it("keeps edited rates after settings refetch and locks fields and Reset during a save", () => {
     const { rerender } = render(<LotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
     fireEvent.change(screen.getByLabelText("Player loss per ticket (TZS)"), { target: { value: "750000" } });
     state.saved = { ...state.saved, live: { ...state.saved.live, lossPerTicket: 600_000 }, liveUpdatedAt: "2" };
     rerender(<LotteryTab />);
