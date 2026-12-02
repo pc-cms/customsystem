@@ -90,15 +90,15 @@ describe("slot lottery tickets", () => {
   });
 
   const source = [
-    { identity_id: "a", ace_id: "89227", name: "Hemal Sachdev", handle: 135_000_000, days: 7 },
-    { identity_id: "b", ace_id: "89395", name: "Hemal Sachdev", handle: 36_000_000, days: 3 },
-    { identity_id: "c", ace_id: "88242", name: "Hemal Sachdev", handle: 15_000_000, days: 2 },
-    { identity_id: "d", ace_id: "70001", name: "Zero Player", handle: 2_999_999, days: 1 },
-    { identity_id: "e", ace_id: "70002", name: "No Data", handle: null, days: 1 },
+    { identity_id: "a", ace_id: "TEST-001", name: "Duplicate Example", handle: 135_000_000, days: 7 },
+    { identity_id: "b", ace_id: "TEST-002", name: "Duplicate Example", handle: 36_000_000, days: 3 },
+    { identity_id: "c", ace_id: "TEST-003", name: "Duplicate Example", handle: 15_000_000, days: 2 },
+    { identity_id: "d", ace_id: "TEST-004", name: "Zero Player", handle: 2_999_999, days: 1 },
+    { identity_id: "e", ace_id: "TEST-005", name: "No Data", handle: null, days: 1 },
   ];
   it("keeps same-name profiles separate and totals per-profile floors", () => {
     const rows = buildSlotRows(source, rate);
-    expect(rows.filter((r) => r.name === "Hemal Sachdev").map((r) => r.tickets)).toEqual([45, 12, 5]);
+    expect(rows.filter((r) => r.name === "Duplicate Example").map((r) => r.tickets)).toEqual([45, 12, 5]);
     const t = summarizeSlot(rows);
     expect(t).toEqual({ profiles: 5, eligible: 3, handle: 188_999_999, tickets: 62, missingHandle: 1 });
   });
@@ -106,7 +106,7 @@ describe("slot lottery tickets", () => {
     const rows = buildSlotRows(source, rate);
     expect(filterLotteryRows(rows, { search: "", showZero: false })).toHaveLength(3);
     expect(filterLotteryRows(rows, { search: "", showZero: true })).toHaveLength(5);
-    expect(filterLotteryRows(rows, { search: "89395", showZero: false }).map((r) => r.key)).toEqual(["b"]);
+    expect(filterLotteryRows(rows, { search: "TEST-002", showZero: false }).map((r) => r.key)).toEqual(["b"]);
     expect(filterLotteryRows(rows, { search: "nobody", showZero: true })).toHaveLength(0);
   });
 });

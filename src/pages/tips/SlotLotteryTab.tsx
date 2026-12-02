@@ -9,7 +9,7 @@
  * Read-only analytics: nothing is issued, paid or written except the saved
  * per-casino rule.
  */
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Printer, RefreshCw, Save, Search, Ticket, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { getBusinessDate } from "@/lib/business-day";
 import { fmtDateOnly, fmtDateTime } from "@/lib/format-date";
 import { formatNumberSpaces } from "@/lib/currency";
 import { useDebouncedValue } from "@/hooks/use-debounce";
+import { useLotteryRuleDraft } from "@/hooks/use-lottery-rule-draft";
 import { DEFAULT_SLOT_HANDLE_PER_TICKET, parseRuleAmount } from "@/lib/lottery-tickets";
 import { buildSlotRows, filterLotteryRows, summarizeSlot, type SlotRow } from "@/lib/slot-lottery";
 import {
@@ -60,7 +61,7 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
         Slot Lottery covers a whole week. Your role can only see the current business day, so the report is not shown rather than shown incomplete.
       </LotteryNotice>
     );
-  } else if (rules.isError) {
+  } else if (rules.isError && !rules.data) {
     body = (
       <LotteryNotice tone="error" title="Could not load the lottery rules" onRetry={() => rules.refetch()}>
         {lotteryErrorMessage(rules.error)}
@@ -70,12 +71,19 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
     body = <LotteryLoading label="Loading rules…" />;
   } else {
     body = (
-      <SlotReport
-        key={activeCasinoId}
-        casinoId={activeCasinoId}
-        casinoName={activeCasino?.name ?? ""}
-        saved={rules.data}
-      />
+      <>
+        {rules.isError && (
+          <LotteryNotice tone="error" title="Could not refresh saved rules" onRetry={() => rules.refetch()}>
+            Your current edits are kept. {lotteryErrorMessage(rules.error)}
+          </LotteryNotice>
+        )}
+        <SlotReport
+          key={activeCasinoId}
+          casinoId={activeCasinoId}
+          casinoName={activeCasino?.name ?? ""}
+          saved={rules.data}
+        />
+      </>
     );
   }
 
@@ -98,8 +106,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   const [to, setTo] = useState(() => addDaysIso(latestCompleteWeekStart(today, SLOT_WEEK_START), 6));
 
   const savedRate = saved.slotHandlePerTicket ?? DEFAULT_SLOT_HANDLE_PER_TICKET;
-  const [rateText, setRateText] = useState(() => formatNumberSpaces(savedRate));
-  useEffect(() => { setRateText(formatNumberSpaces(savedRate)); }, [savedRate, saved.slotUpdatedAt]);
+  const { draft: rateText, setDraft: setRateText, resetDraft } = useLotteryRuleDraft(formatNumberSpaces(savedRate), saved.slotUpdatedAt);
   const draftRate = parseRuleAmount(rateText);
   const dirty = draftRate !== savedRate;
   const ruleState: RuleState = draftRate == null ? "invalid" : dirty ? "draft" : saved.slotHandlePerTicket != null ? "saved" : "default";
@@ -130,7 +137,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   const inProgress = periodValid && to >= (report.data?.businessDateToday ?? today);
 
   const onSave = async () => {
-    if (draftRate == null || !saved.canWrite) return;
+    if (draftRate == null || !saved.canWrite || save.isPending) return;
     try {
       await save.mutateAsync({ casinoId, handlePerTicket: draftRate });
       toast.success("Slot Lottery rule saved");
@@ -171,7 +178,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   ], []);
 
   const periodLabel = periodValid ? `${fmtDateOnly(from)} – ${fmtDateOnly(to)}` : "";
-  const canPrint = draftRate != null && !!report.data && totals.eligible > 0;
+  const canPrint = periodValid && draftRate != null && !!report.data && !report.isError && !report.isFetching && totals.missingHandle === 0 && totals.eligible > 0;
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -233,13 +240,14 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
             label="Handle per ticket (TZS)"
             value={rateText}
             onChange={setRateText}
+            disabled={save.isPending}
             error={draftRate == null ? "Enter a whole amount above 0" : undefined}
           />
           <div className="flex items-center gap-2 pt-5">
             <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || draftRate == null || !dirty || save.isPending}>
               <Save className="w-4 h-4" /> {save.isPending ? "Saving…" : "Save rules"}
             </Button>
-            <Button variant="ghost" size="sm" className="gap-2" onClick={() => setRateText(formatNumberSpaces(savedRate))} disabled={!dirty}>
+            <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty || save.isPending}>
               <Undo2 className="w-4 h-4" /> Reset
             </Button>
           </div>

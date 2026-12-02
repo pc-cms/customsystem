@@ -17,13 +17,14 @@ export const formatAmountInput = (text: string): string => {
 };
 
 export const LotteryRuleField = ({
-  id, label, value, onChange, error,
+  id, label, value, onChange, error, disabled = false,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   error?: string;
+  disabled?: boolean;
 }) => (
   <div className="space-y-1 min-w-[180px] flex-1 sm:max-w-[240px]">
     <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
@@ -32,6 +33,7 @@ export const LotteryRuleField = ({
       inputMode="numeric"
       autoComplete="off"
       value={value}
+      disabled={disabled}
       onChange={(e) => onChange(formatAmountInput(e.target.value))}
       aria-invalid={!!error}
       className={cn("h-9 font-mono text-right", error && "border-destructive focus-visible:ring-destructive")}

@@ -12,7 +12,7 @@
  * Read-only analytics: nothing is issued, paid or written except the saved
  * per-casino rules. This is NOT the Club lottery (sold tickets).
  */
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Printer, RefreshCw, Save, Search, Ticket, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,16 +24,17 @@ import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
-import { getFinancialScope } from "@/lib/role-access";
 import { fmtDateOnly, fmtDateTime } from "@/lib/format-date";
 import { formatNumberSpaces } from "@/lib/currency";
 import { useDebouncedValue } from "@/hooks/use-debounce";
 import { usePlayers, usePlayerEconomyRange } from "@/hooks/use-players";
+import { useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
+import { useLotteryRuleDraft } from "@/hooks/use-lottery-rule-draft";
 import {
   DEFAULT_LIVE_RULES, isValidLiveRules, parseRuleAmount, ticketsForResult, validateLiveRules, type LiveRules,
 } from "@/lib/lottery-tickets";
 import { filterLotteryRows } from "@/lib/slot-lottery";
-import { addDaysIso, LIVE_WEEK_START, weekdayOfIso, weekStartOnOrBefore } from "@/lib/lottery-period";
+import { addDaysIso, isIsoDate, LIVE_WEEK_START, weekdayOfIso, weekStartOnOrBefore } from "@/lib/lottery-period";
 import {
   lotteryErrorMessage, useLotteryRules, useSaveLiveRules, type LotteryRulesSaved,
 } from "@/hooks/use-lottery-reports";
@@ -47,8 +48,12 @@ interface LiveRow { key: string; name: string; result: number; tickets: number }
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dayLabel = (iso: string) => `${WD[weekdayOfIso(iso)]} ${fmtDateOnly(iso)}`;
 const DEFAULT_SORT: SortState = { key: "tickets", dir: "desc" };
-/** Calendar date in the casino timezone, independent of the browser's. */
-const todayEAT = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Dar_es_Salaam" });
+
+type LiveRuleText = { loss: string; win: string; round: string };
+const sameLiveRuleText = (a: LiveRuleText, b: LiveRuleText) =>
+  (["loss", "win", "round"] as const).every((key) =>
+    a[key] === b[key] || (parseRuleAmount(a[key]) != null && parseRuleAmount(a[key]) === parseRuleAmount(b[key])),
+  );
 
 const playerName = (p: any) => {
   const nick = p.nickname ? ` "${p.nickname}"` : "";
@@ -60,35 +65,39 @@ const compareLiveDefault = (a: LiveRow, b: LiveRow) =>
 
 export default function LotteryTab({ belowHeader }: { belowHeader?: ReactNode }) {
   const { activeCasinoId, activeCasino } = useCasino();
-  const { roles, casinoId } = useAuth();
-  const fullHistory = getFinancialScope(roles) === "all";
-  const rules = useLotteryRules(fullHistory ? activeCasinoId : null);
+  const { casinoId } = useAuth();
+  // The parent route/module grants Live access. The settings RPC remains guarded;
+  // the new Slot history horizon must not narrow the existing Live module.
+  const rules = useLotteryRules(activeCasinoId);
+  const businessDay = useEffectiveBusinessDate();
 
   let body: ReactNode;
   if (!activeCasinoId) {
     body = <LotteryNotice title="Select a casino to view Live">This report is always for one casino.</LotteryNotice>;
-  } else if (!fullHistory) {
-    body = (
-      <LotteryNotice title="Full history access is required">
-        Live covers a whole week. Your role can only see the current business day, so the report is not shown rather than shown incomplete.
-      </LotteryNotice>
-    );
-  } else if (rules.isError) {
+  } else if (rules.isError && !rules.data) {
     body = (
       <LotteryNotice tone="error" title="Could not load the lottery rules" onRetry={() => rules.refetch()}>
         {lotteryErrorMessage(rules.error)}
       </LotteryNotice>
     );
-  } else if (!rules.data || rules.data.casinoId !== activeCasinoId || casinoId !== activeCasinoId) {
-    body = <LotteryLoading label="Loading rules…" />;
+  } else if (!rules.data || rules.data.casinoId !== activeCasinoId || casinoId !== activeCasinoId || !isIsoDate(businessDay.data)) {
+    body = <LotteryLoading label="Loading rules and business day…" />;
   } else {
     body = (
-      <LiveReport
-        key={activeCasinoId}
-        casinoId={activeCasinoId}
-        casinoName={activeCasino?.name ?? ""}
-        saved={rules.data}
-      />
+      <>
+        {rules.isError && (
+          <LotteryNotice tone="error" title="Could not refresh saved rules" onRetry={() => rules.refetch()}>
+            Your current edits are kept. {lotteryErrorMessage(rules.error)}
+          </LotteryNotice>
+        )}
+        <LiveReport
+          key={activeCasinoId}
+          casinoId={activeCasinoId}
+          casinoName={activeCasino?.name ?? ""}
+          businessDate={businessDay.data}
+          saved={rules.data}
+        />
+      </>
     );
   }
 
@@ -107,28 +116,32 @@ export default function LotteryTab({ belowHeader }: { belowHeader?: ReactNode })
 
 const fmt = (n: number) => formatNumberSpaces(n);
 
-function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoName: string; saved: LotteryRulesSaved }) {
-  const [periodStart, setPeriodStart] = useState(() => weekStartOnOrBefore(todayEAT(), LIVE_WEEK_START));
+function LiveReport({ casinoId, casinoName, businessDate, saved }: {
+  casinoId: string;
+  casinoName: string;
+  businessDate: string;
+  saved: LotteryRulesSaved;
+}) {
+  // Follow the casino's canonical current week until the user selects a period.
+  // A delayed business-date refresh must never reset a manual selection.
+  const currentStart = weekStartOnOrBefore(businessDate, LIVE_WEEK_START);
+  const [selectedPeriodStart, setSelectedPeriodStart] = useState<string | null>(null);
+  const periodStart = selectedPeriodStart ?? currentStart;
   const periodEnd = addDaysIso(periodStart, 6);
-  const currentStart = weekStartOnOrBefore(todayEAT(), LIVE_WEEK_START);
 
   // ── rules: saved vs draft ──────────────────────────────────────────
   const savedRules: LiveRules = saved.live ?? DEFAULT_LIVE_RULES;
-  const [lossText, setLossText] = useState(() => fmt(savedRules.lossPerTicket));
-  const [winText, setWinText] = useState(() => fmt(savedRules.winPerTicket));
-  const [roundText, setRoundText] = useState(() => fmt(savedRules.roundUpFrom));
-  const resetDraft = () => {
-    setLossText(fmt(savedRules.lossPerTicket));
-    setWinText(fmt(savedRules.winPerTicket));
-    setRoundText(fmt(savedRules.roundUpFrom));
-  };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(resetDraft, [savedRules.lossPerTicket, savedRules.winPerTicket, savedRules.roundUpFrom, saved.liveUpdatedAt]);
+  const savedText = useMemo<LiveRuleText>(() => ({
+    loss: fmt(savedRules.lossPerTicket),
+    win: fmt(savedRules.winPerTicket),
+    round: fmt(savedRules.roundUpFrom),
+  }), [savedRules.lossPerTicket, savedRules.winPerTicket, savedRules.roundUpFrom]);
+  const { draft: text, setDraft: setText, resetDraft } = useLotteryRuleDraft(savedText, saved.liveUpdatedAt, sameLiveRuleText);
 
   const draft = {
-    lossPerTicket: parseRuleAmount(lossText),
-    winPerTicket: parseRuleAmount(winText),
-    roundUpFrom: parseRuleAmount(roundText),
+    lossPerTicket: parseRuleAmount(text.loss),
+    winPerTicket: parseRuleAmount(text.win),
+    roundUpFrom: parseRuleAmount(text.round),
   };
   const errors = validateLiveRules(draft);
   const draftRules: LiveRules | null = isValidLiveRules(draft) ? draft : null;
@@ -139,7 +152,7 @@ function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   const ruleState: RuleState = !draftRules ? "invalid" : dirty ? "draft" : saved.live ? "saved" : "default";
   const save = useSaveLiveRules();
   const onSave = async () => {
-    if (!draftRules || !saved.canWrite) return;
+    if (!draftRules || !saved.canWrite || save.isPending) return;
     try {
       await save.mutateAsync({ casinoId, rules: draftRules });
       toast.success("Live rules saved");
@@ -220,6 +233,15 @@ function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
 
   const periodLabel = `${fmtDateOnly(periodStart)} – ${fmtDateOnly(periodEnd)}`;
   const canPrint = ready && !!draftRules && totals.eligible > 0;
+  // Print the whole eligible list, retaining the order selected in the table.
+  const printRows = useMemo(() => {
+    const direction = sort.dir === "asc" ? 1 : -1;
+    return [...allRows].sort((a, b) => {
+      if (sort.key === "name") return direction * a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+      if (sort.key === "tickets" || sort.key === "result") return direction * (a[sort.key] - b[sort.key]);
+      return 0;
+    });
+  }, [allRows, sort]);
 
   return (
     <>
@@ -227,18 +249,18 @@ function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       <PageSection>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setPeriodStart((p) => addDaysIso(p, -7))}>
+            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => setSelectedPeriodStart(addDaysIso(periodStart, -7))}>
               <ChevronLeft className="w-4 h-4" />
             </Button>
             <div className="px-2 text-center min-w-[250px]" data-testid="live-period">
               <div className="text-sm font-mono font-semibold">{dayLabel(periodStart)} – {dayLabel(periodEnd)}</div>
               <div className="text-[11px] text-muted-foreground">7 days, both dates included</div>
             </div>
-            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setPeriodStart((p) => addDaysIso(p, 7))}>
+            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => setSelectedPeriodStart(addDaysIso(periodStart, 7))}>
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
-          <Button variant={periodStart === currentStart ? "secondary" : "outline"} size="sm" onClick={() => setPeriodStart(currentStart)}>
+          <Button variant={periodStart === currentStart ? "secondary" : "outline"} size="sm" onClick={() => setSelectedPeriodStart(null)}>
             Current week
           </Button>
           <div className="flex items-center gap-2 ml-auto">
@@ -255,14 +277,14 @@ function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       {/* Rules */}
       <PageSection title="Rules" titleRight={<RuleStatus state={ruleState} savedAt={saved.liveUpdatedAt ? fmtDateTime(saved.liveUpdatedAt) : undefined} />}>
         <div className="flex flex-wrap items-start gap-3">
-          <LotteryRuleField id="live-loss" label="Player loss per ticket (TZS)" value={lossText} onChange={setLossText} error={errors.lossPerTicket} />
-          <LotteryRuleField id="live-win" label="Player win per ticket (TZS)" value={winText} onChange={setWinText} error={errors.winPerTicket} />
-          <LotteryRuleField id="live-round" label="Round up from remainder (TZS)" value={roundText} onChange={setRoundText} error={errors.roundUpFrom} />
+          <LotteryRuleField id="live-loss" label="Player loss per ticket (TZS)" value={text.loss} onChange={(loss) => setText((value) => ({ ...value, loss }))} error={errors.lossPerTicket} disabled={save.isPending} />
+          <LotteryRuleField id="live-win" label="Player win per ticket (TZS)" value={text.win} onChange={(win) => setText((value) => ({ ...value, win }))} error={errors.winPerTicket} disabled={save.isPending} />
+          <LotteryRuleField id="live-round" label="Round up from remainder (TZS)" value={text.round} onChange={(round) => setText((value) => ({ ...value, round }))} error={errors.roundUpFrom} disabled={save.isPending} />
           <div className="flex items-center gap-2 pt-5">
             <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || !draftRules || !dirty || save.isPending}>
               <Save className="w-4 h-4" /> {save.isPending ? "Saving…" : "Save rules"}
             </Button>
-            <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty}>
+            <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty || save.isPending}>
               <Undo2 className="w-4 h-4" /> Reset
             </Button>
           </div>
@@ -343,7 +365,7 @@ function LiveReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       )}
 
       {canPrint && (
-        <LotteryPrint title="Live" casinoName={casinoName} periodLabel={periodLabel} rows={allRows} />
+        <LotteryPrint title="Live" casinoName={casinoName} periodLabel={periodLabel} rows={printRows} />
       )}
     </>
   );
