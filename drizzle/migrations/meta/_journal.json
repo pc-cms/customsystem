@@ -386,6 +386,13 @@
       "when": 1796252540851,
       "tag": "0054_lottery_exact_fingerprint_bigint",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796253599293,
+      "tag": "0055_apply_pending_lottery_0054",
+      "breakpoints": true
     }
   ]
 }
