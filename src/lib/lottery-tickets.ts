@@ -9,8 +9,10 @@
 export const TICKET_UNIT = 500_000;
 /** Default Live round-up: a leftover of at least this much adds one ticket. */
 export const ROUNDUP_THRESHOLD = 270_000;
-/** Default Slot rule: one ticket per 3 000 000 of period Handle. */
+/** Default Slot rule: one ticket per 3 000 000 of a business day's Handle. */
 export const DEFAULT_SLOT_HANDLE_PER_TICKET = 3_000_000;
+/** Default Slot round-up: a leftover of at least this much adds one ticket. */
+export const DEFAULT_SLOT_ROUND_UP_FROM = 2_000_000;
 /** Upper bound mirrored by the database constraint. */
 export const MAX_RULE_AMOUNT = 1_000_000_000_000;
 
@@ -87,12 +89,47 @@ export const ticketsForResult = (result: number, rules: LiveRules = DEFAULT_LIVE
 export const ticketsForDays = (dailyResults: number[], rules: LiveRules = DEFAULT_LIVE_RULES): number =>
   dailyResults.reduce((s, r) => s + ticketsForResult(r, rules), 0);
 
+export interface SlotRules {
+  /** TZS of Handle per ticket, per ACE profile per business day. */
+  handlePerTicket: number;
+  /** A leftover of at least this many TZS adds one more ticket. */
+  roundUpFrom: number;
+}
+
+export const DEFAULT_SLOT_RULES: SlotRules = {
+  handlePerTicket: DEFAULT_SLOT_HANDLE_PER_TICKET,
+  roundUpFrom: DEFAULT_SLOT_ROUND_UP_FROM,
+};
+
+export type SlotRuleDraft = { [K in keyof SlotRules]: number | null };
+export type SlotRuleErrors = Partial<Record<keyof SlotRules, string>>;
+
+/** Field-level problems of a Slot rule draft; empty object = valid. */
+export const validateSlotRules = (r: SlotRuleDraft): SlotRuleErrors => {
+  const e: SlotRuleErrors = {};
+  if (!isValidRuleAmount(r.handlePerTicket)) e.handlePerTicket = "Enter a whole amount above 0";
+  if (!isValidRuleAmount(r.roundUpFrom)) {
+    e.roundUpFrom = "Enter a whole amount above 0";
+  } else if (isValidRuleAmount(r.handlePerTicket) && r.roundUpFrom > r.handlePerTicket) {
+    e.roundUpFrom = "Cannot be more than Handle per ticket";
+  }
+  return e;
+};
+
+export const isValidSlotRules = (r: SlotRuleDraft): r is SlotRules =>
+  Object.keys(validateSlotRules(r)).length === 0;
+
 /**
- * Slot tickets for ONE ACE profile: whole steps of the period Handle total.
- * The caller must sum the period first — never add up daily ticket counts.
+ * Slot tickets for ONE ACE profile on ONE business day: whole steps of the
+ * day's Handle, plus one more when the leftover reaches the round-up amount.
+ * A missing or negative Handle is unknown (null), never zero. Weekly tickets
+ * are the sum of these daily figures. The database applies the same rule when
+ * a day is recorded; this copy documents and tests it.
  */
-export const slotTickets = (periodHandle: number | null | undefined, handlePerTicket: number): number => {
-  if (periodHandle == null || !Number.isFinite(periodHandle) || periodHandle <= 0) return 0;
-  if (!isValidRuleAmount(handlePerTicket)) return 0;
-  return Math.floor(periodHandle / handlePerTicket);
+export const slotDayTickets = (dayHandle: number | null | undefined, rules: SlotRules = DEFAULT_SLOT_RULES): number | null => {
+  if (dayHandle == null || !Number.isFinite(dayHandle) || dayHandle < 0) return null;
+  if (!isValidSlotRules(rules)) return null;
+  const full = Math.floor(dayHandle / rules.handlePerTicket);
+  const remainder = dayHandle - full * rules.handlePerTicket;
+  return full + (remainder >= rules.roundUpFrom ? 1 : 0);
 };

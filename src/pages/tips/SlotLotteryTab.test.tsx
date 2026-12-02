@@ -128,6 +128,7 @@ describe("Slot Lottery period and printing states", () => {
 describe("Slot Lottery rule drafts", () => {
   it("preserves edits across successful and failed rule refreshes, then resets on casino switch", () => {
     const view = render(<SlotLotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
     const input = () => screen.getByLabelText("Handle per ticket (TZS)") as HTMLInputElement;
     fireEvent.change(input(), { target: { value: "4000000" } });
     state.rulesData = { ...state.rulesData!, slotHandlePerTicket: 2_000_000, slotUpdatedAt: "2026-12-02T10:00:00Z" };
@@ -146,6 +147,7 @@ describe("Slot Lottery rule drafts", () => {
 
   it("disables the editable amount and Reset while a save is pending", () => {
     const view = render(<SlotLotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
     fireEvent.change(screen.getByLabelText("Handle per ticket (TZS)"), { target: { value: "4000000" } });
     state.saving = true;
     view.rerender(<SlotLotteryTab />);

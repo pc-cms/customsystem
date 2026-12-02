@@ -50,11 +50,13 @@ const Column = ({ rows }: { rows: LotteryPrintRow[] }) => (
 );
 
 export const LotteryPrint = ({
-  title, casinoName, periodLabel, rows,
+  title, casinoName, periodLabel, statusLabel, rows,
 }: {
   title: string;
   casinoName: string;
   periodLabel: string;
+  /** "Final — all days closed", "Historical calculation" or "Not final — …": printed with the list. */
+  statusLabel?: string;
   rows: LotteryPrintRow[];
 }) => {
   const printable = rows.filter((r) => r.tickets >= 1);
@@ -78,6 +80,9 @@ export const LotteryPrint = ({
             >
               <div style={{ fontSize: "17px", fontWeight: 700 }}>
                 {title}{casinoName ? ` — ${casinoName}` : ""}
+                {statusLabel && (
+                  <div style={{ fontSize: "10.5px", fontWeight: 400, marginTop: "0.6mm" }}>{statusLabel}</div>
+                )}
               </div>
               <div style={{ fontSize: "12px", textAlign: "right" }}>
                 {periodLabel} · Total tickets: <b>{totalTickets}</b>

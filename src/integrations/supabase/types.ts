@@ -7364,6 +7364,185 @@ export type Database = {
           },
         ]
       }
+      lottery_daily_entries: {
+        Row: {
+          amount: number
+          business_date: string
+          casino_id: string
+          display_name: string
+          id: number
+          in_amount: number | null
+          kind: string
+          out_amount: number | null
+          run_id: string
+          subject_id: string
+          subject_ref: string | null
+          tickets: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          business_date: string
+          casino_id: string
+          display_name: string
+          id?: never
+          in_amount?: number | null
+          kind: string
+          out_amount?: number | null
+          run_id: string
+          subject_id: string
+          subject_ref?: string | null
+          tickets: number
+        }
+        Update: {
+          amount?: number
+          business_date?: string
+          casino_id?: string
+          display_name?: string
+          id?: never
+          in_amount?: number | null
+          kind?: string
+          out_amount?: number | null
+          run_id?: string
+          subject_id?: string
+          subject_ref?: string | null
+          tickets?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_daily_entries_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lottery_daily_entries_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "lottery_daily_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lottery_daily_runs: {
+        Row: {
+          attempts: number
+          business_date: string
+          casino_id: string
+          day_closed_at: string | null
+          frozen_at: string | null
+          id: string
+          kind: string
+          last_attempt_at: string | null
+          pending_reason: string | null
+          queued_at: string
+          rule_version_id: string
+          source_as_of: string | null
+          source_changed_at: string | null
+          source_changed_fingerprint: string | null
+          source_fingerprint: string | null
+          source_rows: number | null
+          status: string
+          total_tickets: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          business_date: string
+          casino_id: string
+          day_closed_at?: string | null
+          frozen_at?: string | null
+          id?: string
+          kind: string
+          last_attempt_at?: string | null
+          pending_reason?: string | null
+          queued_at?: string
+          rule_version_id: string
+          source_as_of?: string | null
+          source_changed_at?: string | null
+          source_changed_fingerprint?: string | null
+          source_fingerprint?: string | null
+          source_rows?: number | null
+          status?: string
+          total_tickets?: number | null
+        }
+        Update: {
+          attempts?: number
+          business_date?: string
+          casino_id?: string
+          day_closed_at?: string | null
+          frozen_at?: string | null
+          id?: string
+          kind?: string
+          last_attempt_at?: string | null
+          pending_reason?: string | null
+          queued_at?: string
+          rule_version_id?: string
+          source_as_of?: string | null
+          source_changed_at?: string | null
+          source_changed_fingerprint?: string | null
+          source_fingerprint?: string | null
+          source_rows?: number | null
+          status?: string
+          total_tickets?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_daily_runs_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lottery_daily_runs_rule_version_id_fkey"
+            columns: ["rule_version_id"]
+            isOneToOne: false
+            referencedRelation: "lottery_rule_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lottery_ledger_cutovers: {
+        Row: {
+          activated_at: string
+          casino_id: string
+          cutover_business_date: string
+          legacy_live_loss_per_ticket: number
+          legacy_live_round_up_from: number
+          legacy_live_win_per_ticket: number
+          legacy_slot_handle_per_ticket: number
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string
+          casino_id: string
+          cutover_business_date: string
+          legacy_live_loss_per_ticket: number
+          legacy_live_round_up_from: number
+          legacy_live_win_per_ticket: number
+          legacy_slot_handle_per_ticket: number
+        }
+        Update: {
+          activated_at?: string
+          casino_id?: string
+          cutover_business_date?: string
+          legacy_live_loss_per_ticket?: number
+          legacy_live_round_up_from?: number
+          legacy_live_win_per_ticket?: number
+          legacy_slot_handle_per_ticket?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_ledger_cutovers_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: true
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lottery_report_rules: {
         Row: {
           casino_id: string
@@ -7407,6 +7586,60 @@ export type Database = {
             foreignKeyName: "lottery_report_rules_casino_id_fkey"
             columns: ["casino_id"]
             isOneToOne: true
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lottery_rule_versions: {
+        Row: {
+          casino_id: string
+          created_at: string
+          created_by: string | null
+          effective_business_date: string
+          id: string
+          kind: string
+          live_loss_per_ticket: number | null
+          live_round_up_from: number | null
+          live_win_per_ticket: number | null
+          seq: number
+          slot_handle_per_ticket: number | null
+          slot_round_up_from: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          created_at?: string
+          created_by?: string | null
+          effective_business_date: string
+          id?: string
+          kind: string
+          live_loss_per_ticket?: number | null
+          live_round_up_from?: number | null
+          live_win_per_ticket?: number | null
+          seq?: never
+          slot_handle_per_ticket?: number | null
+          slot_round_up_from?: number | null
+        }
+        Update: {
+          casino_id?: string
+          created_at?: string
+          created_by?: string | null
+          effective_business_date?: string
+          id?: string
+          kind?: string
+          live_loss_per_ticket?: number | null
+          live_round_up_from?: number | null
+          live_win_per_ticket?: number | null
+          seq?: never
+          slot_handle_per_ticket?: number | null
+          slot_round_up_from?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_rule_versions_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
             referencedRelation: "casinos"
             referencedColumns: ["id"]
           },
@@ -15654,6 +15887,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      lottery_day_retry: {
+        Args: { _business_date: string; _casino_id: string; _kind: string }
+        Returns: Json
+      }
       lottery_live_rules_save: {
         Args: {
           _casino_id: string
@@ -15663,9 +15900,34 @@ export type Database = {
         }
         Returns: Json
       }
+      lottery_live_rules_schedule: {
+        Args: {
+          _casino_id: string
+          _loss_per_ticket: number
+          _round_up_from: number
+          _win_per_ticket: number
+        }
+        Returns: Json
+      }
+      lottery_process_pending: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       lottery_rules_get: { Args: { _casino_id: string }; Returns: Json }
       lottery_slot_rules_save: {
         Args: { _casino_id: string; _handle_per_ticket: number }
+        Returns: Json
+      }
+      lottery_slot_rules_schedule: {
+        Args: {
+          _casino_id: string
+          _handle_per_ticket: number
+          _round_up_from: number
+        }
+        Returns: Json
+      }
+      lottery_week_report: {
+        Args: { _casino_id: string; _from: string; _kind: string; _to: string }
         Returns: Json
       }
       manager_day_ranking: {

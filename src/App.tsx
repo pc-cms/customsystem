@@ -753,6 +753,8 @@ const App = () => (
               "breaklist", "casino-visits-live", "casino_visits",
               "client_sessions", "transactions", "effective-business-date",
               "dashboard-table-results", "shift-table-adjustments",
+              // Lottery reports mix recorded days with a live estimate: never restore them from disk.
+              "lottery-week-report", "lottery-rules",
             ].includes(key)) return false;
             const d = q.state.data;
             if (d instanceof Map || d instanceof Set) return false;

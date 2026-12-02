@@ -10,15 +10,16 @@
  * per-casino rule.
  */
 import { ReactNode, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Printer, RefreshCw, Save, Search, Ticket, Undo2 } from "lucide-react";
+import { Save, Search, Ticket, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { FormField, FormGrid } from "@/components/ui/form-grid";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { SmartTable, type ColumnDef, type SortState } from "@/components/ui/smart-table";
-import { PageShell, PageSection } from "@/components/layout/PageShell";
+import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useCasino } from "@/lib/casino-context";
 import { fmtDateOnly, fmtDateTime } from "@/lib/format-date";
@@ -35,7 +36,7 @@ import {
   lotteryErrorMessage, useLotteryRules, useSaveSlotRule, useSlotLotteryReport, type LotteryRulesSaved,
 } from "@/hooks/use-lottery-reports";
 import {
-  LotteryLoading, LotteryNotice, LotteryRuleField, LotteryStat, RuleStatus, type RuleState,
+  LotteryLoading, LotteryNotice, LotteryPeriodToolbar, LotteryRuleField, LotteryRulesPanel, LotteryStat, type RuleState,
 } from "@/components/lottery/LotteryParts";
 import { LotteryPrint } from "@/components/lottery/LotteryPrint";
 
@@ -96,7 +97,7 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
       <PageHeader
         icon={Ticket}
         title="Slot Lottery"
-        subtitle="Tickets from ACE Handle per profile · report only, nothing is issued or paid"
+        subtitle="Ticket list from slot play"
         belowHeader={belowHeader}
       />
       {body}
@@ -202,25 +203,16 @@ function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rule
   return (
     <TooltipProvider delayDuration={200}>
       {/* Period */}
-      <PageSection>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => shift(-7)} disabled={!canShift(-7)}>
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <div className="px-2 text-center min-w-[250px]" data-testid="slot-period">
-              <div className="text-sm font-mono font-semibold">
-                {periodValid ? `${dayLabel(from)} – ${dayLabel(to)}` : "Choose a valid period"}
-              </div>
-              <div className="text-[11px] text-muted-foreground">
-                {periodValid ? `${days} business day${days === 1 ? "" : "s"}, both dates included` : "From must not be after To (max 366 days)"}
-              </div>
-            </div>
-            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => shift(7)} disabled={!canShift(7)}>
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
+      <LotteryPeriodToolbar
+        periodTestId="slot-period"
+        periodLabel={periodValid ? `${dayLabel(from)} – ${dayLabel(to)}` : "Choose a valid period"}
+        periodHint={periodValid ? `${days} business day${days === 1 ? "" : "s"}, both dates included` : "From must not be after To (max 366 days)"}
+        onPrevious={() => shift(-7)}
+        onNext={() => shift(7)}
+        previousDisabled={!canShift(-7)}
+        nextDisabled={!canShift(7)}
+        shortcuts={(
+          <>
             <Button variant={from === latestStart && days === 7 ? "secondary" : "outline"} size="sm" onClick={() => setWeek(latestStart)} disabled={!weekAllowed(latestStart)}>
               Last complete week
             </Button>
@@ -230,29 +222,29 @@ function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rule
             <Button variant={from === today && to === today ? "secondary" : "outline"} size="sm" onClick={() => setPeriod({ from: today, to: today })}>
               Current business day
             </Button>
-          </div>
-          <div className="flex items-end gap-2">
-            <div className="space-y-1">
+          </>
+        )}
+        dateControls={(
+          <FormGrid>
+            <FormField span={6}>
               <Label htmlFor="slot-from" className="text-xs text-muted-foreground">From</Label>
-              <Input id="slot-from" type="date" className="h-9 w-[150px]" value={from} min={access.minDate ?? undefined} max={maxDate && maxDate < to ? maxDate : to}
+              <Input id="slot-from" type="date" className="min-w-0" value={from} min={access.minDate ?? undefined} max={maxDate && maxDate < to ? maxDate : to}
                 onChange={(e) => e.target.value && setPeriod((p) => ({ ...p, from: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
+            </FormField>
+            <FormField span={6}>
               <Label htmlFor="slot-to" className="text-xs text-muted-foreground">To</Label>
-              <Input id="slot-to" type="date" className="h-9 w-[150px]" value={to} min={access.minDate && access.minDate > from ? access.minDate : from} max={maxDate}
+              <Input id="slot-to" type="date" className="min-w-0" value={to} min={access.minDate && access.minDate > from ? access.minDate : from} max={maxDate}
                 onChange={(e) => e.target.value && setPeriod((p) => ({ ...p, to: e.target.value }))} />
-            </div>
-          </div>
-          <div className="flex items-center gap-2 ml-auto">
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => report.refetch()} disabled={!periodAllowed || report.isFetching}>
-              <RefreshCw className={`w-4 h-4 ${report.isFetching ? "animate-spin" : ""}`} /> Refresh
-            </Button>
-            <Button size="sm" className="gap-2" onClick={() => window.print()} disabled={!canPrint} title="Print all profiles with at least 1 ticket for this period; search does not change the printout">
-              <Printer className="w-4 h-4" /> Print full report
-            </Button>
-          </div>
-        </div>
-      </PageSection>
+            </FormField>
+          </FormGrid>
+        )}
+        onRefresh={() => report.refetch()}
+        refreshing={report.isFetching}
+        refreshDisabled={!periodAllowed || report.isFetching}
+        onPrint={() => window.print()}
+        printDisabled={!canPrint}
+        printTitle="Print all profiles with at least 1 ticket for this period; search does not change the printout"
+      />
 
       {access.dayHorizon !== "all" && (
         <LotteryNotice title={access.dayHorizon === "today" ? "Current business day access" : "History access is limited"}>
@@ -263,8 +255,14 @@ function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rule
       )}
 
       {/* Rule */}
-      <PageSection title="Rule" titleRight={<RuleStatus state={ruleState} savedAt={saved.slotUpdatedAt ? fmtDateTime(saved.slotUpdatedAt) : undefined} />}>
-        <div className="flex flex-wrap items-start gap-3">
+      <LotteryRulesPanel
+        state={ruleState}
+        savedAt={saved.slotUpdatedAt ? fmtDateTime(saved.slotUpdatedAt) : undefined}
+        summary={draftRate != null
+          ? `1 ticket per ${formatNumberSpaces(draftRate)} TZS Handle · Per ACE profile, over the selected dates`
+          : "Enter a valid Handle amount to calculate tickets."}
+      >
+        <FormGrid>
           <LotteryRuleField
             id="slot-handle-per-ticket"
             label="Handle per ticket (TZS)"
@@ -272,21 +270,24 @@ function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rule
             onChange={setRateText}
             disabled={save.isPending}
             error={draftRate == null ? "Enter a whole amount above 0" : undefined}
+            span={6}
           />
-          <div className="flex items-center gap-2 pt-5">
-            <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || draftRate == null || !dirty || save.isPending || rulesUnavailable}>
+        </FormGrid>
+        <div className="mt-2 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start">
+          <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
+            Handle is added up for each ACE profile over the selected dates before tickets are calculated. Only complete tickets count.
+            {!saved.canWrite && " You have view-only access: you can try amounts, but they are not saved."}
+          </p>
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">
+            <Button size="compact" onClick={onSave} disabled={!saved.canWrite || draftRate == null || !dirty || save.isPending || rulesUnavailable}>
               <Save className="w-4 h-4" /> {save.isPending ? "Saving…" : "Save rules"}
             </Button>
-            <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty || save.isPending}>
+            <Button variant="ghost" size="compact" onClick={resetDraft} disabled={!dirty || save.isPending}>
               <Undo2 className="w-4 h-4" /> Reset
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground pt-6 flex-1 min-w-[220px]">
-            Handle is added up for the whole period per ACE profile, then 1 ticket for every full amount above.
-            {!saved.canWrite && " You have view-only access: you can try amounts, but they are not saved."}
-          </p>
         </div>
-      </PageSection>
+      </LotteryRulesPanel>
 
       {/* Report */}
       {!periodValid ? (
@@ -330,9 +331,9 @@ function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rule
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <div className="relative w-full min-w-0 flex-1 sm:max-w-sm">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input aria-label="Search by name or ACE ID" placeholder="Search name or ACE ID" className="h-9 pl-8"
+              <Input aria-label="Search by name or ACE ID" placeholder="Search name or ACE ID" className="pl-8"
                 value={searchText} onChange={(e) => setSearchText(e.target.value)} />
             </div>
             <div className="flex items-center gap-2">

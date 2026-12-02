@@ -365,6 +365,13 @@
       "when": 1796233546329,
       "tag": "0051_lottery_report_validation",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796251329624,
+      "tag": "0052_lottery_daily_ledger",
+      "breakpoints": true
     }
   ]
 }

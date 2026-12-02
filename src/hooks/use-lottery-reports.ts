@@ -1,29 +1,19 @@
 /**
- * Data access for the Tips & Bonuses lottery reports (Live / Slot Lottery).
+ * Data access for the Tips & Bonuses lottery reports (Live Lottery / Slot Lottery).
  *
  * Everything goes through guarded database functions that check sign-in,
- * casino access, the Tips & Bonuses permission and history scope. Raw ACE
- * tables are never read from the browser.
+ * casino access, the Tips & Bonuses permission and the report's history
+ * depth. Raw slot-system and ledger tables are never read from the browser.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { isValidRuleAmount, type LiveRules } from "@/lib/lottery-tickets";
-import { parseSlotAccess, parseSlotReport, type SlotAccess, type SlotLotteryReport } from "@/lib/slot-lottery-report";
+import type { LiveRules, SlotRules } from "@/lib/lottery-tickets";
+import {
+  LOTTERY_CONTRACT_VERSION, parseLedgerReport, parseLotteryRules,
+  type LedgerReport, type LotteryKind, type LotteryRulesState,
+} from "@/lib/lottery-ledger";
 
-export type { SlotLotteryReport } from "@/lib/slot-lottery-report";
-
-export interface LotteryRulesSaved {
-  casinoId: string;
-  canWrite: boolean;
-  /** null = nothing saved yet for this casino (defaults apply). */
-  slotHandlePerTicket: number | null;
-  slotUpdatedAt: string | null;
-  /** null = nothing saved yet for this casino (defaults apply). */
-  live: LiveRules | null;
-  liveUpdatedAt: string | null;
-  /** Null means the server has not supplied the versioned Slot access contract. */
-  slotAccess: SlotAccess | null;
-}
+export type { LedgerReport, LotteryKind, LotteryRulesState } from "@/lib/lottery-ledger";
 
 const ERROR_TEXT: Record<string, string> = {
   not_authenticated: "You are signed out. Sign in again to view this report.",
@@ -31,12 +21,16 @@ const ERROR_TEXT: Record<string, string> = {
   casino_not_found: "This casino was not found.",
   casino_access_denied: "You do not have access to this casino.",
   module_view_denied: "You do not have permission to view Tips & Bonuses.",
-  module_write_denied: "You have view-only access to Tips & Bonuses, so rules cannot be saved.",
-  history_scope_denied: "This period is outside your allowed history. Choose dates within the range shown above.",
-  financial_scope_denied: "Your role does not have access to Slot financial reports.",
-  slot_report_update_required: "Slot Lottery needs a database update before this report can be verified. Refresh after the update is installed.",
+  module_write_denied: "You have view-only access to Tips & Bonuses, so the amounts cannot be changed.",
+  lottery_writer_role_required: "Only a Manager can change the lottery amounts.",
+  history_scope_denied: "This period is outside the dates you can view. Choose a later period.",
+  lottery_update_required: "This screen needs the latest version of the app. Use Force update in the side menu, then open it again.",
+  slot_report_update_required: "This screen needs the latest version of the app. Use Force update in the side menu, then open it again.",
+  lottery_not_activated: "Lottery reports are not set up for this casino yet.",
   invalid_period: "The selected period is not valid.",
+  invalid_kind: "This report is not available.",
   invalid_handle_per_ticket: "Handle per ticket must be a whole amount above 0.",
+  invalid_slot_round_up_from: "Round up from remainder must be above 0 and not more than Handle per ticket.",
   invalid_loss_per_ticket: "Player loss per ticket must be a whole amount above 0.",
   invalid_win_per_ticket: "Player win per ticket must be a whole amount above 0.",
   invalid_round_up_from: "Round up from remainder must be above 0 and not more than either amount per ticket.",
@@ -49,42 +43,20 @@ export const lotteryErrorMessage = (e: unknown): string => {
   return code ? ERROR_TEXT[code] : raw;
 };
 
-const num = (v: unknown): number | null => {
-  const n = typeof v === "string" ? Number(v) : v;
-  return isValidRuleAmount(n) ? n : null;
-};
+// The version in each key keeps results cached by an older app build (period
+// totals, client-side estimates) from ever being shown as recorded days.
+const rulesKey = (casinoId: string | null) => ["lottery-rules", LOTTERY_CONTRACT_VERSION, casinoId] as const;
+const REPORT_KEY = "lottery-week-report";
 
-const parseRules = (casinoId: string, json: unknown): LotteryRulesSaved => {
-  const j = (json ?? {}) as Record<string, unknown>;
-  if (j.casino_id !== casinoId) throw new Error("Rules were returned for a different casino.");
-  const loss = num(j.live_loss_per_ticket);
-  const win = num(j.live_win_per_ticket);
-  const round = num(j.live_round_up_from);
-  const live = loss && win && round && round <= loss && round <= win
-    ? { lossPerTicket: loss, winPerTicket: win, roundUpFrom: round }
-    : null;
-  return {
-    casinoId,
-    canWrite: j.can_write === true,
-    slotHandlePerTicket: num(j.slot_handle_per_ticket),
-    slotUpdatedAt: (j.slot_updated_at as string | null) ?? null,
-    live,
-    liveUpdatedAt: (j.live_updated_at as string | null) ?? null,
-    slotAccess: parseSlotAccess(j),
-  };
-};
-
-const rulesKey = (casinoId: string | null) => ["lottery-report-rules", casinoId] as const;
-
-/** Saved rules of ONE casino. Disabled (never "all casinos") when no casino is resolved. */
+/** Rules, start date and access of ONE casino. Disabled (never "all casinos") when no casino is resolved. */
 export const useLotteryRules = (casinoId: string | null) =>
   useQuery({
     queryKey: rulesKey(casinoId),
     enabled: !!casinoId,
-    queryFn: async () => {
+    queryFn: async (): Promise<LotteryRulesState> => {
       const { data, error } = await supabase.rpc("lottery_rules_get", { _casino_id: casinoId! });
       if (error) throw error;
-      return parseRules(casinoId!, data);
+      return parseLotteryRules(casinoId!, data);
     },
     staleTime: 60_000,
     refetchInterval: 60_000,
@@ -93,16 +65,17 @@ export const useLotteryRules = (casinoId: string | null) =>
     retry: 1,
   });
 
-export const useSaveSlotRule = () => {
+export const useScheduleSlotRules = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { casinoId: string; handlePerTicket: number }) => {
-      const { data, error } = await supabase.rpc("lottery_slot_rules_save", {
+    mutationFn: async (input: { casinoId: string; rules: SlotRules }) => {
+      const { data, error } = await supabase.rpc("lottery_slot_rules_schedule", {
         _casino_id: input.casinoId,
-        _handle_per_ticket: input.handlePerTicket,
+        _handle_per_ticket: input.rules.handlePerTicket,
+        _round_up_from: input.rules.roundUpFrom,
       });
       if (error) throw error;
-      return parseRules(input.casinoId, data);
+      return parseLotteryRules(input.casinoId, data);
     },
     // Written under the casino the save was made for, so a casino switch
     // mid-save can never put one branch's rules into another's cache.
@@ -110,41 +83,56 @@ export const useSaveSlotRule = () => {
   });
 };
 
-export const useSaveLiveRules = () => {
+export const useScheduleLiveRules = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { casinoId: string; rules: LiveRules }) => {
-      const { data, error } = await supabase.rpc("lottery_live_rules_save", {
+      const { data, error } = await supabase.rpc("lottery_live_rules_schedule", {
         _casino_id: input.casinoId,
         _loss_per_ticket: input.rules.lossPerTicket,
         _win_per_ticket: input.rules.winPerTicket,
         _round_up_from: input.rules.roundUpFrom,
       });
       if (error) throw error;
-      return parseRules(input.casinoId, data);
+      return parseLotteryRules(input.casinoId, data);
     },
     onSuccess: (saved) => qc.setQueryData(rulesKey(saved.casinoId), saved),
   });
 };
 
+/** Ask the database to record waiting days now (they are also retried automatically). */
+export const useRetryLotteryDays = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { casinoId: string; kind: LotteryKind; dates: string[] }) => {
+      for (const date of input.dates) {
+        const { error } = await supabase.rpc("lottery_day_retry", {
+          _casino_id: input.casinoId, _kind: input.kind, _business_date: date,
+        });
+        if (error) throw error;
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [REPORT_KEY] }),
+  });
+};
+
 /**
- * Per-ACE-profile Handle totals for one casino and period (start inclusive,
- * end exclusive, stored business dates). One complete JSON result — no row
- * limit. Refreshes every minute while the tab is visible and on focus.
+ * One complete result for a casino, report and period (start inclusive, end
+ * exclusive, business dates): the recorded days, the provisional open day and
+ * the historical calculation, kept apart. Refreshes every minute while visible.
  */
-export const useSlotLotteryReport = (casinoId: string | null, from: string, toExclusive: string, enabled = true) =>
+export const useLotteryWeekReport = (
+  casinoId: string | null, kind: LotteryKind, from: string, toExclusive: string, enabled = true,
+) =>
   useQuery({
-    // Excludes persisted v1 reports that did not contain source-quality checks.
-    queryKey: ["slot-lottery-report", 2, casinoId, from, toExclusive],
+    queryKey: [REPORT_KEY, LOTTERY_CONTRACT_VERSION, casinoId, kind, from, toExclusive],
     enabled: !!casinoId && enabled,
-    queryFn: async (): Promise<SlotLotteryReport> => {
-      const { data, error } = await supabase.rpc("slot_lottery_report", {
-        _casino_id: casinoId!,
-        _from: from,
-        _to: toExclusive,
+    queryFn: async (): Promise<LedgerReport> => {
+      const { data, error } = await supabase.rpc("lottery_week_report", {
+        _casino_id: casinoId!, _kind: kind, _from: from, _to: toExclusive,
       });
       if (error) throw error;
-      return parseSlotReport(data, { casinoId: casinoId!, from, toExclusive });
+      return parseLedgerReport(data, { casinoId: casinoId!, kind, from, toExclusive });
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,
