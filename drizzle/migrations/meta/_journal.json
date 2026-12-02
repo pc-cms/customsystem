@@ -344,6 +344,13 @@
       "when": 1796038044952,
       "tag": "0048_manager_day_ranking_drop",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796220383419,
+      "tag": "0049_wallet_usd_rate_from_office_rates",
+      "breakpoints": true
     }
   ]
 }

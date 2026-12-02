@@ -8,3 +8,4 @@
 - fin_month_opening.basic_float_override_tzs, when set, replaces the wallet-sum Opening Basic Float in fin_balance_snapshot for whole-month windows; wallets stay untouched so Variance shows the gap.
 
 - Manager Ranking (Dashboard TV, Boss/Super Admin): locked fin_day_closing days credited to rota N/M managers via RPC manager_day_ranking; split logic lives in src/lib/manager-ranking.ts so it stays testable.
+- USD→TZS for finance balances (fin_balance_snapshot_base, fin_close_month, finance_hub_wallet_snapshot, fin_wallet_autocount) comes from fin_daily_rates on/before the period end; shift exchange_rates are only a fallback — Office Rates are the casino's authoritative rate.

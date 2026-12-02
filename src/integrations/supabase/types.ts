@@ -29,6 +29,7 @@ export type Database = {
           taken_at: string
           with_check: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id: string
           cmd?: string | null
@@ -71,6 +72,7 @@ export type Database = {
           used_at: string | null
           used_hostname: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           casino_slug: string
@@ -118,6 +120,7 @@ export type Database = {
           state: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ace_player_id?: string | null
           active_credit?: number | null
@@ -177,6 +180,7 @@ export type Database = {
           rows_data: Json | null
           source_key: string
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           captured_at?: string
@@ -236,6 +240,7 @@ export type Database = {
           updated_at: string
           win_cashdesk: number
         }
+        ComputedFields: never
         Insert: {
           active_credits?: number | null
           apply_error?: string | null
@@ -298,12 +303,13 @@ export type Database = {
           fields_filled: string[]
           id: string
           location_code: string
-          payload: Json
+          payload: NonNullable<Json>
           period_id: number
           period_label: string | null
           row_created: boolean
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id?: string | null
@@ -311,7 +317,7 @@ export type Database = {
           fields_filled?: string[]
           id?: string
           location_code: string
-          payload?: Json
+          payload?: NonNullable<Json>
           period_id: number
           period_label?: string | null
           row_created?: boolean
@@ -324,7 +330,7 @@ export type Database = {
           fields_filled?: string[]
           id?: string
           location_code?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           period_id?: number
           period_label?: string | null
           row_created?: boolean
@@ -352,6 +358,7 @@ export type Database = {
           location_code: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           created_at?: string
@@ -398,6 +405,7 @@ export type Database = {
           rows_data: Json | null
           source_key: string
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           captured_at?: string
@@ -449,6 +457,7 @@ export type Database = {
           raw_data: Json | null
           source_key: string | null
         }
+        ComputedFields: never
         Insert: {
           ace_player_id?: string | null
           amount?: number | null
@@ -513,6 +522,7 @@ export type Database = {
           raw_data: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -585,6 +595,7 @@ export type Database = {
           raw_data: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -653,6 +664,7 @@ export type Database = {
           source_key: string
           tx_type: string
         }
+        ComputedFields: never
         Insert: {
           ace_player_id?: string | null
           amount?: number | null
@@ -704,16 +716,17 @@ export type Database = {
           casino_id: string
           category: Database["public"]["Enums"]["log_category"]
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           operator_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           casino_id: string
           category: Database["public"]["Enums"]["log_category"]
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           operator_id: string
         }
@@ -722,7 +735,7 @@ export type Database = {
           casino_id?: string
           category?: Database["public"]["Enums"]["log_category"]
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           operator_id?: string
         }
@@ -742,16 +755,17 @@ export type Database = {
           casino_id: string
           category: Database["public"]["Enums"]["log_category"]
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           operator_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           casino_id: string
           category: Database["public"]["Enums"]["log_category"]
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           operator_id: string
         }
@@ -760,7 +774,7 @@ export type Database = {
           casino_id?: string
           category?: Database["public"]["Enums"]["log_category"]
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           operator_id?: string
         }
@@ -778,6 +792,7 @@ export type Database = {
           ref_id: string | null
           ref_type: string | null
         }
+        ComputedFields: never
         Insert: {
           am_user_id: string
           casino_id: string
@@ -818,6 +833,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           am_user_id: string
           balance?: number
@@ -853,6 +869,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -895,6 +912,7 @@ export type Database = {
           recorded_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -956,6 +974,7 @@ export type Database = {
           receipt_no: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approval_code?: string
@@ -1038,6 +1057,7 @@ export type Database = {
           wallet_tx_id: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           amount_tzs?: number | null
@@ -1143,45 +1163,46 @@ export type Database = {
       }
       box_config: {
         Row: {
-          branding: Json
+          branding: NonNullable<Json>
           casino_name: string | null
           casino_slug: string | null
-          cloud_link: Json
+          cloud_link: NonNullable<Json>
           created_at: string
           id: string
           is_setup_complete: boolean
-          network: Json
+          network: NonNullable<Json>
           node_id: string
           peer_mode: string
-          tailscale: Json
+          tailscale: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          branding?: Json
+          branding?: NonNullable<Json>
           casino_name?: string | null
           casino_slug?: string | null
-          cloud_link?: Json
+          cloud_link?: NonNullable<Json>
           created_at?: string
           id?: string
           is_setup_complete?: boolean
-          network?: Json
+          network?: NonNullable<Json>
           node_id: string
           peer_mode?: string
-          tailscale?: Json
+          tailscale?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
-          branding?: Json
+          branding?: NonNullable<Json>
           casino_name?: string | null
           casino_slug?: string | null
-          cloud_link?: Json
+          cloud_link?: NonNullable<Json>
           created_at?: string
           id?: string
           is_setup_complete?: boolean
-          network?: Json
+          network?: NonNullable<Json>
           node_id?: string
           peer_mode?: string
-          tailscale?: Json
+          tailscale?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -1201,6 +1222,7 @@ export type Database = {
           restricted_days: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string
           challenge_nonce?: string | null
@@ -1247,6 +1269,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -1317,6 +1340,7 @@ export type Database = {
           operator_id: string
           time_slot: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           breaklist_id?: string | null
@@ -1394,6 +1418,7 @@ export type Database = {
           operator_id: string
           time_slot: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           breaklist_id?: string | null
@@ -1434,8 +1459,9 @@ export type Database = {
           closed_by: string | null
           closed_method: string
           id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -1443,7 +1469,7 @@ export type Database = {
           closed_by?: string | null
           closed_method: string
           id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
         }
         Update: {
           business_date?: string
@@ -1452,7 +1478,7 @@ export type Database = {
           closed_by?: string | null
           closed_method?: string
           id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1477,6 +1503,7 @@ export type Database = {
           opening_card_count: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cage_slots_shift_id: string
           card_balance_effect_tzs?: number | null
@@ -1525,18 +1552,19 @@ export type Database = {
           count_type: Database["public"]["Enums"]["cage_slots_count_type"]
           counted_by: string
           created_at: string
-          denominations: Json
+          denominations: NonNullable<Json>
           id: string
           note: string | null
           total_tzs: number
         }
+        ComputedFields: never
         Insert: {
           cage_slots_shift_id: string
           casino_id: string
           count_type: Database["public"]["Enums"]["cage_slots_count_type"]
           counted_by: string
           created_at?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           id?: string
           note?: string | null
           total_tzs?: number
@@ -1547,7 +1575,7 @@ export type Database = {
           count_type?: Database["public"]["Enums"]["cage_slots_count_type"]
           counted_by?: string
           created_at?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           id?: string
           note?: string | null
           total_tzs?: number
@@ -1585,6 +1613,7 @@ export type Database = {
           total_tzs: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cage_slots_shift_id: string
           casino_id: string
@@ -1642,6 +1671,7 @@ export type Database = {
           created_by: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           cage_slots_shift_id: string
           casino_id: string
@@ -1687,6 +1717,7 @@ export type Database = {
           rate_to_tzs: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cage_slots_shift_id: string
           casino_id: string
@@ -1731,6 +1762,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           card_deposit_value_tzs?: number
           casino_id: string
@@ -1770,9 +1802,9 @@ export type Database = {
           cashier_name: string | null
           cashier_note: string | null
           cashless_final: number
-          cashless_final_providers: Json
-          cashless_in_providers: Json
-          cashless_out_providers: Json
+          cashless_final_providers: NonNullable<Json>
+          cashless_in_providers: NonNullable<Json>
+          cashless_out_providers: NonNullable<Json>
           casino_id: string
           client_uuid: string | null
           closed_at: string | null
@@ -1798,7 +1830,9 @@ export type Database = {
           system_shift_result: number | null
           taxable_winnings: number
           updated_at: string
+          compute_slots_shift_balance_from_row: Json | null
         }
+        ComputedFields: "compute_slots_shift_balance_from_row"
         Insert: {
           ace_fills?: number
           actual_cage_result?: number | null
@@ -1811,9 +1845,9 @@ export type Database = {
           cashier_name?: string | null
           cashier_note?: string | null
           cashless_final?: number
-          cashless_final_providers?: Json
-          cashless_in_providers?: Json
-          cashless_out_providers?: Json
+          cashless_final_providers?: NonNullable<Json>
+          cashless_in_providers?: NonNullable<Json>
+          cashless_out_providers?: NonNullable<Json>
           casino_id: string
           client_uuid?: string | null
           closed_at?: string | null
@@ -1852,9 +1886,9 @@ export type Database = {
           cashier_name?: string | null
           cashier_note?: string | null
           cashless_final?: number
-          cashless_final_providers?: Json
-          cashless_in_providers?: Json
-          cashless_out_providers?: Json
+          cashless_final_providers?: NonNullable<Json>
+          cashless_in_providers?: NonNullable<Json>
+          cashless_out_providers?: NonNullable<Json>
           casino_id?: string
           client_uuid?: string | null
           closed_at?: string | null
@@ -1909,6 +1943,7 @@ export type Database = {
           note: string
           operator_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           bucket?: string
@@ -1952,6 +1987,7 @@ export type Database = {
           operator_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           bucket: string
@@ -2004,6 +2040,7 @@ export type Database = {
           requires_approval: boolean
           transfer_type: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approved_at?: string | null
@@ -2088,6 +2125,7 @@ export type Database = {
           table_id: string | null
           transfer_type: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approved_at?: string | null
@@ -2162,7 +2200,7 @@ export type Database = {
           counted_by: string
           created_at: string
           currency: string
-          denominations: Json
+          denominations: NonNullable<Json>
           discrepancy: number
           exchange_rate: number
           expected_balance: number
@@ -2174,13 +2212,14 @@ export type Database = {
           wallet_id: string | null
           wallet_type: Database["public"]["Enums"]["wallet_type"]
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           casino_id: string
           counted_by: string
           created_at?: string
           currency?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           discrepancy?: number
           exchange_rate?: number
           expected_balance?: number
@@ -2198,7 +2237,7 @@ export type Database = {
           counted_by?: string
           created_at?: string
           currency?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           discrepancy?: number
           exchange_rate?: number
           expected_balance?: number
@@ -2234,18 +2273,19 @@ export type Database = {
           counted_by: string
           created_at: string
           currency: string
-          denominations: Json
+          denominations: NonNullable<Json>
           id: string
           shift_id: string
           total: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           count_type: string
           counted_by: string
           created_at?: string
           currency?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           id?: string
           shift_id: string
           total?: number
@@ -2256,7 +2296,7 @@ export type Database = {
           counted_by?: string
           created_at?: string
           currency?: string
-          denominations?: Json
+          denominations?: NonNullable<Json>
           id?: string
           shift_id?: string
           total?: number
@@ -2300,6 +2340,7 @@ export type Database = {
           source_module: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           approved_at?: string | null
@@ -2380,29 +2421,30 @@ export type Database = {
           casino_id: string
           created_at: string
           expires_at: string
-          features: Json
+          features: NonNullable<Json>
           id: string
           issued_at: string
           license_id: string
           notes: string | null
           package_code: string
-          payload: Json
+          payload: NonNullable<Json>
           signature: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           activated_at?: string
           activated_by?: string | null
           casino_id: string
           created_at?: string
           expires_at: string
-          features?: Json
+          features?: NonNullable<Json>
           id?: string
           issued_at: string
           license_id: string
           notes?: string | null
           package_code: string
-          payload: Json
+          payload: NonNullable<Json>
           signature: string
           updated_at?: string
         }
@@ -2412,13 +2454,13 @@ export type Database = {
           casino_id?: string
           created_at?: string
           expires_at?: string
-          features?: Json
+          features?: NonNullable<Json>
           id?: string
           issued_at?: string
           license_id?: string
           notes?: string | null
           package_code?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           signature?: string
           updated_at?: string
         }
@@ -2447,12 +2489,13 @@ export type Database = {
           is_active: boolean
           max_tables: number | null
           max_users: number | null
-          modules: Json
+          modules: NonNullable<Json>
           name: string
           price_usd: number | null
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -2460,7 +2503,7 @@ export type Database = {
           is_active?: boolean
           max_tables?: number | null
           max_users?: number | null
-          modules?: Json
+          modules?: NonNullable<Json>
           name: string
           price_usd?: number | null
           sort_order?: number
@@ -2473,7 +2516,7 @@ export type Database = {
           is_active?: boolean
           max_tables?: number | null
           max_users?: number | null
-          modules?: Json
+          modules?: NonNullable<Json>
           name?: string
           price_usd?: number | null
           sort_order?: number
@@ -2491,6 +2534,7 @@ export type Database = {
           node_id: string | null
           role: Database["public"]["Enums"]["casino_server_role"]
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -2518,15 +2562,16 @@ export type Database = {
           key: string
           updated_at: string
           updated_by: string | null
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
           key: string
           updated_at?: string
           updated_by?: string | null
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           casino_id?: string
@@ -2534,7 +2579,7 @@ export type Database = {
           key?: string
           updated_at?: string
           updated_by?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -2557,6 +2602,7 @@ export type Database = {
           player_id: string
           position: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           checked_in_at?: string
@@ -2612,6 +2658,7 @@ export type Database = {
           player_id: string
           position: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           checked_in_at?: string
@@ -2666,7 +2713,7 @@ export type Database = {
           shift_end: string
           shift_end_pending: string | null
           shift_end_pending_from: string | null
-          shift_matrix: Json
+          shift_matrix: NonNullable<Json>
           shift_start: string
           short_name: string | null
           slug: string | null
@@ -2679,6 +2726,7 @@ export type Database = {
           verification_bonus_lifetime_days: number
           winnings_tax_rate: number
         }
+        ComputedFields: never
         Insert: {
           apple_touch_icon_url?: string | null
           background_color?: string | null
@@ -2710,7 +2758,7 @@ export type Database = {
           shift_end?: string
           shift_end_pending?: string | null
           shift_end_pending_from?: string | null
-          shift_matrix?: Json
+          shift_matrix?: NonNullable<Json>
           shift_start?: string
           short_name?: string | null
           slug?: string | null
@@ -2754,7 +2802,7 @@ export type Database = {
           shift_end?: string
           shift_end_pending?: string | null
           shift_end_pending_from?: string | null
-          shift_matrix?: Json
+          shift_matrix?: NonNullable<Json>
           shift_start?: string
           short_name?: string | null
           slug?: string | null
@@ -2784,6 +2832,7 @@ export type Database = {
           subject_type: string
           table_id: string | null
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -2859,6 +2908,7 @@ export type Database = {
           location_id: string | null
           location_type: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           denomination: number
@@ -2899,6 +2949,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           bg_color: string
           casino_id: string
@@ -2945,6 +2996,7 @@ export type Database = {
           quantity_added: number
           reason: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -2983,6 +3035,7 @@ export type Database = {
           initial_quantity: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -3022,6 +3075,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           denomination: number
@@ -3073,6 +3127,7 @@ export type Database = {
           miss: number | null
           recorded_by: string
         }
+        ComputedFields: never
         Insert: {
           actual_quantity?: number
           casino_id: string
@@ -3133,6 +3188,7 @@ export type Database = {
           shift_id: string
           table_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           business_date?: string | null
@@ -3183,6 +3239,7 @@ export type Database = {
           table_id: string
           total_bet: number
         }
+        ComputedFields: never
         Insert: {
           avg_bet?: number
           bet_changed_at?: string | null
@@ -3260,6 +3317,7 @@ export type Database = {
           table_id: string
           total_bet: number
         }
+        ComputedFields: never
         Insert: {
           avg_bet?: number
           bet_changed_at?: string | null
@@ -3304,6 +3362,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -3367,6 +3426,7 @@ export type Database = {
           wallet_auto: boolean
           wallet_id: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -3378,7 +3438,7 @@ export type Database = {
           created_at?: string
           currency?: string
           denomination?: number | null
-          final_amount?: number | null
+          final_amount?: never
           final_balance?: number | null
           id?: string
           inbox_id: string
@@ -3408,7 +3468,7 @@ export type Database = {
           created_at?: string
           currency?: string
           denomination?: number | null
-          final_amount?: number | null
+          final_amount?: never
           final_balance?: number | null
           id?: string
           inbox_id?: string
@@ -3453,7 +3513,7 @@ export type Database = {
       }
       cloud_clone_reports: {
         Row: {
-          checks: Json
+          checks: NonNullable<Json>
           created_at: string
           id: string
           node_id: string
@@ -3462,8 +3522,9 @@ export type Database = {
           regressions: number
           upload_id: string
         }
+        ComputedFields: never
         Insert: {
-          checks?: Json
+          checks?: NonNullable<Json>
           created_at?: string
           id?: string
           node_id: string
@@ -3473,7 +3534,7 @@ export type Database = {
           upload_id: string
         }
         Update: {
-          checks?: Json
+          checks?: NonNullable<Json>
           created_at?: string
           id?: string
           node_id?: string
@@ -3499,22 +3560,23 @@ export type Database = {
           created_at: string
           id: string
           node_id: string
-          notes: Json
-          rows_by_table: Json
+          notes: NonNullable<Json>
+          rows_by_table: NonNullable<Json>
           sha256: string
           size_bytes: number
           status: string
           storage_path: string | null
           uploaded_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           chunk_count: number
           created_at?: string
           id?: string
           node_id: string
-          notes?: Json
-          rows_by_table?: Json
+          notes?: NonNullable<Json>
+          rows_by_table?: NonNullable<Json>
           sha256: string
           size_bytes: number
           status?: string
@@ -3527,8 +3589,8 @@ export type Database = {
           created_at?: string
           id?: string
           node_id?: string
-          notes?: Json
-          rows_by_table?: Json
+          notes?: NonNullable<Json>
+          rows_by_table?: NonNullable<Json>
           sha256?: string
           size_bytes?: number
           status?: string
@@ -3552,6 +3614,7 @@ export type Database = {
           sync_secret: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           cloud_url?: string | null
@@ -3590,6 +3653,7 @@ export type Database = {
           totp_secret_enc: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           club_account_id: string
           created_at?: string
@@ -3623,6 +3687,7 @@ export type Database = {
           player_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -3666,6 +3731,7 @@ export type Database = {
           set_at: string
           set_by: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           daily_cap_credits?: number
@@ -3704,6 +3770,7 @@ export type Database = {
           phone: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           code_hash: string
@@ -3738,6 +3805,7 @@ export type Database = {
           source_url: string | null
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           company?: string | null
           contact: string
@@ -3775,6 +3843,7 @@ export type Database = {
           job_name: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           details?: Json | null
@@ -3810,6 +3879,7 @@ export type Database = {
           target_node_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           completed_at?: string | null
@@ -3863,6 +3933,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -3908,6 +3979,7 @@ export type Database = {
           row_id: string
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -3935,6 +4007,7 @@ export type Database = {
           id: string
           is_primary: boolean
         }
+        ComputedFields: never
         Insert: {
           account_number?: string
           bank_code?: string
@@ -3973,6 +4046,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           employee_id: string
@@ -4008,6 +4082,7 @@ export type Database = {
           is_pit_boss: boolean
           position: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dealer_category?: string | null
@@ -4087,6 +4162,7 @@ export type Database = {
           uniform_issued: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           annual_leave_earned?: number
           annual_leave_sold?: number
@@ -4203,6 +4279,7 @@ export type Database = {
           id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string
           duration_ms?: number | null
@@ -4236,6 +4313,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           casino_id: string
@@ -4313,6 +4391,7 @@ export type Database = {
           voided_by: string | null
           wallet_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_tzs?: number | null
@@ -4454,6 +4533,7 @@ export type Database = {
           entity_table: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
@@ -4490,6 +4570,7 @@ export type Database = {
           id: string
           meta: Json | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string | null
@@ -4535,6 +4616,7 @@ export type Database = {
           uploaded_by: string | null
           wallet_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           closing_balance?: number | null
@@ -4624,6 +4706,7 @@ export type Database = {
           wallet_id: string
           wallet_tx_id: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id: string
           casino_id: string
@@ -4768,6 +4851,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -4829,6 +4913,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bucket?: string
           created_at?: string
@@ -4874,6 +4959,7 @@ export type Database = {
           created_by: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           alias_norm: string
           alias_original: string
@@ -4912,6 +4998,7 @@ export type Database = {
           set_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -4949,16 +5036,17 @@ export type Database = {
           business_date: string
           casino_id: string
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           id: string
           recorded_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           recorded_by?: string | null
           updated_at?: string
@@ -4967,7 +5055,7 @@ export type Database = {
           business_date?: string
           casino_id?: string
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           recorded_by?: string | null
           updated_at?: string
@@ -4995,7 +5083,7 @@ export type Database = {
           created_at: string
           drop_slots: number
           id: string
-          income_lines: Json
+          income_lines: NonNullable<Json>
           locked_at: string | null
           net_win: number
           notes: string | null
@@ -5005,6 +5093,7 @@ export type Database = {
           updated_at: string
           variance_note: string | null
         }
+        ComputedFields: never
         Insert: {
           ace_provisional?: boolean
           business_date: string
@@ -5017,7 +5106,7 @@ export type Database = {
           created_at?: string
           drop_slots?: number
           id?: string
-          income_lines?: Json
+          income_lines?: NonNullable<Json>
           locked_at?: string | null
           net_win?: number
           notes?: string | null
@@ -5039,7 +5128,7 @@ export type Database = {
           created_at?: string
           drop_slots?: number
           id?: string
-          income_lines?: Json
+          income_lines?: NonNullable<Json>
           locked_at?: string | null
           net_win?: number
           notes?: string | null
@@ -5069,11 +5158,12 @@ export type Database = {
           id: string
           imported_by: string
           mapping: Json | null
-          raw_data: Json
+          raw_data: NonNullable<Json>
           rows_imported: number | null
           status: string
           target_kind: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string | null
           casino_id: string
@@ -5083,7 +5173,7 @@ export type Database = {
           id?: string
           imported_by: string
           mapping?: Json | null
-          raw_data: Json
+          raw_data: NonNullable<Json>
           rows_imported?: number | null
           status?: string
           target_kind: string
@@ -5097,7 +5187,7 @@ export type Database = {
           id?: string
           imported_by?: string
           mapping?: Json | null
-          raw_data?: Json
+          raw_data?: NonNullable<Json>
           rows_imported?: number | null
           status?: string
           target_kind?: string
@@ -5126,6 +5216,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           casino_id: string
@@ -5194,6 +5285,7 @@ export type Database = {
           to_wallet_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           accepted_by?: string | null
@@ -5337,6 +5429,7 @@ export type Database = {
           tips_tables: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bank_account?: number
           bank_account_usd?: number | null
@@ -5439,6 +5532,7 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_tzs?: number
@@ -5532,6 +5626,7 @@ export type Database = {
           wallet_id: string | null
           wallet_tx_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_tzs?: number
@@ -5622,6 +5717,7 @@ export type Database = {
           label: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -5648,6 +5744,7 @@ export type Database = {
           reason: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -5699,6 +5796,7 @@ export type Database = {
           voided_at: string | null
           voided_by: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -5771,27 +5869,28 @@ export type Database = {
           casino_id: string
           closed_at: string
           closed_by: string
-          collection_details: Json
+          collection_details: NonNullable<Json>
           collection_total_tzs: number
           collection_total_usd: number
           created_at: string
           id: string
           month: number
-          new_float_details: Json
+          new_float_details: NonNullable<Json>
           note: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           closed_at?: string
           closed_by: string
-          collection_details?: Json
+          collection_details?: NonNullable<Json>
           collection_total_tzs?: number
           collection_total_usd?: number
           created_at?: string
           id?: string
           month: number
-          new_float_details?: Json
+          new_float_details?: NonNullable<Json>
           note?: string | null
           year: number
         }
@@ -5799,13 +5898,13 @@ export type Database = {
           casino_id?: string
           closed_at?: string
           closed_by?: string
-          collection_details?: Json
+          collection_details?: NonNullable<Json>
           collection_total_tzs?: number
           collection_total_usd?: number
           created_at?: string
           id?: string
           month?: number
-          new_float_details?: Json
+          new_float_details?: NonNullable<Json>
           note?: string | null
           year?: number
         }
@@ -5829,6 +5928,7 @@ export type Database = {
           updated_by: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           amount_tzs?: number
           casino_id: string
@@ -5869,9 +5969,10 @@ export type Database = {
           opened_by: string
           opening_float_tzs: number
           updated_at: string
-          wallet_balances: Json
+          wallet_balances: NonNullable<Json>
           year: number
         }
+        ComputedFields: never
         Insert: {
           basic_float_override_tzs?: number | null
           casino_id: string
@@ -5883,7 +5984,7 @@ export type Database = {
           opened_by: string
           opening_float_tzs?: number
           updated_at?: string
-          wallet_balances?: Json
+          wallet_balances?: NonNullable<Json>
           year: number
         }
         Update: {
@@ -5897,7 +5998,7 @@ export type Database = {
           opened_by?: string
           opening_float_tzs?: number
           updated_at?: string
-          wallet_balances?: Json
+          wallet_balances?: NonNullable<Json>
           year?: number
         }
         Relationships: [
@@ -5918,11 +6019,12 @@ export type Database = {
           created_at: string
           id: string
           month: number
-          payload: Json
+          payload: NonNullable<Json>
           reopened_at: string | null
           reopened_by: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           closed_at?: string
@@ -5930,7 +6032,7 @@ export type Database = {
           created_at?: string
           id?: string
           month: number
-          payload: Json
+          payload: NonNullable<Json>
           reopened_at?: string | null
           reopened_by?: string | null
           year: number
@@ -5942,7 +6044,7 @@ export type Database = {
           created_at?: string
           id?: string
           month?: number
-          payload?: Json
+          payload?: NonNullable<Json>
           reopened_at?: string | null
           reopened_by?: string | null
           year?: number
@@ -5972,6 +6074,7 @@ export type Database = {
           tips_total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bank_tzs?: number
           bank_usd?: number
@@ -6028,6 +6131,7 @@ export type Database = {
           wallet_id: string
           wallet_tx_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           business_date: string
@@ -6118,6 +6222,7 @@ export type Database = {
           started_on: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bank?: number
           cage_casino?: number
@@ -6154,6 +6259,7 @@ export type Database = {
           updated_at: string
           wallet_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           casino_id: string
@@ -6218,6 +6324,7 @@ export type Database = {
           reversal_of: string | null
           wallet_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           amount_tzs: number
@@ -6311,6 +6418,7 @@ export type Database = {
           updated_at: string
           wallet_group: string | null
         }
+        ComputedFields: never
         Insert: {
           canonical_code?: string | null
           casino_id: string
@@ -6373,6 +6481,7 @@ export type Database = {
           rows_returned: number | null
           since_cursor: string | null
         }
+        ComputedFields: never
         Insert: {
           client_id?: string | null
           created_at?: string
@@ -6412,6 +6521,7 @@ export type Database = {
           token_sha256: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -6439,6 +6549,7 @@ export type Database = {
           id: boolean
           last_kick_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           last_kick_at?: string
@@ -6463,6 +6574,7 @@ export type Database = {
           source_table: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -6500,12 +6612,13 @@ export type Database = {
           error_count: number
           id: string
           kind: string
-          payload: Json
+          payload: NonNullable<Json>
           runbook_id: string | null
           status: string
           target_node_ids: string[]
           total_count: number
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -6514,7 +6627,7 @@ export type Database = {
           error_count?: number
           id?: string
           kind: string
-          payload?: Json
+          payload?: NonNullable<Json>
           runbook_id?: string | null
           status?: string
           target_node_ids?: string[]
@@ -6528,7 +6641,7 @@ export type Database = {
           error_count?: number
           id?: string
           kind?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           runbook_id?: string | null
           status?: string
           target_node_ids?: string[]
@@ -6553,11 +6666,12 @@ export type Database = {
           issued_by: string | null
           kind: string
           node_id: string
-          payload: Json
+          payload: NonNullable<Json>
           result_text: string | null
           runbook_id: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           bulk_op_id?: string | null
           completed_at?: string | null
@@ -6566,7 +6680,7 @@ export type Database = {
           issued_by?: string | null
           kind: string
           node_id: string
-          payload?: Json
+          payload?: NonNullable<Json>
           result_text?: string | null
           runbook_id?: string | null
           status?: string
@@ -6579,7 +6693,7 @@ export type Database = {
           issued_by?: string | null
           kind?: string
           node_id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           result_text?: string | null
           runbook_id?: string | null
           status?: string
@@ -6601,12 +6715,13 @@ export type Database = {
           license_mode: string | null
           local_ip: unknown
           node_id: string
-          notes: Json
+          notes: NonNullable<Json>
           public_ip: unknown
           ram_used_pct: number | null
           tailscale_ip: unknown
           uptime_seconds: number | null
         }
+        ComputedFields: never
         Insert: {
           auto_rollback_at?: string | null
           auto_rollback_reason?: string | null
@@ -6621,7 +6736,7 @@ export type Database = {
           license_mode?: string | null
           local_ip?: unknown
           node_id: string
-          notes?: Json
+          notes?: NonNullable<Json>
           public_ip?: unknown
           ram_used_pct?: number | null
           tailscale_ip?: unknown
@@ -6641,7 +6756,7 @@ export type Database = {
           license_mode?: string | null
           local_ip?: unknown
           node_id?: string
-          notes?: Json
+          notes?: NonNullable<Json>
           public_ip?: unknown
           ram_used_pct?: number | null
           tailscale_ip?: unknown
@@ -6665,13 +6780,14 @@ export type Database = {
           category: string | null
           id: string
           local_incident_id: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           node_id: string
           occurred_at: string
           received_at: string
           severity: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           acknowledged_by?: string | null
@@ -6679,7 +6795,7 @@ export type Database = {
           category?: string | null
           id?: string
           local_incident_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           node_id: string
           occurred_at?: string
           received_at?: string
@@ -6693,7 +6809,7 @@ export type Database = {
           category?: string | null
           id?: string
           local_incident_id?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           node_id?: string
           occurred_at?: string
           received_at?: string
@@ -6714,6 +6830,7 @@ export type Database = {
           sql_text: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -6753,6 +6870,7 @@ export type Database = {
           name: string
           status: Database["public"]["Enums"]["table_status"]
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           closing_chips?: Json | null
@@ -6799,6 +6917,7 @@ export type Database = {
           left_at: string | null
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           group_id: string
           id?: string
@@ -6843,6 +6962,7 @@ export type Database = {
           casino_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           casino_id: string
@@ -6874,6 +6994,7 @@ export type Database = {
           ref_id: string | null
           ref_type: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -6927,6 +7048,7 @@ export type Database = {
           table_name: string | null
           violation_type: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           casino_id: string
@@ -6984,15 +7106,16 @@ export type Database = {
       incidents_audit: {
         Row: {
           casino_id: string
-          changes: Json
+          changes: NonNullable<Json>
           edited_at: string
           edited_by: string | null
           id: string
           incident_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
-          changes: Json
+          changes: NonNullable<Json>
           edited_at?: string
           edited_by?: string | null
           id?: string
@@ -7000,7 +7123,7 @@ export type Database = {
         }
         Update: {
           casino_id?: string
-          changes?: Json
+          changes?: NonNullable<Json>
           edited_at?: string
           edited_by?: string | null
           id?: string
@@ -7034,6 +7157,7 @@ export type Database = {
           tables_total: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -7084,6 +7208,7 @@ export type Database = {
           status: Database["public"]["Enums"]["kyc_review_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ai_result?: Json | null
           am_decision_at?: string | null
@@ -7146,6 +7271,7 @@ export type Database = {
           reason: string | null
           seq: number
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -7195,6 +7321,7 @@ export type Database = {
           ticket_price_credits: number
           total_tickets_cap: number | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           closed_at?: string | null
@@ -7247,6 +7374,7 @@ export type Database = {
           purchased_via: string
           ticket_number: number
         }
+        ComputedFields: never
         Insert: {
           id?: string
           lottery_id: string
@@ -7299,6 +7427,7 @@ export type Database = {
           updated_at: string
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date: string
@@ -7337,6 +7466,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -7368,6 +7498,7 @@ export type Database = {
           source: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           city_casino_id?: string | null
           created_at?: string
@@ -7416,6 +7547,7 @@ export type Database = {
           slot_index: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           block: string
           casino_id?: string | null
@@ -7465,6 +7597,7 @@ export type Database = {
           start_date: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -7505,6 +7638,7 @@ export type Database = {
           id: string
           player_ids: string[]
         }
+        ComputedFields: never
         Insert: {
           dismissed_at?: string
           dismissed_by?: string | null
@@ -7534,6 +7668,7 @@ export type Database = {
           updated_at: string
           write_freeze: boolean
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           freeze_started_at?: string | null
@@ -7562,7 +7697,7 @@ export type Database = {
       }
       miss_chips_opening: {
         Row: {
-          by_denom: Json
+          by_denom: NonNullable<Json>
           casino_id: string
           created_at: string
           id: string
@@ -7570,8 +7705,9 @@ export type Database = {
           note: string | null
           total_tzs: number
         }
+        ComputedFields: never
         Insert: {
-          by_denom?: Json
+          by_denom?: NonNullable<Json>
           casino_id: string
           created_at?: string
           id?: string
@@ -7580,7 +7716,7 @@ export type Database = {
           total_tzs?: number
         }
         Update: {
-          by_denom?: Json
+          by_denom?: NonNullable<Json>
           casino_id?: string
           created_at?: string
           id?: string
@@ -7609,6 +7745,7 @@ export type Database = {
           period_start: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bonus_points?: number
           casino_id: string
@@ -7659,6 +7796,7 @@ export type Database = {
           pool_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           calculated_at?: string | null
           calculated_by?: string | null
@@ -7705,6 +7843,7 @@ export type Database = {
           status: string
           target_node_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           completed_at?: string | null
@@ -7740,6 +7879,7 @@ export type Database = {
           schema_version: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string
@@ -7771,6 +7911,7 @@ export type Database = {
           promoted_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           mode?: string
@@ -7807,6 +7948,7 @@ export type Database = {
           sql_hash: string
           version: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string
           channel_id: string
@@ -7854,6 +7996,7 @@ export type Database = {
           updated_at: string
           version: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           cf_tunnel_id?: string | null
@@ -7906,16 +8049,17 @@ export type Database = {
           actor_id: string | null
           casino_id: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           period_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
           casino_id: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           period_id?: string | null
         }
@@ -7924,7 +8068,7 @@ export type Database = {
           actor_id?: string | null
           casino_id?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           period_id?: string | null
         }
@@ -7984,6 +8128,7 @@ export type Database = {
           worked_days: number
           worked_hours: number
         }
+        ComputedFields: never
         Insert: {
           cash_shortage?: number
           casino_id: string
@@ -8110,6 +8255,7 @@ export type Database = {
           rate_pct: number
           upper_bound: number | null
         }
+        ComputedFields: never
         Insert: {
           base_tax?: number
           casino_id: string
@@ -8165,6 +8311,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           branch_label?: string | null
           casino_id: string
@@ -8240,6 +8387,7 @@ export type Database = {
           wcf_pct: number
           working_days: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -8300,6 +8448,7 @@ export type Database = {
           expires_at: string | null
           token: string
         }
+        ComputedFields: never
         Insert: {
           consumed_at?: string | null
           consumed_by_casino_id?: string | null
@@ -8339,6 +8488,7 @@ export type Database = {
           sync_secret: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           created_at?: string
@@ -8399,6 +8549,7 @@ export type Database = {
           system_info: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -8463,6 +8614,7 @@ export type Database = {
           created_at: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           author_name: string
@@ -8506,6 +8658,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           channel: string
@@ -8538,6 +8691,7 @@ export type Database = {
           id: string
           shift: Database["public"]["Enums"]["shift_type"]
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -8586,6 +8740,7 @@ export type Database = {
           player_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           card_number: string
           casino_id: string
@@ -8656,6 +8811,7 @@ export type Database = {
           player_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ace_name?: string | null
           ace_player_id: string
@@ -8721,6 +8877,7 @@ export type Database = {
           performed_by: string | null
           to_player_id: string | null
         }
+        ComputedFields: never
         Insert: {
           ace_player_id?: string | null
           action: string
@@ -8758,6 +8915,7 @@ export type Database = {
           player_id: string
           rfid_uid: string | null
         }
+        ComputedFields: never
         Insert: {
           card_number: string
           card_type?: Database["public"]["Enums"]["card_type"]
@@ -8807,6 +8965,7 @@ export type Database = {
           operator_id: string
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           business_date?: string
           casino_id: string
@@ -8867,6 +9026,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           birthday_card_sent_year?: number | null
           casino_id: string
@@ -8928,6 +9088,7 @@ export type Database = {
           player_id: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -8986,6 +9147,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           avg_bet_ar?: number | null
           avg_bet_bj?: number | null
@@ -9048,6 +9210,7 @@ export type Database = {
           updated_by: string | null
           zone: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -9099,6 +9262,7 @@ export type Database = {
           tx_count: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -9131,6 +9295,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -9157,55 +9322,56 @@ export type Database = {
       }
       player_merges: {
         Row: {
-          affected_counts: Json
+          affected_counts: NonNullable<Json>
           casino_id: string | null
           created_at: string
-          field_choices: Json
+          field_choices: NonNullable<Json>
           id: string
           loser_ids: string[]
-          loser_snapshots: Json
-          migrations: Json
+          loser_snapshots: NonNullable<Json>
+          migrations: NonNullable<Json>
           performed_at: string
           performed_by: string | null
           reason: string
           survivor_id: string
-          survivor_snapshot: Json
+          survivor_snapshot: NonNullable<Json>
           undone_at: string | null
           undone_by: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          affected_counts?: Json
+          affected_counts?: NonNullable<Json>
           casino_id?: string | null
           created_at?: string
-          field_choices?: Json
+          field_choices?: NonNullable<Json>
           id?: string
           loser_ids: string[]
-          loser_snapshots: Json
-          migrations?: Json
+          loser_snapshots: NonNullable<Json>
+          migrations?: NonNullable<Json>
           performed_at?: string
           performed_by?: string | null
           reason: string
           survivor_id: string
-          survivor_snapshot: Json
+          survivor_snapshot: NonNullable<Json>
           undone_at?: string | null
           undone_by?: string | null
           updated_at?: string
         }
         Update: {
-          affected_counts?: Json
+          affected_counts?: NonNullable<Json>
           casino_id?: string | null
           created_at?: string
-          field_choices?: Json
+          field_choices?: NonNullable<Json>
           id?: string
           loser_ids?: string[]
-          loser_snapshots?: Json
-          migrations?: Json
+          loser_snapshots?: NonNullable<Json>
+          migrations?: NonNullable<Json>
           performed_at?: string
           performed_by?: string | null
           reason?: string
           survivor_id?: string
-          survivor_snapshot?: Json
+          survivor_snapshot?: NonNullable<Json>
           undone_at?: string | null
           undone_by?: string | null
           updated_at?: string
@@ -9237,6 +9403,7 @@ export type Database = {
           note_type: string
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           content: string
@@ -9293,11 +9460,12 @@ export type Database = {
           table_id: string | null
           visit_id: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
           created_by?: string | null
-          duration_seconds?: number | null
+          duration_seconds?: never
           ended_at?: string | null
           id?: string
           player_id: string
@@ -9310,7 +9478,7 @@ export type Database = {
           casino_id?: string
           created_at?: string
           created_by?: string | null
-          duration_seconds?: number | null
+          duration_seconds?: never
           ended_at?: string | null
           id?: string
           player_id?: string
@@ -9366,6 +9534,7 @@ export type Database = {
           source: string
           tag: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -9429,6 +9598,7 @@ export type Database = {
           verified_by: string | null
           verified_source: string | null
         }
+        ComputedFields: never
         Insert: {
           am_reviewed_at?: string | null
           am_reviewed_by?: string | null
@@ -9437,7 +9607,7 @@ export type Database = {
           category?: Database["public"]["Enums"]["player_category"]
           created_at?: string
           first_name: string
-          full_name?: string | null
+          full_name?: never
           id?: string
           id_document_url?: string | null
           id_number?: string
@@ -9466,7 +9636,7 @@ export type Database = {
           category?: Database["public"]["Enums"]["player_category"]
           created_at?: string
           first_name?: string
-          full_name?: string | null
+          full_name?: never
           id?: string
           id_document_url?: string | null
           id_number?: string
@@ -9518,6 +9688,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           bar_output_mode?: string
           casino_id: string
@@ -9551,6 +9722,7 @@ export type Database = {
           reason: string
           tab_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_tzs: number
           casino_id: string
@@ -9599,6 +9771,7 @@ export type Database = {
           note: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -9647,6 +9820,7 @@ export type Database = {
           unit_cost_tzs_snapshot: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           casino_id?: string | null
@@ -9724,6 +9898,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -9766,6 +9941,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -9806,6 +9982,7 @@ export type Database = {
           stock_unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avg_cost_tzs?: number
           bottle_size_ml?: number | null
@@ -9863,6 +10040,7 @@ export type Database = {
           new_price_tzs: number
           old_price_tzs: number | null
         }
+        ComputedFields: never
         Insert: {
           changed_at?: string
           changed_by?: string | null
@@ -9903,6 +10081,7 @@ export type Database = {
           menu_item_id: string
           modifier_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -9962,6 +10141,7 @@ export type Database = {
           updated_at: string
           waste_percent: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -10048,6 +10228,7 @@ export type Database = {
           sort_order: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -10089,6 +10270,7 @@ export type Database = {
           terminal_user_id: string
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -10136,6 +10318,7 @@ export type Database = {
           price_tzs_delta_snapshot: number
           recipe_effects_snapshot: Json | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -10182,6 +10365,7 @@ export type Database = {
           qty: number
           unit_price_tzs: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -10260,6 +10444,7 @@ export type Database = {
           voided_reason: string | null
           waiter_user_id: string
         }
+        ComputedFields: never
         Insert: {
           auto_closed_at?: string | null
           business_date?: string | null
@@ -10364,6 +10549,7 @@ export type Database = {
           id: number
           terminal_user_id: string
         }
+        ComputedFields: never
         Insert: {
           at?: string
           casino_id: string
@@ -10394,6 +10580,7 @@ export type Database = {
           updated_at: string
           void_reason: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_tzs: number
           business_date: string
@@ -10465,6 +10652,7 @@ export type Database = {
           qty: number
           unit_cost_tzs: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -10520,6 +10708,7 @@ export type Database = {
           supplier: string | null
           total_tzs: number
         }
+        ComputedFields: never
         Insert: {
           bartender_user_id: string
           business_date?: string | null
@@ -10572,6 +10761,7 @@ export type Database = {
           updated_at: string
           waste_percent: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -10626,6 +10816,7 @@ export type Database = {
           sellable_item_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -10684,6 +10875,7 @@ export type Database = {
           waiter_user_id: string
           z_report: Json | null
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           casino_id: string
@@ -10745,6 +10937,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -10800,6 +10993,7 @@ export type Database = {
           variance_qty: number | null
           variance_value_tzs: number
         }
+        ComputedFields: never
         Insert: {
           count_id: string
           counted_qty: number
@@ -10808,7 +11002,7 @@ export type Database = {
           id?: string
           item_id: string
           unit_cost_tzs?: number
-          variance_qty?: number | null
+          variance_qty?: never
           variance_value_tzs?: number
         }
         Update: {
@@ -10819,7 +11013,7 @@ export type Database = {
           id?: string
           item_id?: string
           unit_cost_tzs?: number
-          variance_qty?: number | null
+          variance_qty?: never
           variance_value_tzs?: number
         }
         Relationships: [
@@ -10859,6 +11053,7 @@ export type Database = {
           shift_id: string | null
           total_variance_value_tzs: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           count_type: string
@@ -10917,6 +11112,7 @@ export type Database = {
           void_reason: string | null
           walkin_label: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date?: string | null
           casino_id: string
@@ -11028,6 +11224,7 @@ export type Database = {
           updated_at: string
           used_amount: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           active_from?: string | null
@@ -11087,6 +11284,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -11129,6 +11327,7 @@ export type Database = {
           spent_on: string
           vendor: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_tzs: number
           campaign_id: string
@@ -11172,6 +11371,7 @@ export type Database = {
           note: string | null
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           attributed_on?: string
           campaign_id: string
@@ -11217,6 +11417,7 @@ export type Database = {
           status: Database["public"]["Enums"]["promo_campaign_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           budget_tzs?: number
           campaign_type?: Database["public"]["Enums"]["promo_campaign_type"]
@@ -11256,6 +11457,7 @@ export type Database = {
           id: string
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           code_id: string
@@ -11319,6 +11521,7 @@ export type Database = {
           redeemed_at: string | null
           redeemed_by_player_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           assigned_player_id?: string | null
@@ -11420,6 +11623,7 @@ export type Database = {
           status: Database["public"]["Enums"]["promo_grant_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           casino_id: string
@@ -11487,19 +11691,20 @@ export type Database = {
           cashier_id: string | null
           casino_id: string
           created_at: string
-          grant_breakdown: Json
+          grant_breakdown: NonNullable<Json>
           id: string
           payout_type: string
           player_id: string
           shift_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           cage_id?: string | null
           cashier_id?: string | null
           casino_id: string
           created_at?: string
-          grant_breakdown: Json
+          grant_breakdown: NonNullable<Json>
           id?: string
           payout_type: string
           player_id: string
@@ -11511,7 +11716,7 @@ export type Database = {
           cashier_id?: string | null
           casino_id?: string
           created_at?: string
-          grant_breakdown?: Json
+          grant_breakdown?: NonNullable<Json>
           id?: string
           payout_type?: string
           player_id?: string
@@ -11554,6 +11759,7 @@ export type Database = {
           ref_id: string | null
           ref_type: string | null
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           created_at?: string
@@ -11611,12 +11817,13 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
-          payload: Json
+          payload: NonNullable<Json>
           report_type: string
           revision: number
           source_key: string
           superseded_at: string | null
         }
+        ComputedFields: never
         Insert: {
           as_of?: string | null
           business_date: string
@@ -11625,7 +11832,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
-          payload: Json
+          payload: NonNullable<Json>
           report_type: string
           revision?: number
           source_key: string
@@ -11639,7 +11846,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           report_type?: string
           revision?: number
           source_key?: string
@@ -11669,6 +11876,7 @@ export type Database = {
           total_duration_ms: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           bucket_at: string
           client_id: string
@@ -11703,6 +11911,7 @@ export type Database = {
           created_at: string
           role: Database["public"]["Enums"]["app_role"]
         }
+        ComputedFields: never
         Insert: {
           capability: string
           created_at?: string
@@ -11724,6 +11933,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           can_view?: boolean
           can_write?: boolean
@@ -11750,6 +11960,7 @@ export type Database = {
           month: string
           scope: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           locked_at?: string
@@ -11790,6 +12001,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           code: string
@@ -11838,15 +12050,15 @@ export type Database = {
           cash_flow_delta: number | null
           cash_result: number | null
           cashier_name: string | null
-          cashless_in_providers: Json
-          cashless_out_providers: Json
+          cashless_in_providers: NonNullable<Json>
+          cashless_out_providers: NonNullable<Json>
           casino_id: string
           closed_at: string | null
           closed_by: string | null
           closing_cash: Json | null
           closing_count: Json | null
           created_at: string
-          exchange_rates: Json
+          exchange_rates: NonNullable<Json>
           id: string
           manager_name: string | null
           miss_total: number | null
@@ -11857,7 +12069,9 @@ export type Database = {
           shift_result: number | null
           status: string
           tables_result: number | null
+          compute_shift_balance_from_row: Json | null
         }
+        ComputedFields: "compute_shift_balance_from_row"
         Insert: {
           adjustment_ref?: string | null
           balance?: number | null
@@ -11865,15 +12079,15 @@ export type Database = {
           cash_flow_delta?: number | null
           cash_result?: number | null
           cashier_name?: string | null
-          cashless_in_providers?: Json
-          cashless_out_providers?: Json
+          cashless_in_providers?: NonNullable<Json>
+          cashless_out_providers?: NonNullable<Json>
           casino_id: string
           closed_at?: string | null
           closed_by?: string | null
           closing_cash?: Json | null
           closing_count?: Json | null
           created_at?: string
-          exchange_rates?: Json
+          exchange_rates?: NonNullable<Json>
           id?: string
           manager_name?: string | null
           miss_total?: number | null
@@ -11892,15 +12106,15 @@ export type Database = {
           cash_flow_delta?: number | null
           cash_result?: number | null
           cashier_name?: string | null
-          cashless_in_providers?: Json
-          cashless_out_providers?: Json
+          cashless_in_providers?: NonNullable<Json>
+          cashless_out_providers?: NonNullable<Json>
           casino_id?: string
           closed_at?: string | null
           closed_by?: string | null
           closing_cash?: Json | null
           closing_count?: Json | null
           created_at?: string
-          exchange_rates?: Json
+          exchange_rates?: NonNullable<Json>
           id?: string
           manager_name?: string | null
           miss_total?: number | null
@@ -11937,6 +12151,7 @@ export type Database = {
           stock_qty: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           created_at?: string
@@ -11993,6 +12208,7 @@ export type Database = {
           total_credits: number
           unit_price_credits: number
         }
+        ComputedFields: never
         Insert: {
           cancel_reason?: string | null
           cancelled_at?: string | null
@@ -12069,6 +12285,7 @@ export type Database = {
           ref_order_id: string | null
           shop_item_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -12121,6 +12338,7 @@ export type Database = {
           updated_at: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           advance_date?: string
           amount: number
@@ -12177,6 +12395,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -12222,6 +12441,7 @@ export type Database = {
           loan_id: string
           period_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -12269,6 +12489,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -12326,6 +12547,7 @@ export type Database = {
           id: string
           shift: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -12374,6 +12596,7 @@ export type Database = {
           source_table: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -12433,6 +12656,7 @@ export type Database = {
           source_outbox_id: number | null
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           error_code: string
@@ -12492,6 +12716,7 @@ export type Database = {
           status: string
           table_name: string | null
         }
+        ComputedFields: never
         Insert: {
           batch_id?: string | null
           created_at?: string
@@ -12541,6 +12766,7 @@ export type Database = {
           retry_count: number
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string
           casino_id: string
@@ -12571,10 +12797,11 @@ export type Database = {
           op: string
           origin_node_id: string | null
           payload: Json | null
-          pk: Json
+          pk: NonNullable<Json>
           sync_role: string
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           casino_id?: string | null
           changed_at?: string
@@ -12582,7 +12809,7 @@ export type Database = {
           op: string
           origin_node_id?: string | null
           payload?: Json | null
-          pk: Json
+          pk: NonNullable<Json>
           sync_role?: string
           table_name: string
         }
@@ -12593,7 +12820,7 @@ export type Database = {
           op?: string
           origin_node_id?: string | null
           payload?: Json | null
-          pk?: Json
+          pk?: NonNullable<Json>
           sync_role?: string
           table_name?: string
         }
@@ -12620,6 +12847,7 @@ export type Database = {
           state: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           apply_errors_count?: number
           last_apply_ok_at?: string | null
@@ -12681,6 +12909,7 @@ export type Database = {
           sent_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           ack_at?: string | null
           direction: string
@@ -12713,7 +12942,7 @@ export type Database = {
       }
       sync_probes: {
         Row: {
-          details: Json
+          details: NonNullable<Json>
           echoed_at: string | null
           id: string
           latency_ms: number | null
@@ -12723,8 +12952,9 @@ export type Database = {
           sent_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
-          details?: Json
+          details?: NonNullable<Json>
           echoed_at?: string | null
           id?: string
           latency_ms?: number | null
@@ -12735,7 +12965,7 @@ export type Database = {
           status?: string
         }
         Update: {
-          details?: Json
+          details?: NonNullable<Json>
           echoed_at?: string | null
           id?: string
           latency_ms?: number | null
@@ -12754,6 +12984,7 @@ export type Database = {
           row_count: number
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           completed_at?: string
@@ -12776,8 +13007,9 @@ export type Database = {
           snapshot_id: string | null
           source: string | null
           source_created_at: string | null
-          table_counts: Json
+          table_counts: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           checksum?: string | null
@@ -12785,7 +13017,7 @@ export type Database = {
           snapshot_id?: string | null
           source?: string | null
           source_created_at?: string | null
-          table_counts?: Json
+          table_counts?: NonNullable<Json>
         }
         Update: {
           casino_id?: string
@@ -12794,7 +13026,7 @@ export type Database = {
           snapshot_id?: string | null
           source?: string | null
           source_created_at?: string | null
-          table_counts?: Json
+          table_counts?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -12808,6 +13040,7 @@ export type Database = {
           table_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           critical?: boolean
           date_column?: string | null
@@ -12837,6 +13070,7 @@ export type Database = {
           locked_until: string
           reason: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -12881,6 +13115,7 @@ export type Database = {
           table_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           close?: number
@@ -12943,6 +13178,7 @@ export type Database = {
           table_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_date: string
           casino_id: string
@@ -12976,6 +13212,7 @@ export type Database = {
           time_slot: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           casino_id: string
@@ -13008,6 +13245,7 @@ export type Database = {
           legacy_games: string[]
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -13039,6 +13277,7 @@ export type Database = {
           updated_at: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -13087,6 +13326,7 @@ export type Database = {
           time_slot: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           created_at?: string
@@ -13130,6 +13370,7 @@ export type Database = {
           tag_a: string
           tag_b: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           tag_a: string
@@ -13153,6 +13394,7 @@ export type Database = {
           rate_pct: number
           upper_bound: number | null
         }
+        ComputedFields: never
         Insert: {
           base_tax?: number
           bracket_order: number
@@ -13189,6 +13431,7 @@ export type Database = {
           transaction_id: string
           tx_type: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           business_date?: string | null
@@ -13271,6 +13514,7 @@ export type Database = {
           tips_recipient_employee_id: string | null
           type: Database["public"]["Enums"]["transaction_type"]
         }
+        ComputedFields: never
         Insert: {
           amount: number
           business_date?: string | null
@@ -13363,6 +13607,7 @@ export type Database = {
           status_message: string | null
           target_version: string
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string | null
           applied_at?: string | null
@@ -13405,6 +13650,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           casino_id: string
           granted_at?: string
@@ -13436,6 +13682,7 @@ export type Database = {
           rfid_tag: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           pin_hash?: string | null
@@ -13463,6 +13710,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           can_view?: boolean
           can_write?: boolean | null
@@ -13499,6 +13747,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -13523,6 +13772,7 @@ export type Database = {
           updated_at: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           bonus_points?: number
           casino_id: string
@@ -13575,6 +13825,7 @@ export type Database = {
           updated_at: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           calculated_at?: string | null
           calculated_by?: string | null
@@ -13634,6 +13885,7 @@ export type Database = {
           updated_at: string | null
           win_cashdesk: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "ace_finance_snapshots_casino_id_fkey"
@@ -13653,6 +13905,7 @@ export type Database = {
           initial_quantity: number | null
           live_floor: number | null
         }
+        ComputedFields: never
         Insert: {
           archived_miss?: never
           casino_id?: string | null
@@ -13689,6 +13942,7 @@ export type Database = {
           last_run_at: string | null
           last_status: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       cron_recent_runs: {
@@ -13699,6 +13953,7 @@ export type Database = {
           start_time: string | null
           status: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       payroll_bank_export_v: {
@@ -13714,6 +13969,7 @@ export type Database = {
           period_id: string | null
           warning: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "payroll_entries_casino_id_fkey"
@@ -13755,6 +14011,7 @@ export type Database = {
           total_drop_recycled: number | null
           total_expenses: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "players_casino_id_fkey"
@@ -13771,6 +14028,7 @@ export type Database = {
           drop_v: number | null
           player_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "client_sessions_casino_id_fkey"
@@ -13808,6 +14066,7 @@ export type Database = {
           table_id: string | null
           total_bet_sum: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "client_sessions_casino_id_fkey"
@@ -13845,6 +14104,7 @@ export type Database = {
           casino_id: string | null
           total_bet: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "client_sessions_casino_id_fkey"
@@ -13863,6 +14123,7 @@ export type Database = {
           pending_count: number | null
           table_name: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_pos_item_availability: {
@@ -13880,6 +14141,7 @@ export type Database = {
           sellable_stock_qty: number | null
           status: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "pos_recipe_items_ingredient_item_id_fkey"
@@ -13921,7 +14183,7 @@ export type Database = {
       _sum_denoms: { Args: { p: Json }; Returns: number }
       _sum_mobile: { Args: { p: Json }; Returns: number }
       ace_admin_list_collectors: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           casino_id: string
           casino_name: string
@@ -14031,7 +14293,10 @@ export type Database = {
         }
         Returns: Json
       }
-      ace_is_collector_admin: { Args: never; Returns: boolean }
+      ace_is_collector_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ace_merge_auto_player: {
         Args: { _auto_player_id: string; _survivor_id: string }
         Returns: Json
@@ -14057,14 +14322,17 @@ export type Database = {
           slot_result: number
         }[]
       }
-      ace_seed_provisional_day_closing: { Args: never; Returns: Json }
+      ace_seed_provisional_day_closing: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       ace_unlink_identity: {
         Args: { _identity_id: string; _note?: string }
         Returns: undefined
       }
       activity_logs_purge: { Args: { p_days?: number }; Returns: number }
       admin_active_sessions: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           ip: string
@@ -14150,8 +14418,14 @@ export type Database = {
           tables_share: number
         }[]
       }
-      auto_close_business_day: { Args: never; Returns: Json }
-      auto_close_forgotten_business_days: { Args: never; Returns: undefined }
+      auto_close_business_day: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      auto_close_forgotten_business_days: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       boss_fx_rate: {
         Args: { _casino_id: string; _currency: string; _date: string }
         Returns: number
@@ -14169,9 +14443,9 @@ export type Database = {
         Args: { _casino_ids: string[]; _month: number; _year: number }
         Returns: Json
       }
-      box_license_mode: { Args: never; Returns: string }
+      box_license_mode: { Args: Record<PropertyKey, never>; Returns: string }
       box_license_state: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           activated_at: string
           full_days: number
@@ -14260,10 +14534,19 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      cleanup_old_data: { Args: never; Returns: Json }
-      clear_stale_peer_links: { Args: never; Returns: number }
-      clear_stale_peer_requests: { Args: never; Returns: number }
-      clone_arusha_to_mbeya_demo: { Args: never; Returns: Json }
+      cleanup_old_data: { Args: Record<PropertyKey, never>; Returns: Json }
+      clear_stale_peer_links: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      clear_stale_peer_requests: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      clone_arusha_to_mbeya_demo: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       close_business_day: {
         Args: {
           _casino_id: string
@@ -14313,7 +14596,10 @@ export type Database = {
         Args: { _business_date: string; _casino_id: string; _method?: string }
         Returns: Json
       }
-      close_open_sessions_5am: { Args: never; Returns: Json }
+      close_open_sessions_5am: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       closing_inbox_build: {
         Args: { _business_date: string; _casino_id: string }
         Returns: string
@@ -14456,7 +14742,12 @@ export type Database = {
       }
       compute_shift_balance: { Args: { _shift_id: string }; Returns: Json }
       compute_shift_balance_from_row: {
-        Args: { s: Database["public"]["Tables"]["shifts"]["Row"] }
+        Args: {
+          s: Omit<
+            Database["public"]["Tables"]["shifts"]["Row"],
+            Database["public"]["Tables"]["shifts"]["ComputedFields"]
+          >
+        }
         Returns: Json
       }
       compute_shift_cash_flow_delta: {
@@ -14480,7 +14771,12 @@ export type Database = {
         Returns: Json
       }
       compute_slots_shift_balance_from_row: {
-        Args: { s: Database["public"]["Tables"]["cage_slots_shifts"]["Row"] }
+        Args: {
+          s: Omit<
+            Database["public"]["Tables"]["cage_slots_shifts"]["Row"],
+            Database["public"]["Tables"]["cage_slots_shifts"]["ComputedFields"]
+          >
+        }
         Returns: Json
       }
       compute_tables_drop_split: {
@@ -14545,7 +14841,7 @@ export type Database = {
         }[]
       }
       cron_health_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           active: boolean
           jobname: string
@@ -14606,7 +14902,10 @@ export type Database = {
         Args: { _business_date: string; _casino_id: string }
         Returns: undefined
       }
-      export_full_schema_ddl: { Args: never; Returns: string }
+      export_full_schema_ddl: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       fin_adjust_float: {
         Args: {
           p_amount: number
@@ -14617,7 +14916,10 @@ export type Database = {
         }
         Returns: string
       }
-      fin_archive_old_audit_log: { Args: never; Returns: number }
+      fin_archive_old_audit_log: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       fin_assert_date_open: {
         Args: { p_casino_id: string; p_date: string }
         Returns: undefined
@@ -15041,8 +15343,14 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      finance_hub_notify_gc: { Args: never; Returns: undefined }
-      finance_hub_notify_kick: { Args: never; Returns: undefined }
+      finance_hub_notify_gc: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      finance_hub_notify_kick: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       finance_hub_notify_mark: {
         Args: { p_error?: string; p_id: string; p_ok: boolean }
         Returns: undefined
@@ -15100,9 +15408,18 @@ export type Database = {
         Args: { p_amount: number; p_casino_id: string; p_note?: string }
         Returns: string
       }
-      force_close_business_day_0800: { Args: never; Returns: Json }
-      gc_pending_server_registrations: { Args: never; Returns: undefined }
-      generate_card_number: { Args: never; Returns: string }
+      force_close_business_day_0800: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      gc_pending_server_registrations: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      generate_card_number: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_business_date_for_casino: {
         Args: { _casino_id: string }
         Returns: string
@@ -15264,7 +15581,7 @@ export type Database = {
       }
       live_start_time_valid: { Args: { _t: string }; Returns: boolean }
       local_servers_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           casino_id: string
           containers_running: number
@@ -15671,8 +15988,11 @@ export type Database = {
         Args: { p_casino_id: string; p_force?: boolean }
         Returns: Json
       }
-      purge_endpoint_health_checks: { Args: never; Returns: undefined }
-      purge_mbeya_demo: { Args: never; Returns: Json }
+      purge_endpoint_health_checks: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      purge_mbeya_demo: { Args: Record<PropertyKey, never>; Returns: Json }
       rebuild_drop_caches_for_day: {
         Args: { _business_date: string; _casino_id: string }
         Returns: number
@@ -15697,7 +16017,10 @@ export type Database = {
         Args: { _business_date: string; _player_id: string }
         Returns: undefined
       }
-      record_table_drop_slot: { Args: never; Returns: number }
+      record_table_drop_slot: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       redeem_promo_fifo: {
         Args: {
           p_amount: number
@@ -15730,7 +16053,7 @@ export type Database = {
         Returns: string
       }
       run_rls_multicasino_tests: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           status: string
           test: string
@@ -15785,10 +16108,16 @@ export type Database = {
         Returns: Json
       }
       sync_attach: { Args: { p_table: unknown }; Returns: undefined }
-      sync_diagnostics_gc: { Args: never; Returns: undefined }
-      sync_exchange_logs_gc: { Args: never; Returns: undefined }
+      sync_diagnostics_gc: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      sync_exchange_logs_gc: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       sync_inbox_health: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           casino_id: string
           errors_24h: number
@@ -15797,9 +16126,9 @@ export type Database = {
           total_24h: number
         }[]
       }
-      sync_outbox_gc: { Args: never; Returns: undefined }
+      sync_outbox_gc: { Args: Record<PropertyKey, never>; Returns: undefined }
       sync_outbox_health: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           casino_id: string
           failed_count: number
@@ -15808,7 +16137,7 @@ export type Database = {
         }[]
       }
       sync_outbox_per_table: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           casino_id: string
           oldest_change_at: string
@@ -16085,6 +16414,7 @@ export type Database = {
         | "ESW"
         | "D"
         | "O"
+        | "NN"
       staff_department:
         | "security"
         | "cashier"
@@ -16416,6 +16746,7 @@ export const Constants = {
         "ESW",
         "D",
         "O",
+        "NN",
       ],
       staff_department: [
         "security",
