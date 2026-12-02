@@ -252,8 +252,10 @@ export function LotteryLedgerBody({
       </div>
 
       {totals.profiles === 0 ? (
-        <LotteryNotice title={status.closedDays === 0 && !historical && !hasOpen ? "Nothing recorded yet" : "No play in this period"}>
-          {status.closedDays === 0 && !historical && !hasOpen
+        <LotteryNotice title={kind === "slot" ? "Waiting for slot data" : status.closedDays === 0 && !historical && !hasOpen ? "Nothing recorded yet" : "No play in this period"}>
+          {kind === "slot"
+            ? `Slot Lottery is available for ${casinoName || "this casino"}. No slot play data is available for ${periodLabel}. Period selection and lottery settings remain available while the collector is offline or not connected. The report updates when data arrives.`
+            : status.closedDays === 0 && !historical && !hasOpen
             ? `No day of ${periodLabel} has been closed and recorded yet.`
             : `Nothing was recorded for ${casinoName || "this casino"} between ${periodLabel}.`}
         </LotteryNotice>
