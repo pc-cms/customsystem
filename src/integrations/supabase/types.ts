@@ -7364,6 +7364,54 @@ export type Database = {
           },
         ]
       }
+      lottery_report_rules: {
+        Row: {
+          casino_id: string
+          created_at: string
+          live_loss_per_ticket: number | null
+          live_round_up_from: number | null
+          live_updated_at: string | null
+          live_updated_by: string | null
+          live_win_per_ticket: number | null
+          slot_handle_per_ticket: number | null
+          slot_updated_at: string | null
+          slot_updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          created_at?: string
+          live_loss_per_ticket?: number | null
+          live_round_up_from?: number | null
+          live_updated_at?: string | null
+          live_updated_by?: string | null
+          live_win_per_ticket?: number | null
+          slot_handle_per_ticket?: number | null
+          slot_updated_at?: string | null
+          slot_updated_by?: string | null
+        }
+        Update: {
+          casino_id?: string
+          created_at?: string
+          live_loss_per_ticket?: number | null
+          live_round_up_from?: number | null
+          live_updated_at?: string | null
+          live_updated_by?: string | null
+          live_win_per_ticket?: number | null
+          slot_handle_per_ticket?: number | null
+          slot_updated_at?: string | null
+          slot_updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_report_rules_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: true
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lottery_tickets: {
         Row: {
           id: string
@@ -15606,6 +15654,20 @@ export type Database = {
           user_id: string
         }[]
       }
+      lottery_live_rules_save: {
+        Args: {
+          _casino_id: string
+          _loss_per_ticket: number
+          _round_up_from: number
+          _win_per_ticket: number
+        }
+        Returns: Json
+      }
+      lottery_rules_get: { Args: { _casino_id: string }; Returns: Json }
+      lottery_slot_rules_save: {
+        Args: { _casino_id: string; _handle_per_ticket: number }
+        Returns: Json
+      }
       manager_day_ranking: {
         Args: { _casino_ids: string[]; _from: string; _to: string }
         Returns: {
@@ -16090,6 +16152,10 @@ export type Database = {
       shift_miss_total_from_closing_count: {
         Args: { _closing_count: Json }
         Returns: number
+      }
+      slot_lottery_report: {
+        Args: { _casino_id: string; _from: string; _to: string }
+        Returns: Json
       }
       snapshot_policies: {
         Args: { _batch_id: string; _tables?: string[] }

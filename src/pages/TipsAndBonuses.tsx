@@ -1,6 +1,8 @@
 /**
- * TipsAndBonuses — single sidebar entry that hosts 4 tabs:
- *   Weekly Bonus · Monthly Tips · Tips (IN/OUT ledger) · Lottery
+ * TipsAndBonuses — single sidebar entry that hosts 5 tabs:
+ *   Weekly Bonus · Monthly Tips · Tips (IN/OUT ledger) · Live · Slot Lottery
+ *
+ * "Live" keeps the legacy ?tab=lottery value so old deep links still work.
  *
  * Each tab keeps its own period navigator (week / 16→15 / month). Visible to
  * manager / shift_manager / surveillance / finance_manager / super_admin.
@@ -10,15 +12,16 @@
  */
 import { lazy, Suspense } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Coins, Gift, HandCoins, Ticket } from "lucide-react";
+import { Coins, Dices, Gift, HandCoins, Ticket } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
 const WeeklyBonus = lazy(() => import("@/pages/WeeklyBonus"));
 const MonthlyTips = lazy(() => import("@/pages/MonthlyTips"));
 const TipsLedgerTab = lazy(() => import("@/pages/office/TipsBonusTab"));
 const LotteryTab = lazy(() => import("@/pages/tips/LotteryTab"));
+const SlotLotteryTab = lazy(() => import("@/pages/tips/SlotLotteryTab"));
 
-const TAB_VALUES = ["weekly", "monthly", "tips", "lottery"] as const;
+const TAB_VALUES = ["weekly", "monthly", "tips", "lottery", "slot-lottery"] as const;
 type TabValue = typeof TAB_VALUES[number];
 
 const Loader = () => (
@@ -39,11 +42,12 @@ export default function TipsAndBonuses() {
   };
 
   const renderTabMenu = () => (
-    <TabsList className="grid w-full grid-cols-2 gap-1 h-auto sm:grid-cols-4">
+    <TabsList className="grid w-full grid-cols-2 gap-1 h-auto sm:grid-cols-3 lg:grid-cols-5">
       <TabsTrigger value="weekly" className="gap-1.5"><Gift className="w-3.5 h-3.5" />Weekly Bonus</TabsTrigger>
       <TabsTrigger value="monthly" className="gap-1.5"><Coins className="w-3.5 h-3.5" />Monthly Tips</TabsTrigger>
       <TabsTrigger value="tips" className="gap-1.5"><HandCoins className="w-3.5 h-3.5" />Tips</TabsTrigger>
-      <TabsTrigger value="lottery" className="gap-1.5"><Ticket className="w-3.5 h-3.5" />Lottery</TabsTrigger>
+      <TabsTrigger value="lottery" className="gap-1.5"><Dices className="w-3.5 h-3.5" />Live</TabsTrigger>
+      <TabsTrigger value="slot-lottery" className="gap-1.5"><Ticket className="w-3.5 h-3.5" />Slot Lottery</TabsTrigger>
     </TabsList>
   );
 
@@ -54,6 +58,7 @@ export default function TipsAndBonuses() {
         <TabsContent value="monthly" className="mt-0"><MonthlyTips belowHeader={renderTabMenu()} /></TabsContent>
         <TabsContent value="tips" className="mt-0"><TipsLedgerTab belowHeader={renderTabMenu()} /></TabsContent>
         <TabsContent value="lottery" className="mt-0"><LotteryTab belowHeader={renderTabMenu()} /></TabsContent>
+        <TabsContent value="slot-lottery" className="mt-0"><SlotLotteryTab belowHeader={renderTabMenu()} /></TabsContent>
       </Suspense>
     </Tabs>
   );

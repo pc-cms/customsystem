@@ -351,6 +351,13 @@
       "when": 1796220383419,
       "tag": "0049_wallet_usd_rate_from_office_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796228533860,
+      "tag": "0050_lottery_report_rules_and_slot_lottery",
+      "breakpoints": true
     }
   ]
 }

@@ -958,3 +958,28 @@
 .rv2-live .rv2-table tfoot td { padding-top: 3px; padding-bottom: 3px; line-height: 1.25; }
 .rv2-live .rv2-kpi-value { font-size: 11.5px; }
 .rv2-live .rv2-kpi-strong { font-size: 12.5px; }
+
+/* Lottery reports (Tips & Bonuses → Live / Slot Lottery): scoped A4 portrait.
+ * Named page so the global landscape default of other modules is untouched. */
+@media print {
+  @page lottery-portrait {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+  html:has(.lottery-print-area),
+  body:has(.lottery-print-area),
+  .cms-print-root:has(.lottery-print-area),
+  .lottery-print-area {
+    page: lottery-portrait;
+  }
+  .lottery-print-area,
+  .lottery-print-area * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
+@media screen {
+  .lottery-print-area {
+    display: none;
+  }
+}

@@ -9,3 +9,6 @@
 
 - Manager Ranking (Dashboard TV, Boss/Super Admin): locked fin_day_closing days credited to rota N/M managers via RPC manager_day_ranking; split logic lives in src/lib/manager-ranking.ts so it stays testable.
 - USD→TZS for finance balances (fin_balance_snapshot_base, fin_close_month, finance_hub_wallet_snapshot, fin_wallet_autocount) comes from fin_daily_rates on/before the period end; shift exchange_rates are only a fallback — Office Rates are the casino's authoritative rate.
+- Tips & Bonuses "Live" (tab value stays `lottery`) and "Slot Lottery" are analytical reports only; rules are saved per casino in lottery_report_rules, reachable solely through guarded RPCs (lottery_rules_get, lottery_*_rules_save, slot_lottery_report) — raw ACE RLS stays super_admin-only and Club lottery (lotteries/lottery_tickets) is a separate module.
+- Slot Lottery tickets = floor(period SUM(handle_amount) per ACE identity ÷ rate); never sum daily tickets or merge identities by name. Live tickets are per day with separate loss/win rates and a round-up remainder, no multiplier (src/lib/lottery-tickets.ts).
+- Lottery printing uses the shared LotteryPrint with the named `lottery-portrait` @page so the global A4-landscape default of other modules is untouched.
