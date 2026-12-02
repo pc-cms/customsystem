@@ -358,6 +358,13 @@
       "when": 1796228533860,
       "tag": "0050_lottery_report_rules_and_slot_lottery",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796230159801,
+      "tag": "0051_lottery_report_validation",
+      "breakpoints": true
     }
   ]
 }

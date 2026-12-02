@@ -90,24 +90,35 @@ describe("slot lottery tickets", () => {
   });
 
   const source = [
-    { identity_id: "a", ace_id: "TEST-001", name: "Duplicate Example", handle: 135_000_000, days: 7 },
-    { identity_id: "b", ace_id: "TEST-002", name: "Duplicate Example", handle: 36_000_000, days: 3 },
-    { identity_id: "c", ace_id: "TEST-003", name: "Duplicate Example", handle: 15_000_000, days: 2 },
-    { identity_id: "d", ace_id: "TEST-004", name: "Zero Player", handle: 2_999_999, days: 1 },
-    { identity_id: "e", ace_id: "TEST-005", name: "No Data", handle: null, days: 1 },
+    { identity_id: "a", ace_id: "test-001", name: "Example Player", handle: 12_000_000, days: 7, source_rows: 7, null_handle_count: 0, negative_handle_count: 0 },
+    { identity_id: "b", ace_id: "test-002", name: "Example Player", handle: 7_000_000, days: 3, source_rows: 3, null_handle_count: 0, negative_handle_count: 0 },
+    { identity_id: "c", ace_id: "test-003", name: "Example Player", handle: 4_000_000, days: 2, source_rows: 2, null_handle_count: 0, negative_handle_count: 0 },
+    { identity_id: "d", ace_id: "test-004", name: "Zero Player", handle: 2_999_999, days: 1, source_rows: 1, null_handle_count: 0, negative_handle_count: 0 },
+    { identity_id: "e", ace_id: "test-005", name: "No Data", handle: null, days: 1, source_rows: 1, null_handle_count: 1, negative_handle_count: 0 },
   ];
   it("keeps same-name profiles separate and totals per-profile floors", () => {
     const rows = buildSlotRows(source, rate);
-    expect(rows.filter((r) => r.name === "Duplicate Example").map((r) => r.tickets)).toEqual([45, 12, 5]);
+    expect(rows.filter((r) => r.name === "Example Player").map((r) => r.tickets)).toEqual([4, 2, 1]);
     const t = summarizeSlot(rows);
-    expect(t).toEqual({ profiles: 5, eligible: 3, handle: 188_999_999, tickets: 62, missingHandle: 1 });
+    expect(t).toEqual({ profiles: 5, eligible: 3, handle: 25_999_999, tickets: 7, unknownProfiles: 1, complete: false });
   });
-  it("hides zero tickets by default and searches by name or ACE ID", () => {
+  it("hides known zero tickets, keeps unknowns visible, and searches by name or ACE ID", () => {
     const rows = buildSlotRows(source, rate);
-    expect(filterLotteryRows(rows, { search: "", showZero: false })).toHaveLength(3);
+    expect(filterLotteryRows(rows, { search: "", showZero: false })).toHaveLength(4);
     expect(filterLotteryRows(rows, { search: "", showZero: true })).toHaveLength(5);
-    expect(filterLotteryRows(rows, { search: "TEST-002", showZero: false }).map((r) => r.key)).toEqual(["b"]);
+    expect(filterLotteryRows(rows, { search: "test-002", showZero: false }).map((r) => r.key)).toEqual(["b"]);
     expect(filterLotteryRows(rows, { search: "nobody", showZero: true })).toHaveLength(0);
+  });
+  it("a missing or negative source row makes the entire profile unknown, even with a positive partial sum", () => {
+    const partial = { identity_id: "partial", ace_id: "test-partial", name: "Partial Example", handle: 9_000_000, days: 2, source_rows: 2 };
+    const rows = buildSlotRows([
+      { ...partial, null_handle_count: 1, negative_handle_count: 0 },
+      { ...partial, identity_id: "negative", null_handle_count: 0, negative_handle_count: 1 },
+    ], rate);
+    expect(rows.map((r) => ({ handle: r.handle, tickets: r.tickets }))).toEqual([
+      { handle: null, tickets: null }, { handle: null, tickets: null },
+    ]);
+    expect(summarizeSlot(rows)).toMatchObject({ handle: 0, tickets: 0, unknownProfiles: 2, complete: false });
   });
 });
 

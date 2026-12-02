@@ -8,7 +8,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { isValidRuleAmount, type LiveRules } from "@/lib/lottery-tickets";
-import type { SlotSourceRow } from "@/lib/slot-lottery";
+import { parseSlotAccess, parseSlotReport, type SlotAccess, type SlotLotteryReport } from "@/lib/slot-lottery-report";
+
+export type { SlotLotteryReport } from "@/lib/slot-lottery-report";
 
 export interface LotteryRulesSaved {
   casinoId: string;
@@ -19,18 +21,8 @@ export interface LotteryRulesSaved {
   /** null = nothing saved yet for this casino (defaults apply). */
   live: LiveRules | null;
   liveUpdatedAt: string | null;
-}
-
-export interface SlotLotteryReport {
-  casinoId: string;
-  from: string;
-  toExclusive: string;
-  rows: SlotSourceRow[];
-  /** Business dates inside the period that have ACE rows. */
-  dates: string[];
-  lastSourceUpdate: string | null;
-  allFinal: boolean;
-  businessDateToday: string | null;
+  /** Null means the server has not supplied the versioned Slot access contract. */
+  slotAccess: SlotAccess | null;
 }
 
 const ERROR_TEXT: Record<string, string> = {
@@ -40,7 +32,9 @@ const ERROR_TEXT: Record<string, string> = {
   casino_access_denied: "You do not have access to this casino.",
   module_view_denied: "You do not have permission to view Tips & Bonuses.",
   module_write_denied: "You have view-only access to Tips & Bonuses, so rules cannot be saved.",
-  history_scope_denied: "Your role can only see the current business day. This report needs full history access.",
+  history_scope_denied: "This period is outside your allowed history. Choose dates within the range shown above.",
+  financial_scope_denied: "Your role does not have access to Slot financial reports.",
+  slot_report_update_required: "Slot Lottery needs a database update before this report can be verified. Refresh after the update is installed.",
   invalid_period: "The selected period is not valid.",
   invalid_handle_per_ticket: "Handle per ticket must be a whole amount above 0.",
   invalid_loss_per_ticket: "Player loss per ticket must be a whole amount above 0.",
@@ -76,6 +70,7 @@ const parseRules = (casinoId: string, json: unknown): LotteryRulesSaved => {
     slotUpdatedAt: (j.slot_updated_at as string | null) ?? null,
     live,
     liveUpdatedAt: (j.live_updated_at as string | null) ?? null,
+    slotAccess: parseSlotAccess(j),
   };
 };
 
@@ -92,6 +87,8 @@ export const useLotteryRules = (casinoId: string | null) =>
       return parseRules(casinoId!, data);
     },
     staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: 1,
   });
@@ -137,7 +134,8 @@ export const useSaveLiveRules = () => {
  */
 export const useSlotLotteryReport = (casinoId: string | null, from: string, toExclusive: string, enabled = true) =>
   useQuery({
-    queryKey: ["slot-lottery-report", casinoId, from, toExclusive],
+    // Excludes persisted v1 reports that did not contain source-quality checks.
+    queryKey: ["slot-lottery-report", 2, casinoId, from, toExclusive],
     enabled: !!casinoId && enabled,
     queryFn: async (): Promise<SlotLotteryReport> => {
       const { data, error } = await supabase.rpc("slot_lottery_report", {
@@ -146,20 +144,7 @@ export const useSlotLotteryReport = (casinoId: string | null, from: string, toEx
         _to: toExclusive,
       });
       if (error) throw error;
-      const j = (data ?? {}) as Record<string, unknown>;
-      if (j.casino_id !== casinoId || j.from !== from || j.to_exclusive !== toExclusive) {
-        throw new Error("The report returned a different casino or period than requested.");
-      }
-      return {
-        casinoId: casinoId!,
-        from,
-        toExclusive,
-        rows: (Array.isArray(j.rows) ? j.rows : []) as SlotSourceRow[],
-        dates: (Array.isArray(j.dates) ? j.dates : []) as string[],
-        lastSourceUpdate: (j.last_source_update as string | null) ?? null,
-        allFinal: j.all_final === true,
-        businessDateToday: (j.business_date_today as string | null) ?? null,
-      };
+      return parseSlotReport(data, { casinoId: casinoId!, from, toExclusive });
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,

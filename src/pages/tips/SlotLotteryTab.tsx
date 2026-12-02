@@ -21,9 +21,6 @@ import { SmartTable, type ColumnDef, type SortState } from "@/components/ui/smar
 import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useCasino } from "@/lib/casino-context";
-import { useAuth } from "@/lib/auth-context";
-import { getFinancialScope } from "@/lib/role-access";
-import { getBusinessDate } from "@/lib/business-day";
 import { fmtDateOnly, fmtDateTime } from "@/lib/format-date";
 import { formatNumberSpaces } from "@/lib/currency";
 import { useDebouncedValue } from "@/hooks/use-debounce";
@@ -31,8 +28,9 @@ import { useLotteryRuleDraft } from "@/hooks/use-lottery-rule-draft";
 import { DEFAULT_SLOT_HANDLE_PER_TICKET, parseRuleAmount } from "@/lib/lottery-tickets";
 import { buildSlotRows, filterLotteryRows, summarizeSlot, type SlotRow } from "@/lib/slot-lottery";
 import {
-  addDaysIso, daysInclusive, isIsoDate, latestCompleteWeekStart, SLOT_WEEK_START, weekdayOfIso, weekStartOnOrBefore,
+  addDaysIso, daysInclusive, latestCompleteWeekStart, SLOT_WEEK_START, weekdayOfIso, weekStartOnOrBefore,
 } from "@/lib/lottery-period";
+import { defaultSlotPeriod, isSlotPeriodAllowed, isValidSlotPeriod, type SlotAccess } from "@/lib/slot-lottery-report";
 import {
   lotteryErrorMessage, useLotteryRules, useSaveSlotRule, useSlotLotteryReport, type LotteryRulesSaved,
 } from "@/hooks/use-lottery-reports";
@@ -44,23 +42,18 @@ import { LotteryPrint } from "@/components/lottery/LotteryPrint";
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dayLabel = (iso: string) => `${WD[weekdayOfIso(iso)]} ${fmtDateOnly(iso)}`;
 const DEFAULT_SORT: SortState = { key: "tickets", dir: "desc" };
-const MAX_PERIOD_DAYS = 366;
+const sameRate = (a: string, b: string) => {
+  const amount = parseRuleAmount(a);
+  return amount !== null && amount === parseRuleAmount(b);
+};
 
 export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNode }) {
   const { activeCasinoId, activeCasino } = useCasino();
-  const { roles } = useAuth();
-  const fullHistory = getFinancialScope(roles) === "all";
-  const rules = useLotteryRules(fullHistory ? activeCasinoId : null);
+  const rules = useLotteryRules(activeCasinoId);
 
   let body: ReactNode;
   if (!activeCasinoId) {
     body = <LotteryNotice title="Select a casino to view Slot Lottery">This report is always for one casino.</LotteryNotice>;
-  } else if (!fullHistory) {
-    body = (
-      <LotteryNotice title="Full history access is required">
-        Slot Lottery covers a whole week. Your role can only see the current business day, so the report is not shown rather than shown incomplete.
-      </LotteryNotice>
-    );
   } else if (rules.isError && !rules.data) {
     body = (
       <LotteryNotice tone="error" title="Could not load the lottery rules" onRetry={() => rules.refetch()}>
@@ -69,12 +62,20 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
     );
   } else if (!rules.data || rules.data.casinoId !== activeCasinoId) {
     body = <LotteryLoading label="Loading rules…" />;
+  } else if (!rules.data.slotAccess) {
+    body = (
+      <LotteryNotice title="Slot Lottery needs a database update" onRetry={() => rules.refetch()}>
+        The server has not supplied the current access and business-date information. Refresh after the update is installed.
+      </LotteryNotice>
+    );
+  } else if (rules.data.slotAccess.financialScope === "none") {
+    body = <LotteryNotice title="Slot Lottery access is not available">Your role does not have access to Slot financial reports.</LotteryNotice>;
   } else {
     body = (
       <>
         {rules.isError && (
-          <LotteryNotice tone="error" title="Could not refresh saved rules" onRetry={() => rules.refetch()}>
-            Your current edits are kept. {lotteryErrorMessage(rules.error)}
+          <LotteryNotice tone="error" title="Could not refresh the lottery rules" onRetry={() => rules.refetch()}>
+            {lotteryErrorMessage(rules.error)} Your unsaved edits have been kept. Saving and printing are paused until the rules refresh.
           </LotteryNotice>
         )}
         <SlotReport
@@ -82,6 +83,9 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
           casinoId={activeCasinoId}
           casinoName={activeCasino?.name ?? ""}
           saved={rules.data}
+          access={rules.data.slotAccess}
+          rulesRefreshing={rules.isFetching}
+          rulesUnavailable={rules.isError}
         />
       </>
     );
@@ -100,13 +104,18 @@ export default function SlotLotteryTab({ belowHeader }: { belowHeader?: ReactNod
   );
 }
 
-function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoName: string; saved: LotteryRulesSaved }) {
-  const today = getBusinessDate();
-  const [from, setFrom] = useState(() => latestCompleteWeekStart(today, SLOT_WEEK_START));
-  const [to, setTo] = useState(() => addDaysIso(latestCompleteWeekStart(today, SLOT_WEEK_START), 6));
+function SlotReport({ casinoId, casinoName, saved, access, rulesRefreshing, rulesUnavailable }: {
+  casinoId: string; casinoName: string; saved: LotteryRulesSaved; access: SlotAccess;
+  rulesRefreshing: boolean; rulesUnavailable: boolean;
+}) {
+  const today = access.businessDateToday;
+  const [period, setPeriod] = useState(() => defaultSlotPeriod(access));
+  const { from, to } = period;
 
   const savedRate = saved.slotHandlePerTicket ?? DEFAULT_SLOT_HANDLE_PER_TICKET;
-  const { draft: rateText, setDraft: setRateText, resetDraft } = useLotteryRuleDraft(formatNumberSpaces(savedRate), saved.slotUpdatedAt);
+  const { draft: rateText, setDraft: setRateText, resetDraft } = useLotteryRuleDraft(
+    formatNumberSpaces(savedRate), saved.slotUpdatedAt, sameRate,
+  );
   const draftRate = parseRuleAmount(rateText);
   const dirty = draftRate !== savedRate;
   const ruleState: RuleState = draftRate == null ? "invalid" : dirty ? "draft" : saved.slotHandlePerTicket != null ? "saved" : "default";
@@ -116,9 +125,10 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   const [showZero, setShowZero] = useState(false);
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
 
-  const periodValid = isIsoDate(from) && isIsoDate(to) && from <= to && daysInclusive(from, to) <= MAX_PERIOD_DAYS;
+  const periodValid = isValidSlotPeriod(period);
+  const periodAllowed = isSlotPeriodAllowed(access, period);
   const toExclusive = periodValid ? addDaysIso(to, 1) : to;
-  const report = useSlotLotteryReport(casinoId, from, toExclusive, periodValid);
+  const report = useSlotLotteryReport(casinoId, from, toExclusive, periodAllowed);
   const save = useSaveSlotRule();
 
   const allRows = useMemo(
@@ -129,15 +139,20 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
   const shown = useMemo(() => filterLotteryRows(allRows, { search, showZero }), [allRows, search, showZero]);
   const shownTotals = useMemo(() => summarizeSlot(shown), [shown]);
 
-  const setWeek = (start: string) => { setFrom(start); setTo(addDaysIso(start, 6)); };
-  const shift = (n: number) => { if (periodValid) { setFrom(addDaysIso(from, n)); setTo(addDaysIso(to, n)); } };
+  const weekAllowed = (start: string) => isSlotPeriodAllowed(access, { from: start, to: addDaysIso(start, 6) });
+  const setWeek = (start: string) => { if (weekAllowed(start)) setPeriod({ from: start, to: addDaysIso(start, 6) }); };
+  const shiftedPeriod = (n: number) => ({ from: addDaysIso(from, n), to: addDaysIso(to, n) });
+  const canShift = (n: number) => periodValid && isSlotPeriodAllowed(access, shiftedPeriod(n));
+  const shift = (n: number) => { if (canShift(n)) setPeriod(shiftedPeriod(n)); };
   const latestStart = latestCompleteWeekStart(today, SLOT_WEEK_START);
   const currentStart = weekStartOnOrBefore(today, SLOT_WEEK_START);
   const days = periodValid ? daysInclusive(from, to) : 0;
   const inProgress = periodValid && to >= (report.data?.businessDateToday ?? today);
+  const maxDate = access.maxDateExclusive ? addDaysIso(access.maxDateExclusive, -1) : undefined;
+  const allowedRange = access.minDate && maxDate ? `${fmtDateOnly(access.minDate)} – ${fmtDateOnly(maxDate)}` : "all dates";
 
   const onSave = async () => {
-    if (draftRate == null || !saved.canWrite || save.isPending) return;
+    if (draftRate == null || !saved.canWrite || save.isPending || rulesUnavailable) return;
     try {
       await save.mutateAsync({ casinoId, handlePerTicket: draftRate });
       toast.success("Slot Lottery rule saved");
@@ -168,17 +183,21 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
     {
       key: "handle", header: "Handle (TZS)", type: "money", sortValue: (r) => r.handle,
       accessor: (r) => r.handle == null
-        ? <span className="text-muted-foreground" title="ACE sent no Handle figure for this profile">no data</span>
+        ? <span className="text-amber-600 dark:text-amber-400" title="At least one source Handle is missing or invalid">unknown</span>
         : formatNumberSpaces(r.handle),
     },
     {
       key: "tickets", header: "Tickets", type: "int", sortValue: (r) => r.tickets,
-      accessor: (r) => <span className={r.tickets >= 1 ? "font-bold" : "text-muted-foreground"}>{r.tickets}</span>,
+      accessor: (r) => r.tickets === null
+        ? <span className="text-amber-600 dark:text-amber-400">unknown</span>
+        : <span className={r.tickets >= 1 ? "font-bold" : "text-muted-foreground"}>{r.tickets}</span>,
     },
   ], []);
 
   const periodLabel = periodValid ? `${fmtDateOnly(from)} – ${fmtDateOnly(to)}` : "";
-  const canPrint = periodValid && draftRate != null && !!report.data && !report.isError && !report.isFetching && totals.missingHandle === 0 && totals.eligible > 0;
+  const canPrint = periodAllowed && draftRate != null && !!report.data && !report.isError &&
+    !report.isFetching && !rulesRefreshing && !rulesUnavailable && totals.complete && totals.eligible > 0;
+  const printRows = allRows.filter((r): r is SlotRow & { tickets: number } => r.tickets !== null);
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -186,7 +205,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       <PageSection>
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => shift(-7)} disabled={!periodValid}>
+            <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => shift(-7)} disabled={!canShift(-7)}>
               <ChevronLeft className="w-4 h-4" />
             </Button>
             <div className="px-2 text-center min-w-[250px]" data-testid="slot-period">
@@ -197,40 +216,51 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
                 {periodValid ? `${days} business day${days === 1 ? "" : "s"}, both dates included` : "From must not be after To (max 366 days)"}
               </div>
             </div>
-            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => shift(7)} disabled={!periodValid}>
+            <Button variant="outline" size="icon" aria-label="Next week" onClick={() => shift(7)} disabled={!canShift(7)}>
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant={from === latestStart && days === 7 ? "secondary" : "outline"} size="sm" onClick={() => setWeek(latestStart)}>
+            <Button variant={from === latestStart && days === 7 ? "secondary" : "outline"} size="sm" onClick={() => setWeek(latestStart)} disabled={!weekAllowed(latestStart)}>
               Last complete week
             </Button>
-            <Button variant={from === currentStart && days === 7 ? "secondary" : "outline"} size="sm" onClick={() => setWeek(currentStart)}>
+            <Button variant={from === currentStart && days === 7 ? "secondary" : "outline"} size="sm" onClick={() => setWeek(currentStart)} disabled={!weekAllowed(currentStart)}>
               Current week
+            </Button>
+            <Button variant={from === today && to === today ? "secondary" : "outline"} size="sm" onClick={() => setPeriod({ from: today, to: today })}>
+              Current business day
             </Button>
           </div>
           <div className="flex items-end gap-2">
             <div className="space-y-1">
               <Label htmlFor="slot-from" className="text-xs text-muted-foreground">From</Label>
-              <Input id="slot-from" type="date" className="h-9 w-[150px]" value={from} max={to}
-                onChange={(e) => e.target.value && setFrom(e.target.value)} />
+              <Input id="slot-from" type="date" className="h-9 w-[150px]" value={from} min={access.minDate ?? undefined} max={maxDate && maxDate < to ? maxDate : to}
+                onChange={(e) => e.target.value && setPeriod((p) => ({ ...p, from: e.target.value }))} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="slot-to" className="text-xs text-muted-foreground">To</Label>
-              <Input id="slot-to" type="date" className="h-9 w-[150px]" value={to} min={from}
-                onChange={(e) => e.target.value && setTo(e.target.value)} />
+              <Input id="slot-to" type="date" className="h-9 w-[150px]" value={to} min={access.minDate && access.minDate > from ? access.minDate : from} max={maxDate}
+                onChange={(e) => e.target.value && setPeriod((p) => ({ ...p, to: e.target.value }))} />
             </div>
           </div>
           <div className="flex items-center gap-2 ml-auto">
-            <Button variant="outline" size="sm" className="gap-2" onClick={() => report.refetch()} disabled={!periodValid || report.isFetching}>
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => report.refetch()} disabled={!periodAllowed || report.isFetching}>
               <RefreshCw className={`w-4 h-4 ${report.isFetching ? "animate-spin" : ""}`} /> Refresh
             </Button>
-            <Button size="sm" className="gap-2" onClick={() => window.print()} disabled={!canPrint}>
-              <Printer className="w-4 h-4" /> Print
+            <Button size="sm" className="gap-2" onClick={() => window.print()} disabled={!canPrint} title="Print all profiles with at least 1 ticket for this period; search does not change the printout">
+              <Printer className="w-4 h-4" /> Print full report
             </Button>
           </div>
         </div>
       </PageSection>
+
+      {access.dayHorizon !== "all" && (
+        <LotteryNotice title={access.dayHorizon === "today" ? "Current business day access" : "History access is limited"}>
+          {access.dayHorizon === "today"
+            ? `Your access covers ${fmtDateOnly(today)} only. This is a one-day report; weekly totals are not available.`
+            : `Your allowed dates are ${allowedRange}. A weekly report is available only when all 7 days fall within this range.`}
+        </LotteryNotice>
+      )}
 
       {/* Rule */}
       <PageSection title="Rule" titleRight={<RuleStatus state={ruleState} savedAt={saved.slotUpdatedAt ? fmtDateTime(saved.slotUpdatedAt) : undefined} />}>
@@ -244,7 +274,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
             error={draftRate == null ? "Enter a whole amount above 0" : undefined}
           />
           <div className="flex items-center gap-2 pt-5">
-            <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || draftRate == null || !dirty || save.isPending}>
+            <Button size="sm" className="gap-2" onClick={onSave} disabled={!saved.canWrite || draftRate == null || !dirty || save.isPending || rulesUnavailable}>
               <Save className="w-4 h-4" /> {save.isPending ? "Saving…" : "Save rules"}
             </Button>
             <Button variant="ghost" size="sm" className="gap-2" onClick={resetDraft} disabled={!dirty || save.isPending}>
@@ -261,6 +291,10 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       {/* Report */}
       {!periodValid ? (
         <LotteryNotice title="Choose a valid period">From must not be after To, and the period can be at most 366 days.</LotteryNotice>
+      ) : !periodAllowed ? (
+        <LotteryNotice title="This period is outside your access">
+          Choose dates within {allowedRange}, or use Current business day. The selected period has not been shortened.
+        </LotteryNotice>
       ) : report.isError ? (
         <LotteryNotice tone="error" title="Could not load Slot Lottery data" onRetry={() => report.refetch()}>
           {lotteryErrorMessage(report.error)}
@@ -271,10 +305,17 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
         <LotteryNotice title="Enter a valid Handle per ticket">Tickets are not calculated until the amount is a whole number above 0.</LotteryNotice>
       ) : (
         <>
+          {!totals.complete && (
+            <LotteryNotice tone="error" title="Handle data is incomplete">
+              {totals.unknownProfiles} profile{totals.unknownProfiles === 1 ? " has" : "s have"} unknown Handle and tickets.
+              {` Source rows: ${report.data.nullHandleCount} missing Handle, ${report.data.negativeHandleCount} negative Handle.`}
+              {" Known totals exclude these profiles. Printing is disabled until the source data is corrected."}
+            </LotteryNotice>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <LotteryStat label="Total Handle · whole period" value={formatNumberSpaces(totals.handle)} hint={`TZS · all ${totals.profiles} ACE profiles`} />
-            <LotteryStat label="Total tickets · whole period" value={totals.tickets} hint="Sum of each profile's whole tickets" />
-            <LotteryStat label="Eligible profiles" value={totals.eligible} hint={`With 1 ticket or more, of ${totals.profiles}`} />
+            <LotteryStat label={totals.complete ? "Total Handle · whole period" : "Known Handle · incomplete"} value={formatNumberSpaces(totals.handle)} hint={`TZS · ${totals.profiles - totals.unknownProfiles} profiles with complete Handle`} />
+            <LotteryStat label={totals.complete ? "Total tickets · whole period" : "Known tickets · incomplete"} value={totals.tickets} hint={totals.complete ? "Sum of each profile's whole tickets" : `${totals.unknownProfiles} profiles have unknown tickets`} />
+            <LotteryStat label={totals.complete ? "Eligible profiles" : "Known eligible profiles"} value={totals.eligible} hint={`With 1 ticket or more, of ${totals.profiles}`} />
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" data-testid="slot-data-status">
@@ -285,7 +326,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
                 ? "Period still running — figures will change"
                 : report.data.allFinal ? "Marked final by ACE" : "Stored snapshot — not marked final by ACE"}
             </span>
-            {totals.missingHandle > 0 && <span>{totals.missingHandle} profile{totals.missingHandle === 1 ? "" : "s"} without a Handle figure</span>}
+            {report.isFetching && <span>Refreshing source data — printing is paused</span>}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -310,7 +351,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
           ) : shown.length === 0 ? (
             <LotteryNotice title="No profiles match">
               {search.trim()
-                ? `Nothing matches “${search.trim()}”${showZero ? "" : " among profiles with tickets"}. Clear the search or turn on Show zero tickets.`
+                ? `Nothing matches “${search.trim()}”${showZero ? "" : " among profiles with tickets or unknown totals"}. Clear the search or turn on Show zero tickets.`
                 : "No profile reached 1 ticket in this period. Turn on Show zero tickets to see everyone."}
             </LotteryNotice>
           ) : (
@@ -324,7 +365,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
               footerRows={[{
                 key: "shown",
                 cell: (c) =>
-                  c.key === "name" ? <span className="text-xs text-muted-foreground">Shown rows total ({shown.length})</span>
+                  c.key === "name" ? <span className="text-xs text-muted-foreground">{shownTotals.complete ? "Shown rows total" : "Shown known totals · incomplete"} ({shown.length})</span>
                   : c.key === "handle" ? formatNumberSpaces(shownTotals.handle)
                   : c.key === "tickets" ? <span className="font-bold">{shownTotals.tickets}</span>
                   : null,
@@ -335,7 +376,7 @@ function SlotReport({ casinoId, casinoName, saved }: { casinoId: string; casinoN
       )}
 
       {canPrint && (
-        <LotteryPrint title="Slot Lottery" casinoName={casinoName} periodLabel={periodLabel} rows={allRows} />
+        <LotteryPrint title="Slot Lottery" casinoName={casinoName} periodLabel={periodLabel} rows={printRows} />
       )}
     </TooltipProvider>
   );
