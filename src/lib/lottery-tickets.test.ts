@@ -1,15 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_LIVE_RULES,
-  DEFAULT_SLOT_HANDLE_PER_TICKET,
+  DEFAULT_SLOT_RULES,
   isValidLiveRules,
   parseRuleAmount,
-  slotTickets,
+  slotDayTickets,
   ticketsForDays,
   ticketsForResult,
   validateLiveRules,
+  validateSlotRules,
 } from "./lottery-tickets";
-import { buildSlotRows, filterLotteryRows, summarizeSlot } from "./slot-lottery";
 import {
   addDaysIso,
   daysInclusive,
@@ -69,56 +69,34 @@ describe("rule amount input", () => {
   });
 });
 
-describe("slot lottery tickets", () => {
-  const rate = DEFAULT_SLOT_HANDLE_PER_TICKET;
-  it("default is 3 000 000 per ticket", () => expect(rate).toBe(3_000_000));
-  it("2 999 999 gives 0", () => expect(slotTickets(2_999_999, rate)).toBe(0));
-  it("3 000 000 gives 1", () => expect(slotTickets(3_000_000, rate)).toBe(1));
-  it("two daily 1 600 000 amounts give 1 after the period sum", () => {
-    expect(slotTickets(1_600_000, rate) + slotTickets(1_600_000, rate)).toBe(0);
-    expect(slotTickets(1_600_000 + 1_600_000, rate)).toBe(1);
+describe("slot lottery tickets (per ACE profile, per business day)", () => {
+  it("defaults are 3 000 000 per ticket with round-up from 2 000 000", () =>
+    expect(DEFAULT_SLOT_RULES).toEqual({ handlePerTicket: 3_000_000, roundUpFrom: 2_000_000 }));
+  it("0 gives 0", () => expect(slotDayTickets(0)).toBe(0));
+  it("1 999 999 gives 0", () => expect(slotDayTickets(1_999_999)).toBe(0));
+  it("2 000 000 gives 1", () => expect(slotDayTickets(2_000_000)).toBe(1));
+  it("3 000 000 gives 1", () => expect(slotDayTickets(3_000_000)).toBe(1));
+  it("5 000 000 gives 2", () => expect(slotDayTickets(5_000_000)).toBe(2));
+  it("days are counted on their own, never pooled", () => {
+    expect(slotDayTickets(1_600_000)! + slotDayTickets(1_600_000)!).toBe(0);
+    expect(slotDayTickets(2_000_000)! + slotDayTickets(2_000_000)!).toBe(2);
   });
-  it("changing the rate changes the result", () => {
-    expect(slotTickets(9_000_000, 3_000_000)).toBe(3);
-    expect(slotTickets(9_000_000, 1_000_000)).toBe(9);
+  it("a changed rule changes the result", () => {
+    expect(slotDayTickets(9_000_000, { handlePerTicket: 1_000_000, roundUpFrom: 500_000 })).toBe(9);
+    expect(slotDayTickets(1_500_000, { handlePerTicket: 1_000_000, roundUpFrom: 500_000 })).toBe(2);
   });
-  it("missing handle and bad rates give 0, never NaN", () => {
-    expect(slotTickets(null, rate)).toBe(0);
-    expect(slotTickets(5_000_000, 0)).toBe(0);
-    expect(slotTickets(5_000_000, NaN)).toBe(0);
-    expect(slotTickets(-5_000_000, rate)).toBe(0);
+  it("missing or negative Handle is unknown, never zero", () => {
+    expect(slotDayTickets(null)).toBeNull();
+    expect(slotDayTickets(undefined)).toBeNull();
+    expect(slotDayTickets(NaN)).toBeNull();
+    expect(slotDayTickets(-1)).toBeNull();
   });
-
-  const source = [
-    { identity_id: "a", ace_id: "test-001", name: "Example Player", handle: 12_000_000, days: 7, source_rows: 7, null_handle_count: 0, negative_handle_count: 0 },
-    { identity_id: "b", ace_id: "test-002", name: "Example Player", handle: 7_000_000, days: 3, source_rows: 3, null_handle_count: 0, negative_handle_count: 0 },
-    { identity_id: "c", ace_id: "test-003", name: "Example Player", handle: 4_000_000, days: 2, source_rows: 2, null_handle_count: 0, negative_handle_count: 0 },
-    { identity_id: "d", ace_id: "test-004", name: "Zero Player", handle: 2_999_999, days: 1, source_rows: 1, null_handle_count: 0, negative_handle_count: 0 },
-    { identity_id: "e", ace_id: "test-005", name: "No Data", handle: null, days: 1, source_rows: 1, null_handle_count: 1, negative_handle_count: 0 },
-  ];
-  it("keeps same-name profiles separate and totals per-profile floors", () => {
-    const rows = buildSlotRows(source, rate);
-    expect(rows.filter((r) => r.name === "Example Player").map((r) => r.tickets)).toEqual([4, 2, 1]);
-    const t = summarizeSlot(rows);
-    expect(t).toEqual({ profiles: 5, eligible: 3, handle: 25_999_999, tickets: 7, unknownProfiles: 1, complete: false });
-  });
-  it("hides known zero tickets, keeps unknowns visible, and searches by name or ACE ID", () => {
-    const rows = buildSlotRows(source, rate);
-    expect(filterLotteryRows(rows, { search: "", showZero: false })).toHaveLength(4);
-    expect(filterLotteryRows(rows, { search: "", showZero: true })).toHaveLength(5);
-    expect(filterLotteryRows(rows, { search: "test-002", showZero: false }).map((r) => r.key)).toEqual(["b"]);
-    expect(filterLotteryRows(rows, { search: "nobody", showZero: true })).toHaveLength(0);
-  });
-  it("a missing or negative source row makes the entire profile unknown, even with a positive partial sum", () => {
-    const partial = { identity_id: "partial", ace_id: "test-partial", name: "Partial Example", handle: 9_000_000, days: 2, source_rows: 2 };
-    const rows = buildSlotRows([
-      { ...partial, null_handle_count: 1, negative_handle_count: 0 },
-      { ...partial, identity_id: "negative", null_handle_count: 0, negative_handle_count: 1 },
-    ], rate);
-    expect(rows.map((r) => ({ handle: r.handle, tickets: r.tickets }))).toEqual([
-      { handle: null, tickets: null }, { handle: null, tickets: null },
-    ]);
-    expect(summarizeSlot(rows)).toMatchObject({ handle: 0, tickets: 0, unknownProfiles: 2, complete: false });
+  it("round-up must be a positive whole amount not above Handle per ticket", () => {
+    expect(validateSlotRules({ handlePerTicket: 3_000_000, roundUpFrom: 3_000_000 })).toEqual({});
+    expect(validateSlotRules({ handlePerTicket: 3_000_000, roundUpFrom: 3_000_001 }).roundUpFrom).toBeTruthy();
+    expect(validateSlotRules({ handlePerTicket: 3_000_000, roundUpFrom: null }).roundUpFrom).toBeTruthy();
+    expect(validateSlotRules({ handlePerTicket: null, roundUpFrom: 2_000_000 }).handlePerTicket).toBeTruthy();
+    expect(slotDayTickets(5_000_000, { handlePerTicket: 3_000_000, roundUpFrom: 4_000_000 })).toBeNull();
   });
 });
 

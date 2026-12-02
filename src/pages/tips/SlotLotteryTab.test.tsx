@@ -1,20 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { LotteryRulesSaved, SlotLotteryReport } from "@/hooks/use-lottery-reports";
+import { parseLedgerReport, parseLotteryRules, type LedgerReport, type LotteryRulesState } from "@/lib/lottery-ledger";
+import {
+  CASINO, rulesPayload, slotClosedWeekPayload, slotHistoricalPayload, slotTransitionPayload,
+} from "@/lib/lottery-ledger.fixture";
 import SlotLotteryTab from "./SlotLotteryTab";
 
 const state = vi.hoisted(() => ({
   casinoId: "test-casino",
-  rulesData: null as LotteryRulesSaved | null,
+  rulesData: null as LotteryRulesState | null,
   rulesError: false,
   rulesFetching: false,
-  reportData: null as SlotLotteryReport | null,
+  reportData: null as LedgerReport | null,
   reportError: false,
   reportFetching: false,
   saving: false,
   reportCall: vi.fn(),
   refetch: vi.fn(),
   save: vi.fn(),
+  retry: vi.fn(),
 }));
 
 vi.mock("@/lib/casino-context", () => ({
@@ -23,135 +27,167 @@ vi.mock("@/lib/casino-context", () => ({
 vi.mock("@/components/layout/PageHeader", () => ({
   PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
+vi.mock("@/hooks/use-debounce", () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock("@/hooks/use-lottery-reports", () => ({
   useLotteryRules: () => ({ data: state.rulesData, isError: state.rulesError, isFetching: state.rulesFetching, error: new Error("Refresh failed"), refetch: state.refetch }),
-  useSlotLotteryReport: (...args: unknown[]) => {
+  useLotteryWeekReport: (...args: unknown[]) => {
     state.reportCall(...args);
     return { data: state.reportData, isError: state.reportError, isFetching: state.reportFetching, error: new Error("Report failed"), refetch: state.refetch };
   },
-  useSaveSlotRule: () => ({ isPending: state.saving, mutateAsync: state.save }),
+  useScheduleSlotRules: () => ({ isPending: state.saving, mutateAsync: state.save }),
+  useRetryLotteryDays: () => ({ isPending: false, mutateAsync: state.retry }),
   lotteryErrorMessage: (error: Error) => error.message,
 }));
 
-const rules = (): LotteryRulesSaved => ({
-  casinoId: "test-casino", canWrite: true, slotHandlePerTicket: 3_000_000,
-  slotUpdatedAt: "2026-12-02T09:00:00Z", live: null, liveUpdatedAt: null,
-  slotAccess: { financialScope: "all", dayHorizon: "all", businessDateToday: "2026-12-02", minDate: null, maxDateExclusive: null },
-});
-const report = (): SlotLotteryReport => ({
-  casinoId: "test-casino", from: "2026-11-25", toExclusive: "2026-12-02",
-  businessDateToday: "2026-12-02", dates: ["2026-11-25"], lastSourceUpdate: null, allFinal: true,
-  sourceRows: 1, nullHandleCount: 0, negativeHandleCount: 0,
-  rows: [{ identity_id: "test-profile", ace_id: "test-001", name: "Example Player", handle: 9_000_000, days: 1, source_rows: 1, null_handle_count: 0, negative_handle_count: 0 }],
-});
+const rules = (over: Record<string, unknown> = {}) => parseLotteryRules(CASINO, rulesPayload(over));
+const report = (p: { from: string; to_exclusive: string }) =>
+  parseLedgerReport(p, { casinoId: CASINO, kind: "slot", from: p.from, toExclusive: p.to_exclusive });
 const printButton = () => screen.getByRole("button", { name: "Print full report" });
 const printArea = () => document.querySelector(".lottery-print-area");
+const amount = (label: string) => (screen.getByLabelText(label) as HTMLInputElement);
 
 beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
   Object.assign(state, {
-    casinoId: "test-casino", rulesData: rules(), rulesError: false, rulesFetching: false,
-    reportData: report(), reportError: false, reportFetching: false, saving: false,
+    casinoId: CASINO, rulesData: rules({ business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17" }),
+    rulesError: false, rulesFetching: false,
+    reportData: report(slotClosedWeekPayload()), reportError: false, reportFetching: false, saving: false,
   });
 });
 
-describe("Slot Lottery period and printing states", () => {
-  it("initializes from the server business date and offers a complete printable week", () => {
+describe("Slot Lottery period", () => {
+  it("opens on the latest complete Wednesday–Tuesday week and prints a final list", () => {
     render(<SlotLotteryTab />);
-    expect(screen.getByLabelText("From")).toHaveValue("2026-11-25");
-    expect(screen.getByLabelText("To")).toHaveValue("2026-12-01");
+    expect(screen.getByLabelText("From")).toHaveValue("2026-12-09");
+    expect(screen.getByLabelText("To")).toHaveValue("2026-12-15");
+    expect(state.reportCall).toHaveBeenLastCalledWith(CASINO, "slot", "2026-12-09", "2026-12-16", true);
+    expect(screen.getByText(/Slot week runs Wednesday – Tuesday/)).toBeInTheDocument();
     expect(printButton()).toBeEnabled();
-    expect(printArea()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Current business day" }));
-    expect(screen.getByLabelText("From")).toHaveValue("2026-12-02");
-    expect(screen.getByLabelText("To")).toHaveValue("2026-12-02");
+    expect(printArea()?.textContent).toContain("Final — all days closed");
   });
 
-  it("defaults restricted access to today, labels the limitation, and never fetches a partial week", () => {
-    state.rulesData!.slotAccess = { financialScope: "shift", dayHorizon: "today", businessDateToday: "2026-12-02", minDate: "2026-12-02", maxDateExclusive: "2026-12-03" };
+  it("refuses a period before the allowed dates without shortening or fetching it", () => {
+    state.rulesData = rules({
+      business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17",
+      slot: { ...rulesPayload().slot, min_date: "2026-12-09", depth: "week" },
+    });
     render(<SlotLotteryTab />);
-    expect(screen.getByLabelText("From")).toHaveValue("2026-12-02");
-    expect(screen.getByLabelText("To")).toHaveValue("2026-12-02");
-    expect(screen.getByText(/This is a one-day report/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Last complete week" })).toBeDisabled();
-    expect(state.reportCall).toHaveBeenLastCalledWith("test-casino", "2026-12-02", "2026-12-03", true);
-  });
-
-  it("does not request a report before the versioned access contract is available", () => {
-    state.rulesData!.slotAccess = null;
-    render(<SlotLotteryTab />);
-    expect(screen.getByText("Slot Lottery needs a database update")).toBeInTheDocument();
-    expect(state.reportCall).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Previous week" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-08" } });
+    expect(screen.getByText("This period is outside the dates you can view")).toBeInTheDocument();
+    expect(state.reportCall.mock.lastCall?.[4]).toBe(false);
+    expect(printButton()).toBeDisabled();
     expect(printArea()).toBeNull();
   });
 
-  it("unmounts the print portal for a failed background refresh even when cached rows remain", () => {
+  it("stops printing for a failed or running refresh, even when rows are cached", () => {
     const view = render(<SlotLotteryTab />);
     expect(printArea()).not.toBeNull();
     state.reportError = true;
     view.rerender(<SlotLotteryTab />);
-    expect(screen.getByText("Could not load Slot Lottery data")).toBeInTheDocument();
+    expect(screen.getByText("Could not load Slot Lottery")).toBeInTheDocument();
     expect(printButton()).toBeDisabled();
     expect(printArea()).toBeNull();
-  });
-
-  it("pauses printing during source or access refreshes and for an invalid period", () => {
-    const view = render(<SlotLotteryTab />);
+    state.reportError = false;
     state.reportFetching = true;
     view.rerender(<SlotLotteryTab />);
-    expect(printButton()).toBeDisabled();
     expect(printArea()).toBeNull();
     state.reportFetching = false;
     state.rulesFetching = true;
     view.rerender(<SlotLotteryTab />);
     expect(printButton()).toBeDisabled();
-    state.rulesFetching = false;
-    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-03" } });
-    expect(printButton()).toBeDisabled();
-    expect(printArea()).toBeNull();
-    expect(state.reportCall.mock.lastCall?.[3]).toBe(false);
-  });
-
-  it("shows unknown tickets and incomplete totals for missing source Handle, with no printout", () => {
-    state.reportData!.nullHandleCount = 1;
-    state.reportData!.rows[0] = { ...state.reportData!.rows[0], handle: null, null_handle_count: 1 };
-    render(<SlotLotteryTab />);
-    expect(screen.getByText("Handle data is incomplete")).toBeInTheDocument();
-    expect(screen.getByText("Known tickets · incomplete")).toBeInTheDocument();
-    expect(screen.getAllByText("unknown")).toHaveLength(2);
-    expect(printButton()).toBeDisabled();
-    expect(printArea()).toBeNull();
   });
 });
 
-describe("Slot Lottery rule drafts", () => {
-  it("preserves edits across successful and failed rule refreshes, then resets on casino switch", () => {
-    const view = render(<SlotLotteryTab />);
-    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
-    const input = () => screen.getByLabelText("Handle per ticket (TZS)") as HTMLInputElement;
-    fireEvent.change(input(), { target: { value: "4000000" } });
-    state.rulesData = { ...state.rulesData!, slotHandlePerTicket: 2_000_000, slotUpdatedAt: "2026-12-02T10:00:00Z" };
-    view.rerender(<SlotLotteryTab />);
-    expect(input().value.replace(/\s/g, "")).toBe("4000000");
-    state.rulesError = true;
-    view.rerender(<SlotLotteryTab />);
-    expect(input().value.replace(/\s/g, "")).toBe("4000000");
-    expect(printButton()).toBeDisabled();
-    state.rulesError = false;
-    state.casinoId = "test-casino-b";
-    state.rulesData = { ...rules(), casinoId: state.casinoId, slotHandlePerTicket: 6_000_000 };
-    view.rerender(<SlotLotteryTab />);
-    expect(input().value.replace(/\s/g, "")).toBe("6000000");
+describe("Slot Lottery states", () => {
+  it("keeps the open day and the days before the start out of the tickets and the printout", () => {
+    state.rulesData = rules();
+    state.reportData = report(slotTransitionPayload());
+    render(<SlotLotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Current week" }));
+    expect(screen.getByText("Tickets · closed days").nextSibling?.textContent).toBe("4");
+    expect(screen.getByText("Open day · provisional", { selector: "div" })).toBeInTheDocument();
+    expect(screen.getByText(/Source changed after closing/)).toBeInTheDocument();
+    expect(screen.getAllByText("Not started")).toHaveLength(3);
+    const printed = printArea()?.textContent ?? "";
+    expect(printed).toContain("Not final — 2 of 7 days closed");
+    expect(printed).toContain("Total tickets: 4");
+    expect(printed).not.toContain("Open Only");
   });
 
-  it("disables the editable amount and Reset while a save is pending", () => {
+  it("labels a period before daily records as a historical calculation and stops printing on unknown Handle", () => {
+    state.rulesData = rules();
+    state.reportData = report(slotHistoricalPayload());
+    render(<SlotLotteryTab />);
+    expect(screen.getAllByText("Historical calculation").length).toBeGreaterThan(0);
+    expect(screen.getByText("Tickets · historical")).toBeInTheDocument();
+    expect(screen.getByText(/Handle is missing or not valid for 1 profile/)).toBeInTheDocument();
+    expect(printButton()).toBeDisabled();
+    expect(printArea()).toBeNull();
+  });
+
+  it("opens the day-by-day record of a row", () => {
+    render(<SlotLotteryTab />);
+    fireEvent.click(screen.getAllByText("Alpha Player")[0]);
+    expect(screen.getByText("Rule applied")).toBeInTheDocument();
+    expect(screen.getByText(/added up day by day/)).toBeInTheDocument();
+  });
+});
+
+describe("Slot Lottery amounts", () => {
+  it("lets a writer edit both amounts; an unsaved edit never changes the tickets or the printout", () => {
+    render(<SlotLotteryTab />);
+    const before = printArea()?.textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
+    fireEvent.change(amount("Handle per ticket (TZS)"), { target: { value: "1000000" } });
+    fireEvent.change(amount("Round up from remainder (TZS)"), { target: { value: "500000" } });
+    expect(screen.getByTestId("lottery-rule-status")).toHaveTextContent("Unsaved changes — reports are not affected");
+    expect(screen.getByText(/apply from 17\/12\/2026, the next business day/)).toBeInTheDocument();
+    expect(screen.getByText("Tickets · closed days").nextSibling?.textContent).toBe("3");
+    expect(printArea()?.textContent).toBe(before);
+    fireEvent.change(amount("Round up from remainder (TZS)"), { target: { value: "1000001" } });
+    expect(screen.getByText("Cannot be more than Handle per ticket")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save rules" })).toBeDisabled();
+  });
+
+  it("shows a saved change with the day it starts", () => {
+    state.rulesData = rules({
+      slot: {
+        ...rulesPayload().slot,
+        scheduled: { id: "next", effective_business_date: "2026-12-06", handle_per_ticket: 1_000_000, round_up_from: 500_000, saved_at: "2026-12-05T08:00:00Z" },
+      },
+    });
+    render(<SlotLotteryTab />);
+    const summary = screen.getByTestId("lottery-rule-summary");
+    expect(summary).toHaveTextContent("In effect since 03/12/2026: 1 ticket per 3 000 000 TZS Handle per day · round up from 2 000 000");
+    expect(summary).toHaveTextContent("From 06/12/2026: 1 ticket per 1 000 000 TZS Handle per day · round up from 500 000");
+  });
+
+  it("is read-only for a viewer: no Save, disabled fields", () => {
+    state.rulesData = rules({ business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17", can_write: false });
+    render(<SlotLotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
+    expect(amount("Handle per ticket (TZS)")).toBeDisabled();
+    expect(amount("Round up from remainder (TZS)")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
+    expect(screen.getByText(/Only a Manager can change these amounts/)).toBeInTheDocument();
+    expect(printButton()).toBeEnabled();
+  });
+
+  it("keeps an edit across a rules refresh and locks the fields while saving", () => {
     const view = render(<SlotLotteryTab />);
     fireEvent.click(screen.getByRole("button", { name: "Rules" }));
-    fireEvent.change(screen.getByLabelText("Handle per ticket (TZS)"), { target: { value: "4000000" } });
+    fireEvent.change(amount("Handle per ticket (TZS)"), { target: { value: "4000000" } });
+    state.rulesData = rules({
+      business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17",
+      slot: { ...rulesPayload().slot, scheduled: { id: "other", effective_business_date: "2026-12-17", handle_per_ticket: 2_000_000, round_up_from: 1_000_000, saved_at: "2026-12-16T08:00:00Z" } },
+    });
+    view.rerender(<SlotLotteryTab />);
+    expect(amount("Handle per ticket (TZS)").value.replace(/\s/g, "")).toBe("4000000");
     state.saving = true;
     view.rerender(<SlotLotteryTab />);
-    expect(screen.getByLabelText("Handle per ticket (TZS)")).toBeDisabled();
+    expect(amount("Handle per ticket (TZS)")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
   });
 });

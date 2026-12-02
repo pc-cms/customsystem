@@ -1,122 +1,99 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
+import { parseLedgerReport, parseLotteryRules, type LedgerReport, type LotteryRulesState } from "@/lib/lottery-ledger";
+import { CASINO, liveWeekPayload, rulesPayload } from "@/lib/lottery-ledger.fixture";
 import LotteryTab from "./LotteryTab";
 
 const state = vi.hoisted(() => ({
-  activeCasinoId: "arusha",
-  authCasinoId: "arusha",
-  businessDate: "2026-12-03" as string | undefined,
-  pending: false,
+  rulesData: null as LotteryRulesState | null,
   rulesError: false,
-  saved: {
-    casinoId: "arusha", canWrite: true,
-    live: { lossPerTicket: 500_000, winPerTicket: 500_000, roundUpFrom: 270_000 },
-    liveUpdatedAt: "1", slotHandlePerTicket: null, slotUpdatedAt: null,
-  },
-  rulesQuery: vi.fn(),
+  reportData: null as LedgerReport | null,
+  saving: false,
+  reportCall: vi.fn(),
+  save: vi.fn(),
 }));
-const emptyQuery = () => ({ data: new Map(), isError: false, isFetching: false, refetch: vi.fn() });
 
 vi.mock("@/lib/casino-context", () => ({
-  useCasino: () => ({ activeCasinoId: state.activeCasinoId, activeCasino: { name: "Arusha" } }),
+  useCasino: () => ({ activeCasinoId: "test-casino", activeCasino: { name: "Example Casino" } }),
 }));
-vi.mock("@/lib/auth-context", () => ({
-  useAuth: () => ({ casinoId: state.authCasinoId, roles: ["shift_manager"] }),
-}));
-vi.mock("@/hooks/use-business-day-closure", () => ({
-  useEffectiveBusinessDate: () => ({ data: state.businessDate }),
-}));
-vi.mock("@/hooks/use-lottery-reports", () => ({
-  useLotteryRules: (casinoId: string) => {
-    state.rulesQuery(casinoId);
-    return { data: state.saved, isError: state.rulesError, error: new Error("Network unavailable"), refetch: vi.fn() };
-  },
-  useSaveLiveRules: () => ({ isPending: state.pending, mutateAsync: vi.fn().mockResolvedValue(undefined) }),
-  lotteryErrorMessage: String,
-}));
-vi.mock("@/hooks/use-players", () => ({
-  usePlayers: () => ({ data: [], isError: false, isFetching: false, refetch: vi.fn() }),
-  usePlayerEconomyRange: () => emptyQuery(),
+vi.mock("@/components/layout/PageHeader", () => ({
+  PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock("@/hooks/use-debounce", () => ({ useDebouncedValue: (value: string) => value }));
-vi.mock("@/lib/format-date", () => ({ fmtDateOnly: (date: string) => date, fmtDateTime: (date: string) => date }));
-vi.mock("@/components/layout/PageShell", () => ({
-  PageShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  PageSection: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+vi.mock("@/hooks/use-lottery-reports", () => ({
+  useLotteryRules: () => ({ data: state.rulesData, isError: state.rulesError, isFetching: false, error: new Error("Network unavailable"), refetch: vi.fn() }),
+  useLotteryWeekReport: (...args: unknown[]) => {
+    state.reportCall(...args);
+    return { data: state.reportData, isError: false, isFetching: false, error: null, refetch: vi.fn() };
+  },
+  useScheduleLiveRules: () => ({ isPending: state.saving, mutateAsync: state.save }),
+  useRetryLotteryDays: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  lotteryErrorMessage: (error: Error) => error.message,
 }));
-vi.mock("@/components/layout/PageHeader", () => ({ PageHeader: () => <h1>Live</h1> }));
-vi.mock("@/components/ui/smart-table", () => ({ SmartTable: () => null }));
-vi.mock("@/components/lottery/LotteryPrint", () => ({ LotteryPrint: () => null }));
+
+const rules = (over: Record<string, unknown> = {}) => parseLotteryRules(CASINO, rulesPayload(over));
+const live = () => { const p = liveWeekPayload(); return parseLedgerReport(p, { casinoId: CASINO, kind: "live", from: p.from, toExclusive: p.to_exclusive }); };
+const printArea = () => document.querySelector(".lottery-print-area");
 
 beforeEach(() => {
-  state.activeCasinoId = "arusha";
-  state.authCasinoId = "arusha";
-  state.businessDate = "2026-12-03";
-  state.pending = false;
-  state.rulesError = false;
-  state.saved = {
-    casinoId: "arusha", canWrite: true,
-    live: { lossPerTicket: 500_000, winPerTicket: 500_000, roundUpFrom: 270_000 },
-    liveUpdatedAt: "1", slotHandlePerTicket: null, slotUpdatedAt: null,
-  };
-  state.rulesQuery.mockClear();
+  cleanup();
+  vi.clearAllMocks();
+  Object.assign(state, { rulesData: rules(), rulesError: false, reportData: live(), saving: false });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-describe("Live lottery access, business week and editable rules", () => {
-  it("keeps module-authorized shift-manager access and uses the open business day on Friday morning", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-03T22:00:00Z")); // Friday 01:00 EAT; Thursday remains open.
+describe("Live Lottery", () => {
+  it("opens on the current Friday–Thursday week of the casino's business day", () => {
     render(<LotteryTab />);
-    expect(state.rulesQuery).toHaveBeenCalledWith("arusha");
-    expect(screen.queryByText("Full history access is required")).not.toBeInTheDocument();
-    expect(screen.getByTestId("live-period")).toHaveTextContent("Fri 2026-11-27 – Thu 2026-12-03");
+    expect(screen.getByRole("heading", { name: "Live Lottery" })).toBeInTheDocument();
+    expect(state.reportCall).toHaveBeenLastCalledWith(CASINO, "live", "2026-12-04", "2026-12-11", true);
+    expect(screen.getByText(/Live week runs Friday – Thursday/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next week" })).toBeDisabled();
   });
 
-  it("waits for the selected casino's date, follows its refresh, and preserves a manually selected week", () => {
-    state.businessDate = undefined;
-    const { rerender } = render(<LotteryTab />);
-    expect(screen.queryByTestId("live-period")).not.toBeInTheDocument();
-    state.businessDate = "2026-12-03";
-    rerender(<LotteryTab />);
-    expect(screen.getByTestId("live-period")).toHaveTextContent("2026-11-27");
-
-    state.businessDate = "2026-12-04";
-    rerender(<LotteryTab />);
-    expect(screen.getByTestId("live-period")).toHaveTextContent("2026-12-04");
-    fireEvent.click(screen.getByRole("button", { name: "Previous week" }));
-    state.businessDate = "2026-12-11";
-    rerender(<LotteryTab />);
-    expect(screen.getByTestId("live-period")).toHaveTextContent("2026-11-27");
-    fireEvent.click(screen.getByRole("button", { name: "Current week" }));
-    expect(screen.getByTestId("live-period")).toHaveTextContent("2026-12-11");
-  });
-
-  it("does not render data while the authentication casino is switching", () => {
-    state.authCasinoId = "dodoma";
+  it("counts recorded days only; the open day is shown apart and not printed as final", () => {
     render(<LotteryTab />);
-    expect(screen.queryByTestId("live-period")).not.toBeInTheDocument();
+    expect(screen.getByText("Tickets · closed days").nextSibling?.textContent).toBe("2");
+    expect(screen.getByText(/is still open/)).toBeInTheDocument();
+    const printed = printArea()?.textContent ?? "";
+    expect(printed).toContain("Not final — 1 of 7 days closed");
+    expect(printed).toContain("Total tickets: 2");
   });
 
-  it("keeps edited rates after settings refetch and locks fields and Reset during a save", () => {
-    const { rerender } = render(<LotteryTab />);
+  it("Shift Manager depth: 30 dates back, and an earlier week is refused whole", () => {
+    state.rulesData = rules({ can_write: false, live: { ...rulesPayload().live, min_date: "2026-11-06", depth: "30d" } });
+    render(<LotteryTab />);
+    const previous = screen.getByRole("button", { name: "Previous week" });
+    for (let i = 0; i < 4; i += 1) fireEvent.click(previous);
+    expect(state.reportCall).toHaveBeenLastCalledWith(CASINO, "live", "2026-11-06", "2026-11-13", true);
+    expect(previous).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Rules" }));
-    fireEvent.change(screen.getByLabelText("Player loss per ticket (TZS)"), { target: { value: "750000" } });
-    state.saved = { ...state.saved, live: { ...state.saved.live, lossPerTicket: 600_000 }, liveUpdatedAt: "2" };
-    rerender(<LotteryTab />);
-    expect(screen.getByLabelText("Player loss per ticket (TZS)")).toHaveValue("750 000");
-
-    state.rulesError = true;
-    rerender(<LotteryTab />);
-    expect(screen.getByText("Could not refresh saved rules")).toBeInTheDocument();
-    expect(screen.getByLabelText("Player loss per ticket (TZS)")).toHaveValue("750 000");
-
-    state.pending = true;
-    rerender(<LotteryTab />);
     expect(screen.getByLabelText("Player loss per ticket (TZS)")).toBeDisabled();
-    expect(screen.getByLabelText("Player win per ticket (TZS)")).toBeDisabled();
-    expect(screen.getByLabelText("Round up from remainder (TZS)")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
+  });
+
+  it("weekly viewer: the latest complete week is available, nothing earlier", () => {
+    state.rulesData = rules({ can_write: false, live: { ...rulesPayload().live, min_date: "2026-11-27", depth: "week" } });
+    render(<LotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Last complete week" }));
+    expect(state.reportCall).toHaveBeenLastCalledWith(CASINO, "live", "2026-11-27", "2026-12-04", true);
+    expect(screen.getByRole("button", { name: "Previous week" })).toBeDisabled();
+  });
+
+  it("a Manager saves all three amounts; they are sent as entered and nothing is recalculated", async () => {
+    state.save.mockResolvedValue(undefined);
+    render(<LotteryTab />);
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
+    fireEvent.change(screen.getByLabelText("Player loss per ticket (TZS)"), { target: { value: "1000000" } });
+    expect(screen.getByText("Tickets · closed days").nextSibling?.textContent).toBe("2");
+    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(state.save).toHaveBeenCalledWith({ casinoId: CASINO, rules: { lossPerTicket: 1_000_000, winPerTicket: 500_000, roundUpFrom: 270_000 } });
+  });
+
+  it("keeps the report usable but pauses saving and printing when the rules cannot refresh", () => {
+    state.rulesError = true;
+    render(<LotteryTab />);
+    expect(screen.getByText("Could not refresh the lottery rules")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print full report" })).toBeDisabled();
+    expect(printArea()).toBeNull();
   });
 });
