@@ -379,6 +379,13 @@
       "when": 1796252206885,
       "tag": "0053_lottery_ledger_scheduler",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796252540851,
+      "tag": "0054_lottery_exact_fingerprint_bigint",
+      "breakpoints": true
     }
   ]
 }
