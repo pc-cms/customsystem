@@ -123,7 +123,7 @@ function Editor<K extends string>({
         <p className="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
           {canWrite
             ? `Saved amounts apply from ${fmtDateOnly(nextEffective)}, the next business day. `
-            : "Only a Manager can change these amounts. "}
+            : "Only a Manager or Super Admin can change these amounts. "}
           Days already recorded keep the amounts they were recorded with.
         </p>
         {canWrite && (

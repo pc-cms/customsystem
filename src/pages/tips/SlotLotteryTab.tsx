@@ -156,7 +156,7 @@ function SlotReport({ casinoId, casinoName, rules, rulesRefreshing, rulesUnavail
         refreshDisabled={!periodAllowed || report.isFetching}
         onPrint={() => window.print()}
         printDisabled={!printable}
-        printTitle="Prints everyone with at least 1 recorded ticket for this period; search does not change the printout"
+        printTitle="Prints everyone with at least 1 historical or closed-day ticket for this period; open-day estimates and search do not change the printout"
       />
 
       <LotteryRulesEditor

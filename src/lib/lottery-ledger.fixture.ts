@@ -118,3 +118,25 @@ export const liveWeekPayload = () => {
     ],
   };
 };
+
+/** A Friday cutover: overnight legacy play shares a UTC date with the first closed business day. */
+export const liveCutoverOvernightPayload = () => {
+  const from = "2026-12-04";
+  return {
+    contract_version: 3, casino_id: CASINO, kind: "live", from, to_exclusive: "2026-12-11",
+    business_date_today: "2026-12-11", cutover_business_date: from, generated_at: "2026-12-11T10:00:00Z", open_source_as_of: null,
+    days: Array.from({ length: 7 }, (_, i) => ({
+      date: addDaysIso(from, i), state: "closed", frozen_at: "2026-12-11T04:00:01Z", source_changed: false,
+      tickets: i === 0 ? 2 : 0, profiles: i === 0 ? 1 : 0, rule: liveRule(from),
+    })),
+    rows: [
+      row("p-1", "Overnight Player", null, [
+        { date: from, state: "historical", amount: -500_000, tickets: 1 },
+        { date: from, state: "closed", amount: -1_000_000, tickets: 2 },
+      ], { tickets: 1, amount: -500_000 }),
+      row("p-legacy", "Earlier Player", null, [
+        { date: from, state: "historical", amount: -1_000_000, tickets: 2 },
+      ], { tickets: 2, amount: -1_000_000 }),
+    ],
+  };
+};

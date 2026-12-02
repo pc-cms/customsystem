@@ -126,7 +126,7 @@ function LiveReport({ casinoId, casinoName, rules, rulesRefreshing, rulesUnavail
         refreshDisabled={!periodAllowed || report.isFetching}
         onPrint={() => window.print()}
         printDisabled={!printable}
-        printTitle="Prints everyone with at least 1 recorded ticket for this week; search does not change the printout"
+        printTitle="Prints everyone with at least 1 historical or closed-day ticket for this week; open-day estimates and search do not change the printout"
       />
 
       <LotteryRulesEditor

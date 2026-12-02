@@ -22,7 +22,7 @@ const ERROR_TEXT: Record<string, string> = {
   casino_access_denied: "You do not have access to this casino.",
   module_view_denied: "You do not have permission to view Tips & Bonuses.",
   module_write_denied: "You have view-only access to Tips & Bonuses, so the amounts cannot be changed.",
-  lottery_writer_role_required: "Only a Manager can change the lottery amounts.",
+  lottery_writer_role_required: "Only a Manager or Super Admin can change the lottery amounts.",
   history_scope_denied: "This period is outside the dates you can view. Choose a later period.",
   lottery_update_required: "This screen needs the latest version of the app. Use Force update in the side menu, then open it again.",
   slot_report_update_required: "This screen needs the latest version of the app. Use Force update in the side menu, then open it again.",

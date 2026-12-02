@@ -4,7 +4,7 @@ import {
   printableRows, sortLedgerRows,
 } from "./lottery-ledger";
 import {
-  CASINO, liveWeekPayload, rulesPayload, slotClosedWeekPayload, slotHistoricalPayload, slotTransitionPayload,
+  CASINO, liveCutoverOvernightPayload, liveWeekPayload, rulesPayload, slotClosedWeekPayload, slotHistoricalPayload, slotTransitionPayload,
 } from "./lottery-ledger.fixture";
 
 const slotExpected = (p: { from: string; to_exclusive: string }) =>
@@ -56,7 +56,7 @@ describe("lottery report contract", () => {
 
   it("refuses older shapes, gaps in the days, and totals that do not match the rows", () => {
     const base = slotClosedWeekPayload();
-    const cases: Array<(p: any) => void> = [
+    const cases: Array<(p: typeof base) => void> = [
       (p) => { p.contract_version = 2; },
       (p) => { p.days.pop(); },
       (p) => { p.days[0].tickets = 99; },
@@ -64,7 +64,7 @@ describe("lottery report contract", () => {
       (p) => { p.rows[1].key = p.rows[0].key; },
       (p) => { p.rows[0].cells.push({ ...p.rows[0].cells[0] }); },
       // a recorded figure on a day that is not recorded
-      (p) => { p.days[1] = { date: p.days[1].date, state: "pending", reason: "no_source" }; p.rows[0].cells[0].date = p.days[1].date; },
+      (p) => { p.days[1].state = "pending"; p.rows[0].cells[0].date = p.days[1].date; },
     ];
     for (const mutate of cases) {
       const p = JSON.parse(JSON.stringify(base));
@@ -74,19 +74,19 @@ describe("lottery report contract", () => {
   });
 });
 
-describe("transition week: closed days, open day and history stay apart", () => {
-  it("official tickets are the closed days only", () => {
+describe("transition week: historical plus closed tickets, with the open day apart", () => {
+  it("adds the existing historical ticket count to closed daily tickets without pooling amounts", () => {
     const { rows, totals, status } = transition();
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
     // 1 600 000 before the start and 1 999 999 after are never pooled into one calculation
-    expect(byKey["id-a"]).toMatchObject({ tickets: 0, amount: 1_999_999, legacyTickets: 0, openTickets: 3 });
+    expect(byKey["id-a"]).toMatchObject({ tickets: 0, amount: 3_599_999, legacyTickets: 0, openTickets: 3 });
     expect(byKey["id-b"]).toMatchObject({ tickets: 3, amount: 7_000_000, hasOpen: false, hasLegacy: false });
-    expect(byKey["id-c"]).toMatchObject({ tickets: 1, legacyTickets: 2 });
-    expect(totals).toMatchObject({ profiles: 4, tickets: 4, eligible: 2, openTickets: 3, legacyTickets: 2, unknownProfiles: 0, openUnknown: 1 });
+    expect(byKey["id-c"]).toMatchObject({ tickets: 3, amount: 9_000_000, legacyTickets: 2 });
+    expect(totals).toMatchObject({ profiles: 4, tickets: 6, eligible: 2, openTickets: 3, legacyTickets: 2, unknownProfiles: 0, openUnknown: 1 });
     expect(status).toMatchObject({ mode: "transition", closedDays: 2, days: 7, futureDays: 3, historicalDays: 1, final: false });
     expect(status.openDay?.date).toBe("2026-12-05");
     expect(status.changedDays.map((d) => d.date)).toEqual(["2026-12-04"]);
-    expect(status.printLabel).toBe("Not final — 2 of 7 days closed");
+    expect(status.printLabel).toBe("Not final — 2 of 7 days closed; includes historical calculation");
   });
 
   it("profiles with the same name are never merged", () => {
@@ -94,11 +94,11 @@ describe("transition week: closed days, open day and history stay apart", () => 
     expect(rows.filter((r) => r.name === "Same Name").map((r) => [r.aceId, r.tickets])).toEqual([["T-002", 3], ["T-001", 0]]);
   });
 
-  it("the printout holds only recorded tickets, without zero, open-day or historical rows", () => {
+  it("prints historical plus closed tickets, with zero and open-only rows excluded", () => {
     const { rows } = transition();
     expect(printableRows(rows)).toEqual([
+      { key: "id-c", name: "Whole Step", tickets: 3 },
       { key: "id-b", name: "Same Name", tickets: 3 },
-      { key: "id-c", name: "Whole Step", tickets: 1 },
     ]);
   });
 
@@ -107,6 +107,16 @@ describe("transition week: closed days, open day and history stay apart", () => 
     const openOnly = rows.find((r) => r.key === "id-d")!;
     expect(openOnly).toMatchObject({ tickets: 0, hasOpen: true, openTickets: null, openAmount: null });
     expect(filterLedgerRows(rows, { search: "", showZero: false }).map((r) => r.key)).toContain("id-d");
+    expect(transition().printable).toBe(true);
+  });
+
+  it("a missing historical ticket count makes the full row unknown and blocks printing", () => {
+    const p = slotTransitionPayload();
+    p.rows[2].legacy_tickets = null;
+    const v = buildLedgerView(parseLedgerReport(p, slotExpected(p)));
+    expect(v.rows.find((r) => r.key === "id-c")).toMatchObject({ tickets: null, amount: null, legacyTickets: null });
+    expect(v.totals).toMatchObject({ tickets: 3, unknownProfiles: 1 });
+    expect(v.printable).toBe(false);
   });
 });
 
@@ -118,13 +128,15 @@ describe("closed week", () => {
     expect(view().printable).toBe(true);
   });
 
-  it("a waiting day keeps the week from being final", () => {
-    const p: any = slotClosedWeekPayload();
-    p.days[6] = { date: p.days[6].date, state: "pending", reason: "no_source" };
+  it.each(["pending", "incomplete"])("a %s day blocks printing even when the other days have eligible players", (state) => {
+    const p = slotClosedWeekPayload();
+    Object.assign(p.days[6], { state, reason: "no_source" });
     const v = buildLedgerView(parseLedgerReport(p, slotExpected(p)));
     expect(v.status.final).toBe(false);
     expect(v.status.waitingDays.map((d) => d.reason)).toEqual(["no_source"]);
     expect(v.status.printLabel).toBe("Not final — 6 of 7 days closed");
+    expect(v.totals.eligible).toBe(2);
+    expect(v.printable).toBe(false);
   });
 
   it("printing follows the table order and ignores the search", () => {
@@ -159,5 +171,47 @@ describe("live week", () => {
     expect(v.rows[0]).toMatchObject({ tickets: 2, amount: -1_000_000, openTickets: 1, openAmount: 300_000 });
     expect(v.totals).toMatchObject({ tickets: 2, openTickets: 1 });
     expect(v.status.printLabel).toBe("Not final — 1 of 7 days closed");
+  });
+
+  it("includes overnight legacy cells on the cutover date and never labels the mixed total as final", () => {
+    const p = liveCutoverOvernightPayload();
+    const v = buildLedgerView(parseLedgerReport(p, { casinoId: CASINO, kind: "live", from: p.from, toExclusive: p.to_exclusive }));
+    expect(v.status).toMatchObject({ mode: "transition", historicalDays: 0, closedDays: 7, final: false });
+    expect(v.status.printLabel).toBe("Not final — 7 of 7 days closed; includes historical calculation");
+    expect(v.rows.find((r) => r.key === "p-1")).toMatchObject({ tickets: 3, amount: -1_500_000, legacyTickets: 1 });
+    expect(v.totals).toMatchObject({ tickets: 5, legacyTickets: 3, eligible: 2 });
+    expect(v.printable).toBe(true);
+    expect(printableRows(v.rows)).toContainEqual({ key: "p-legacy", name: "Earlier Player", tickets: 2 });
+  });
+});
+
+describe("exact whole ticket counts", () => {
+  it.each([Number.MAX_SAFE_INTEGER + 1, Infinity, 1.5, -1])("rejects an unsupported individual ticket count: %s", (tickets) => {
+    const p = slotClosedWeekPayload();
+    p.rows[0].cells[0].tickets = tickets;
+    expect(() => parseLedgerReport(p, slotExpected(p))).toThrow(LOTTERY_UPDATE_REQUIRED);
+  });
+
+  it("rejects a period sum above the safe integer range even when every day is individually safe", () => {
+    const p = slotClosedWeekPayload();
+    p.rows[0].cells[0].tickets = Number.MAX_SAFE_INTEGER;
+    p.rows[1].cells[0].date = p.days[1].date;
+    p.rows[1].cells[0].tickets = 1;
+    Object.assign(p.days[0], { tickets: Number.MAX_SAFE_INTEGER, profiles: 1 });
+    Object.assign(p.days[1], { tickets: 1, profiles: 1 });
+    expect(() => parseLedgerReport(p, slotExpected(p))).toThrow(LOTTERY_UPDATE_REQUIRED);
+  });
+
+  it("rejects overflow when safe historical and closed ticket counts are combined for one profile", () => {
+    const p = slotTransitionPayload();
+    p.rows[2].legacy_tickets = Number.MAX_SAFE_INTEGER;
+    expect(() => parseLedgerReport(p, slotExpected(p))).toThrow(LOTTERY_UPDATE_REQUIRED);
+  });
+
+  it("rejects an unsafe provisional subtotal while leaving valid unknown figures supported", () => {
+    const p = slotTransitionPayload();
+    p.rows[0].cells[2].tickets = Number.MAX_SAFE_INTEGER;
+    Object.assign(p.rows[3].cells[0], { amount: 3_000_000, tickets: 1 });
+    expect(() => parseLedgerReport(p, slotExpected(p))).toThrow(LOTTERY_UPDATE_REQUIRED);
   });
 });

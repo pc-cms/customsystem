@@ -4,9 +4,9 @@
  *
  * The database records every completed business day once and returns one
  * result per period. Nothing here calculates official tickets: this file only
- * validates that result and adds up what the database recorded, keeping three
- * things apart — closed days (official), the open day (provisional) and days
- * before daily records began (historical calculation).
+ * validates that result and adds the historical ticket calculation to the
+ * recorded daily tickets. The historical calculation remains itemized, and
+ * the open day is provisional and excluded from the official total.
  */
 import { formatNumberSpaces } from "@/lib/currency";
 import { addDaysIso, daysInclusive, isIsoDate } from "@/lib/lottery-period";
@@ -119,11 +119,22 @@ const amountOrNull = (v: unknown): number | null | undefined => {
 };
 const positiveInt = (v: unknown): number | null => {
   const n = amountOrNull(v);
-  return typeof n === "number" && Number.isInteger(n) && n >= 1 ? n : null;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 1 ? n : null;
 };
 const countOrNull = (v: unknown): number | null | undefined => {
   if (v === null || v === undefined) return null;
-  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined;
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
+};
+
+/** Add known whole ticket counts without allowing a rounded JavaScript total. */
+export const sumTicketCounts = (counts: Iterable<number | null>): number => {
+  let total = 0;
+  for (const count of counts) {
+    if (count === null) continue;
+    if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(total + count)) return updateRequired();
+    total += count;
+  }
+  return total;
 };
 
 const parseRule = (kind: LotteryKind, json: unknown): LotteryRule | null => {
@@ -265,10 +276,10 @@ export function parseLedgerReport(
   for (const day of days) {
     if (day.state !== "closed") continue;
     const dayCells = rows.flatMap((r) => r.cells.filter((c) => c.state === "closed" && c.date === day.date));
-    if (dayCells.length !== day.profiles || dayCells.reduce((s, c) => s + (c.tickets ?? 0), 0) !== day.tickets) return updateRequired();
+    if (dayCells.length !== day.profiles || sumTicketCounts(dayCells.map((c) => c.tickets)) !== day.tickets) return updateRequired();
   }
 
-  return {
+  const report: LedgerReport = {
     ...expected,
     businessDateToday: j.business_date_today,
     cutover: j.cutover_business_date,
@@ -276,6 +287,10 @@ export function parseLedgerReport(
     openSourceAsOf: str(j.open_source_as_of),
     days, rows,
   };
+  // Reject unsafe subject/period totals inside the query parser, before the
+  // report enters the cache or a component tries to render or print it.
+  summarizeLedger(buildLedgerRows(report));
+  return report;
 }
 
 // ── report rows ──────────────────────────────────────────────────────
@@ -284,23 +299,26 @@ export interface LedgerRow {
   name: string;
   /** ACE ID for Slot; empty for Live. */
   aceId: string;
-  /** Official figures: closed days, or the historical calculation for a fully historical period. */
+  /** Official figures: historical tickets plus closed daily tickets; never the open day. */
   amount: number | null;
   tickets: number | null;
   /** Open business day estimate — never part of the official figures. */
   openAmount: number | null;
   openTickets: number | null;
   hasOpen: boolean;
-  /** Days before daily records began — shown apart in a mixed period. */
+  /** Historical contribution, itemized and already included in the official figures. */
   legacyAmount: number | null;
   legacyTickets: number | null;
   hasLegacy: boolean;
   cells: LedgerCell[];
 }
 
-export const periodMode = (days: LedgerDay[]): PeriodMode => {
-  const historical = days.filter((d) => d.state === "historical").length;
-  return historical === days.length ? "historical" : historical === 0 ? "ledger" : "transition";
+export const periodMode = (days: LedgerDay[], rows: LedgerSourceRow[] = []): PeriodMode => {
+  const historicalDays = days.filter((d) => d.state === "historical").length;
+  // Legacy Live cells use their entry's UTC date. An overnight entry from the
+  // preceding business day can therefore sit on the first ledger date.
+  const hasLegacy = historicalDays > 0 || rows.some((r) => r.cells.some((c) => c.state === "historical"));
+  return historicalDays === days.length ? "historical" : hasLegacy ? "transition" : "ledger";
 };
 
 /** Tickets desc, then amount desc, then name and ACE ID for a stable order. Unknown sorts last. */
@@ -312,16 +330,20 @@ export const compareLedgerDefault = (a: LedgerRow, b: LedgerRow): number =>
   a.key.localeCompare(b.key);
 
 export const buildLedgerRows = (report: LedgerReport): LedgerRow[] => {
-  const mode = periodMode(report.days);
   return report.rows
     .map((r): LedgerRow => {
       const closed = r.cells.filter((c) => c.state === "closed");
       const open = r.cells.filter((c) => c.state === "open");
-      const hasLegacy = r.legacyDays > 0;
-      const official = mode === "historical"
-        ? { amount: r.legacyAmount, tickets: r.legacyTickets }
-        // Daily tickets are added up; amounts from different days are never pooled into one calculation.
-        : { amount: closed.reduce((s, c) => s + (c.amount ?? 0), 0), tickets: closed.reduce((s, c) => s + (c.tickets ?? 0), 0) };
+      const hasLegacy = r.cells.some((c) => c.state === "historical");
+      const legacyIncomplete = hasLegacy && (r.legacyUnknown || r.legacyTickets === null || r.legacyAmount === null);
+      const closedTickets = sumTicketCounts(closed.map((c) => c.tickets));
+      // Add already-calculated tickets, never pool Handle or daily Live results
+      // for a new calculation. A missing historical part makes the whole row
+      // unknown rather than presenting its closed-day subtotal as complete.
+      const official = {
+        amount: legacyIncomplete ? null : closed.reduce((s, c) => s + (c.amount ?? 0), 0) + (hasLegacy ? r.legacyAmount ?? 0 : 0),
+        tickets: legacyIncomplete ? null : sumTicketCounts([closedTickets, hasLegacy ? r.legacyTickets : 0]),
+      };
       return {
         key: r.key, name: r.name, aceId: r.ref ?? "",
         ...official,
@@ -329,8 +351,8 @@ export const buildLedgerRows = (report: LedgerReport): LedgerRow[] => {
         openAmount: open.length ? open[0].amount : null,
         openTickets: open.length ? open[0].tickets : null,
         hasLegacy,
-        legacyAmount: hasLegacy ? r.legacyAmount : null,
-        legacyTickets: hasLegacy ? r.legacyTickets : null,
+        legacyAmount: hasLegacy && !legacyIncomplete ? r.legacyAmount : null,
+        legacyTickets: hasLegacy && !legacyIncomplete ? r.legacyTickets : null,
         cells: r.cells,
       };
     })
@@ -342,7 +364,7 @@ export interface LedgerTotals {
   eligible: number;
   tickets: number;
   amount: number;
-  /** Profiles whose official figure is unknown (historical periods with a missing Handle). */
+  /** Profiles whose complete period figure is unknown, including any missing historical part. */
   unknownProfiles: number;
   openTickets: number;
   openEligible: number;
@@ -355,13 +377,13 @@ export interface LedgerTotals {
 export const summarizeLedger = (rows: LedgerRow[]): LedgerTotals => ({
   profiles: rows.length,
   eligible: rows.filter((r) => (r.tickets ?? 0) >= 1).length,
-  tickets: rows.reduce((s, r) => s + (r.tickets ?? 0), 0),
+  tickets: sumTicketCounts(rows.map((r) => r.tickets)),
   amount: rows.reduce((s, r) => s + (r.amount ?? 0), 0),
   unknownProfiles: rows.filter((r) => r.tickets === null).length,
-  openTickets: rows.reduce((s, r) => s + (r.openTickets ?? 0), 0),
+  openTickets: sumTicketCounts(rows.map((r) => r.openTickets)),
   openEligible: rows.filter((r) => (r.openTickets ?? 0) >= 1).length,
   openUnknown: rows.filter((r) => r.hasOpen && r.openTickets === null).length,
-  legacyTickets: rows.reduce((s, r) => s + (r.legacyTickets ?? 0), 0),
+  legacyTickets: sumTicketCounts(rows.map((r) => r.legacyTickets)),
   legacyEligible: rows.filter((r) => (r.legacyTickets ?? 0) >= 1).length,
   legacyUnknown: rows.filter((r) => r.hasLegacy && r.legacyTickets === null).length,
 });
@@ -385,7 +407,7 @@ export interface LedgerStatus {
 
 export const ledgerStatus = (report: LedgerReport): LedgerStatus => {
   const { days } = report;
-  const mode = periodMode(days);
+  const mode = periodMode(days, report.rows);
   const count = (s: DayState) => days.filter((d) => d.state === s).length;
   const closedDays = count("closed");
   const final = mode === "ledger" && closedDays === days.length;
@@ -399,7 +421,8 @@ export const ledgerStatus = (report: LedgerReport): LedgerStatus => {
     changedDays: days.filter((d) => d.sourceChanged),
     final,
     label: mode === "historical" ? "Historical calculation" : final ? "Closed" : part,
-    printLabel: mode === "historical" ? "Historical calculation" : final ? "Final — all days closed" : `Not final — ${part}`,
+    printLabel: mode === "historical" ? "Historical calculation" : final ? "Final — all days closed"
+      : `Not final — ${part}${mode === "transition" ? "; includes historical calculation" : ""}`,
   };
 };
 
@@ -408,14 +431,15 @@ export interface LedgerView {
   rows: LedgerRow[];
   totals: LedgerTotals;
   status: LedgerStatus;
-  /** There is an official list worth printing and no unknown figure hidden in it. */
+  /** Positive official tickets, complete figures, and no closed day still waiting to be recorded. */
   printable: boolean;
 }
 
 export const buildLedgerView = (report: LedgerReport): LedgerView => {
   const rows = buildLedgerRows(report);
   const totals = summarizeLedger(rows);
-  return { report, rows, totals, status: ledgerStatus(report), printable: totals.eligible > 0 && totals.unknownProfiles === 0 };
+  const status = ledgerStatus(report);
+  return { report, rows, totals, status, printable: totals.eligible > 0 && totals.unknownProfiles === 0 && status.waitingDays.length === 0 };
 };
 
 /** Name / ACE ID search plus the "tickets ≥ 1" filter. Unknown figures always stay visible. */
@@ -437,18 +461,21 @@ export type LedgerSortKey = "name" | "amount" | "tickets" | "open" | "legacy";
 export const sortLedgerRows = (rows: LedgerRow[], sort: { key: string; dir: "asc" | "desc" } | null): LedgerRow[] => {
   if (!sort) return rows;
   const dir = sort.dir === "asc" ? 1 : -1;
-  const value = (r: LedgerRow): number | string =>
+  const value = (r: LedgerRow): number | string | null =>
     sort.key === "name" ? r.name
-    : sort.key === "amount" ? r.amount ?? -Infinity
-    : sort.key === "open" ? r.openTickets ?? -1
-    : sort.key === "legacy" ? r.legacyTickets ?? -1
-    : r.tickets ?? -1;
+    : sort.key === "amount" ? r.amount
+    : sort.key === "open" ? r.openTickets
+    : sort.key === "legacy" ? r.legacyTickets
+    : r.tickets;
   return [...rows].sort((a, b) => {
     const x = value(a), y = value(b);
-    const cmp = typeof x === "string" && typeof y === "string"
-      ? x.localeCompare(y, "en", { numeric: true, sensitivity: "base" })
+    // Match SmartTable's comparator, including the browser locale, nulls and
+    // stable ties. Both lists start from the same default-ordered rows.
+    const cmp = x === null && y === null ? 0 : x === null ? -1 : y === null ? 1
+      : typeof x === "string" && typeof y === "string"
+      ? x.localeCompare(y, undefined, { numeric: true, sensitivity: "base" })
       : (x as number) - (y as number);
-    return dir * cmp || compareLedgerDefault(a, b);
+    return dir * cmp;
   });
 };
 

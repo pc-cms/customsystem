@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { parseLedgerReport, parseLotteryRules, type LedgerReport, type LotteryRulesState } from "@/lib/lottery-ledger";
 import {
   CASINO, rulesPayload, slotClosedWeekPayload, slotHistoricalPayload, slotTransitionPayload,
@@ -101,19 +101,67 @@ describe("Slot Lottery period", () => {
 });
 
 describe("Slot Lottery states", () => {
-  it("keeps the open day and the days before the start out of the tickets and the printout", () => {
+  it("includes historical tickets and excludes the open day from the period total and printout", () => {
     state.rulesData = rules();
     state.reportData = report(slotTransitionPayload());
     render(<SlotLotteryTab />);
     fireEvent.click(screen.getByRole("button", { name: "Current week" }));
-    expect(screen.getByText("Tickets · closed days").nextSibling?.textContent).toBe("4");
+    expect(screen.getByText("Tickets · historical + closed").nextSibling?.textContent).toBe("6");
     expect(screen.getByText("Open day · provisional", { selector: "div" })).toBeInTheDocument();
     expect(screen.getByText(/Source changed after closing/)).toBeInTheDocument();
     expect(screen.getAllByText("Not started")).toHaveLength(3);
     const printed = printArea()?.textContent ?? "";
     expect(printed).toContain("Not final — 2 of 7 days closed");
-    expect(printed).toContain("Total tickets: 4");
+    expect(printed).toContain("Total tickets: 6");
+    expect(printed).toContain("includes historical calculation");
     expect(printed).not.toContain("Open Only");
+  });
+
+  it.each(["pending", "incomplete"] as const)("blocks the button and print portal for a %s day", (dayState) => {
+    state.reportData!.days[6] = { ...state.reportData!.days[6], state: dayState, reason: "invalid_source" };
+    render(<SlotLotteryTab />);
+    expect(printButton()).toBeDisabled();
+    expect(printArea()).toBeNull();
+    expect(screen.getByText(/printing is paused until every closed day is recorded/)).toBeInTheDocument();
+  });
+
+  it("uses the same locale, null order and stable ties on screen and in the full printout", () => {
+    const nativeCompare = String.prototype.localeCompare;
+    const locale = vi.spyOn(String.prototype, "localeCompare").mockImplementation(function (other, locales, options) {
+      return nativeCompare.call(this, other, locales ?? "sv", options);
+    });
+    try {
+      const p = slotTransitionPayload();
+      p.rows[1].name = "Zach";
+      p.rows[2].name = "Åke";
+      state.rulesData = rules();
+      state.reportData = report(p);
+      render(<SlotLotteryTab />);
+      fireEvent.click(screen.getByRole("button", { name: "Current week" }));
+      const table = screen.getAllByRole("table").find((t) => !t.closest(".lottery-print-area"))!;
+      const displayed = () => Array.from(table.querySelectorAll("tbody tr")).flatMap((row) => {
+        const cells = row.querySelectorAll("td");
+        const tickets = Number(cells[3]?.textContent);
+        return tickets >= 1 ? [{ name: cells[1].textContent!.split("#")[0].trim(), tickets }] : [];
+      });
+      const printed = () => Array.from(printArea()!.querySelectorAll("tbody tr")).map((row) => {
+        const cells = row.querySelectorAll("td");
+        return { name: cells[0].textContent, tickets: Number(cells[1].textContent) };
+      });
+      for (const header of ["Name", "Handle (TZS)", "Tickets", "Open day · provisional", "Historical · included"]) {
+        fireEvent.click(within(table).getByRole("columnheader", { name: header }));
+        expect(printed()).toEqual(displayed());
+        if (header === "Name") expect(printed().map((r) => r.name)).toEqual(["Zach", "Åke"]);
+        fireEvent.click(within(table).getByRole("columnheader", { name: header }));
+        expect(printed()).toEqual(displayed());
+      }
+      const complete = printed();
+      fireEvent.change(screen.getByLabelText("Search name or ACE ID"), { target: { value: "Åke" } });
+      expect(displayed()).toHaveLength(1);
+      expect(printed()).toEqual(complete);
+    } finally {
+      locale.mockRestore();
+    }
   });
 
   it("labels a period before daily records as a historical calculation and stops printing on unknown Handle", () => {
@@ -171,7 +219,7 @@ describe("Slot Lottery amounts", () => {
     expect(amount("Handle per ticket (TZS)")).toBeDisabled();
     expect(amount("Round up from remainder (TZS)")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
-    expect(screen.getByText(/Only a Manager can change these amounts/)).toBeInTheDocument();
+    expect(screen.getByText(/Only a Manager or Super Admin can change these amounts/)).toBeInTheDocument();
     expect(printButton()).toBeEnabled();
   });
 

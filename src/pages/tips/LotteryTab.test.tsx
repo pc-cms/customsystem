@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { parseLedgerReport, parseLotteryRules, type LedgerReport, type LotteryRulesState } from "@/lib/lottery-ledger";
-import { CASINO, liveWeekPayload, rulesPayload } from "@/lib/lottery-ledger.fixture";
+import { CASINO, liveCutoverOvernightPayload, liveWeekPayload, rulesPayload } from "@/lib/lottery-ledger.fixture";
 import LotteryTab from "./LotteryTab";
 
 const state = vi.hoisted(() => ({
@@ -57,6 +57,28 @@ describe("Live Lottery", () => {
     const printed = printArea()?.textContent ?? "";
     expect(printed).toContain("Not final — 1 of 7 days closed");
     expect(printed).toContain("Total tickets: 2");
+  });
+
+  it("includes overnight historical-only players in the complete printout, even when search hides them", () => {
+    const p = liveCutoverOvernightPayload();
+    state.reportData = parseLedgerReport(p, { casinoId: CASINO, kind: "live", from: p.from, toExclusive: p.to_exclusive });
+    render(<LotteryTab />);
+    expect(screen.getByText("Tickets · historical + closed").nextSibling?.textContent).toBe("5");
+    fireEvent.change(screen.getByLabelText("Search name"), { target: { value: "Overnight" } });
+    expect(screen.getByTestId("live-shown-count")).toHaveTextContent("Showing 1 of 2 players");
+    expect(printArea()?.textContent).toContain("Earlier Player");
+    expect(printArea()?.textContent).toContain("Total tickets: 5");
+    expect(printArea()?.textContent).toContain("Not final — 7 of 7 days closed; includes historical calculation");
+  });
+
+  it.each(["pending", "incomplete"] as const)("does not mount a printout while a closed day is %s", (dayState) => {
+    const report = live();
+    report.days[1] = { ...report.days[1], state: dayState, reason: "queued" };
+    report.rows[0].cells = report.rows[0].cells.filter((cell) => cell.state !== "open");
+    state.reportData = report;
+    render(<LotteryTab />);
+    expect(screen.getByRole("button", { name: "Print full report" })).toBeDisabled();
+    expect(printArea()).toBeNull();
   });
 
   it("Shift Manager depth: 30 dates back, and an earlier week is refused whole", () => {

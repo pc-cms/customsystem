@@ -3,9 +3,9 @@
  * day-by-day status, totals, the Name / amount / Tickets table with a daily
  * breakdown per row, and the printed list.
  *
- * Official tickets are closed days only (or, for a period entirely before
- * daily records began, the labelled historical calculation). The open day is
- * an estimate in its own column and is never printed.
+ * Official tickets combine the historical calculation with closed daily
+ * tickets. History stays itemized; the open day is an estimate in its own
+ * column and is never printed.
  */
 import { useMemo, useState } from "react";
 import { RotateCw, Search } from "lucide-react";
@@ -21,7 +21,7 @@ import { fmtDateOnly, fmtDateTime } from "@/lib/format-date";
 import { useDebouncedValue } from "@/hooks/use-debounce";
 import { lotteryErrorMessage, useRetryLotteryDays } from "@/hooks/use-lottery-reports";
 import {
-  DAY_STATE_LABEL, describeLegacyRule, describeRule, filterLedgerRows, printableRows, sortLedgerRows, summarizeLedger,
+  DAY_STATE_LABEL, describeLegacyRule, describeRule, filterLedgerRows, printableRows, sortLedgerRows, sumTicketCounts, summarizeLedger,
   waitingReasonText,
   type LedgerCell, type LedgerDay, type LedgerRow, type LedgerView, type LegacyRules, type LotteryKind,
 } from "@/lib/lottery-ledger";
@@ -71,16 +71,16 @@ export function LotteryLedgerBody({
   const retry = useRetryLotteryDays();
 
   const rows = view?.rows;
-  const shown = useMemo(() => (rows ? filterLedgerRows(rows, { search, showZero }) : []), [rows, search, showZero]);
+  const orderedRows = useMemo(() => (rows ? sortLedgerRows(rows, sort) : []), [rows, sort]);
+  const shown = useMemo(() => filterLedgerRows(orderedRows, { search, showZero }), [orderedRows, search, showZero]);
   const shownTotals = useMemo(() => summarizeLedger(shown), [shown]);
   // The printout is the complete official list in the table's order; search never narrows it.
-  const printRows = useMemo(() => (rows ? printableRows(sortLedgerRows(rows, sort)) : []), [rows, sort]);
+  const printRows = useMemo(() => printableRows(orderedRows), [orderedRows]);
   const detail = rows?.find((r) => r.key === detailKey) ?? null;
 
   const status = view?.status;
   const hasOpen = !!status?.openDay;
   const transition = status?.mode === "transition";
-  const cutover = view?.report.cutover ?? "";
 
   const columns: ColumnDef<LedgerRow>[] = useMemo(() => {
     const cols: ColumnDef<LedgerRow>[] = [
@@ -114,12 +114,12 @@ export function LotteryLedgerBody({
     }
     if (transition) {
       cols.push({
-        key: "legacy", header: `Before ${fmtDateOnly(cutover)} · historical`, type: "int", sortValue: (r) => r.legacyTickets,
+        key: "legacy", header: "Historical · included", type: "int", sortValue: (r) => r.legacyTickets,
         accessor: (r) => !r.hasLegacy ? <Dot /> : r.legacyTickets === null ? <Unknown /> : <span className="text-muted-foreground">{r.legacyTickets}</span>,
       });
     }
     return cols;
-  }, [kind, t.amount, hasOpen, transition, cutover]);
+  }, [kind, t.amount, hasOpen, transition]);
 
   if (query.isError) {
     return (
@@ -163,8 +163,9 @@ export function LotteryLedgerBody({
       )}
       {transition && (
         <LotteryBanner>
-          Daily records began on {fmtDateOnly(report.cutover)}. Earlier days of this period are a historical calculation
-          ({describeLegacyRule(kind, legacy)}); they are shown in their own column and are not added to the tickets.
+          Daily records began on {fmtDateOnly(report.cutover)}. Historical tickets ({describeLegacyRule(kind, legacy)})
+          are included in the period total alongside closed daily tickets. They are itemized in their own column;
+          the historical and daily calculations keep their own rules.
         </LotteryBanner>
       )}
       {status.waitingDays.length > 0 && (
@@ -178,7 +179,7 @@ export function LotteryLedgerBody({
         >
           <b>Not recorded yet: {dates(status.waitingDays)}.</b>{" "}
           {waitingReasonText(status.waitingDays[0].reason)}. Tickets for {status.waitingDays.length === 1 ? "this day" : "these days"} are
-          not counted, and the list is not final. This is checked again automatically every hour.
+          not counted, and printing is paused until every closed day is recorded. This is checked again automatically every hour.
         </LotteryBanner>
       )}
       {status.changedDays.length > 0 && (
@@ -203,9 +204,9 @@ export function LotteryLedgerBody({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <LotteryStat
-          label={historical ? "Tickets · historical" : "Tickets · closed days"}
+          label={historical ? "Tickets · historical" : transition ? "Tickets · historical + closed" : "Tickets · closed days"}
           value={totals.tickets}
-          hint={historical ? "Not recorded" : `${status.closedDays} of ${status.days} days closed`}
+          hint={historical ? "Not recorded" : `${status.closedDays} of ${status.days} days closed${transition ? " · history included" : ""}`}
         />
         <LotteryStat
           label={`Eligible ${t.who}`}
@@ -228,9 +229,9 @@ export function LotteryLedgerBody({
         )}
         {transition && (
           <LotteryStat
-            label={`Before ${fmtDateOnly(report.cutover)} · historical`}
+            label="Historical tickets · included"
             value={<span className="text-muted-foreground">{totals.legacyTickets}</span>}
-            hint={`${totals.legacyEligible} ${t.who} — not included`}
+            hint={`${totals.legacyEligible} ${t.who} · included in the period total`}
           />
         )}
       </div>
@@ -274,7 +275,7 @@ export function LotteryLedgerBody({
           footerRows={[{
             key: "shown",
             cell: (c) =>
-              c.key === "name" ? <span className="text-xs text-muted-foreground">Shown rows total ({shown.length})</span>
+              c.key === "name" ? <span className="text-xs text-muted-foreground">{shownTotals.unknownProfiles > 0 ? "Shown known totals" : "Shown rows total"} ({shown.length})</span>
               : c.key === "amount" ? fmt(shownTotals.amount)
               : c.key === "tickets" ? <span className="font-bold">{shownTotals.tickets}</span>
               : c.key === "open" ? <span className="italic text-muted-foreground">{shownTotals.openTickets}</span>
@@ -286,8 +287,7 @@ export function LotteryLedgerBody({
 
       {kind === "slot" && !historical && (
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Closed days hold the slot figures as they stood when each day was closed. They are the casino's own record and are not
-          certified by the slot system provider.
+          Closed days keep the latest recorded slot snapshot at closing. Later source changes are flagged for review.
         </p>
       )}
 
@@ -385,14 +385,14 @@ function DayDetails({ kind, row, days, legacy, amountHeader }: {
       <SmartTable data={cells} columns={columns} rowKey={(c) => `${c.date}|${c.state}`} virtualize={false} />
       <div className="space-y-1 text-xs text-muted-foreground">
         <div>
-          Closed days: <b className="text-foreground">{row.cells.filter((c) => c.state === "closed").reduce((s, c) => s + (c.tickets ?? 0), 0)}</b> tickets,
+          Closed days: <b className="text-foreground">{sumTicketCounts(row.cells.filter((c) => c.state === "closed").map((c) => c.tickets))}</b> tickets,
           added up day by day.
         </div>
         {row.hasOpen && <div>Open day estimate: {row.openTickets ?? "unknown"} — not included.</div>}
         {row.hasLegacy && (
           <div>
             Historical calculation: {row.legacyTickets ?? "unknown"} tickets
-            {kind === "slot" && row.legacyAmount != null ? ` from ${fmt(row.legacyAmount)} TZS Handle in total` : ""} — kept apart from the daily records.
+            {kind === "slot" && row.legacyAmount != null ? ` from ${fmt(row.legacyAmount)} TZS Handle in total` : ""} — included in the period total, calculated separately from the daily records.
           </div>
         )}
       </div>
