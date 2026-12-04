@@ -18,3 +18,4 @@
 - Lottery printing uses the shared LotteryPrint with the named `lottery-portrait` @page so the global A4-landscape default of other modules is untouched.
 - Final Collection is one value per casino+month (fin_month_final_collection via set_month_final_collection); Office Report and Dashboard TV both read/write it through use-boss-final-rows and it never feeds any total.
 - Day Closings "Manager" column reads RPC day_shift_managers (casino-scoped, rota N/M minus absentees — same rule as manager_day_ranking, which stays Boss/Super Admin); keep the two rules in sync.
+- Dashboard TV manager bonus: closed month = manager_bonus from the non-reopened fin_month_report_snapshots row (returned by boss_monthly_report), open month = 5% formula; choice lives in src/lib/boss-manager-bonus.ts so TV matches the Office close figure.

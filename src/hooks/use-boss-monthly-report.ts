@@ -25,6 +25,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDate } from "@/lib/business-day";
+import { bossManagerBonus } from "@/lib/boss-manager-bonus";
 
 export type CasinoRef = { id: string; name: string; slug: string | null };
 
@@ -94,6 +95,8 @@ type RpcPayload = {
   per_casino: Array<{
     casino_id: string; tables: number; slots: number; players_cards: number;
     other: number; collection: number; capex?: number; estimated: number;
+    /** Bonus fixed at month close in Office; null while the month is open. */
+    manager_bonus?: number | null;
   }>;
   daily: Array<{ date: string; casino_id: string; result: number }>;
   daily_collection: Array<{ date: string; collection: number }>;
@@ -113,7 +116,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
   const ids = casinos.map(c => c.id).sort().join(",");
 
   return useQuery({
-    queryKey: ["boss-monthly-report", "v3-closed-actual", ids, year, month],
+    queryKey: ["boss-monthly-report", "v4-closed-bonus", ids, year, month],
     enabled: casinos.length > 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -147,6 +150,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
       const other = zeroPer();
       const collection = zeroPer();
       const capex = zeroPer();
+      const closedBonus: Record<string, number | null> = {};
 
 
       for (const p of payload.per_casino || []) {
@@ -162,6 +166,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         collection[id] = Number(p.collection || 0);
         capex[id] = Number(p.capex || 0);
         estimated[id] = Number(p.estimated || 0);
+        closedBonus[id] = p.manager_bonus == null ? null : Number(p.manager_bonus);
         result[id] = tables[id] + slots[id];
       }
 
@@ -199,10 +204,10 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         bucket[r.casino_id] = (bucket[r.casino_id] || 0) + Number(r.amount || 0);
       }
 
-      // Bonus 5% of (Result − Estimated Expenses); floor at 0
+      // Closed month: bonus fixed in Office at close. Open month: 5% of (Result − Estimated Expenses), floor at 0.
       const bonus5 = zeroPer();
       for (const id of casinoIds) {
-        bonus5[id] = Math.max(0, (result[id] || 0) - (estimated[id] || 0)) * 0.05;
+        bonus5[id] = bossManagerBonus(result[id] || 0, estimated[id] || 0, closedBonus[id]);
       }
 
       const extrasTotal = zeroPer();
