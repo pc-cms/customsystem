@@ -887,11 +887,11 @@ const SummaryBlock = ({
           <Section
             id="float"
             label="Basic Float"
-            total={cash.basic_float_current}
-            tip="Opening Basic Float + Σ signed adjustments = current Basic Float."
+            total={cash.basic_float_base}
+            tip="Monthly opening base; float adjustments are reported separately."
           >
             <DetailRow label="Float Adjustment (±)" value={cash.basic_float_add} />
-            <DetailRow label="Opening Basic Float" value={cash.basic_float_opening} />
+            <DetailRow label="Opening Basic Float" value={cash.basic_float_base} />
           </Section>
           <Section
             id="deposits"

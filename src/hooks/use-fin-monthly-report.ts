@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { liveQueryOptions, liveQueryOptionsWithFallback } from "@/lib/live-query-options";
 import { supabase } from "@/integrations/supabase/client";
 import { useCasino } from "@/lib/casino-context";
+import { reportBasicFloat } from "@/lib/report-basic-float";
 import {
   COMMISSION_SOURCES,
   TIPS_BONUS_SOURCES,
@@ -143,6 +144,8 @@ export type MonthlyReport = {
   };
   /** Cash adjustments & obligations — never income, never accounting profit. */
   cash: {
+    /** Month base for display only; does not replace adjusted cash-position inputs. */
+    basic_float_base: number;
     basic_float_opening: number;
     basic_float_add: number;
     basic_float_current: number;
@@ -325,6 +328,9 @@ export const useMonthlyReport = ({ year, month, ytd, scope }: Args) => {
               snaps.reduce((t: number, sn: any) => t + Number(num(sn, path) || 0), 0);
             return {
               data: {
+                starting_float: {
+                  grand_tzs: snaps.reduce((t: number, sn: any) => t + reportBasicFloat(sn), 0),
+                },
                 basic_float: {
                   opening_tzs: sum(["basic_float", "opening_tzs"]),
                   add_tzs: sum(["basic_float", "add_tzs"]),
@@ -834,6 +840,7 @@ export const useMonthlyReport = ({ year, month, ytd, scope }: Args) => {
           total: totalIncome,
         },
         cash: {
+          basic_float_base: reportBasicFloat(snap),
           basic_float_opening: floatOpening,
           basic_float_add: floatAdd,
           basic_float_current: floatCurrent,
