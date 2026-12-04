@@ -2,6 +2,7 @@
  * Finance module hooks — all CRUD against fin_* tables.
  * Strictly per-casino isolated; categories are global.
  */
+import { compareWallets } from "@/lib/wallet-groups";
 import { invalidateFinance } from "@/lib/fin-invalidate";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { liveQueryOptions, liveQueryOptionsWithFallback } from "@/lib/live-query-options";
@@ -192,7 +193,8 @@ export const useFinWallets = () => {
       if (!isSummaryMode && activeCasinoId) q = q.eq("casino_id", activeCasinoId);
       const { data, error } = await q;
       if (error) throw error;
-      return data;
+      // Same order in every casino and every wallet list.
+      return [...(data ?? [])].sort(compareWallets);
     },
     enabled: isSummaryMode || !!activeCasinoId,
     ...liveQueryOptions(), // 6h — wallets are configuration

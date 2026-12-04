@@ -81,3 +81,29 @@ export const PERMANENT_CANONICAL_WALLETS: { name: string; code: string; group: W
 
 export const isPermanentCanonicalWallet = (w: { name?: string | null; canonical_code?: string | null }): boolean =>
   PERMANENT_CANONICAL_WALLETS.some(p => p.code === w.canonical_code || p.name === w.name);
+
+/** Currencies largest to smallest — the app-wide order. */
+const WALLET_CURRENCY_ORDER: Record<string, number> = { TZS: 0, USD: 1, EUR: 2, GBP: 3, KES: 4 };
+
+type SortableWallet = {
+  wallet_group?: string | null;
+  kind?: string | null;
+  sort_order?: number | null;
+  currency?: string | null;
+  name?: string | null;
+};
+
+/**
+ * One wallet order for every casino and every list:
+ * group → sort_order → currency (TZS, USD, EUR, GBP, KES) → name.
+ */
+export const compareWallets = (a: SortableWallet, b: SortableWallet): number => {
+  const g = (WALLET_GROUP_ORDER[groupOfWallet(a)] ?? 99) - (WALLET_GROUP_ORDER[groupOfWallet(b)] ?? 99);
+  if (g !== 0) return g;
+  const s = Number(a.sort_order || 0) - Number(b.sort_order || 0);
+  if (s !== 0) return s;
+  const cur = (w: SortableWallet) => WALLET_CURRENCY_ORDER[String(w.currency || "TZS").toUpperCase()] ?? 99;
+  const c = cur(a) - cur(b);
+  if (c !== 0) return c;
+  return String(a.name || "").localeCompare(String(b.name || ""));
+};

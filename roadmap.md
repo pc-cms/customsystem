@@ -16,3 +16,4 @@
 - [x] Verify night allowance = Basic/195 × 0.05 × night hours — formula and settings (195 h, 5%) already match in all casinos
 - [x] Improve code totals and typography across Rota and Attendance screens
 - [x] Isolate cash desk print expense rows and totals from Office; verify a mixed fixture without deployment
+- [ ] Boss report vs Office (plan part B): unify Collection/CAPEX rule, closed-month manager bonus on Dashboard TV — waits on the owner's go-ahead; Slot Result alignment waits on the owner's decision
