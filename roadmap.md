@@ -17,3 +17,4 @@
 - [x] Improve code totals and typography across Rota and Attendance screens
 - [x] Isolate cash desk print expense rows and totals from Office; verify a mixed fixture without deployment
 - [x] Boss report: closed-month manager bonus on Dashboard TV comes from the Office close figure (Slot Result and Collection left as is by owner decision)
+- [x] Correct 01/12/2026 USD Office Rates to 2 700 for all four casinos; database inputs yield Arusha budget Grand TZS 186 644 400 with unchanged Report formula (signed-in UI not verified)
