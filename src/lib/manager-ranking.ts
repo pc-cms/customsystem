@@ -32,3 +32,12 @@ export function rankManagers(days: RankingDay[]): RankingRow[] {
   }
   return [...acc.values()].sort((a, b) => b.live - a.live);
 }
+
+/** "Name (N), Name (M)" — Night first, then Middle; one entry per person and shift. */
+export function formatDayManagers(managers: { name: string; shift: string }[] | null | undefined): string {
+  const order = (s: string) => (s === "N" ? 0 : 1);
+  return [...(managers ?? [])]
+    .sort((a, b) => order(a.shift) - order(b.shift) || a.name.localeCompare(b.name))
+    .map((m) => `${m.name} (${m.shift})`)
+    .join(", ");
+}

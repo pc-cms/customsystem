@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { rankManagers } from "@/lib/manager-ranking";
+import { rankManagers, formatDayManagers } from "@/lib/manager-ranking";
 
 const day = (managers: { id: string; shift: string }[]) => ({
   casino_id: "c", business_date: "2026-11-01", live: 1000, slots: 200, drop: 10000,
@@ -20,5 +20,10 @@ describe("manager ranking", () => {
   });
   it("day without night/middle managers counts for nobody", () => {
     expect(rankManagers([day([])])).toEqual([]);
+  });
+  it("lists the day's managers night first, then middle", () => {
+    expect(formatDayManagers([{ name: "Zed", shift: "M" }, { name: "Bob", shift: "N" }, { name: "Amy", shift: "N" }]))
+      .toBe("Amy (N), Bob (N), Zed (M)");
+    expect(formatDayManagers([])).toBe("");
   });
 });

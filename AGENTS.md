@@ -16,3 +16,5 @@
 - Lottery access is report-specific (lottery_private.report_scope): module+casino viewers get the current and latest complete draw week, Manager/Shift Manager 30 business dates, Super Admin all; only exact manager or super_admin may save amounts. Do not widen via role_module_defaults or generic manager helpers.
 - SQL checks for the ledger run on a throwaway local PostgreSQL: tests/sql/lottery_daily_ledger/run.sh (synthetic data only).
 - Lottery printing uses the shared LotteryPrint with the named `lottery-portrait` @page so the global A4-landscape default of other modules is untouched.
+- Final Collection is one value per casino+month (fin_month_final_collection via set_month_final_collection); Office Report and Dashboard TV both read/write it through use-boss-final-rows and it never feeds any total.
+- Day Closings "Manager" column reads RPC day_shift_managers (casino-scoped, rota N/M minus absentees — same rule as manager_day_ranking, which stays Boss/Super Admin); keep the two rules in sync.

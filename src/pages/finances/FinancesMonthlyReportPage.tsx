@@ -18,6 +18,8 @@ import { useUpsertFinBudgetCell, useRenameFinCategory, useFinCategories, useArch
 
 
 import { InlineNumberCell } from "@/components/finances/InlineNumberCell";
+import { useBossFinalRows, useSetFinalCollection } from "@/hooks/use-boss-final-rows";
+import { toast } from "sonner";
 import { MonthlyReportActions } from "@/components/finances/MonthlyReportActions";
 import { useMonthFinance, useOverrideManagerBonus } from "@/hooks/use-fin-month-finance";
 
@@ -291,6 +293,10 @@ export default function FinancesMonthlyReportPage() {
           data={data}
           casinoId={isNetwork ? null : scope || activeCasinoId || null}
           canFinance={canEdit && !isNetwork}
+          year={year}
+          month={month}
+          finalCasinoIds={isNetwork ? accessibleCasinos.map((c) => c.id) : [scope || activeCasinoId].filter(Boolean) as string[]}
+          canSetFinal={canDelete && !isNetwork}
         />
       )}
 
@@ -434,11 +440,25 @@ const SummaryBlock = ({
   data,
   casinoId,
   canFinance,
+  year,
+  month,
+  finalCasinoIds,
+  canSetFinal,
 }: {
   data: import("@/hooks/use-fin-monthly-report").MonthlyReport;
   casinoId: string | null;
   canFinance: boolean;
+  year: number;
+  month: number;
+  /** Casinos whose Final Collection is shown (one, or all in network scope). */
+  finalCasinoIds: string[];
+  /** Finance Manager / Super Admin on a single casino — same rule as Dashboard TV. */
+  canSetFinal: boolean;
 }) => {
+  /* Final Collection — the same manual value Dashboard TV → Report shows. Display-only, never feeds totals. */
+  const { data: finalRows = [] } = useBossFinalRows(finalCasinoIds, year, month);
+  const setFinal = useSetFinalCollection();
+  const finalCollection = finalRows.reduce((s, r) => s + Number(r.final_collection || 0), 0);
   const inc = data.incomes;
   const cash = data.cash;
   const kpi = data.kpi;
@@ -915,6 +935,32 @@ const SummaryBlock = ({
               ))
             )}
           </Section>
+          <div className="border-t border-border min-h-[40px] px-3 flex items-center justify-between gap-3">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span tabIndex={0} className="pl-5 text-[14px] font-medium truncate decoration-dotted underline-offset-4 underline decoration-muted-foreground/50">
+                  Final Collection
+                </span>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[320px] text-[12px] leading-snug">
+                Final collection for the month, entered manually by Finance Manager or Super Admin. Also shown on Dashboard TV → Report. Does not change any total.
+              </TooltipContent>
+            </Tooltip>
+            <span className="w-40 shrink-0">
+              <InlineNumberCell
+                value={finalCollection}
+                disabled={!canSetFinal || !casinoId}
+                className="text-[15px] font-semibold block text-right"
+                onCommit={(v) =>
+                  casinoId &&
+                  setFinal.mutate(
+                    { casinoId, year, month, amount: v },
+                    { onError: (err) => toast.error("Save failed", { description: String((err as any)?.message || err) }) },
+                  )
+                }
+              />
+            </span>
+          </div>
           {data.capex && (
             <Section
               id="capex"

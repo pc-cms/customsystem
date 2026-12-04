@@ -15147,6 +15147,13 @@ export type Database = {
         Args: { p_notes?: string; p_session: string; p_state: string }
         Returns: undefined
       }
+      day_shift_managers: {
+        Args: { _casino_id: string; _from: string; _to: string }
+        Returns: {
+          business_date: string
+          managers: Json
+        }[]
+      }
       demote_to_cloud_primary: { Args: { p_casino_id: string }; Returns: Json }
       edit_business_day_snapshot: {
         Args: { _closure_id: string; _patches: Json; _section: string }

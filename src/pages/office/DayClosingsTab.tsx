@@ -19,6 +19,8 @@ import {
 } from "@/hooks/use-fin";
 import { useOtherIncomes, useAddOtherIncome, useUpdateOtherIncome } from "@/hooks/use-other-incomes";
 import { useAceJackpotSlipOutByDate } from "@/hooks/use-ace-finance";
+import { useDayShiftManagers } from "@/hooks/use-manager-ranking";
+import { formatDayManagers } from "@/lib/manager-ranking";
 
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -160,6 +162,7 @@ export default function DayClosingsTab() {
   const { activeCasinoId: aceCasinoId } = useCasino();
   // Read-only ACE figure — never mixed with JP (IN).
   const { data: aceJpSlipOut } = useAceJackpotSlipOutByDate(aceCasinoId, monthFrom, monthTo);
+  const { data: shiftManagers } = useDayShiftManagers(aceCasinoId, monthFrom, monthTo);
 
 
   const jpWalletId = useMemo(() => {
@@ -539,6 +542,17 @@ export default function DayClosingsTab() {
     },
 
 
+    {
+      key: "manager",
+      header: "Manager",
+      type: "text",
+      style: { minWidth: 160 },
+      sortValue: (r) => formatDayManagers(shiftManagers?.get(r.date)),
+      accessor: (r) => {
+        const t = formatDayManagers(shiftManagers?.get(r.date));
+        return <span className="text-[12px] whitespace-nowrap" title={t}>{t || "·"}</span>;
+      },
+    },
     {
       key: "comment",
       header: "Comment",
