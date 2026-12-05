@@ -407,6 +407,13 @@
       "when": 1796394371428,
       "tag": "0057_boss_report_closed_month_manager_bonus",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796469587306,
+      "tag": "0058_payroll_formula_guide",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   usePayrollPeriod, usePayrollEntries, useUpdatePayrollEntry,
   useApproveHR, useApproveManager, useMarkPaid, useRevertToDraft, useUnlockPeriod, useRebuildPeriod,
-  usePayrollAuditLog, useEmployees, usePayrollChecklist,
+  usePayrollAuditLog, useEmployees, usePayrollChecklist, useLatestPayrollSettings,
   PERIOD_STATUS_LABEL,
   type PayrollEntry,
 } from "@/hooks/use-payroll";
@@ -249,8 +249,7 @@ const READONLY_FIELDS = [
 
 const NUMERIC_INPUT_FIELDS = [
   ["public_holiday_worked", "PH Worked"],
-  ["hrs_worked_on_holiday", "Hrs Hol"],
-  ["off_days_hours", "OD Hrs"],
+  ["off_days", "Off Days"],
   ["missing_days", "Missing"],
   ["cash_shortage", "Cash Short"],
   ["salary_advances", "Advances"],
@@ -304,7 +303,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
     update.mutate({ id, [field]: val } as any);
   };
 
-  const colCount = 3 + READONLY_FIELDS.length + NUMERIC_INPUT_FIELDS.length + 5; // employee + basic + inputs + 4 calc + net + slip
+  const colCount = 5 + READONLY_FIELDS.length + NUMERIC_INPUT_FIELDS.length + 5; // employee + basic + inputs + 4 calc + net + slip
 
   return (
     <div className="space-y-3">
@@ -332,6 +331,8 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
         <DTHead>
           <DTRow>
             <DTHeader>Employee</DTHeader>
+            <DTHeader>TIN</DTHeader>
+            <DTHeader>NSSF No</DTHeader>
             <DTHeader align="right">Basic</DTHeader>
             {READONLY_FIELDS.map(([k, l]) => <DTHeader key={k} align="right">{l}</DTHeader>)}
             {NUMERIC_INPUT_FIELDS.map(([k, l]) => <DTHeader key={k} align="right">{l}</DTHeader>)}
@@ -350,6 +351,8 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
           {filtered.map(e => (
             <DTRow key={e.id}>
               <DTCell className="font-medium">{e.snapshot_full_name}</DTCell>
+              <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.tax_id || "·"}</DTCell>
+              <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.nssf_number || "·"}</DTCell>
               <DTCell numeric>{fmt(e.snapshot_basic_salary)}</DTCell>
               {READONLY_FIELDS.map(([k]) => (
                 <DTCell key={k} numeric className="text-muted-foreground">{fmt(Number(e[k as keyof PayrollEntry] ?? 0))}</DTCell>
@@ -384,6 +387,8 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
           {filtered.length > 0 && (
             <DTRow className="bg-muted/40 font-semibold border-t-2 border-border">
               <DTCell>TOTAL</DTCell>
+              <DTCell />
+              <DTCell />
               <DTCell numeric>{fmt(totals.basic)}</DTCell>
               {READONLY_FIELDS.map(([k]) => <DTCell key={k} />)}
               {NUMERIC_INPUT_FIELDS.map(([k]) => <DTCell key={k} />)}
@@ -402,16 +407,19 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
 };
 
 const TaxesPanel = ({ entries }: { entries: PayrollEntry[] }) => {
+  const { data: settings } = useLatestPayrollSettings();
+  const pct = (v: number | null | undefined) => (v == null ? "" : ` ${Number(v)}%`);
+  const nssfMult = Number(settings?.nssf_employee_multiplier ?? 1);
   const tot = entries.reduce((a, e) => ({
     nssf_e: a.nssf_e + e.nssf_employee, nssf_er: a.nssf_er + e.nssf_employer,
     paye: a.paye + e.paye, sdl: a.sdl + e.sdl_amount, wcf: a.wcf + e.wcf_amount, gross: a.gross + e.gross_salary,
   }), { nssf_e: 0, nssf_er: 0, paye: 0, sdl: 0, wcf: 0, gross: 0 });
   const cards: [string, number, string][] = [
-    ["NSSF Employee 10%", tot.nssf_e, "Deducted from employees"],
-    ["NSSF Employer 10%", tot.nssf_er, "Paid by company"],
+    [`NSSF Employee${pct(settings?.nssf_employee_pct)}${settings && nssfMult !== 1 ? ` × ${nssfMult}` : ""}`, tot.nssf_e, "Deducted from employees"],
+    [`NSSF Employer${pct(settings?.nssf_employer_pct)}`, tot.nssf_er, "Paid by company"],
     ["PAYE", tot.paye, "Income tax (TRA)"],
-    ["SDL 3.5%", tot.sdl, "Skills Development Levy"],
-    ["WCF 1%", tot.wcf, "Workers Compensation Fund"],
+    [`SDL${pct(settings?.sdl_pct)}`, tot.sdl, "Skills Development Levy"],
+    [`WCF${pct(settings?.wcf_pct)}`, tot.wcf, "Workers Compensation Fund"],
     ["Gross Salaries", tot.gross, "Sum of all gross pay"],
   ];
   return (

@@ -22,3 +22,5 @@
 - [x] Arusha 04/12/2026: owner clarified closing chip quantities to 20,20,14,182,87,58,13,138,91,169,20; saved chips 152 181 000, Miss 2 255 000, balance -1 755 000; CDR 5 345 000 and Tables 4 845 000 unchanged, previous counts retained in correction note
 - [x] Arusha 04/12/2026: owner confirmed additional physical TZS cash 1 755 000 and requested minimum banknotes (175 x 10 000 + 1 x 5 000); saved total TZS cash 1 759 000, CDR 7 100 000, balance 0; correction note distinguishes owner-directed allocation from original photo, chips/tables/Slots unchanged
 - [x] Arusha 04/12/2026: printable Live shift closing report saved to Files (chips and banknotes by denomination, CDR 7 100 000, Miss Chips 2 255 000, balance 0); shift already closed in the system, no data changed
+- [x] Payroll: Formula Guide rules in all branches (holiday, night shifts x 10, off days, NSSF x 2, WCF 0.5%, no GEPF), removed employees leave draft months only, TIN / NSSF No on the payroll month screen; 27 removed rows cleaned from six drafts, Dodoma September (approved) unchanged
+- [ ] Payroll: write the "what changed and where to check" report for the payroll team after verification

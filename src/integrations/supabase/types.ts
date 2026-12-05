@@ -8654,10 +8654,12 @@ export type Database = {
           default_payment_description: string | null
           effective_from: string
           gepf_pct: number
+          holiday_multiplier: number
           hours_per_month: number
           id: string
           night_hours_per_day: number
           night_rate_pct: number
+          nssf_employee_multiplier: number
           nssf_employee_pct: number
           nssf_employer_pct: number
           off_day_multiplier: number
@@ -8675,10 +8677,12 @@ export type Database = {
           default_payment_description?: string | null
           effective_from: string
           gepf_pct?: number
+          holiday_multiplier?: number
           hours_per_month?: number
           id?: string
           night_hours_per_day?: number
           night_rate_pct?: number
+          nssf_employee_multiplier?: number
           nssf_employee_pct?: number
           nssf_employer_pct?: number
           off_day_multiplier?: number
@@ -8695,10 +8699,12 @@ export type Database = {
           default_payment_description?: string | null
           effective_from?: string
           gepf_pct?: number
+          holiday_multiplier?: number
           hours_per_month?: number
           id?: string
           night_hours_per_day?: number
           night_rate_pct?: number
+          nssf_employee_multiplier?: number
           nssf_employee_pct?: number
           nssf_employer_pct?: number
           off_day_multiplier?: number

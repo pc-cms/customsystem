@@ -51,7 +51,7 @@ const num = (ids: StatutoryNumbers | undefined, employeeId: string, field: "tax_
 export const exportNssfReport = (entries: PayrollEntry[], period: PayrollPeriod, ids?: StatutoryNumbers) => {
   const rows: (string|number|null)[][] = [
     [`NSSF — ${monthLabel(period)}`, "", "", "", "", ""],
-    ["#", "NAME", "NSSF NO.", "GROSS SALARY", "EMPLOYEE 10%", "EMPLOYER 10%"],
+    ["#", "NAME", "NSSF NO.", "GROSS SALARY", "EMPLOYEE", "EMPLOYER"],
   ];
   entries.forEach((e, i) => rows.push([i+1, e.snapshot_full_name, num(ids, e.employee_id, "nssf_number"), e.gross_salary, e.nssf_employee, e.nssf_employer]));
   const totals = entries.reduce((a, e) => ({ g: a.g+e.gross_salary, em: a.em+e.nssf_employee, er: a.er+e.nssf_employer }), { g:0, em:0, er:0 });
@@ -83,7 +83,7 @@ export const exportSdlReport = (entries: PayrollEntry[], period: PayrollPeriod, 
 
 export const exportWcfReport = (entries: PayrollEntry[], period: PayrollPeriod, ids?: StatutoryNumbers) => {
   const rows: (string|number|null)[][] = [
-    [`WCF 1% — ${monthLabel(period)}`, "", "", "", ""],
+    [`WCF — ${monthLabel(period)}`, "", "", "", ""],
     ["#", "NAME", "TAX ID", "GROSS SALARY", "WCF"],
   ];
   entries.forEach((e, i) => rows.push([i+1, e.snapshot_full_name, num(ids, e.employee_id, "tax_id"), e.gross_salary, e.wcf_amount]));
@@ -106,8 +106,8 @@ export const exportJournal = (entries: PayrollEntry[], period: PayrollPeriod) =>
     [`SALARY JOURNAL — ${monthLabel(period)}`, "", ""],
     ["Account", "Dr", "Cr"],
     ["Gross Salaries", sum.gross, ""],
-    ["GEPF Payable (10%)", "", sum.gepf],
-    ["NSSF Payable (10%)", "", sum.nssf],
+    ["GEPF Payable", "", sum.gepf],
+    ["NSSF Payable", "", sum.nssf],
     ["PAYE Payable", "", sum.paye],
     ["Cash Shortages", "", sum.cash],
     ["Salary Advances", "", sum.adv],
@@ -140,8 +140,8 @@ export const exportSalarySlipsPrint = (entries: PayrollEntry[], period: PayrollP
         ${Number(e.overtime_amount ?? 0) > 0 ? `<tr><td>Overtime (${e.overtime_hours} h)</td><td>${fmt(e.overtime_amount)}</td></tr>` : ""}
         ${Number(e.night_allowance ?? 0) > 0 ? `<tr><td>Night Allowance (${e.night_allowance_hours} h)</td><td>${fmt(e.night_allowance)}</td></tr>` : ""}
         <tr><th>Gross Salary</th><th>${fmt(e.gross_salary)}</th></tr>
-        <tr><td>GEPF 10%</td><td>(${fmt(e.gepf_employee)})</td></tr>
-        <tr><td>NSSF 10%</td><td>(${fmt(e.nssf_employee)})</td></tr>
+        <tr><td>GEPF</td><td>(${fmt(e.gepf_employee)})</td></tr>
+        <tr><td>NSSF</td><td>(${fmt(e.nssf_employee)})</td></tr>
         <tr><td>PAYE</td><td>(${fmt(e.paye)})</td></tr>
         <tr><td>Salary Advances</td><td>(${fmt(e.salary_advances)})</td></tr>
         <tr><td>Cash Shortage</td><td>(${fmt(e.cash_shortage)})</td></tr>

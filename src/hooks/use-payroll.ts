@@ -636,6 +636,8 @@ export interface PayrollSettings {
   sdl_pct: number;
   working_days: number;
   off_day_multiplier: number;
+  holiday_multiplier?: number;
+  nssf_employee_multiplier?: number;
   overtime_enabled: boolean;
   overtime_multiplier: number;
   prorata_enabled: boolean;
