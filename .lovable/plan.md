@@ -61,3 +61,11 @@ Consequences to be aware of before approving:
 - Tests: `tests/sql/payroll_guide/run.sh` on throwaway local PostgreSQL with the guide's formulas as expected values (holiday, night, off days, NSSF, each PAYE band, WCF, net; removal from draft but not from approved).
 - Update the "Payroll hours-only" memory: night allowance is no longer 0, guide rules apply to all branches.
 - Verification: read back one Dodoma employee per PAYE band against a hand calculation from the guide; confirm draft row counts and that Dodoma September is byte-for-byte unchanged.
+
+## Report after the changes
+
+Once everything is applied and checked, write a plain-language report for the payroll team (in the chat, in Russian and ready to forward), listing for each of the reported issues:
+- what was wrong and what was changed;
+- where to check it in the program: the exact screen, month and column (Payroll month screen, Taxes panel, Staff Master, Payroll Settings), with one worked example per formula from a real Dodoma employee;
+- what staff still need to do themselves (press Refresh on Dodoma August, enter Mbeya basic salaries, fill in TIN and NSSF No for Arusha, Mbeya and Mwanza, revert Dodoma September to draft if it should follow the guide);
+- what was not verified on screen under a real account.
