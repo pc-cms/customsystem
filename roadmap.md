@@ -19,3 +19,4 @@
 - [x] Boss report: closed-month manager bonus on Dashboard TV comes from the Office close figure (Slot Result and Collection left as is by owner decision)
 - [x] Correct 01/12/2026 USD Office Rates to 2 700 for all four casinos; database inputs yield Arusha budget Grand TZS 186 644 400 with unchanged Report formula (signed-in UI not verified)
 - [x] Arusha 04/12/2026: recorded Club Poker 2 255 000 and photo closing count; database readback confirms tables 4 845 000, CDR 5 345 000, Miss 3 939 000, balance -3 439 000; Slots and original auto-close preserved, signed-in screen unavailable
+- [x] Arusha 04/12/2026: owner clarified closing chip quantities to 20,20,14,182,87,58,13,138,91,169,20; saved chips 152 181 000, Miss 2 255 000, balance -1 755 000; CDR 5 345 000 and Tables 4 845 000 unchanged, previous counts retained in correction note
