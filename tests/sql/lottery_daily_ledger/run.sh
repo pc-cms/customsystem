@@ -14,7 +14,7 @@ if [ "$(id -u)" = "0" ]; then chmod 777 "$WORK"; AS=(setpriv --reuid=nobody --re
 "${AS[@]}" pg_ctl -D "$WORK/data" -l "$WORK/pg.log" -o "-k $WORK -c listen_addresses='' -c timezone=UTC" -w start >/dev/null
 P=(psql -X -q -v ON_ERROR_STOP=1 -h "$WORK" -U postgres -d postgres)
 "${P[@]}" -f "$DIR/stubs.sql"
-for m in 0050_lottery_report_rules_and_slot_lottery 0051_lottery_report_validation ${LOTTERY_MIGRATION:-0052_lottery_daily_ledger} 0053_lottery_ledger_scheduler 0054_lottery_exact_fingerprint_bigint; do
+for m in 0050_lottery_report_rules_and_slot_lottery 0051_lottery_report_validation ${LOTTERY_MIGRATION:-0052_lottery_daily_ledger} 0053_lottery_ledger_scheduler 0054_lottery_exact_fingerprint_bigint 0059_slot_lottery_open_week_recalc; do
   f="$ROOT/drizzle/migrations/$m.sql"; [ -f "$f" ] || f="$m"
   sed 's/--> statement-breakpoint//' "$f" | "${P[@]}" -f -
 done
@@ -40,4 +40,16 @@ done
 "${U[@]}" -o /dev/null -f "$DIR/test_upgrade_before.sql"
 "${U[@]}" -f "$ROOT/drizzle/migrations/0054_lottery_exact_fingerprint_bigint.sql"
 "${U[@]}" -o /dev/null -f "$DIR/test_upgrade_after.sql"
+# Applying the open-week change on top of recorded days changes none of them.
+"${U[@]}" -f "$ROOT/drizzle/migrations/0059_slot_lottery_open_week_recalc.sql"
+"${U[@]}" -o /dev/null -f "$DIR/test_upgrade_after_0059.sql"
+
+# A separate database with fixed dates: recalculating a Slot week that is not closed.
+"${P[@]}" -c 'CREATE DATABASE lottery_recalc'
+R=(psql -X -q -v ON_ERROR_STOP=1 -h "$WORK" -U postgres -d lottery_recalc)
+"${R[@]}" -f "$DIR/stubs.sql"
+for m in 0050_lottery_report_rules_and_slot_lottery 0051_lottery_report_validation 0052_lottery_daily_ledger 0053_lottery_ledger_scheduler 0054_lottery_exact_fingerprint_bigint 0059_slot_lottery_open_week_recalc; do
+  "${R[@]}" -f "$ROOT/drizzle/migrations/$m.sql"
+done
+"${R[@]}" -o /dev/null -f "$DIR/test_open_week_recalc.sql"
 echo "lottery daily ledger: all SQL checks passed"

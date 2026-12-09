@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   refetch: vi.fn(),
   save: vi.fn(),
   retry: vi.fn(),
+  recalculate: vi.fn(),
+  closeWeek: vi.fn(),
 }));
 
 vi.mock("@/lib/casino-context", () => ({
@@ -36,6 +38,8 @@ vi.mock("@/hooks/use-lottery-reports", () => ({
   },
   useScheduleSlotRules: () => ({ isPending: state.saving, mutateAsync: state.save }),
   useRetryLotteryDays: () => ({ isPending: false, mutateAsync: state.retry }),
+  useRecalculateSlotWeeks: () => ({ isPending: false, mutateAsync: state.recalculate }),
+  useCloseSlotWeek: () => ({ isPending: false, mutateAsync: state.closeWeek }),
   lotteryErrorMessage: (error: Error) => error.message,
 }));
 
@@ -237,5 +241,70 @@ describe("Slot Lottery amounts", () => {
     view.rerender(<SlotLotteryTab />);
     expect(amount("Handle per ticket (TZS)")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reset" })).toBeDisabled();
+  });
+});
+
+describe("Slot Lottery open week", () => {
+  const OPEN_WEEKS = [{ start: "2026-12-09", end: "2026-12-15", recorded_days: 7 }];
+  const withWeek = (week: Record<string, unknown>) => report({ ...slotClosedWeekPayload(), week } as ReturnType<typeof slotClosedWeekPayload>);
+  const editAndSave = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
+    fireEvent.change(amount("Handle per ticket (TZS)"), { target: { value: "1000000" } });
+    fireEvent.change(amount("Round up from remainder (TZS)"), { target: { value: "500000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save rules" }));
+  };
+
+  it("saves straight away, without recalculation, when no open week has recorded days", () => {
+    state.save.mockResolvedValue({ rules: state.rulesData, recalculatedDays: 0 });
+    render(<SlotLotteryTab />);
+    editAndSave();
+    expect(screen.queryByText(/Recalculate recorded days of the open week/)).toBeNull();
+    expect(state.save).toHaveBeenCalledWith({ casinoId: CASINO, rules: { handlePerTicket: 1_000_000, roundUpFrom: 500_000 }, recalculate: false });
+    expect(screen.getByText(/Recorded days of a week that is not closed can be recalculated/)).toBeInTheDocument();
+  });
+
+  it.each([["Yes, recalculate", true], ["No", false]] as const)("asks before saving with an open week; %s saves with recalculate=%s", (button, expected) => {
+    state.rulesData = rules({ business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17", slot_open_weeks: OPEN_WEEKS });
+    state.save.mockResolvedValue({ rules: state.rulesData, recalculatedDays: 7 });
+    render(<SlotLotteryTab />);
+    editAndSave();
+    expect(state.save).not.toHaveBeenCalled();
+    expect(screen.getByText("Recalculate recorded days of the open week(s) with the new amounts?")).toBeInTheDocument();
+    expect(screen.getByText(/09\/12\/2026 – 15\/12\/2026 · 7 recorded days/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    expect(state.save).toHaveBeenCalledWith({ casinoId: CASINO, rules: { handlePerTicket: 1_000_000, roundUpFrom: 500_000 }, recalculate: expected });
+  });
+
+  it("shows an open week with both actions and closes it only after confirmation", () => {
+    state.reportData = withWeek({ start: "2026-12-09", state: "open", can_close: true, can_recalculate: true });
+    state.closeWeek.mockResolvedValue(undefined);
+    render(<SlotLotteryTab />);
+    expect(screen.getByTestId("slot-week-status")).toHaveTextContent("Week 09/12/2026 – 15/12/2026: Open");
+    expect(screen.getByRole("button", { name: "Recalculate open week" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Close week" }));
+    expect(state.closeWeek).not.toHaveBeenCalled();
+    expect(screen.getByText("A closed week can never be recalculated or reopened.")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Close week" }));
+    expect(state.closeWeek).toHaveBeenCalledWith({ casinoId: CASINO, weekStart: "2026-12-09" });
+  });
+
+  it("offers no recalculation or closing for a closed week, even if the result claimed otherwise", () => {
+    state.reportData = withWeek({
+      start: "2026-12-09", state: "closed", closed_at: "2026-12-18T05:00:00Z", closed_mode: "auto", closed_by: null,
+      can_close: true, can_recalculate: true,
+    });
+    render(<SlotLotteryTab />);
+    expect(screen.getByTestId("slot-week-status")).toHaveTextContent(/Closed automatically 18\/12\/2026/);
+    expect(screen.queryByRole("button", { name: "Recalculate open week" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close week" })).toBeNull();
+  });
+
+  it("hides the actions from a viewer", () => {
+    state.rulesData = rules({ business_date_today: "2026-12-16", next_effective_business_date: "2026-12-17", can_write: false });
+    state.reportData = withWeek({ start: "2026-12-09", state: "open", can_close: false, can_recalculate: false });
+    render(<SlotLotteryTab />);
+    expect(screen.getByTestId("slot-week-status")).toHaveTextContent("Open");
+    expect(screen.queryByRole("button", { name: "Recalculate open week" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close week" })).toBeNull();
   });
 });

@@ -1,8 +1,10 @@
 /**
  * LotteryRulesEditor — the collapsible Rules panel of Live Lottery and Slot
  * Lottery. It shows the amounts in effect and any saved change that starts on
- * a later business day. Editing never recalculates a report: saved amounts
- * apply from the next business day, and recorded days keep their own.
+ * a later business day. Editing alone never recalculates a report: saved
+ * amounts apply from the next business day. Slot Lottery may additionally
+ * recalculate the recorded days of a week that is not closed — that choice is
+ * made by the page (onSave), never here.
  */
 import { Save, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +24,9 @@ export interface LotteryRuleFieldDef<K extends string> {
   span?: 4 | 6 | 12;
 }
 
+/** Reject onSave with this message when the user backed out: nothing was saved and no error is shown. */
+export const LOTTERY_SAVE_CANCELLED = "lottery_save_cancelled";
+
 type Text<K extends string> = Record<K, string>;
 
 const sameText = <K extends string>(a: Text<K>, b: Text<K>) =>
@@ -30,6 +35,7 @@ const sameText = <K extends string>(a: Text<K>, b: Text<K>) =>
 
 export function LotteryRulesEditor<K extends string>({
   kind, kindRules, canWrite, cutover, nextEffective, fields, valuesOf, validate, saving, saveDisabled = false, onSave, savedMessage,
+  recordedDaysNote = "Days already recorded keep the amounts they were recorded with.",
 }: {
   kind: LotteryKind;
   kindRules: KindRules;
@@ -41,8 +47,11 @@ export function LotteryRulesEditor<K extends string>({
   validate: (draft: Record<K, number | null>) => Partial<Record<K, string>>;
   saving: boolean;
   saveDisabled?: boolean;
+  /** May resolve with its own success message (shown instead of savedMessage). */
   onSave: (values: Record<K, number>) => Promise<unknown>;
   savedMessage: string;
+  /** What happens to days that are already recorded. */
+  recordedDaysNote?: string;
 }) {
   // The newest saved amounts are what an editor continues from.
   const latest = kindRules.scheduled ?? kindRules.current;
@@ -53,13 +62,13 @@ export function LotteryRulesEditor<K extends string>({
     <Editor
       kind={kind} kindRules={kindRules} latest={latest} canWrite={canWrite} cutover={cutover} nextEffective={nextEffective}
       fields={fields} valuesOf={valuesOf} validate={validate} saving={saving} saveDisabled={saveDisabled}
-      onSave={onSave} savedMessage={savedMessage}
+      onSave={onSave} savedMessage={savedMessage} recordedDaysNote={recordedDaysNote}
     />
   );
 }
 
 function Editor<K extends string>({
-  kind, kindRules, latest, canWrite, cutover, nextEffective, fields, valuesOf, validate, saving, saveDisabled, onSave, savedMessage,
+  kind, kindRules, latest, canWrite, cutover, nextEffective, fields, valuesOf, validate, saving, saveDisabled, onSave, savedMessage, recordedDaysNote,
 }: {
   kind: LotteryKind; kindRules: KindRules; latest: LotteryRule; canWrite: boolean; cutover: string; nextEffective: string;
   fields: LotteryRuleFieldDef<K>[];
@@ -68,6 +77,7 @@ function Editor<K extends string>({
   saving: boolean; saveDisabled: boolean;
   onSave: (values: Record<K, number>) => Promise<unknown>;
   savedMessage: string;
+  recordedDaysNote: string;
 }) {
   const savedValues = valuesOf(latest);
   const savedText = Object.fromEntries(fields.map((f) => [f.key, formatNumberSpaces(savedValues[f.key])])) as Text<K>;
@@ -82,9 +92,10 @@ function Editor<K extends string>({
   const save = async () => {
     if (!valid || !dirty || !canWrite || saving || saveDisabled) return;
     try {
-      await onSave(draft as Record<K, number>);
-      toast.success(savedMessage);
+      const result = await onSave(draft as Record<K, number>);
+      toast.success(typeof result === "string" && result ? result : savedMessage);
     } catch (e) {
+      if ((e as Error)?.message === LOTTERY_SAVE_CANCELLED) return;
       toast.error((e as Error)?.message ?? "Could not save the amounts");
     }
   };
@@ -124,7 +135,7 @@ function Editor<K extends string>({
           {canWrite
             ? `Saved amounts apply from ${fmtDateOnly(nextEffective)}, the next business day. `
             : "Only a Manager or Super Admin can change these amounts. "}
-          Days already recorded keep the amounts they were recorded with.
+          {recordedDaysNote}
         </p>
         {canWrite && (
           <div className="flex flex-wrap items-center justify-end gap-2 sm:shrink-0">

@@ -414,6 +414,13 @@
       "when": 1796469587306,
       "tag": "0058_payroll_formula_guide",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796826994639,
+      "tag": "0059_slot_lottery_open_week_recalc",
+      "breakpoints": true
     }
   ]
 }

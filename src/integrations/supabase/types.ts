@@ -7437,6 +7437,7 @@ export type Database = {
           last_attempt_at: string | null
           pending_reason: string | null
           queued_at: string
+          recalculated_from_run_id: string | null
           rule_version_id: string
           source_as_of: string | null
           source_changed_at: string | null
@@ -7444,6 +7445,8 @@ export type Database = {
           source_fingerprint: string | null
           source_rows: number | null
           status: string
+          superseded_at: string | null
+          superseded_by: string | null
           total_tickets: number | null
         }
         ComputedFields: never
@@ -7458,6 +7461,7 @@ export type Database = {
           last_attempt_at?: string | null
           pending_reason?: string | null
           queued_at?: string
+          recalculated_from_run_id?: string | null
           rule_version_id: string
           source_as_of?: string | null
           source_changed_at?: string | null
@@ -7465,6 +7469,8 @@ export type Database = {
           source_fingerprint?: string | null
           source_rows?: number | null
           status?: string
+          superseded_at?: string | null
+          superseded_by?: string | null
           total_tickets?: number | null
         }
         Update: {
@@ -7478,6 +7484,7 @@ export type Database = {
           last_attempt_at?: string | null
           pending_reason?: string | null
           queued_at?: string
+          recalculated_from_run_id?: string | null
           rule_version_id?: string
           source_as_of?: string | null
           source_changed_at?: string | null
@@ -7485,6 +7492,8 @@ export type Database = {
           source_fingerprint?: string | null
           source_rows?: number | null
           status?: string
+          superseded_at?: string | null
+          superseded_by?: string | null
           total_tickets?: number | null
         }
         Relationships: [
@@ -7493,6 +7502,13 @@ export type Database = {
             columns: ["casino_id"]
             isOneToOne: false
             referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lottery_daily_runs_recalculated_from_run_id_fkey"
+            columns: ["recalculated_from_run_id"]
+            isOneToOne: false
+            referencedRelation: "lottery_daily_runs"
             referencedColumns: ["id"]
           },
           {
@@ -7694,6 +7710,45 @@ export type Database = {
             columns: ["player_id"]
             isOneToOne: false
             referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lottery_week_closures: {
+        Row: {
+          casino_id: string
+          closed_at: string
+          closed_by: string | null
+          id: string
+          kind: string
+          mode: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          closed_at?: string
+          closed_by?: string | null
+          id?: string
+          kind: string
+          mode: string
+          week_start: string
+        }
+        Update: {
+          casino_id?: string
+          closed_at?: string
+          closed_by?: string | null
+          id?: string
+          kind?: string
+          mode?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lottery_week_closures_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
             referencedColumns: ["id"]
           },
         ]
@@ -15935,8 +15990,17 @@ export type Database = {
         Args: {
           _casino_id: string
           _handle_per_ticket: number
+          _recalculate_open_weeks?: boolean
           _round_up_from: number
         }
+        Returns: Json
+      }
+      lottery_slot_week_close: {
+        Args: { _casino_id: string; _week_start: string }
+        Returns: Json
+      }
+      lottery_slot_week_recalculate: {
+        Args: { _casino_id: string }
         Returns: Json
       }
       lottery_week_report: {
@@ -16756,6 +16820,7 @@ export type Database = {
         | "D"
         | "O"
         | "NN"
+        | "SUN"
       staff_department:
         | "security"
         | "cashier"
@@ -17088,6 +17153,7 @@ export const Constants = {
         "D",
         "O",
         "NN",
+        "SUN",
       ],
       staff_department: [
         "security",

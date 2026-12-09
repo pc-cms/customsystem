@@ -33,6 +33,8 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_slot_round_up_from: "Round up from remainder must be above 0 and not more than Handle per ticket.",
   invalid_loss_per_ticket: "Player loss per ticket must be a whole amount above 0.",
   invalid_win_per_ticket: "Player win per ticket must be a whole amount above 0.",
+  lottery_week_closed: "This week is closed, so its days can no longer be recalculated.",
+  lottery_week_not_complete: "A week can be closed only after its last day (Tuesday) has been closed.",
   invalid_round_up_from: "Round up from remainder must be above 0 and not more than either amount per ticket.",
 };
 
@@ -68,18 +70,61 @@ export const useLotteryRules = (casinoId: string | null) =>
 export const useScheduleSlotRules = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { casinoId: string; rules: SlotRules }) => {
+    // recalculate = also recalculate the recorded days of every Slot week that is not closed.
+    mutationFn: async (input: { casinoId: string; rules: SlotRules; recalculate?: boolean }) => {
       const { data, error } = await supabase.rpc("lottery_slot_rules_schedule", {
         _casino_id: input.casinoId,
         _handle_per_ticket: input.rules.handlePerTicket,
         _round_up_from: input.rules.roundUpFrom,
+        _recalculate_open_weeks: input.recalculate === true,
       });
       if (error) throw error;
-      return parseLotteryRules(input.casinoId, data);
+      return { rules: parseLotteryRules(input.casinoId, data), recalculatedDays: recalculatedDaysOf(data) };
     },
     // Written under the casino the save was made for, so a casino switch
     // mid-save can never put one branch's rules into another's cache.
-    onSuccess: (saved) => qc.setQueryData(rulesKey(saved.casinoId), saved),
+    onSuccess: (saved, input) => {
+      qc.setQueryData(rulesKey(saved.rules.casinoId), saved.rules);
+      if (input.recalculate) qc.invalidateQueries({ queryKey: [REPORT_KEY] });
+    },
+  });
+};
+
+const recalculatedDaysOf = (data: unknown): number => {
+  const n = (data as { recalculated_days?: unknown } | null)?.recalculated_days;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : 0;
+};
+
+/** Recalculate the recorded days of every Slot week that is not closed with the newest saved amounts. */
+export const useRecalculateSlotWeeks = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { casinoId: string }) => {
+      const { data, error } = await supabase.rpc("lottery_slot_week_recalculate", { _casino_id: input.casinoId });
+      if (error) throw error;
+      return recalculatedDaysOf(data);
+    },
+    onSettled: (_d, _e, input) => {
+      qc.invalidateQueries({ queryKey: rulesKey(input.casinoId) });
+      qc.invalidateQueries({ queryKey: [REPORT_KEY] });
+    },
+  });
+};
+
+/** Close one Slot week (start = its Wednesday). A closed week is final. */
+export const useCloseSlotWeek = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { casinoId: string; weekStart: string }) => {
+      const { error } = await supabase.rpc("lottery_slot_week_close", {
+        _casino_id: input.casinoId, _week_start: input.weekStart,
+      });
+      if (error) throw error;
+    },
+    onSettled: (_d, _e, input) => {
+      qc.invalidateQueries({ queryKey: rulesKey(input.casinoId) });
+      qc.invalidateQueries({ queryKey: [REPORT_KEY] });
+    },
   });
 };
 

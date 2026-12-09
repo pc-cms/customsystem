@@ -51,6 +51,25 @@ export interface LegacyRules {
   liveRoundUpFrom: number;
 }
 
+/** A Slot week (Wednesday–Tuesday) that is not closed yet: its recorded days can still be recalculated. */
+export interface SlotOpenWeek {
+  start: string;
+  end: string;
+  /** Days of this week that already have a daily record. */
+  recordedDays: number;
+}
+
+/** Status of exactly one Slot week; null for any other period and for Live. */
+export interface SlotWeekStatus {
+  start: string;
+  state: "open" | "closed";
+  closedAt: string | null;
+  closedMode: "manual" | "auto" | null;
+  closedBy: string | null;
+  canClose: boolean;
+  canRecalculate: boolean;
+}
+
 export interface LotteryRulesState {
   casinoId: string;
   canWrite: boolean;
@@ -60,6 +79,8 @@ export interface LotteryRulesState {
   /** Business day from which amounts saved now would apply. */
   nextEffective: string;
   legacy: LegacyRules;
+  /** Slot weeks that are not closed, oldest first. */
+  slotOpenWeeks: SlotOpenWeek[];
   slot: KindRules;
   live: KindRules;
 }
@@ -103,6 +124,7 @@ export interface LedgerReport {
   cutover: string;
   generatedAt: string | null;
   openSourceAsOf: string | null;
+  week: SlotWeekStatus | null;
   days: LedgerDay[];
   rows: LedgerSourceRow[];
 }
@@ -172,6 +194,35 @@ const parseKindRules = (kind: LotteryKind, json: unknown): KindRules => {
   };
 };
 
+const parseOpenWeeks = (json: unknown): SlotOpenWeek[] => {
+  if (json === null || json === undefined) return [];
+  if (!Array.isArray(json)) return updateRequired();
+  return json.map((value) => {
+    const w = rec(value);
+    const recorded = countOrNull(w.recorded_days);
+    if (!isIsoDate(w.start) || !isIsoDate(w.end) || w.end !== addDaysIso(w.start, 6) || recorded == null) return updateRequired();
+    return { start: w.start, end: w.end, recordedDays: recorded };
+  });
+};
+
+const parseWeekStatus = (json: unknown, from: string): SlotWeekStatus | null => {
+  if (json === null || json === undefined) return null;
+  const w = rec(json);
+  const closed = w.state === "closed";
+  if (w.start !== from || (!closed && w.state !== "open")) return updateRequired();
+  if (closed && (!str(w.closed_at) || (w.closed_mode !== "manual" && w.closed_mode !== "auto"))) return updateRequired();
+  return {
+    start: from,
+    state: closed ? "closed" : "open",
+    closedAt: closed ? str(w.closed_at) : null,
+    closedMode: closed ? (w.closed_mode as "manual" | "auto") : null,
+    closedBy: closed ? str(w.closed_by) : null,
+    // A closed week can never be recalculated or closed again, whatever was returned.
+    canClose: !closed && w.can_close === true,
+    canRecalculate: !closed && w.can_recalculate === true,
+  };
+};
+
 export function parseLotteryRules(casinoId: string, json: unknown): LotteryRulesState {
   const j = rec(json);
   if (j.casino_id !== casinoId) throw new Error("Rules were returned for a different casino.");
@@ -192,6 +243,7 @@ export function parseLotteryRules(casinoId: string, json: unknown): LotteryRules
     cutover: j.cutover_business_date,
     nextEffective: j.next_effective_business_date,
     legacy: { slotHandlePerTicket: slotLegacy, liveLossPerTicket: loss, liveWinPerTicket: win, liveRoundUpFrom: round },
+    slotOpenWeeks: parseOpenWeeks(j.slot_open_weeks),
     slot: parseKindRules("slot", j.slot),
     live: parseKindRules("live", j.live),
   };
@@ -285,6 +337,7 @@ export function parseLedgerReport(
     cutover: j.cutover_business_date,
     generatedAt: str(j.generated_at),
     openSourceAsOf: str(j.open_source_as_of),
+    week: expected.kind === "slot" ? parseWeekStatus(j.week, expected.from) : null,
     days, rows,
   };
   // Reject unsafe subject/period totals inside the query parser, before the

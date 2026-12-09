@@ -21,6 +21,7 @@ CREATE TYPE public.day_horizon AS ENUM ('today','7d','30d','all');
 CREATE TYPE public.transaction_type AS ENUM ('buy','cashout','in','out','tips_live');
 CREATE TABLE public.casinos (id uuid PRIMARY KEY, name text);
 CREATE TABLE public.user_roles (user_id uuid, role public.app_role);
+CREATE TABLE public.profiles (user_id uuid, display_name text);
 CREATE TABLE public.user_casinos (user_id uuid, casino_id uuid);
 CREATE TABLE public.role_module_defaults (role public.app_role, module_key text, can_view boolean, can_write boolean, day_horizon public.day_horizon);
 CREATE TABLE public.user_module_permissions (user_id uuid, module_key text, can_view boolean, can_write boolean, day_horizon public.day_horizon);
