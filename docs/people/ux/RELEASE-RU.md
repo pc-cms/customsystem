@@ -1,6 +1,6 @@
 # Staff desk and case flow · 1.3.771 candidate
 
-Status: isolated candidate, NOT installed/published. Base main: 5a2912728f2e003c2022de19bfaa0bb745b40b1b. The live 1.3.770 has both blocks enabled in all four existing casino locations. Keep those scopes and the existing Lovable/Git connection.
+Status: backend installed and independently metadata-verified; final installed-commit TypeScript/production build and actual-marker Drizzle checks passed; frontend publication pending merge. Base main: 5a2912728f2e003c2022de19bfaa0bb745b40b1b. The live 1.3.770 has both blocks enabled in all four existing casino locations. Keep those scopes and the existing Lovable/Git connection.
 
 ## User flow
 
@@ -41,4 +41,6 @@ Monthly reports use the already loaded employee directory and department names; 
 
 ## Remaining release gate
 
-A further paid Lovable installer call has NOT been made for this candidate. Two earlier agent passes consumed 2.8 credits total. The earlier per-call authorisation must be extended explicitly for one narrow installer-only pass, targeting the remaining 2.2 credits within the user's overall target of 5 (provider has no hard cap). Branch/PR preparation itself does not use Lovable generation credits.
+The owner approved one additional installer-only pass. It completed at 1.5 credits; the three passes total 4.3 credits, below the target of 5. The installed commit adds only one no-op marker, its journal/snapshot and 16 generated type lines. Prepared 0066 is unchanged. Independent metadata checks confirm 69 ledger rows, both new RPCs scoped and anon/PUBLIC-denied, 32 private RLS tables without direct client grants, compound provenance constraint and all four enabled location flags. No further generation pass is needed.
+
+Installed commit verification: actual 0067 marker was retested with the real Drizzle driver (9 assertions), TypeScript and production build passed. Runtime source is byte-for-byte the prepared tested source; only generated Supabase type declarations were added by the installer. The test script now accepts both the pre-install synthetic marker and the recorded platform marker for reproducibility.

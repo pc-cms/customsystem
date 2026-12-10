@@ -1,0 +1,21 @@
+{
+  "installed": true,
+  "published": false,
+  "installedCommit": "79ef91149c99f2e8017224b1142bea0116d60bc1",
+  "preparedCommit": "25a462bdfd967c8885b3576546fbf5d9273e6089",
+  "messageId": "umsg_01m9g94xx8ffws691bh5dm6jry",
+  "costCredits": 1.5,
+  "totalCredits": 4.3,
+  "normalJournalledPath": true,
+  "ledgerRows": 69,
+  "locationsBothEnabled": [
+    "ARU",
+    "DOD",
+    "MBY",
+    "MWZ"
+  ],
+  "privateRlsTables": 32,
+  "directClientGrants": false,
+  "preparedSqlUnchanged": true,
+  "realPersonnelRowsRead": false
+}

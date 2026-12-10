@@ -1,0 +1,17 @@
+{
+  "installedCommit": "79ef91149c99f2e8017224b1142bea0116d60bc1",
+  "typescript": true,
+  "productionBuild": true,
+  "actualMarkerDrizzleAssertions": 9,
+  "preparedRuntimeApplicationTests": 296,
+  "preparedPeopleTests": 43,
+  "sourceDifferenceAfterPreparedTests": [
+    "src/integrations/supabase/types.ts"
+  ],
+  "runtimeCodeUnchanged": true,
+  "metadataVerified": true,
+  "allFourFlagsEnabled": true,
+  "realOperatorLoginVerified": false,
+  "physicalRfidVerified": false,
+  "physicalPrinterVerified": false
+}
