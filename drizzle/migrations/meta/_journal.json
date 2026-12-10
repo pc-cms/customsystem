@@ -470,6 +470,13 @@
       "when": 1796912792813,
       "tag": "0066_people_staff_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796916562094,
+      "tag": "0067_apply_pending_people_0066",
+      "breakpoints": true
     }
   ]
 }

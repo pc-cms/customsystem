@@ -15139,6 +15139,10 @@ export type Database = {
       }
       cms_staff_board: { Args: { p_casino: string }; Returns: Json }
       cms_staff_board_v2: { Args: { p_casino: string }; Returns: Json }
+      cms_staff_card_lookup: {
+        Args: { p_casino: string; p_uid: string }
+        Returns: Json
+      }
       cms_staff_card_manage: {
         Args: {
           p_action: string
@@ -15183,6 +15187,18 @@ export type Database = {
           p_note: string
           p_proposal: string
           p_request: string
+        }
+        Returns: Json
+      }
+      cms_staff_manual_record: {
+        Args: {
+          p_casino: string
+          p_device: string
+          p_employee: string
+          p_kind: string
+          p_plan_key?: string
+          p_request: string
+          p_unplanned_reason?: string
         }
         Returns: Json
       }
