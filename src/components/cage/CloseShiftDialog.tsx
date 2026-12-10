@@ -33,7 +33,7 @@ import type { Tables } from "@/integrations/supabase/types";
 interface CloseShiftDialogProps {
   open: boolean;
   onClose: () => void;
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   cashResult: number;
   totalBuyIns: number;
   totalCashouts: number;

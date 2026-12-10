@@ -15,7 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Tables } from "@/integrations/supabase/types";
 
 interface Props {
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   open: boolean;
   onClose: () => void;
 }

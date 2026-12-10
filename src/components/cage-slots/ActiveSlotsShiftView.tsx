@@ -49,7 +49,7 @@ import { computeSlotsShiftBalance } from "@/lib/cage-balance";
 import { supabase } from "@/integrations/supabase/client";
 import SignatorySelects from "@/components/cage/report-v2/SignatorySelects";
 
-type Shift = Tables<"cage_slots_shifts">;
+type Shift = Omit<Tables<"cage_slots_shifts">, "compute_slots_shift_balance_from_row">;
 
 const ActiveSlotsShiftView = ({ shift }: { shift: Shift }) => {
   const navigate = useNavigate();

@@ -1,3 +1,4 @@
+import { ReceptionStaffFeature } from "@/components/people/PeopleFeatures";
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import { useSearchParams } from "react-router-dom";
@@ -90,6 +91,7 @@ const Reception = () => {
         date
       />
 
+      <ReceptionStaffFeature />
       <Tabs value={tab} onValueChange={v => setSearchParams({ tab: v })}>
         {tabCount > 1 && (
           <TabsList

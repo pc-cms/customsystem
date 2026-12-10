@@ -123,7 +123,7 @@ const TransactionsTable = ({ transactions, tableMap, isInTx, canCancel, onCancel
 );
 
 const ActiveShiftView = ({ shift, players, tables }: {
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   players: Tables<"players">[];
   tables: Tables<"gaming_tables">[];
 }) => {
@@ -753,7 +753,7 @@ const OutForm = ({ players, tables, exchangeRates, shiftId, onSubmit, loading, s
 // =================== CASH CHECK ===================
 const CashCheckForm = ({ expectedBalance, shift, shiftTransactions, exchangeRates, cashChecks, businessDate, cageTransfers = [], shiftExpensesTzs = 0 }: {
   expectedBalance: number;
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   shiftTransactions: Tables<"transactions">[];
   exchangeRates: Record<string, number>;
   cashChecks: Tables<"cash_counts">[];

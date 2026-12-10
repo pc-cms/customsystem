@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Tables } from "@/integrations/supabase/types";
 
 interface Props {
-  shift: Tables<"cage_slots_shifts">;
+  shift: Omit<Tables<"cage_slots_shifts">, "compute_slots_shift_balance_from_row">;
   currentValue: number;
   cardDepositValue?: number;
   /** Prefilled new value (e.g. from quick +1 / −1 buttons). Defaults to currentValue. */

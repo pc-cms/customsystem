@@ -1,0 +1,1 @@
+export function eat(value:string|null):string{return value?new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Dar_es_Salaam",dateStyle:"short",timeStyle:"short"}).format(new Date(value))+" EAT":"Time not configured";}

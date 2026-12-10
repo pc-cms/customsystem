@@ -1,0 +1,24 @@
+import {spawnSync,execFile} from "node:child_process";
+import fs from "node:fs";
+const name="cms-people-release-"+Date.now(),db="people_release";
+const docker=(args,input)=>{const r=spawnSync("docker",args,{input,encoding:"utf8",maxBuffer:16*1024*1024});if(r.error||r.status!==0)throw Error(r.stderr||r.error?.message);return r.stdout+r.stderr;};
+docker(["run","-d","--name",name,"--network","none","--tmpfs","/var/lib/postgresql/data","-e","POSTGRES_PASSWORD=synthetic-test-only","postgres@sha256:d74eeac9a635390a49bc21bd49fccd973de707e2a53a76ac49b552b8712ec46f"]);
+for(let i=0;i<40;i++){try{docker(["exec",name,"pg_isready","-U","postgres"]);break;}catch(e){if(i===39)throw e;await new Promise(r=>setTimeout(r,250));}}
+try {
+const target=JSON.parse(docker(["inspect",name]))[0];
+if(target.HostConfig.NetworkMode!=="none"||Object.keys(target.HostConfig.PortBindings||{}).length||!Object.hasOwn(target.HostConfig.Tmpfs||{},"/var/lib/postgresql/data"))throw Error("Non-disposable SQL target refused");
+docker(["exec",name,"createdb","-U","postgres",db]);
+const psql=s=>docker(["exec","-i",name,"psql","-X","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],s);
+const files=["tests/sql/people-release/schema.sql","drizzle/migrations/0060_people_queue_presence.sql","tests/sql/people-release/test.sql","tests/sql/people-release/phase2-setup.sql","drizzle/migrations/0061_people_matters_documents.sql","drizzle/migrations/0062_people_workflow.sql","tests/sql/people-release/phase2-test.sql","drizzle/migrations/0063_people_attendance_corrections.sql","drizzle/migrations/0064_people_dashboard.sql","tests/sql/people-release/phase2-dashboard-test.sql","tests/sql/people-release/phase2-corrections-test.sql","tests/sql/people-release/phase2-branches-test.sql","tests/sql/people-release/phase2-final-test.sql"];
+files.push("tests/sql/people-release/catalog-roster-test.sql","tests/sql/people-release/catalog-branding-test.sql"); let logs="";
+const output=fs.mkdtempSync((await import("node:os")).tmpdir()+"/cms-people-check-");
+for(const f of files){process.stdout.write("Checking "+f+"\n");try{logs+=psql(fs.readFileSync(f,"utf8"));}catch(e){fs.writeFileSync(output+"/failure.txt",logs+"\n"+e.message);throw e;}}
+const worker=()=>new Promise((resolve,reject)=>{const c=execFile("docker",["exec","-i",name,"psql","-X","-q","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],{encoding:"utf8"},(err,out,stderr)=>err?reject(Error(stderr)):resolve(out+stderr));c.stdin.end("SET ROLE authenticated; SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,false); SELECT public.cms_staff_correction_review((SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='review_race'),true,true,'Synthetic concurrent review',test.id('review-race-worker'));");});
+logs+=(await Promise.all([worker(),worker()])).join("\n");
+logs+=psql("SELECT test.ok((SELECT count(*)=1 FROM people_private.staff_correction_reviews WHERE proposal_id=(SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='review_race')),'concurrent review replay creates one approval'); SELECT test.ok((SELECT count(*)=1 FROM people_private.staff_manual_events WHERE proposal_id=(SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='review_race')),'concurrent approval creates one manual event');");
+fs.writeFileSync(output+"/sql-results.txt",logs.split("\n").map(l=>l.trimEnd()).join("\n").trim()+"\n");
+fs.writeFileSync(output+"/sql-summary.json",JSON.stringify({passed:(logs.match(/PASS:/g)||[]).length,db,files,version:psql("SELECT version()").trim()},null,2));
+console.log("Phase2 core passed", (logs.match(/PASS:/g)||[]).length);
+
+console.log("Synthetic results:",output);
+} finally {const t=JSON.parse(docker(["inspect",name]))[0];if(t.HostConfig.NetworkMode!=="none"||Object.keys(t.HostConfig.PortBindings||{}).length||!Object.hasOwn(t.HostConfig.Tmpfs||{},"/var/lib/postgresql/data"))throw Error("Refuse unexpected cleanup target");docker(["rm","-f",name]);}
