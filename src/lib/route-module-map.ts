@@ -76,6 +76,8 @@ export const moduleKeyForRoute = (to: string, label?: string): ModuleKey | null 
   if (base === "/player-tracker") return "pit_active_players";
   if (base === "/players" || base.startsWith("/players/")) return "players";
   if (base === "/blacklist") return "blacklist";
+  if (base === "/people/staff") return "staff_presence";
+  if (base === "/people/cases") return "disciplinary_cases";
   if (base === "/reception") return "reception";
   if (base === "/guests") return "in_casino";
   if (base === "/groups") return "groups";

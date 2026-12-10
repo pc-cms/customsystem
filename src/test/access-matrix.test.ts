@@ -62,6 +62,8 @@ const GATED_ROUTES = [
   "/cage/shift/abc/edit-opening",
   "/players/register",
   "/reception",
+  "/people/staff",
+  "/people/cases",
   "/guests",
   "/blacklist",
   "/tables",
