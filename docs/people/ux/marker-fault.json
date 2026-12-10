@@ -1,0 +1,5 @@
+{
+  "mode": "fault",
+  "passed": true,
+  "injectedFailureCode": "22012"
+}

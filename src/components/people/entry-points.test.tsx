@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StaffPresencePage, DisciplinaryCasesPage } from "@/pages/People";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
 import { MODULES } from "@/lib/modules";
@@ -33,14 +33,15 @@ describe("dedicated existing-CMS people entry points", () => {
   });
   it("lets a manager reach card administration without loading guest Reception", async () => {
     render(<StaffPresencePage />);
-    expect(await screen.findByText("Personal staff card issue / lost-card revocation")).toBeTruthy();
-    expect(await screen.findByText("Who is scheduled today")).toBeTruthy();
+    fireEvent.mouseDown(await screen.findByRole("tab",{name:"Staff cards"}),{button:0,ctrlKey:false});
+    expect(await screen.findByRole("region",{name:"Staff card registration"})).toBeTruthy();
     expect(m.rpc.mock.calls.every(([name]) => String(name).startsWith("cms_staff_") || name === "cms_people_capabilities")).toBe(true);
   });
   it("lets HR reach its inbox and policy without reading the CCTV journal", async () => {
     m.roles = ["hr"]; render(<DisciplinaryCasesPage />);
+    fireEvent.mouseDown(await screen.findByRole("tab",{name:"HR policy"}),{button:0,ctrlKey:false});
     expect(await screen.findByText("No reviewed policy. HR review is required before issuing warnings.")).toBeTruthy();
-    expect(screen.getByText("Assigned manager inbox / HR oversight")).toBeTruthy();
+    expect(screen.getByRole("tab",{name:"Case inbox"})).toBeTruthy();
     expect(screen.queryByLabelText("Source incident")).toBeNull();
     expect(m.rpc.mock.calls.some(([name]) => name === "cms_case_inbox_v2")).toBe(true);
   });

@@ -463,6 +463,13 @@
       "when": 1796908101172,
       "tag": "0065_apply_pending_people_0060_0064",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796912792813,
+      "tag": "0066_people_staff_desk",
+      "breakpoints": true
     }
   ]
 }

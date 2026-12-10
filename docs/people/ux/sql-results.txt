@@ -1,0 +1,161 @@
+NOTICE:  PASS: flags default off
+NOTICE:  PASS: flag blocks direct RPC (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: direct private access denied (rejected: permission denied for schema people_private)
+NOTICE:  PASS: today and overnight yesterday visible; leave excluded
+NOTICE:  PASS: unit-specific EAT start overrides legacy
+NOTICE:  PASS: roster excludes salary
+NOTICE:  PASS: cross-location board denied (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: reception cannot issue cards (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: reception cannot access cases (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: guest UID cannot be enrolled as staff (rejected: Card identifier unavailable for staff assignment)
+NOTICE:  PASS: cross-location employee card denied (rejected: Employee unavailable)
+NOTICE:  PASS: guest-only UID denied (rejected: Card identifier conflicts with guest registry)
+NOTICE:  PASS: employee-plan mismatch denied (rejected: Plan does not match staff card)
+NOTICE:  PASS: unplanned start requires reason (rejected: Unplanned start reason required)
+NOTICE:  PASS: same request replays without second event
+NOTICE:  PASS: same key with different action denied (rejected: Idempotency key payload mismatch)
+NOTICE:  PASS: second start denied (rejected: Shift already open)
+NOTICE:  PASS: return while inside denied (rejected: Action conflicts with last recorded state)
+NOTICE:  PASS: temporary exit records away
+NOTICE:  PASS: explicit end closes session
+NOTICE:  PASS: replay produced exactly six events
+NOTICE:  PASS: UID events never promoted to verified presence
+NOTICE:  PASS: original events cannot be overwritten (rejected: Append-only history)
+NOTICE:  PASS: original events cannot be deleted (rejected: Append-only history)
+NOTICE:  PASS: guest UID collision introduced later cannot create a staff event (rejected: Card identifier conflicts with guest registry)
+NOTICE:  PASS: raw UID not stored
+NOTICE:  PASS: lost/revoked card denied (rejected: Active staff card not recognized)
+NOTICE:  PASS: foreign manager has no network-wide bypass (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: foreign manager cannot read cases (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: finance excluded from new cases (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: CCTV links source without HR inbox read (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: source incident not duplicated
+NOTICE:  PASS: case link idempotent
+NOTICE:  PASS: source snapshot preserved across incident edit
+NOTICE:  PASS: manager sees assigned cases only
+NOTICE:  PASS: manager inbox queue uses alleged fact
+NOTICE:  PASS: stale case version denied (rejected: Case changed; reload before recording)
+NOTICE:  PASS: CMA referral blocks continuation (rejected: ELRA 37(6): matter referred to CMA or Court)
+NOTICE:  PASS: referral blocks commencement (rejected: ELRA 37(6): matter referred to CMA or Court)
+NOTICE:  PASS: case history append only (rejected: Append-only history)
+NOTICE:  PASS: first slice exposes no automatic decision or warning
+NOTICE:  PASS: source episode count unchanged
+NOTICE:  PASS: missing authenticated subject denied (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: disabled operator denied even with explicit location membership (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: unknown plan never invents times
+NOTICE:  PASS: anonymous cannot invoke public capability RPC (rejected: permission denied for function cms_people_capabilities)
+NOTICE:  PASS: anonymous cannot invoke presence writer (rejected: permission denied for function cms_staff_presence_record)
+NOTICE:  PASS: all private tables have RLS defense in depth
+NOTICE:  PASS: no direct table grants to client roles
+NOTICE:  PASS: related incidents share one canonical matter
+NOTICE:  PASS: legacy mutation endpoint is closed
+NOTICE:  PASS: warning cannot precede a human accepted decision
+NOTICE:  PASS: printing does not serve the explanation request
+NOTICE:  PASS: explanation stage needs actual service
+NOTICE:  PASS: HTML cannot masquerade as permitted PDF
+NOTICE:  PASS: refused receipt requires a witness
+NOTICE:  PASS: service is recorded separately with private evidence
+NOTICE:  PASS: missing explanation is not inferred before deadline
+NOTICE:  PASS: manager must acknowledge receipt only
+NOTICE:  PASS: assigned investigator cannot be independent chair
+NOTICE:  PASS: investigator cannot record hearing as chair
+NOTICE:  PASS: decision-maker cannot accept own proposal
+NOTICE:  PASS: reviewed policy records individual six-month period
+NOTICE:  PASS: final warning expires six calendar months after its own issue date
+NOTICE:  PASS: decision cannot close merely because it was printed or accepted
+NOTICE:  PASS: chosen warning needs its separate service record
+NOTICE:  PASS: full hearing/outcome/warning workflow closes only after service
+NOTICE:  PASS: private download access audited idempotently
+NOTICE:  PASS: one process retains both original incident links
+NOTICE:  PASS: issued document payload cannot be overwritten
+NOTICE:  PASS: private evidence cannot be silently deleted
+NOTICE:  PASS: actual service facts cannot be overwritten
+NOTICE:  PASS: Reception cannot retrieve disciplinary attachment bytes
+NOTICE:  PASS: reopening preserves warning history and requires explicit withdrawal first
+NOTICE:  PASS: dashboard counts two linked source episodes separately
+NOTICE:  PASS: dashboard counts human confirmed finding, not intake points
+NOTICE:  PASS: dashboard distinguishes active from expired warning
+NOTICE:  PASS: dashboard separates hearings and accepted decisions
+NOTICE:  PASS: later policy changes never recalculate issued warning expiry
+NOTICE:  PASS: no January/July bulk reset of warnings
+NOTICE:  PASS: warning expires at its own EAT boundary
+NOTICE:  PASS: as-of history does not retroactively expire an earlier month
+NOTICE:  PASS: dashboard denies cross-location access
+NOTICE:  PASS: Reception has no disciplinary monthly dashboard access
+NOTICE:  PASS: referral blocks continuation through every linked incident
+NOTICE:  PASS: new incident ID cannot silently bypass a referred underlying matter
+NOTICE:  PASS: expired warning remains restricted history, not deleted
+NOTICE:  PASS: time correction is only proposed, not applied by Reception
+NOTICE:  PASS: Reception cannot approve own proposal
+NOTICE:  PASS: approved time is an effective projection
+NOTICE:  PASS: original scan timestamp unchanged after time correction
+NOTICE:  PASS: a manager cannot approve their own correction
+NOTICE:  PASS: approval requires actual source confirmation
+NOTICE:  PASS: unknown checkout time is not replaced by approval time
+NOTICE:  PASS: approved manual fallback has explicit start and end
+NOTICE:  PASS: manual unknown times persist as null
+NOTICE:  PASS: manual approval does not manufacture RFID facts
+NOTICE:  PASS: approval rejects a void that leaves end without start
+NOTICE:  PASS: invalid projection rolls back the approval atomically
+NOTICE:  PASS: void batch retains both original facts
+NOTICE:  PASS: consistent void batch changes only projection
+NOTICE:  PASS: new scan invalidates a stale correction proposal
+NOTICE:  PASS: correction history remains location-scoped
+NOTICE:  PASS: correction proposals are immutable
+NOTICE:  PASS: approval history cannot be erased
+NOTICE:  PASS: explicit overdue no-response record is neutral
+NOTICE:  PASS: no-action outcome cannot issue a warning
+NOTICE:  PASS: independent service correction preserves closed no-warning outcome
+NOTICE:  PASS: service correction retains original and replacement
+NOTICE:  PASS: short actual preparation is blocked without reviewed exception
+NOTICE:  PASS: documented exceptional review and consent allow a human hearing record
+NOTICE:  PASS: lost card-management reply replays same card
+NOTICE:  PASS: legacy non-idempotent card mutation is closed
+NOTICE:  PASS: replayed issue and revoke keep exactly one event each
+NOTICE:  PASS: outcome snapshot includes actual hearing minutes and independent chair
+NOTICE:  PASS: warning issue cannot predate independent HR acceptance
+NOTICE:  PASS: actual enum Pit plan joins shift code through explicit text conversion
+NOTICE:  PASS: enum Pit overnight plan crosses EAT date without inventing times
+NOTICE:  PASS: selected location uses existing CMS Mwanza asset
+NOTICE:  PASS: unconfigured new location does not borrow Arusha logo
+NOTICE:  PASS: configured location logo overrides known-asset fallback
+NOTICE:  PASS: issued branding snapshot is immutable after location configuration changes
+NOTICE:  PASS: card preview denies anonymous access
+NOTICE:  PASS: manual observation denies anonymous access
+NOTICE:  PASS: scanning previews the existing staff identity
+NOTICE:  PASS: card preview reuses the employee rota
+NOTICE:  PASS: directory shows existing card assignment
+NOTICE:  PASS: unknown staff card is not treated as attendance
+NOTICE:  PASS: guest card rejected by staff preview (rejected: This is a guest card. Use guest check-in)
+NOTICE:  PASS: card preview enforces location scope (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: card preview creates no attendance events
+NOTICE:  PASS: card preview changes no card assignments
+NOTICE:  PASS: ordinary manual check-in records an operator-confirmed observation
+NOTICE:  PASS: manual check-in appears immediately without a correction approval
+NOTICE:  PASS: same manual request key cannot change its action (rejected: Idempotency key payload mismatch)
+NOTICE:  PASS: second check-in cannot create another open shift (rejected: Shift already open)
+NOTICE:  PASS: RFID temporary exit continues a manual shift
+NOTICE:  PASS: manual return continues an RFID exit
+NOTICE:  PASS: explicit checkout closes the mixed-source shift
+NOTICE:  PASS: unplanned arrival requires a reason (rejected: Reason required for an unplanned arrival)
+NOTICE:  PASS: manual entry cannot select another location employee (rejected: Active staff member unavailable)
+NOTICE:  PASS: manual event requires a device reference (rejected: Invalid manual attendance request)
+NOTICE:  PASS: unplanned manual arrival stays separate from the planned rota
+NOTICE:  PASS: retry and mixed sources produce exactly four explicit events
+NOTICE:  PASS: ordinary manual observations create no invented approval stage
+NOTICE:  PASS: manual provenance is distinct from RFID
+NOTICE:  PASS: RFID is never promoted to proof of physical presence
+NOTICE:  PASS: effective history retains the manual observation method
+NOTICE:  PASS: manual observations remain append-only facts (rejected: Append-only history)
+NOTICE:  PASS: unrelated finance role cannot record staff attendance (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: revoked card is visibly rejected before recording
+NOTICE:  PASS: revoked card cannot record a new event (rejected: Active staff card not recognized)
+NOTICE:  PASS: inactive employee card cannot expose an active attendance identity
+NOTICE:  PASS: staff registration directory excludes deleted employees
+NOTICE:  PASS: server flag blocks direct card preview (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: server flag blocks direct manual recording (rejected: People module unavailable for this location or role)
+NOTICE:  PASS: concurrent review replay creates one approval
+NOTICE:  PASS: concurrent approval creates one manual event
+NOTICE:  PASS: concurrent manual and RFID arrival creates exactly one session
+NOTICE:  PASS: concurrent manual and RFID arrival creates exactly one original event
+NOTICE:  PASS: concurrent cross-source arrival retains a valid projection

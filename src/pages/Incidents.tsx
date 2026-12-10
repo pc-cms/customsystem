@@ -378,7 +378,7 @@ const Incidents = () => {
       />
 
 
-      <DisciplinaryCasesFeature incidents={incidents} />
+      <DisciplinaryCasesFeature embedded incidents={incidents} />
       <PageSection title="Journal" card={false}>
         {/* Proxy horizontal scrollbar — always reachable at the top of the table */}
         <div
