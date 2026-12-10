@@ -456,6 +456,13 @@
       "when": 1796906181450,
       "tag": "0064_people_dashboard",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796908101172,
+      "tag": "0065_apply_pending_people_0060_0064",
+      "breakpoints": true
     }
   ]
 }
