@@ -72,6 +72,10 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/analytics/ace-control", icon: SlidersHorizontal, label: "ACE Control", roles: ["super_admin"], section: "SYSTEM" },
   { to: "/groups", icon: UsersRound, label: "Groups", roles: ["super_admin", "boss", "general_manager", "manager", "finance_manager"], section: "ANALYTICS" },
 
+  // Dedicated people modules keep legacy guest/CCTV permissions unchanged.
+  { to: "/people/staff", icon: UserCheck, label: "Staff Presence", roles: ["super_admin", "manager", "hr", "reception"], section: "STAFF" },
+  { to: "/people/cases", icon: ClipboardList, label: "Disciplinary Cases", roles: ["super_admin", "manager", "hr"], section: "HR" },
+
   // STAFF — one button per department, each expands to Rota + Attendance.
   { to: "__dept:live__", icon: Gamepad2, label: "Live Game", roles: ["super_admin", "manager", "shift_manager", "pit", "finance_manager", "surveillance"], section: "STAFF" },
   { to: "__dept:floor__", icon: Building2, label: "Floor", roles: ["super_admin", "manager", "shift_manager", "pit", "finance_manager", "surveillance"], section: "STAFF" },
