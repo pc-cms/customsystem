@@ -25,7 +25,7 @@ import { BANK_CHANNELS } from "@/components/cage/CageHelpers";
 
 
 interface Props {
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   tables: Tables<"gaming_tables">[];
   /** Closing snapshot from CloseShiftDialog (chips, cash, mobile, bank, totals) */
   closingCount: any;

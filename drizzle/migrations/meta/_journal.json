@@ -421,6 +421,48 @@
       "when": 1796826994639,
       "tag": "0059_slot_lottery_open_week_recalc",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796906181446,
+      "tag": "0060_people_queue_presence",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796906181447,
+      "tag": "0061_people_matters_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796906181448,
+      "tag": "0062_people_workflow",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796906181449,
+      "tag": "0063_people_attendance_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796906181450,
+      "tag": "0064_people_dashboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796908101172,
+      "tag": "0065_apply_pending_people_0060_0064",
+      "breakpoints": true
     }
   ]
 }

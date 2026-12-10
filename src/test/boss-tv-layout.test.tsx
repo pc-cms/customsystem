@@ -138,10 +138,10 @@ describe("LiveStage layouts", () => {
   it("shows the duty manager only for Today in every style", () => {
     for (const style of ["black-gold", "red-gold", "dark-gold"] as const) {
       const live = renderStyle(style);
-      expect(live.getAllByText("Manager · Vadim")).toHaveLength(2);
+      expect(live.getAllByText("Vadim")).toHaveLength(2);
       cleanup();
       const monthly = render(<LiveStage style={style} casinos={casinos} company={company} newPlayersCount={7} period="monthly" periodLabel="Aug 2026" />);
-      expect(monthly.queryByText("Manager · Vadim")).toBeNull();
+      expect(monthly.queryByText("Vadim")).toBeNull();
       cleanup();
     }
   });

@@ -22,7 +22,7 @@ import { fmtDate } from "@/lib/format-date";
 import type { Tables } from "@/integrations/supabase/types";
 
 interface Props {
-  shift: Tables<"shifts">;
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row">;
   openingChips: Record<number, number>;
   /** Manual diff applied to opening chips (denom -> qty), if any */
   openingDiff?: Record<number, number>;

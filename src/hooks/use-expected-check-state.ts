@@ -79,7 +79,7 @@ const asCurrencyCash = (v: unknown): Record<string, number> => {
 };
 
 export const useExpectedCheckState = (
-  shift: Tables<"shifts"> | null | undefined,
+  shift: Omit<Tables<"shifts">, "compute_shift_balance_from_row"> | null | undefined,
   shiftTransactions: Tables<"transactions">[],
   opts?: { transfers?: TransferLike[]; expensesTzs?: number },
 ): ExpectedCheckState => {

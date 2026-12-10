@@ -1,3 +1,4 @@
+import { DisciplinaryCasesFeature } from "@/components/people/PeopleFeatures";
 /**
  * Incidents — CCTV/Manager violation journal.
  * Inline row entry (no modal): draft row at the top of the table, save in place.
@@ -377,6 +378,7 @@ const Incidents = () => {
       />
 
 
+      <DisciplinaryCasesFeature incidents={incidents} />
       <PageSection title="Journal" card={false}>
         {/* Proxy horizontal scrollbar — always reachable at the top of the table */}
         <div

@@ -15047,6 +15047,157 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_case_detail_v2: { Args: { p_matter: string }; Returns: Json }
+      cms_case_document_access: {
+        Args: { p_action: string; p_document: string }
+        Returns: Json
+      }
+      cms_case_file_download: {
+        Args: { p_file: string; p_request: string }
+        Returns: Json
+      }
+      cms_case_inbox: { Args: { p_casino: string }; Returns: Json }
+      cms_case_inbox_v2: { Args: { p_casino: string }; Returns: Json }
+      cms_case_link_options: { Args: { p_casino: string }; Returns: Json }
+      cms_case_open: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_hr: string
+          p_incident: string
+          p_manager: string
+          p_request: string
+        }
+        Returns: string
+      }
+      cms_case_open_v2: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_hr: string
+          p_incident: string
+          p_manager: string
+          p_matter?: string
+          p_request: string
+          p_unrelated_rationale?: string
+        }
+        Returns: Json
+      }
+      cms_case_record: {
+        Args: {
+          p_case: string
+          p_expected_version: number
+          p_kind: string
+          p_note: string
+          p_request: string
+        }
+        Returns: Json
+      }
+      cms_case_workflow: {
+        Args: {
+          p_action: string
+          p_data: Json
+          p_expected_version: number
+          p_matter: string
+          p_request: string
+        }
+        Returns: Json
+      }
+      cms_matter_refer: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_incident: string
+          p_reference: string
+        }
+        Returns: string
+      }
+      cms_people_capabilities: { Args: { p_casino: string }; Returns: Json }
+      cms_people_month_dashboard: {
+        Args: {
+          p_as_of?: string
+          p_casino: string
+          p_department?: string
+          p_employee?: string
+          p_month: string
+        }
+        Returns: Json
+      }
+      cms_people_policy_get: { Args: { p_casino: string }; Returns: Json }
+      cms_people_policy_review: {
+        Args: {
+          p_casino: string
+          p_final_months: number
+          p_note: string
+          p_preparation_hours: number
+          p_request: string
+          p_retention_days: number
+          p_source: string
+          p_written_months: number
+        }
+        Returns: Json
+      }
+      cms_staff_board: { Args: { p_casino: string }; Returns: Json }
+      cms_staff_board_v2: { Args: { p_casino: string }; Returns: Json }
+      cms_staff_card_manage: {
+        Args: {
+          p_action: string
+          p_casino: string
+          p_employee: string
+          p_reason: string
+          p_uid: string
+        }
+        Returns: string
+      }
+      cms_staff_card_manage_v2: {
+        Args: {
+          p_action: string
+          p_casino: string
+          p_employee: string
+          p_reason: string
+          p_request: string
+          p_uid: string
+        }
+        Returns: Json
+      }
+      cms_staff_correction_context: {
+        Args: { p_casino: string; p_session?: string }
+        Returns: Json
+      }
+      cms_staff_correction_propose: {
+        Args: {
+          p_casino: string
+          p_changes: Json
+          p_employee: string
+          p_reason: string
+          p_request: string
+          p_session: string
+          p_source_reference: string
+        }
+        Returns: Json
+      }
+      cms_staff_correction_review: {
+        Args: {
+          p_approve: boolean
+          p_confirmed_actual_record: boolean
+          p_note: string
+          p_proposal: string
+          p_request: string
+        }
+        Returns: Json
+      }
+      cms_staff_presence_record: {
+        Args: {
+          p_casino: string
+          p_device: string
+          p_kind: string
+          p_plan_key?: string
+          p_request: string
+          p_uid: string
+          p_unplanned_reason?: string
+        }
+        Returns: Json
+      }
       compute_cage_slots_balance: {
         Args: { p_shift_id: string }
         Returns: Json
