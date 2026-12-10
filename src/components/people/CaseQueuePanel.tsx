@@ -1,38 +1,54 @@
 import {useEffect,useState} from "react";
+import {Search,ClipboardList,Plus,ChevronRight,ArrowLeft} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Badge} from "@/components/ui/badge";
+import {Tabs,TabsContent,TabsList,TabsTrigger} from "@/components/ui/tabs";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {peopleRpc,eat} from "./people-api";
-import {BUTTON,CONTROL,HUMAN_STATES,type LinkOptions,type MatterSummary} from "./people-types";
+import {CONTROL,HUMAN_STATES,type LinkOptions,type MatterSummary} from "./people-types";
 import {usePeopleCommand} from "./use-people-command";
 import {CaseWorkspace} from "./CaseWorkspace";
 import {MonthlyDashboard,PolicyPanel} from "./PeopleReports";
 import {useAuth} from "@/lib/auth-context";
-type Incident={id:string;incident_date:string;incident_time:string};
-export function CaseQueuePanel({casinoId,incidents,canRead}:{casinoId:string;incidents:Incident[];canRead:boolean}){
- const {roles}=useAuth();
- const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]);
- const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState("");
- const cmd=usePeopleCommand();
+type Incident={id:string;incident_date:string;incident_time:string;incident?:string;employees?:string};
+export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean}){
+ const {roles,user}=useAuth();
+ const actorId=user?.id;
+ const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]),[loading,setLoading]=useState(true);
+ const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState("cases"),[linkOpen,setLinkOpen]=useState(false);
+ const cmd=usePeopleCommand(),setError=cmd.setError;
  const refresh=async()=>{if(canRead)setCases(await peopleRpc("cms_case_inbox_v2",{p_casino:casinoId}));};
- const setError=cmd.setError;
- useEffect(()=>{let live=true;Promise.all([peopleRpc<LinkOptions>("cms_case_link_options",{p_casino:casinoId}),canRead?peopleRpc<MatterSummary[]>("cms_case_inbox_v2",{p_casino:casinoId}):Promise.resolve([])]).then(([o,c])=>{if(live){setOptions(o);setCases(c);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[casinoId,canRead,setError]);
- return <section aria-label="Disciplinary case queue" className="cms-panel p-4 space-y-4 mb-4">
-  <h2 className="text-lg font-semibold">Incident-linked disciplinary matters</h2>
-  <p>An incoming incident is an allegation. Findings require a human decision and separate HR review. Original CCTV incidents remain in the existing journal.</p>
-  {cmd.error&&<p role="alert">{cmd.error}</p>}{cmd.notice&&<p role="status">{cmd.notice}</p>}
-  {incidents.length > 0 && <form className="grid gap-3 md:grid-cols-2" onSubmit={async e=>{e.preventDefault();await cmd.command("cms_case_open_v2",{p_casino:casinoId,p_incident:incident,p_employee:employee,p_manager:manager,p_hr:hr,p_matter:related||null,p_unrelated_rationale:reason||null},refresh);}}>
-   <label>Source incident<select required className={CONTROL} value={incident} onChange={e=>setIncident(e.target.value)}><option value="">Select existing incident</option>{incidents.map(i=><option key={i.id} value={i.id}>{i.incident_date} {i.incident_time} · Incident {i.id}</option>)}</select></label>
-   {([["Employee",employee,setEmployee,options.employees],["Assigned manager",manager,setManager,options.managers],["HR controller",hr,setHr,options.hr]] as const).map(([label,value,setter,list])=><label key={label}>{label}<select required className={CONTROL} value={value} onChange={e=>{setter(e.target.value);if(label==="Employee")setRelated("");}}><option value="">Select {label.toLowerCase()}</option>{list.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>)}
-   {canRead&&<label>Related existing matter<select className={CONTROL} value={related} onChange={e=>setRelated(e.target.value)}><option value="">New matter (server checks existing matters)</option>{cases.filter(c=>c.employee_id===employee).map(c=><option key={c.id} value={c.id}>{c.full_name} · {HUMAN_STATES[c.state]} · {c.id}</option>)}</select></label>}
-   {roles.some(r=>["hr","super_admin"].includes(r))&&!related&&<label>HR/legal rationale if this is a separate unrelated matter<textarea className={CONTROL} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
-   <button type="submit" disabled={cmd.busy} className={BUTTON}>Link case to incident</button>
-  </form>}
-  {canRead&&<>
-   <h3 className="font-semibold">Assigned manager inbox / HR oversight</h3>
-   <button className={BUTTON} disabled={cmd.busy} onClick={()=>void refresh().catch(e=>cmd.setError(e.message))}>Refresh queue</button>
-   <ul>{cases.map(c=><li key={c.id}><button className="underline text-left py-2" onClick={()=>setSelected(c.id)}>{c.full_name} · {c.department} · {c.referred?"Blocked: CMA / Court":HUMAN_STATES[c.state]} · {eat(c.created_at)} · {c.incident_ids.length} source incident(s)</button></li>)}</ul>
-   {!cases.length&&<p>No assigned matters.</p>}
-   {selected&&<CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/>}
-   <MonthlyDashboard casinoId={casinoId}/>
-   <PolicyPanel casinoId={casinoId} canReview={roles.some(r=>["hr","super_admin"].includes(r))}/>
-  </>}
+ useEffect(()=>{let live=true;Promise.all([peopleRpc<LinkOptions>("cms_case_link_options",{p_casino:casinoId}),canRead?peopleRpc<MatterSummary[]>("cms_case_inbox_v2",{p_casino:casinoId}):Promise.resolve([])]).then(([o,c])=>{if(live){setOptions(o);setCases(c);setManager(o.managers.some(p=>p.id===actorId)?actorId!:o.managers.length===1?o.managers[0].id:"");setHr(o.hr.length===1?o.hr[0].id:"");setLoading(false);}}).catch(e=>{if(live){setError(e.message);setLoading(false);}});return()=>{live=false;};},[casinoId,canRead,setError,actorId]);
+ function chooseIncident(id:string){
+  setIncident(id);const source=incidents.find(i=>i.id===id),matches=source?.employees?options.employees.filter(e=>e.label.split(" · ")[0].trim().toLocaleLowerCase()===source.employees!.trim().toLocaleLowerCase()):[];
+  setEmployee(matches.length===1?matches[0].id:"");setRelated("");
+ }
+ const term=query.trim().toLocaleLowerCase();
+ const visible=cases.filter(c=>{const completed=["closed","cancelled"].includes(c.state);const inView=filter==="all"||(filter==="closed"?completed:filter==="hold"?c.referred:!completed&&!c.referred);return inView&&(c.full_name+" "+c.department).toLocaleLowerCase().includes(term);});
+ const form=<form className="grid gap-3 sm:grid-cols-2" onSubmit={async e=>{e.preventDefault();const r=await cmd.command("cms_case_open_v2",{p_casino:casinoId,p_incident:incident,p_employee:employee,p_manager:manager,p_hr:hr,p_matter:related||null,p_unrelated_rationale:reason||null});if(r){setLinkOpen(false);try{await refresh();}catch{cmd.setError("Linked. Refresh the case queue to see the updated record.");}}}}>
+  <label className="grid gap-1 text-sm sm:col-span-2">Existing CCTV incident<select required className={CONTROL} value={incident} onChange={e=>chooseIncident(e.target.value)}><option value="">Select the incident already recorded</option>{incidents.map(i=><option key={i.id} value={i.id}>{i.incident_date+" "+i.incident_time+" · "+(i.incident?.slice(0,65)||"Incident "+i.id.slice(0,8))}</option>)}</select></label>
+  {([["Employee",employee,setEmployee,options.employees],["Responsible manager",manager,setManager,options.managers],["HR controller",hr,setHr,options.hr]] as const).map(([label,value,setter,list])=><label key={label} className="grid gap-1 text-sm">{label}<select required className={CONTROL} value={value} onChange={e=>{setter(e.target.value);if(label==="Employee")setRelated("");}}><option value="">Select {label.toLowerCase()}</option>{list.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>)}
+  {canRead&&cases.some(c=>c.employee_id===employee)&&<label className="grid gap-1 text-sm">Existing related matter<select className={CONTROL} value={related} onChange={e=>setRelated(e.target.value)}><option value="">New matter (checked by the server)</option>{cases.filter(c=>c.employee_id===employee).map(c=><option key={c.id} value={c.id}>{c.full_name+" · "+HUMAN_STATES[c.state]}</option>)}</select></label>}
+  {roles.some(r=>["hr","super_admin"].includes(r))&&!related&&cases.some(c=>c.employee_id===employee)&&<label className="grid gap-1 text-sm sm:col-span-2">If unrelated to the existing matter, explain why<textarea className={CONTROL} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
+  <Button type="submit" disabled={cmd.busy} className="sm:col-span-2 h-11">{cmd.busy?"Linking…":"Create / link disciplinary matter"}</Button>
+ </form>;
+ return <section aria-label="Disciplinary case queue" className="space-y-4">
+  {cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{cmd.notice&&!cmd.error&&<p role="status" className="text-sm text-primary">{cmd.notice}</p>}
+  {embedded?<div className="cms-panel p-4 flex flex-wrap gap-3 justify-between items-center"><div><h2 className="font-semibold">Disciplinary matters</h2><p className="text-xs text-muted-foreground">Link the recorded incident to the responsible manager and HR. An incident alone is not a finding of guilt.</p></div><div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading||!incidents.length} onClick={()=>setLinkOpen(true)}><Plus className="w-4 h-4 mr-2"/>Link incident</Button>{canRead&&<Button size="sm" asChild><a href="/people/cases">Open case inbox<ChevronRight className="w-4 h-4 ml-1"/></a></Button>}</div></div>:canRead&&<Tabs value={tab} onValueChange={setTab}>
+   <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">Case inbox</TabsTrigger><TabsTrigger value="reports">Warnings & reports</TabsTrigger>{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>
+   <TabsContent value="cases" className="space-y-4">
+    {selected?<><Button variant="outline" size="sm" onClick={()=>setSelected("")}><ArrowLeft className="w-4 h-4 mr-2"/>Back to case inbox</Button><CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/></>:<>
+     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>setFilter(String(key))} className={"cms-panel p-4 text-left "+(filter===key?"ring-1 ring-primary":"")}><p className="text-2xl font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
+     <div className="relative"><Search className="absolute left-3 top-4 w-4 h-4 text-muted-foreground"/><Input aria-label="Search disciplinary cases" className="pl-10 h-12" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find employee or department…"/></div>
+     {loading&&<p className="text-sm text-muted-foreground">Loading case inbox…</p>}
+     {!loading&&!visible.length&&<div className="cms-panel p-8 text-center text-muted-foreground"><ClipboardList className="w-8 h-8 mx-auto mb-2"/><p>No cases in this view.</p><p className="text-xs mt-1">CCTV and managers link an existing incident from the Incidents journal.</p></div>}
+     <div className="space-y-2">{visible.map(c=><button key={c.id} className="cms-panel p-4 w-full flex gap-3 items-center text-left hover:bg-muted/40" onClick={()=>setSelected(c.id)}><div className="flex-1 min-w-0"><p className="font-semibold truncate">{c.full_name}</p><p className="text-xs text-muted-foreground mt-1">{c.department+" · "+c.incident_ids.length+" incident(s) · opened "+eat(c.created_at)}</p></div><Badge variant={c.referred?"destructive":"secondary"}>{c.referred?"CMA / Court hold":HUMAN_STATES[c.state]}</Badge><ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground"/></button>)}</div>
+    </>}
+   </TabsContent>
+   <TabsContent value="reports"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Warnings and monthly measures</h2><MonthlyDashboard casinoId={casinoId} employees={options.employees}/></div></TabsContent>
+   <TabsContent value="policy"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Approved HR policy</h2><PolicyPanel casinoId={casinoId} canReview={roles.some(r=>["hr","super_admin"].includes(r))}/></div></TabsContent>
+  </Tabs>}
+  <Dialog open={linkOpen} onOpenChange={setLinkOpen}><DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Link an existing incident</DialogTitle><DialogDescription>Employee, manager and HR are selected from the current CMS location. The source incident is not duplicated.</DialogDescription></DialogHeader>{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{form}</DialogContent></Dialog>
  </section>;
 }

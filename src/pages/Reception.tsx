@@ -1,4 +1,5 @@
 import { ReceptionStaffFeature } from "@/components/people/PeopleFeatures";
+import { PEOPLE_BUILD_ENABLED } from "@/components/people/people-api";
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import { useSearchParams } from "react-router-dom";
@@ -56,14 +57,16 @@ const Reception = () => {
   const canCheckin = useModuleAccess("reception_checkin");
   const canRegister = useModuleAccess("reception_register");
   const canUpdate = useModuleAccess("reception_update");
+  const canStaff = useModuleAccess("staff_presence") && PEOPLE_BUILD_ENABLED;
 
   const allowedTabs = useMemo(() => {
     const list: string[] = [];
     if (canCheckin) list.push("checkin");
     if (canRegister) list.push("register");
     if (canUpdate) list.push("update");
+    if (canStaff) list.push("staff");
     return list;
-  }, [canCheckin, canRegister, canUpdate]);
+  }, [canCheckin, canRegister, canUpdate, canStaff]);
 
   const requestedTab = searchParams.get("tab");
   const hasEditParam = !!searchParams.get("edit");
@@ -91,7 +94,6 @@ const Reception = () => {
         date
       />
 
-      <ReceptionStaffFeature />
       <Tabs value={tab} onValueChange={v => setSearchParams({ tab: v })}>
         {tabCount > 1 && (
           <TabsList
@@ -105,6 +107,7 @@ const Reception = () => {
                 <span className="sm:hidden">In/Out</span>
               </TabsTrigger>
             )}
+            {canStaff && <TabsTrigger value="staff" className="gap-1 text-xs sm:text-sm"><User className="w-3.5 h-3.5"/>Staff</TabsTrigger>}
             {canRegister && (
               <TabsTrigger value="register" className="gap-1 text-xs sm:text-sm">
                 <UserPlus className="w-3.5 h-3.5" />
@@ -123,6 +126,7 @@ const Reception = () => {
         )}
 
         {canCheckin && <TabsContent value="checkin"><CheckInTab /></TabsContent>}
+        {canStaff && <TabsContent value="staff"><ReceptionStaffFeature /></TabsContent>}
         {canRegister && <TabsContent value="register"><RegisterTab /></TabsContent>}
         {canUpdate && <TabsContent value="update"><UpdateDataTab /></TabsContent>}
       </Tabs>

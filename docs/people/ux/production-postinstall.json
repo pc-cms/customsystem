@@ -1,0 +1,85 @@
+{
+  "anon_private_schema": false,
+  "authenticated_private_schema": false,
+  "card_id_not_null": false,
+  "functions": [
+    {
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "definer": true,
+      "name": "cms_staff_card_lookup",
+      "public_execute": false,
+      "scope_authorized": true
+    },
+    {
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "definer": true,
+      "name": "cms_staff_correction_context",
+      "public_execute": false,
+      "scope_authorized": true
+    },
+    {
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "definer": true,
+      "name": "cms_staff_manual_record",
+      "public_execute": false,
+      "scope_authorized": true
+    }
+  ],
+  "latest_ledger": [
+    {
+      "created_at": 1796916562094,
+      "hash": "17db4fd369edb9244b9f91d9aeed145c3d04ad8ba6e95d06247f07a63527d11a"
+    },
+    {
+      "created_at": 1796912792813,
+      "hash": "4051323148ed4c34f4c1e93a19f36cad7e8f06a7e63076fef6bb472bb5bb0513"
+    }
+  ],
+  "location_flags": [
+    {
+      "cases": true,
+      "code": "ARU",
+      "presence": true
+    },
+    {
+      "cases": true,
+      "code": "DOD",
+      "presence": true
+    },
+    {
+      "cases": true,
+      "code": "MBY",
+      "presence": true
+    },
+    {
+      "cases": true,
+      "code": "MWZ",
+      "presence": true
+    }
+  ],
+  "private_tables": {
+    "all_rls": true,
+    "anon_direct": false,
+    "authenticated_direct": false,
+    "count": 32,
+    "public_direct": false
+  },
+  "source_constraints": [
+    {
+      "definition": "CHECK ((((method = 'rfid_keyboard'::text) AND (card_id IS NOT NULL) AND (verification = 'unverified'::text)) OR ((method = 'manual_observation'::text) AND (card_id IS NULL) AND (verification = 'operator_confirmed'::text))))",
+      "name": "staff_presence_source_check"
+    }
+  ]
+}

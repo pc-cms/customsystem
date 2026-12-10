@@ -1,0 +1,2 @@
+import {defineConfig} from "vite";import react from "@vitejs/plugin-react-swc";import path from "node:path";
+export default defineConfig({envDir:"tests/people-ux/no-env",plugins:[react()],resolve:{alias:{"@/lib/auth-context":path.resolve(__dirname,"tests/people-ux/browser-auth.tsx"),"./people-api":path.resolve(__dirname,"tests/people-ux/browser-api.ts"),"@":path.resolve(__dirname,"src")}},build:{outDir:".people-ux-browser",rollupOptions:{input:path.resolve(__dirname,"tests/people-ux/browser.html")}}});

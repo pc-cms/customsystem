@@ -1,0 +1,9 @@
+NOTICE:  PASS: two pending entries added to 67-row ledger and replay is a no-op
+NOTICE:  PASS: manual observation API installed
+NOTICE:  PASS: preview anonymous access stays denied
+NOTICE:  PASS: all four existing casino flags preserved
+NOTICE:  PASS: private RLS retained
+NOTICE:  PASS: failed marker rolls back both pending ledger entries
+NOTICE:  PASS: failed marker rolls back pending RPC
+NOTICE:  PASS: failed marker restores original event constraint
+NOTICE:  PASS: failed install retains all four prior flags
