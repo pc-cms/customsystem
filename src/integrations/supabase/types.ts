@@ -15164,6 +15164,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_checkin_desk: { Args: { p_casino: string }; Returns: Json }
       cms_staff_correction_context: {
         Args: { p_casino: string; p_session?: string }
         Returns: Json
