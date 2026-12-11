@@ -1,0 +1,29 @@
+{
+  "syntheticOnly": true,
+  "actualEntry": "StaffPresencePage",
+  "comparison": {
+    "width": 1366,
+    "height": 768,
+    "beforeTableTop": 449,
+    "afterTableTop": 194,
+    "beforeVisibleRows": 3,
+    "afterVisibleRows": 8,
+    "sameEmployeeIds": true
+  },
+  "mobile": {
+    "requestedWidth": 390,
+    "requestedHeight": 844,
+    "containerWidth": 331,
+    "contentWidth": 331,
+    "actionRight": 353,
+    "documentWidth": 375
+  },
+  "twoActionManualCheckin": true,
+  "optionalCardPreserved": true,
+  "drawerBesideRetainedList": true,
+  "rotaCompactToolbarReviewed": true,
+  "singleStaffHeading": true,
+  "viewportReset": true,
+  "physicalRfidVerified": false,
+  "realOperatorLoginVerified": false
+}
