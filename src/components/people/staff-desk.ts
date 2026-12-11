@@ -1,31 +1,55 @@
 export type StaffAction = "start" | "temporary_exit" | "return" | "end";
-export const STAFF_ACTIONS: Record<StaffAction,string> = {start:"Check in",temporary_exit:"Temporary exit",return:"Return",end:"End shift"};
+export const STAFF_ACTIONS: Record<StaffAction,string> = {start:"Check-in",temporary_exit:"Temporary exit",return:"Return",end:"Check-out"};
 export type StaffPlan = {plan_key:string;employee_id:string;full_name:string;department:string;plan_date:string;shift_code:string;starts_at:string|null;ends_at:string|null};
-export type StaffPresence = {session_id:string;employee_id:string;full_name:string;department:string;state:"inside"|"away";effective_last_event_at:string|null;last_recorded_at:string;has_unknown_times:boolean;review_required:boolean;planned:boolean};
-export type StaffBoard = {date:string;observed_at:string;plans:StaffPlan[];presence:StaffPresence[]};
-export type StaffPerson = {id:string;label:string};
+export type StaffPresence = {session_id:string;employee_id:string;full_name:string;department:string;state:"inside"|"away";effective_opened_at?:string|null;effective_last_event_at:string|null;last_recorded_at:string;has_unknown_times:boolean;review_required:boolean;planned:boolean};
+export type StaffPerson = {id:string;label:string;full_name?:string;department?:string;position?:string;photo_url?:string|null;has_card?:boolean;active?:boolean};
+export type StaffEvent = {kind:StaffAction;occurred_at:string|null;recorded_at:string;method:string;corrected:boolean};
+export type StaffSession = {session_id:string;employee_id:string;state:string;recorded_opened_at:string;check_in_at:string|null;check_out_at:string|null;last_event_at:string|null;last_recorded_at:string;has_unknown_times:boolean;planned:boolean;events:StaffEvent[]};
+export type StaffBoard = {date:string;observed_at:string;plans:StaffPlan[];presence:StaffPresence[];desk_version?:number;people?:StaffPerson[];attendance?:StaffSession[]};
 export type ManualChange = {operation:string;event_kind?:StaffAction;occurred_at?:string|null};
 export type StaffProposal = {id:string;actor_id:string;employee_id:string;session_id:string|null;recorded_at:string;reason:string;source_reference:string;changes:ManualChange[];review:{approved:boolean;note:string}|null};
 export type StaffContext = {actor_id:string;can_review:boolean;employees:StaffPerson[];sessions:{id:string;employee_id:string;state:string;full_name:string}[];proposals:StaffProposal[];events:unknown[]};
 export type StaffCardMatch = {found:boolean;active?:boolean;employee?:StaffPerson;plans?:StaffPlan[];presence?:StaffPresence|null;observed_at?:string};
+export type StaffStatus = "inside"|"away"|"out"|"expected"|"not_checked_in";
+export const STAFF_STATUS:Record<StaffStatus,{label:string;className:string}>={
+ inside:{label:"IN",className:"bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30"},
+ away:{label:"TEMP OUT",className:"bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30"},
+ out:{label:"OUT",className:"bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30"},
+ expected:{label:"EXPECTED",className:"bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30"},
+ not_checked_in:{label:"NO CHECK-IN",className:"bg-muted text-muted-foreground border-border"}
+};
+export type StaffRow = {person:StaffPerson;plans:StaffPlan[];presence?:StaffPresence;sessions:StaffSession[];latest?:StaffSession;status:StaffStatus};
+export function staffRows(board:StaffBoard,employees:StaffPerson[]):StaffRow[]{
+ const people=new Map(employees.map(e=>[e.id,e]));
+ for(const e of board.people||[])people.set(e.id,{...people.get(e.id),...e});
+ for(const e of [...board.plans,...board.presence])if(!people.has(e.employee_id))people.set(e.employee_id,{id:e.employee_id,label:e.full_name+" · "+e.department,full_name:e.full_name,department:e.department,active:false});
+ return [...people.values()].map(person=>{
+  const plans=board.plans.filter(p=>p.employee_id===person.id),presence=board.presence.find(p=>p.employee_id===person.id);
+  const sessions=(board.attendance||[]).filter(s=>s.employee_id===person.id).sort((a,b)=>b.recorded_opened_at.localeCompare(a.recorded_opened_at));
+  const latest=(presence&&sessions.find(s=>s.session_id===presence.session_id))||sessions[0];
+  const status:StaffStatus=presence?.state|| (latest?.state==="ended"?"out":plans.length?"expected":"not_checked_in");
+  return {person,plans,presence,sessions,latest,status};
+ }).sort((a,b)=>personName(a.person.label).localeCompare(personName(b.person.label)));
+}
 export function shiftPeriod(p:StaffPlan,now:string):"now"|"upcoming"|"earlier"|"unknown" {
-  if(!p.starts_at||!p.ends_at)return "unknown";
-  const at=Date.parse(now);
-  return Date.parse(p.starts_at)>at?"upcoming":Date.parse(p.ends_at)<=at?"earlier":"now";
+ if(!p.starts_at||!p.ends_at)return "unknown";
+ const at=Date.parse(now);return Date.parse(p.starts_at)>at?"upcoming":Date.parse(p.ends_at)<=at?"earlier":"now";
 }
-export function staffActions(state?:string):StaffAction[] {
-  return state==="inside"?["temporary_exit","end"]:state==="away"?["return","end"]:["start"];
-}
-export function staffClock(s:string|null|undefined):string {
-  return s?new Date(s).toLocaleTimeString("en-GB",{timeZone:"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}):"Time unknown";
-}
+export const primaryStaffAction=(state?:string):StaffAction=>state==="away"?"return":state==="inside"?"end":"start";
+export function staffActions(state?:string):StaffAction[] {return state==="inside"?["temporary_exit","end"]:state==="away"?["return","end"]:["start"];}
+export function staffClock(s:string|null|undefined):string {return s?new Date(s).toLocaleTimeString("en-GB",{timeZone:"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}):"Unknown";}
 export function shiftHours(p:StaffPlan):string {
-  if(!p.starts_at||!p.ends_at)return "Hours not configured";
-  const day=(s:string)=>new Date(s).toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
-  return staffClock(p.starts_at)+" – "+staffClock(p.ends_at)+(day(p.starts_at)!==day(p.ends_at)?" (+1 day)":"");
+ if(!p.starts_at||!p.ends_at)return "Hours not configured";
+ const day=(s:string)=>new Date(s).toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
+ return staffClock(p.starts_at)+" – "+staffClock(p.ends_at)+(day(p.starts_at)!==day(p.ends_at)?" (+1 day)":"");
+}
+export function staffTime(s:string|null|undefined,date:string):string {
+ if(!s)return "Unknown";const d=new Date(s).toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
+ return staffClock(s)+(d!==date?" · "+d:"");
 }
 export const personName=(label:string)=>label.split(" · ")[0];
-
+export const staffDepartment=(person:StaffPerson)=>person.department||person.label.split(" · ").slice(1).join(" · ");
+export function suggestedPlan(plans:StaffPlan[],now:string){return plans.find(p=>shiftPeriod(p,now)==="now")?.plan_key||plans.filter(p=>shiftPeriod(p,now)==="upcoming").sort((a,b)=>(a.starts_at||"").localeCompare(b.starts_at||""))[0]?.plan_key||"";}
 export function staffDeskDevice(casinoId:string):string {
  try {const label=localStorage.getItem("cms.staff.station."+casinoId);if(label)return label.slice(0,64)+" (operator-declared)";let id=localStorage.getItem("cms.staff.browser-device");if(!id){id=crypto.randomUUID();localStorage.setItem("cms.staff.browser-device",id);}return "CMS browser "+id;}catch{return "CMS browser session "+crypto.randomUUID();}
 }

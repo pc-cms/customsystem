@@ -1,0 +1,24 @@
+{
+  "passed": 176,
+  "db": "people_release",
+  "files": [
+    "tests/sql/people-release/schema.sql",
+    "drizzle/migrations/0060_people_queue_presence.sql",
+    "tests/sql/people-release/test.sql",
+    "tests/sql/people-release/phase2-setup.sql",
+    "drizzle/migrations/0061_people_matters_documents.sql",
+    "drizzle/migrations/0062_people_workflow.sql",
+    "tests/sql/people-release/phase2-test.sql",
+    "drizzle/migrations/0063_people_attendance_corrections.sql",
+    "drizzle/migrations/0064_people_dashboard.sql",
+    "tests/sql/people-release/phase2-dashboard-test.sql",
+    "tests/sql/people-release/phase2-corrections-test.sql",
+    "tests/sql/people-release/phase2-branches-test.sql",
+    "tests/sql/people-release/phase2-final-test.sql",
+    "tests/sql/people-release/catalog-roster-test.sql",
+    "tests/sql/people-release/catalog-branding-test.sql",
+    "drizzle/migrations/0066_people_staff_desk.sql",
+    "tests/sql/people-release/staff-desk-test.sql"
+  ],
+  "version": "version                                                        \n----------------------------------------------------------------------------------------------------------------------\n PostgreSQL 17.11 (Debian 17.11-1.pgdg13+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit\n(1 row)"
+}

@@ -1,0 +1,10 @@
+NOTICE:  PASS: two check-in entries added to 69-row ledger; replay adds none
+NOTICE:  PASS: enriched board installed
+NOTICE:  PASS: enriched board anonymous access denied
+NOTICE:  PASS: four enabled casino flags preserved
+NOTICE:  PASS: all 32 private tables retain RLS
+NOTICE:  PASS: marker error rolls back both pending ledger entries
+NOTICE:  PASS: marker error restores previous board definition
+NOTICE:  PASS: marker error rolls back the new profile reader
+NOTICE:  PASS: failed install retains prior flags
+NOTICE:  PASS: existing manual check-in API survives failed install

@@ -2,7 +2,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DisciplinaryCasesFeature, ReceptionStaffFeature } from "@/components/people/PeopleFeatures";
 export function StaffPresencePage() {
-  return <PageShell><PageHeader title="Staff Presence" subtitle="Planned shifts, explicit card actions and confirmed corrections" />
+  return <PageShell><PageHeader title="Staff Check-in" subtitle="Entry, exit and today’s rota" />
     <ReceptionStaffFeature unavailable={<p role="status">Staff attendance is unavailable for this location or role.</p>} />
   </PageShell>;
 }

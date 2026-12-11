@@ -73,7 +73,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/groups", icon: UsersRound, label: "Groups", roles: ["super_admin", "boss", "general_manager", "manager", "finance_manager"], section: "ANALYTICS" },
 
   // Dedicated people modules keep legacy guest/CCTV permissions unchanged.
-  { to: "/people/staff", icon: UserCheck, label: "Staff Presence", roles: ["super_admin", "manager", "hr", "reception"], section: "STAFF" },
+  { to: "/people/staff", icon: UserCheck, label: "Staff Check-in", roles: ["super_admin", "manager", "hr", "reception"], section: "STAFF" },
   { to: "/people/cases", icon: ClipboardList, label: "Disciplinary Cases", roles: ["super_admin", "manager", "hr"], section: "HR" },
 
   // STAFF — one button per department, each expands to Rota + Attendance.

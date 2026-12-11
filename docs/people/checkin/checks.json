@@ -1,0 +1,22 @@
+[
+  {
+    "kind": "types",
+    "passed": true
+  },
+  {
+    "kind": "lint",
+    "passed": true
+  },
+  {
+    "kind": "ui",
+    "passed": true
+  },
+  {
+    "kind": "browser-build",
+    "passed": true
+  },
+  {
+    "kind": "production-build",
+    "passed": true
+  }
+]
