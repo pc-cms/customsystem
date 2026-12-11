@@ -28,11 +28,13 @@ export function StaffCardScan({casinoId,onClose,onMatched,onRegister}:{casinoId:
  </DialogContent></Dialog>;
 }
 
-export function StaffCheckInProfile({casinoId,station,row,now,initialAction,cardEntry,onClose,onSaved}:{casinoId:string;station:string;row:StaffRow;now:string;initialAction:StaffAction;cardEntry?:string;onClose:()=>void;onSaved:(action:StaffAction,recordedAt:string)=>Promise<void>}){
+export function StaffCheckInProfile({casinoId,station,row,now,initialAction,cardEntry,onClose,onSaved,onBusyChange}:{casinoId:string;station:string;row:StaffRow;now:string;initialAction:StaffAction;cardEntry?:string;onClose:()=>void;onSaved:(action:StaffAction,recordedAt:string)=>Promise<void>;onBusyChange?:(busy:boolean)=>void}){
  const [action,setAction]=useState(initialAction),[plan,setPlan]=useState(()=>suggestedPlan(row.plans,now)),[reason,setReason]=useState(""),[byCard,setByCard]=useState(!!cardEntry),[uid,setUid]=useState(cardEntry||""),[verified,setVerified]=useState(!!cardEntry),[finding,setFinding]=useState(false),[error,setError]=useState("");
  const serial=useRef(0),input=useRef<HTMLInputElement>(null),cmd=usePeopleCommand();const actions=staffActions(row.presence?.state),validAction=actions.includes(action),status=STAFF_STATUS[row.status];
  useEffect(()=>()=>{serial.current++;},[]);
  useEffect(()=>{if(byCard&&!verified)input.current?.focus();},[byCard,verified]);
+ useEffect(()=>{onBusyChange?.(cmd.busy||finding);},[cmd.busy,finding,onBusyChange]);
+ useEffect(()=>()=>{onBusyChange?.(false);},[onBusyChange]);
  async function find(e:React.FormEvent){
   e.preventDefault();if(finding||!uid.trim())return;const ticket=++serial.current;setFinding(true);setError("");setVerified(false);
   try{const match=await peopleRpc<StaffCardMatch>("cms_staff_card_lookup",{p_casino:casinoId,p_uid:uid.trim()});if(ticket!==serial.current)return;
