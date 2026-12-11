@@ -1,0 +1,110 @@
+{
+  "checkedAt": "2026-12-11T15:16:58.124Z",
+  "metadataOnly": true,
+  "rows": [
+    {
+      "metadata": {
+        "anon_schema_usage": false,
+        "authenticated_schema_usage": false,
+        "direct_client_table_grants": 0,
+        "flags": [
+          {
+            "casino_id": "1d71e231-8ef9-40aa-bc5d-75274f4945d3",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "220e9dde-093c-4381-a63e-5bfcb9289bd8",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "48f4404f-7724-418c-8365-29af3998e113",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "7ab2eee1-5253-45db-a53b-4a25e72f747e",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          }
+        ],
+        "functions": [
+          {
+            "anon": false,
+            "args": "p_casino uuid",
+            "authenticated": true,
+            "body_md5": "567ad30ddf08d0f08225f0436d196562",
+            "config": [
+              "search_path=pg_catalog, pg_temp"
+            ],
+            "name": "cms_staff_board_v2",
+            "public_execute": false,
+            "security_definer": true
+          },
+          {
+            "anon": false,
+            "args": "p_casino uuid, p_uid text",
+            "authenticated": true,
+            "body_md5": "3619c639ffc265349b354ca9ed989c2e",
+            "config": [
+              "search_path=pg_catalog, pg_temp"
+            ],
+            "name": "cms_staff_card_lookup",
+            "public_execute": false,
+            "security_definer": true
+          },
+          {
+            "anon": false,
+            "args": "p_casino uuid",
+            "authenticated": true,
+            "body_md5": "802690d3e241b8e411740f75e9e7a77e",
+            "config": [
+              "search_path=pg_catalog, pg_temp"
+            ],
+            "name": "cms_staff_checkin_desk",
+            "public_execute": false,
+            "security_definer": true
+          },
+          {
+            "anon": false,
+            "args": "p_casino uuid, p_employee uuid, p_kind text, p_device text, p_request uuid, p_plan_key text, p_unplanned_reason text",
+            "authenticated": true,
+            "body_md5": "826492d38e1f6a8a5c15577d3a5a25e7",
+            "config": [
+              "search_path=pg_catalog, pg_temp"
+            ],
+            "name": "cms_staff_manual_record",
+            "public_execute": false,
+            "security_definer": true
+          },
+          {
+            "anon": false,
+            "args": "p_casino uuid, p_uid text, p_kind text, p_device text, p_request uuid, p_plan_key text, p_unplanned_reason text",
+            "authenticated": true,
+            "body_md5": "b69b3a574b4be4918f2a351ebe5b11fa",
+            "config": [
+              "search_path=pg_catalog, pg_temp"
+            ],
+            "name": "cms_staff_presence_record",
+            "public_execute": false,
+            "security_definer": true
+          }
+        ],
+        "ledger_rows": 71,
+        "new_entries": [
+          {
+            "created_at": 1796995746398,
+            "hash": "5e0faded608a3c621b0875309458afb7147362418e2894548579236c05116ccf"
+          },
+          {
+            "created_at": 1797002108968,
+            "hash": "17db4fd369edb9244b9f91d9aeed145c3d04ad8ba6e95d06247f07a63527d11a"
+          }
+        ],
+        "private_rls": 32,
+        "private_tables": 32
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "installedCommit": "e8301e78627a99401efc9237f8498b2bac796a51",
+  "preparedSqlUnchanged": true,
+  "gitBlobHashMatchesLedger": true,
+  "canonicalMigrationBytesForDriver": 70,
+  "newRpcBodyMatches": true,
+  "existingBoardBodyMatches": true,
+  "existingManualWriterBodyMatches": true,
+  "existingCardLookupBodyMatches": true,
+  "authorizationChain": [
+    "cms_staff_checkin_desk",
+    "cms_staff_board_v2",
+    "cms_staff_board",
+    "people_private.authorize",
+    "people_private.local_scope",
+    "people_private.role_is"
+  ],
+  "authorizationVerifiedByCatalogCode": true,
+  "readsRealStaffRows": false
+}
