@@ -1,0 +1,33 @@
+{
+  "installedCommit": "e8301e78627a99401efc9237f8498b2bac796a51",
+  "checks": [
+    {
+      "kind": "types",
+      "passed": true
+    },
+    {
+      "kind": "lint",
+      "passed": true
+    },
+    {
+      "kind": "ui",
+      "passed": true
+    },
+    {
+      "kind": "browser-build",
+      "passed": true
+    },
+    {
+      "kind": "production-build",
+      "passed": true
+    }
+  ],
+  "applicationTests": 302,
+  "peopleTests": 49,
+  "preparedSqlAssertions": 176,
+  "actualMarkerDrizzleAssertions": 10,
+  "canonicalSqlHashMatchesProduction": true,
+  "authorizationCatalogVerified": true,
+  "frontendRuntimeCodeUnchangedAfterPreparedTests": true,
+  "onlyInstallerCodeChange": "generated Supabase function type"
+}

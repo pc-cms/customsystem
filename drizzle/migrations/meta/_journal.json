@@ -477,6 +477,20 @@
       "when": 1796916562094,
       "tag": "0067_apply_pending_people_0066",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796995746398,
+      "tag": "0068_people_guest_style_checkin",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797002108968,
+      "tag": "0069_apply_pending_people_0068",
+      "breakpoints": true
     }
   ]
 }

@@ -1,54 +1,72 @@
-import {useRef,useState} from "react";
-import {CreditCard,LogIn,LogOut,User,Search} from "lucide-react";
+import {useEffect,useRef,useState} from "react";
+import {CreditCard,LogIn,LogOut,Search,X,CheckCircle2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Badge} from "@/components/ui/badge";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
-import {peopleRpc} from "./people-api";
+import {getShiftColor} from "@/lib/shift-colors";
+import {peopleRpc,eat} from "./people-api";
 import {usePeopleCommand} from "./use-people-command";
 import {CONTROL} from "./people-types";
-import {STAFF_ACTIONS,staffActions,personName,shiftHours,shiftPeriod,type StaffAction,type StaffCardMatch,type StaffPerson,type StaffPresence,type StaffPlan} from "./staff-desk";
-function suggestedPlan(plans:StaffPlan[],now:string){return plans.find(p=>shiftPeriod(p,now)==="now")?.plan_key||plans.filter(p=>shiftPeriod(p,now)==="upcoming").sort((a,b)=>(a.starts_at||"").localeCompare(b.starts_at||""))[0]?.plan_key||"";}
+import {StaffPhoto} from "./StaffPhoto";
+import {STAFF_ACTIONS,STAFF_STATUS,staffActions,personName,staffDepartment,shiftHours,suggestedPlan,type StaffAction,type StaffCardMatch,type StaffRow} from "./staff-desk";
 
-export function StaffCardScan({casinoId,station,open,onClose,onSaved,onRegister}:{casinoId:string;station:string;open:boolean;onClose:()=>void;onSaved:()=>Promise<void>;onRegister?:(uid:string)=>void}){
- const [uid,setUid]=useState(""),[match,setMatch]=useState<StaffCardMatch|null>(null),[finding,setFinding]=useState(false),[error,setError]=useState(""),[plan,setPlan]=useState(""),[reason,setReason]=useState("");
- const lookupSerial=useRef(0),cmd=usePeopleCommand();
+export function StaffCardScan({casinoId,onClose,onMatched,onRegister}:{casinoId:string;onClose:()=>void;onMatched:(match:StaffCardMatch,uid:string)=>void;onRegister?:(uid:string)=>void}){
+ const [uid,setUid]=useState(""),[finding,setFinding]=useState(false),[error,setError]=useState(""),[unknown,setUnknown]=useState(false);const serial=useRef(0);
+ useEffect(()=>()=>{serial.current++;},[]);
  async function find(e:React.FormEvent){
-  e.preventDefault();if(finding||!uid.trim())return;const serial=++lookupSerial.current;setFinding(true);setError("");setMatch(null);
-  try{const r=await peopleRpc<StaffCardMatch>("cms_staff_card_lookup",{p_casino:casinoId,p_uid:uid.trim()});if(serial!==lookupSerial.current)return;setMatch(r);setPlan(suggestedPlan(r.plans||[],r.observed_at||new Date().toISOString()));}
-  catch(e){if(serial===lookupSerial.current)setError((e as Error).message);}
-  finally{if(serial===lookupSerial.current)setFinding(false);}
+  e.preventDefault();if(finding||!uid.trim())return;const ticket=++serial.current;setFinding(true);setError("");setUnknown(false);
+  try{const match=await peopleRpc<StaffCardMatch>("cms_staff_card_lookup",{p_casino:casinoId,p_uid:uid.trim()});if(ticket!==serial.current)return;
+   if(!match.found){setUnknown(true);return;}if(!match.active){setError("This staff card is revoked. Use manual confirmation or ask a manager for a replacement.");return;}
+   onMatched(match,uid.trim());
+  }catch(e){if(ticket===serial.current)setError((e as Error).message);}finally{if(ticket===serial.current)setFinding(false);}
  }
- function changeUid(value:string){lookupSerial.current++;setFinding(false);setUid(value);setMatch(null);setError("");}
- async function record(action:StaffAction){
-  if(!match?.active||!station)return;
-  const result=await cmd.command("cms_staff_presence_record",{p_casino:casinoId,p_uid:uid.trim(),p_kind:action,p_device:station,p_plan_key:action==="start"?plan||null:null,p_unplanned_reason:action==="start"&&!plan?reason.trim():null});
-  if(result){onClose();await onSaved();}
- }
- return <Dialog open={open} onOpenChange={v=>{if(!v&&!cmd.busy)onClose();}}><DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Staff card check-in / out</DialogTitle><DialogDescription>Scan the card, check the person, then tap the action happening now.</DialogDescription></DialogHeader>
-  <form onSubmit={find} className="flex gap-2"><Input autoFocus type="password" aria-label="Scan staff card" autoComplete="off" value={uid} maxLength={128} onChange={e=>changeUid(e.target.value)} placeholder="Scan staff card…" className="h-12 text-base"/><Button disabled={finding||cmd.busy||!uid.trim()} type="submit"><Search className="w-4 h-4 mr-2"/>{finding?"Finding…":"Find"}</Button></form>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}
-  {match&&!match.found&&<div className="cms-panel p-4"><p className="font-medium">Staff card not registered</p><p className="text-sm text-muted-foreground">Link it to an existing employee in Staff cards.</p>{onRegister&&<Button variant="outline" className="mt-3" onClick={()=>onRegister(uid.trim())}>Register this staff card</Button>}</div>}
-  {match?.found&&match.employee&&<><div className="cms-panel p-4 flex gap-3 items-center"><div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center"><User className="w-6 h-6 text-primary"/></div><div className="flex-1 min-w-0"><p className="font-semibold truncate">{personName(match.employee.label)}</p><p className="text-sm text-muted-foreground">{match.employee.label.split(" · ").slice(1).join(" · ")}</p></div><Badge variant={match.active?"secondary":"destructive"}>{match.active?"Active card":"Revoked"}</Badge></div>
-   {!match.active?<p role="alert">This card cannot record attendance. Ask a manager for a replacement.</p>:<div className="space-y-4">
-    {!match.presence&&<><label className="grid gap-1 text-sm">Scheduled shift<select className={CONTROL} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Unplanned arrival</option>{match.plans?.map(p=><option key={p.plan_key} value={p.plan_key}>{p.shift_code+" · "+shiftHours(p)}</option>)}</select></label>{!plan&&<label className="grid gap-1 text-sm">Reason for unplanned arrival<Input required value={reason} onChange={e=>setReason(e.target.value)}/></label>}</>}
-    <div className="grid grid-cols-2 gap-2">{staffActions(match.presence?.state).map(a=><Button key={a} disabled={cmd.busy||(a==="start"&&!plan&&!reason.trim())} onClick={()=>void record(a)} className="h-12" variant={a==="end"?"outline":"default"}>{a==="start"||a==="return"?<LogIn className="w-4 h-4 mr-2"/>:<LogOut className="w-4 h-4 mr-2"/>}{cmd.busy?"Recording…":STAFF_ACTIONS[a]+" now"}</Button>)}</div>
-   </div>}
-  </>}
+ return <Dialog open onOpenChange={v=>{if(!v)onClose();}}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Find staff by card</DialogTitle><DialogDescription>Scanning opens the staff profile. Choose the check-in or check-out action there.</DialogDescription></DialogHeader>
+  <form onSubmit={find} className="flex gap-2"><Input autoFocus type="password" aria-label="Scan staff card" autoComplete="off" maxLength={128} value={uid} onChange={e=>{serial.current++;setFinding(false);setUid(e.target.value);setUnknown(false);setError("");}} placeholder="Scan staff card…" className="h-12"/><Button type="submit" disabled={finding||!uid.trim()} className="h-12"><Search className="w-4 h-4 mr-2"/>{finding?"Finding…":"Find"}</Button></form>
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  {unknown&&<div className="space-y-3"><p className="text-sm">Staff card not registered.</p>{onRegister&&<Button variant="outline" onClick={()=>onRegister(uid.trim())}>Register this staff card</Button>}</div>}
  </DialogContent></Dialog>;
 }
 
-export function StaffManualEntry({casinoId,station,employee,presence,plans,onClose,onSaved}:{casinoId:string;station:string;employee:StaffPerson;presence?:StaffPresence;plans:StaffPlan[];onClose:()=>void;onSaved:()=>Promise<void>}){
- const [plan,setPlan]=useState(()=>suggestedPlan(plans,new Date().toISOString())),[reason,setReason]=useState(""),cmd=usePeopleCommand();
- async function record(action:StaffAction){
-  const result=await cmd.command("cms_staff_manual_record",{p_casino:casinoId,p_employee:employee.id,p_kind:action,p_device:station,p_plan_key:action==="start"?plan||null:null,p_unplanned_reason:action==="start"&&!plan?reason.trim():null});
-  if(result){onClose();await onSaved();}
+export function StaffCheckInProfile({casinoId,station,row,now,initialAction,cardEntry,onClose,onSaved}:{casinoId:string;station:string;row:StaffRow;now:string;initialAction:StaffAction;cardEntry?:string;onClose:()=>void;onSaved:(action:StaffAction,recordedAt:string)=>Promise<void>}){
+ const [action,setAction]=useState(initialAction),[plan,setPlan]=useState(()=>suggestedPlan(row.plans,now)),[reason,setReason]=useState(""),[byCard,setByCard]=useState(!!cardEntry),[uid,setUid]=useState(cardEntry||""),[verified,setVerified]=useState(!!cardEntry),[finding,setFinding]=useState(false),[error,setError]=useState("");
+ const serial=useRef(0),input=useRef<HTMLInputElement>(null),cmd=usePeopleCommand();const actions=staffActions(row.presence?.state),validAction=actions.includes(action),status=STAFF_STATUS[row.status];
+ useEffect(()=>()=>{serial.current++;},[]);
+ useEffect(()=>{if(byCard&&!verified)input.current?.focus();},[byCard,verified]);
+ async function find(e:React.FormEvent){
+  e.preventDefault();if(finding||!uid.trim())return;const ticket=++serial.current;setFinding(true);setError("");setVerified(false);
+  try{const match=await peopleRpc<StaffCardMatch>("cms_staff_card_lookup",{p_casino:casinoId,p_uid:uid.trim()});if(ticket!==serial.current)return;
+   if(!match.found||!match.active)throw Error("Use an active personal staff card, or switch to manual confirmation.");
+   if(match.employee?.id!==row.person.id)throw Error("This card belongs to a different staff member. Scan this employee's card.");
+   setVerified(true);input.current?.select();
+  }catch(e){if(ticket===serial.current)setError((e as Error).message);}finally{if(ticket===serial.current)setFinding(false);}
  }
- return <Dialog open onOpenChange={v=>{if(!v&&!cmd.busy)onClose();}}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Staff check-in / out</DialogTitle><DialogDescription>Record the action you are observing now.</DialogDescription></DialogHeader>
-  <div className="cms-panel p-4 flex gap-3 items-center"><div className="w-12 h-12 rounded-full bg-primary/10 grid place-items-center"><User className="w-6 h-6 text-primary"/></div><div className="min-w-0"><p className="font-semibold truncate">{personName(employee.label)}</p><p className="text-sm text-muted-foreground">{employee.label.split(" · ").slice(1).join(" · ")}</p></div></div>
-  {cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}
-  {!presence&&<><label className="grid gap-1 text-sm">Scheduled shift<select className={CONTROL} value={plan} onChange={e=>setPlan(e.target.value)}><option value="">Unplanned arrival</option>{plans.map(p=><option key={p.plan_key} value={p.plan_key}>{p.shift_code+" · "+shiftHours(p)}</option>)}</select></label>{!plan&&<label className="grid gap-1 text-sm">Reason for unplanned arrival<Input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Why is this person attending outside the rota?"/></label>}</>}
-  <div className="grid grid-cols-2 gap-2">{staffActions(presence?.state).map(a=><Button key={a} disabled={cmd.busy||(a==="start"&&!plan&&!reason.trim())} onClick={()=>void record(a)} className="h-12" variant={a==="end"?"outline":"default"}>{a==="start"||a==="return"?<LogIn className="w-4 h-4 mr-2"/>:<LogOut className="w-4 h-4 mr-2"/>}{cmd.busy?"Recording…":STAFF_ACTIONS[a]+" now"}</Button>)}</div>
-  <p className="text-xs text-muted-foreground">For an earlier or incorrect record, use Attendance corrections. Existing events stay in the history.</p>
- </DialogContent></Dialog>;
+ async function record(){
+  if(!validAction||(byCard&&!verified))return;
+  const args={p_casino:casinoId,p_kind:action,p_device:station,p_plan_key:action==="start"?plan||null:null,p_unplanned_reason:action==="start"&&!plan?reason.trim():null};
+  const r=await cmd.command<{recorded_at:string}>(byCard?"cms_staff_presence_record":"cms_staff_manual_record",byCard?{...args,p_uid:uid.trim()}:{...args,p_employee:row.person.id});
+  if(r)await onSaved(action,r.recorded_at);
+ }
+ const busy=cmd.busy||finding;
+ return <section className="cms-panel p-4 sm:p-5 space-y-4" aria-label="Staff check-in profile">
+  <div className="flex items-center justify-between"><h3 className="text-sm font-medium text-muted-foreground">Staff profile</h3><Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>Back to staff list</Button></div>
+  <div className="flex items-start gap-4"><div className="flex-1 min-w-0 space-y-2"><div className="flex items-center flex-wrap gap-2"><Badge variant="outline">{staffDepartment(row.person)}</Badge><Badge className={status.className}>{status.label}</Badge></div><h2 className="text-xl sm:text-2xl font-bold break-words">{personName(row.person.label)}</h2>{row.person.position&&<p className="text-sm text-muted-foreground">{row.person.position}</p>}<p className="text-xs text-muted-foreground">{row.person.has_card?"Personal staff card registered":"Manual confirmation available"}</p>
+  </div><StaffPhoto person={row.person} large/></div>
+   <dl className="grid grid-cols-2 gap-3 pt-2 text-sm"><div><dt className="text-muted-foreground text-xs">Check-in</dt><dd className="font-medium tabular-nums">{row.latest?row.latest.check_in_at?eat(row.latest.check_in_at):"Actual time unknown":"Not recorded"}</dd></div><div><dt className="text-muted-foreground text-xs">Check-out</dt><dd className="font-medium tabular-nums">{row.latest?.state==="ended"?row.latest.check_out_at?eat(row.latest.check_out_at):"Actual time unknown":"Not recorded"}</dd></div></dl>
+   {row.presence?.state==="away"&&<p className="text-sm text-amber-600 dark:text-amber-400">Temporary exit: {row.presence.effective_last_event_at?eat(row.presence.effective_last_event_at):"Actual time unknown"}</p>}
+
+  {row.plans.length>0&&<div className="flex flex-wrap gap-2 text-sm">{row.plans.map(p=><span key={p.plan_key} className="inline-flex items-center gap-2 border rounded-md px-2 py-1"><Badge className={getShiftColor(p.shift_code)}>{p.shift_code}</Badge><span>{shiftHours(p)}</span></span>)}</div>}
+  {actions.length>1&&<div className="flex gap-2 flex-wrap" aria-label="Staff action">{actions.map(a=><Button key={a} variant={action===a?"default":"outline"} disabled={busy} onClick={()=>setAction(a)}>{STAFF_ACTIONS[a]}</Button>)}</div>}
+  {!validAction&&<p role="alert" className="text-sm text-destructive">Attendance changed. Close and reopen this profile before confirming.</p>}
+  {action==="start"&&<><label className="grid gap-1 text-sm max-w-lg">Scheduled shift<select className={CONTROL} value={plan} disabled={busy} onChange={e=>setPlan(e.target.value)}><option value="">Unplanned arrival</option>{row.plans.map(p=><option key={p.plan_key} value={p.plan_key}>{p.shift_code+" · "+shiftHours(p)}</option>)}</select></label>{!plan&&<label className="grid gap-1 text-sm max-w-lg">Reason for unplanned arrival<Input value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>}</>}
+  <div className="border-t pt-4 space-y-3"><p className="text-sm font-medium">Confirm {STAFF_ACTIONS[action].toLowerCase()} now</p><p className="text-xs text-muted-foreground">Confirm directly or use their staff card. Card confirmation is optional.</p>
+   <div className="flex gap-2 flex-wrap"><Button variant={!byCard?"secondary":"outline"} size="sm" disabled={busy} onClick={()=>{setByCard(false);setError("");}}>Manual confirmation</Button><Button variant={byCard?"secondary":"outline"} size="sm" disabled={busy} onClick={()=>setByCard(true)}><CreditCard className="w-4 h-4 mr-2"/>Use staff card</Button></div>
+   {byCard&&<form onSubmit={find} className="flex gap-2 max-w-lg"><Input ref={input} type="password" autoComplete="off" aria-label="Confirm with staff card" placeholder="Scan this employee's card…" maxLength={128} disabled={cmd.busy} value={uid} onChange={e=>{serial.current++;setFinding(false);setUid(e.target.value);setVerified(false);setError("");}} className="h-12"/><Button type="submit" variant="outline" disabled={busy||!uid.trim()} className="h-12">{finding?"Checking…":"Check card"}</Button></form>}
+   {byCard&&verified&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400 flex items-center gap-2"><CheckCircle2 className="w-4 h-4"/>Staff card matched</p>}
+   {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}
+   <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-between pt-2"><Button variant="outline" className="h-12 sm:min-w-32" disabled={busy} onClick={onClose}><X className="w-4 h-4 mr-2"/>Cancel</Button><Button className="h-12 sm:min-w-56" disabled={busy||!validAction||row.person.active===false||(action==="start"&&!plan&&!reason.trim())||(byCard&&!verified)} onClick={()=>void record()}>{action==="start"||action==="return"?<LogIn className="w-4 h-4 mr-2"/>:<LogOut className="w-4 h-4 mr-2"/>}{cmd.busy?"Recording…":"Confirm "+STAFF_ACTIONS[action]}</Button></div>
+   <p className="text-xs text-muted-foreground">The actual entry or exit time is saved when confirmed. Earlier or incorrect records use Corrections.</p>
+  </div>
+  {row.sessions.length>0&&<details className="border-t pt-3"><summary className="text-sm font-medium cursor-pointer">Today's entry / exit history</summary><div className="mt-3 space-y-3">{row.sessions.map(session=><ol key={session.session_id} className="border rounded-md divide-y">{session.events.map((event,i)=><li key={i} className="flex flex-wrap gap-2 justify-between p-3 text-sm"><span>{STAFF_ACTIONS[event.kind]}</span><span className="font-mono text-xs">{event.occurred_at?eat(event.occurred_at):"Actual time unknown"}</span><span className="text-xs text-muted-foreground">{event.method==="rfid_unverified"?"Staff card":"Manual confirmation"}{event.corrected?" · Corrected with review":""}</span></li>)}</ol>)}</div></details>}
+ </section>;
 }

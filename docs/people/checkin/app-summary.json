@@ -1,0 +1,194 @@
+{
+  "syntheticOnly": true,
+  "total": 302,
+  "passed": 302,
+  "failed": 0,
+  "peopleTests": 49,
+  "suites": [
+    {
+      "name": "src/hooks/use-lottery-rule-draft.test.ts",
+      "tests": 4,
+      "status": "passed"
+    },
+    {
+      "name": "src/lib/live-hours.test.ts",
+      "tests": 7,
+      "status": "passed"
+    },
+    {
+      "name": "src/lib/lottery-ledger.test.ts",
+      "tests": 25,
+      "status": "passed"
+    },
+    {
+      "name": "src/lib/lottery-tickets.test.ts",
+      "tests": 27,
+      "status": "passed"
+    },
+    {
+      "name": "src/lib/table-game-group.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/access-matrix.test.ts",
+      "tests": 9,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/boss-display-metrics.test.ts",
+      "tests": 15,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/boss-final-rows.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/boss-manager-bonus.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/boss-tv-layout.test.tsx",
+      "tests": 11,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/breaklist-table-roles.test.ts",
+      "tests": 5,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/business-logic.test.ts",
+      "tests": 14,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/cage-reconciliation.test.ts",
+      "tests": 9,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/duty-managers.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/example.test.ts",
+      "tests": 1,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/expense-access.test.ts",
+      "tests": 3,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/expense-print-source.test.ts",
+      "tests": 4,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/expenses-collections-regression.test.ts",
+      "tests": 8,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/finance-formulas.test.ts",
+      "tests": 12,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/manager-ranking.test.ts",
+      "tests": 4,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/mgmt-attendance-hours.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/number-input.test.ts",
+      "tests": 6,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/peer-pull-limits.test.ts",
+      "tests": 6,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/pit-boss-hours.test.ts",
+      "tests": 4,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/report-basic-float.test.ts",
+      "tests": 7,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/staff-master-phase4.test.ts",
+      "tests": 17,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/wallet-order.test.ts",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/test/wallet-tx-sign.test.ts",
+      "tests": 7,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/lottery/LotteryPrint.test.ts",
+      "tests": 8,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/entry-points.test.tsx",
+      "tests": 6,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/flow-guidance.test.ts",
+      "tests": 10,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/guest-preflight.test.tsx",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/people.test.tsx",
+      "tests": 19,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/universal.test.tsx",
+      "tests": 2,
+      "status": "passed"
+    },
+    {
+      "name": "src/components/people/workflow.test.tsx",
+      "tests": 10,
+      "status": "passed"
+    },
+    {
+      "name": "src/pages/tips/LotteryTab.test.tsx",
+      "tests": 9,
+      "status": "passed"
+    },
+    {
+      "name": "src/pages/tips/SlotLotteryTab.test.tsx",
+      "tests": 19,
+      "status": "passed"
+    }
+  ]
+}

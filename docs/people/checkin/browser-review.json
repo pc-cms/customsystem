@@ -1,0 +1,20 @@
+{
+  "syntheticOnly": true,
+  "networkAndProductionAccess": false,
+  "manualCheckinConfirmed": true,
+  "checkoutRetainsBothTimes": true,
+  "photoProfileReviewed": true,
+  "cardScanReadsBeforeExplicitConfirmation": true,
+  "optionalCardConfirmationConfirmed": true,
+  "temporaryExitOpensReturnProfile": true,
+  "departmentFilterConfirmed": true,
+  "rotaRowTableAndNightShiftConfirmed": true,
+  "narrowProfileViewport": {
+    "width": 390,
+    "height": 844
+  },
+  "viewportReset": true,
+  "physicalRfidVerified": false,
+  "realEmployeePhotoAccessVerified": false,
+  "realOperatorLoginVerified": false
+}

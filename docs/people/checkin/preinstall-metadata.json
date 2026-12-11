@@ -1,0 +1,38 @@
+{
+  "checkedAt": "2026-12-11T14:07:54.548Z",
+  "metadataOnly": true,
+  "employeeGuestOrHrRowsRead": false,
+  "productionChanged": false,
+  "rows": [
+    {
+      "preflight": {
+        "checkin_reader_installed": false,
+        "flags": [
+          {
+            "casino_id": "1d71e231-8ef9-40aa-bc5d-75274f4945d3",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "220e9dde-093c-4381-a63e-5bfcb9289bd8",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "48f4404f-7724-418c-8365-29af3998e113",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          },
+          {
+            "casino_id": "7ab2eee1-5253-45db-a53b-4a25e72f747e",
+            "disciplinary_cases": true,
+            "reception_staff": true
+          }
+        ],
+        "migration_rows": 69,
+        "private_rls_tables": 32,
+        "private_schema_client_usage": false
+      }
+    }
+  ]
+}

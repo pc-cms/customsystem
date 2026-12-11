@@ -13,7 +13,7 @@ beforeEach(() => {
   m.roles = ["manager"]; m.enabled = true; m.user = true; m.rpc.mockReset();
   m.rpc.mockImplementation(async (name: string) => {
     if (name === "cms_people_capabilities") return { presence: m.enabled, intake: m.enabled };
-    if (name === "cms_staff_board_v2") return { date: "2026-12-10", observed_at: "2026-12-10T12:00:00Z", plans: [], presence: [] };
+    if (name === "cms_staff_checkin_desk") return { desk_version:2,people:[],attendance:[],date: "2026-12-10", observed_at: "2026-12-10T12:00:00Z", plans: [], presence: [] };
     if (name === "cms_staff_correction_context") return { actor_id: "SYNTHETIC-OPERATOR", can_review: true, employees: [], sessions: [], events: [], proposals: [] };
     if (name === "cms_case_link_options") return { employees: [], managers: [], hr: [] };
     if (name === "cms_case_inbox_v2") return [];

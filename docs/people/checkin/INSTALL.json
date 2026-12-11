@@ -1,0 +1,22 @@
+{
+  "installed": true,
+  "published": false,
+  "installedCommit": "e8301e78627a99401efc9237f8498b2bac796a51",
+  "preparedCommit": "31ddd19e72b37aa20b0fb84f00cc369fbbf8d52d",
+  "messageId": "umsg_01m9jtqnn2f0ar6nk7f3jmf89v",
+  "costCredits": 1.5,
+  "totalCredits": 5.8,
+  "normalRecordedPath": true,
+  "ledgerRows": 71,
+  "allFourLocationsBothEnabled": true,
+  "privateRlsTables": 32,
+  "privateDirectClientGrants": false,
+  "preparedSqlUnchanged": true,
+  "realPersonnelRowsRead": false,
+  "realOperatorLoginVerified": false,
+  "physicalRfidVerified": false,
+  "physicalPrinterVerified": false,
+  "backupObserved": "2026-12-11T06:24:24Z",
+  "restoreAvailable": true,
+  "restoreExercised": false
+}

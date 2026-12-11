@@ -109,7 +109,7 @@ export const MODULES: ModuleDef[] = [
   { key: "pit_active_players", label: "Player Tracking", group: "Operations" },
   { key: "pit_dealers", label: "Live Game Dealers", group: "Operations" },
   { key: "incidents", label: "Incidents", group: "Operations" },
-  { key: "staff_presence", label: "Staff Presence", group: "System" },
+  { key: "staff_presence", label: "Staff Check-in", group: "System" },
   { key: "disciplinary_cases", label: "Disciplinary Cases", group: "System" },
   { key: "pit_book", label: "Pit Book", group: "Operations" },
 
