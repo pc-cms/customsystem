@@ -239,6 +239,11 @@ export const ROLE_COLORS: Record<string, string> = {
 
 // Get roles available for a specific table
 export const getRolesForTable = (tableName: string, game: string): string[] => {
+  if (game === "Club Poker" && /^Club Poker [1-3]$/.test(tableName)) return ["CP", "Pi"];
   const baseRoles = TABLE_ROLES[game] || [];
   return baseRoles.map(role => role);
 };
+
+// Keep full table names in reports, and compact numbered Club positions in Break List.
+export const getBreaklistTableName = (tableName: string): string =>
+  tableName.replace(/^Club Poker ([1-3])$/, "CP$1");

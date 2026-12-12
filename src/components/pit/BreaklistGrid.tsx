@@ -8,7 +8,7 @@ import { useCasinoInfo } from "@/hooks/use-table-lifecycle";
 import { useAuth } from "@/lib/auth-context";
 import { Lock, Unlock, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
-import { ALL_ROLES, ROLE_COLORS, TABLE_ROLES } from "@/lib/currency";
+import { ALL_ROLES, ROLE_COLORS, getRolesForTable, getBreaklistTableName } from "@/lib/currency";
 import { getTableCellClasses } from "@/lib/table-colors";
 import { isAfterBreaklistLock, nowEAT } from "@/lib/business-day";
 import { breaklistSlots, isInLiveHours } from "@/lib/live-hours";
@@ -100,7 +100,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const fmtTableName = (name: string | null | undefined) => {
     if (!name) return name;
     if (isMwanza && name.toLowerCase() === "baccarat") return "BCR";
-    return name;
+    return getBreaklistTableName(name);
   };
   const setCell = useSetBreaklistCell();
   const clearCell = useClearBreaklistCell();
@@ -852,7 +852,8 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
                 <div className="border-t border-border pt-1 space-y-0.5">
                   <p className="text-[8px] text-muted-foreground uppercase px-1">Assign to table</p>
                   {openTables.map(t => {
-                    const roles = TABLE_ROLES[t.game] || ["P", "Pi"];
+                    const configuredRoles = getRolesForTable(t.name, t.game);
+                    const roles = configuredRoles.length ? configuredRoles : ["P", "Pi"];
                     const rSuffix: Record<string, string> = {
                       ARi: "i", ARc: "c", AR1i: "i", AR1c: "c",
                       Pi: "i", BJi: "i",
