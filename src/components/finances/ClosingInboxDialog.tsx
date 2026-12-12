@@ -10,7 +10,7 @@
  *  - ONE global "Post All" — atomic and idempotent on the server.
  */
 import { useMemo, useState } from "react";
-import { AlertTriangle, Check, Inbox, Pencil, SkipForward } from "lucide-react";
+import { AlertTriangle, Check, Inbox, Pencil, SkipForward, Trash2 } from "lucide-react";
 
 import { ResponsiveDialog, ResponsiveDialogFooter } from "@/components/ui/responsive-dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -25,6 +25,8 @@ import { cn } from "@/lib/utils";
 import { useFinWallets } from "@/hooks/use-fin";
 import {
   useClosingInbox,
+  useClosingInboxPending,
+  useClearClosingInboxes,
   usePostClosingInbox,
   useSkipClosingInbox,
   useSetInboxCorrection,
@@ -359,6 +361,9 @@ export default function ClosingInboxDialog({
   const [corrRow, setCorrRow] = useState<ClosingInboxRow | null>(null);
   const [skipOpen, setSkipOpen] = useState(false);
   const [skipReason, setSkipReason] = useState("");
+  const { data: pending = [] } = useClosingInboxPending();
+  const clearAll = useClearClosingInboxes();
+  const [clearOpen, setClearOpen] = useState(false);
 
   const rows = data?.rows || [];
   const inbox = data?.inbox || null;
@@ -449,6 +454,16 @@ export default function ClosingInboxDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close
           </Button>
+          {pending.length > 0 && (
+            <Button
+              variant="outline"
+              disabled={clearAll.isPending}
+              title="Remove every pending closing from the inbox without posting"
+              onClick={() => setClearOpen(true)}
+            >
+              <Trash2 className="w-4 h-4" /> Clear all
+            </Button>
+          )}
           {inbox && !posted && (
             <Button
               variant="outline"
@@ -505,6 +520,35 @@ export default function ClosingInboxDialog({
             }
           >
             <SkipForward className="w-4 h-4" /> Skip without posting
+          </Button>
+        </ResponsiveDialogFooter>
+      </ResponsiveDialog>
+
+      {/* Clear all — every pending inbox is skipped, nothing is posted. */}
+      <ResponsiveDialog
+        open={clearOpen}
+        onOpenChange={setClearOpen}
+        title={`Clear all ${pending.length} pending closing(s)?`}
+        description="Nothing will be posted to wallets. Every pending closing leaves the inbox and cannot be posted later. The action is recorded in the audit log."
+        size="sm"
+      >
+        <ResponsiveDialogFooter>
+          <Button variant="outline" onClick={() => setClearOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            disabled={clearAll.isPending}
+            onClick={() =>
+              clearAll.mutate(undefined, {
+                onSuccess: () => {
+                  setClearOpen(false);
+                  onOpenChange(false);
+                },
+              })
+            }
+          >
+            <Trash2 className="w-4 h-4" /> Clear all without posting
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialog>

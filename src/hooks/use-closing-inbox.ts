@@ -184,3 +184,28 @@ export function useSkipClosingInbox() {
     onError: (e: any) => toast.error(e.message),
   });
 }
+
+/**
+ * "Clear all" — skip every unposted inbox of the active casino WITHOUT
+ * posting. Server-side only (closing_inbox_skip_stale): nothing is posted or
+ * deleted, each inbox is marked skipped and audited via tg_fin_audit.
+ */
+export function useClearClosingInboxes() {
+  const qc = useQueryClient();
+  const { activeCasinoId: casinoId } = useCasino();
+  return useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc("closing_inbox_skip_stale" as any, {
+        _casino_id: casinoId,
+      });
+      if (error) throw error;
+      return data as any as { count: number };
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["closing-inbox"] });
+      qc.invalidateQueries({ queryKey: ["closing-inbox-pending"] });
+      toast.success(`Cleared ${res?.count ?? 0} closing(s) — no wallet postings made`);
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+}

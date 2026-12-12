@@ -498,6 +498,20 @@
       "when": 1797077077081,
       "tag": "0070_fin_morning_variance_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797077396569,
+      "tag": "0071_morning_snapshot_detail_and_inbox_clear",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797077455171,
+      "tag": "0072_morning_snapshot_restore_and_inbox_clear_all",
+      "breakpoints": true
     }
   ]
 }

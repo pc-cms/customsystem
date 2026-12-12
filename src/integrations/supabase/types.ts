@@ -6118,6 +6118,7 @@ export type Database = {
           actual_tzs: number
           casino_id: string
           created_at: string
+          detail: Json | null
           expected_tzs: number
           id: string
           period_end: string
@@ -6132,6 +6133,7 @@ export type Database = {
           actual_tzs: number
           casino_id: string
           created_at?: string
+          detail?: Json | null
           expected_tzs: number
           id?: string
           period_end: string
@@ -6145,6 +6147,7 @@ export type Database = {
           actual_tzs?: number
           casino_id?: string
           created_at?: string
+          detail?: Json | null
           expected_tzs?: number
           id?: string
           period_end?: string
@@ -15029,6 +15032,10 @@ export type Database = {
         Args: { _inbox_id: string; _reason?: string }
         Returns: Json
       }
+      closing_inbox_skip_stale: {
+        Args: { _casino_id: string; _older_than_days?: number }
+        Returns: Json
+      }
       club_buy_lottery_ticket: {
         Args: {
           p_casino_id: string
@@ -15703,6 +15710,10 @@ export type Database = {
       fin_month_report_is_closed: {
         Args: { p_casino_id: string; p_month: number; p_year: number }
         Returns: boolean
+      }
+      fin_morning_snapshot_restore: {
+        Args: { _snapshot_id: string }
+        Returns: Json
       }
       fin_morning_variance_capture: {
         Args: Record<PropertyKey, never>
