@@ -49,6 +49,7 @@ import { formatNumberSpaces, formatAmount, CASH_DENOMS, allDenoms } from "@/lib/
 import { fmtDateOnly } from "@/lib/format-date";
 import CashDenomInput, { cashSum } from "@/components/cage/CashDenomInput";
 import ClosingInboxDialog from "@/components/finances/ClosingInboxDialog";
+import MorningSnapshotsDialog from "@/components/finances/MorningSnapshotsDialog";
 import WalletMovementDialog, { type MovementMode } from "@/components/finances/WalletMovementDialog";
 import { useClosingInboxPending } from "@/hooks/use-closing-inbox";
 import { type CountFreshnessRow } from "@/components/office/StaleCountsNotice";
@@ -123,6 +124,7 @@ export default function FinancesWalletsPage() {
   /* Signed Basic Float adjustment lives ONLY here (not in Monthly Report). */
   const adjustFloat = useAdjustFloat();
   const [floatOpen, setFloatOpen] = useState(false);
+  const [morningOpen, setMorningOpen] = useState(false);
   const [floatDir, setFloatDir] = useState<"increase" | "decrease">("increase");
   const [floatAmt, setFloatAmt] = useState(0);
   const [floatWallet, setFloatWallet] = useState<string>("");
@@ -618,6 +620,9 @@ export default function FinancesWalletsPage() {
             <Inbox className="w-4 h-4" /> Closing Inbox · {pendingInboxes.length} pending
           </Button>
         )}
+        <Button variant="outline" size="sm" className="h-8" onClick={() => setMorningOpen(true)}>
+          Morning snapshots
+        </Button>
         <Button size="sm" className="h-8" onClick={openNewWallet}>
           <Plus className="w-4 h-4" /> Add Wallet
         </Button>
@@ -1491,6 +1496,8 @@ export default function FinancesWalletsPage() {
       />
 
 
+
+      <MorningSnapshotsDialog open={morningOpen} onOpenChange={setMorningOpen} />
 
       {canCloseMonth && (
         <ResponsiveDialog

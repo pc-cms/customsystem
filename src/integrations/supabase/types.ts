@@ -6113,6 +6113,57 @@ export type Database = {
           },
         ]
       }
+      fin_morning_variance_snapshots: {
+        Row: {
+          actual_tzs: number
+          casino_id: string
+          created_at: string
+          expected_tzs: number
+          id: string
+          period_end: string
+          period_start: string
+          snapshot_date: string
+          taken_at: string
+          usd_rate: number | null
+          variance_tzs: number
+        }
+        ComputedFields: never
+        Insert: {
+          actual_tzs: number
+          casino_id: string
+          created_at?: string
+          expected_tzs: number
+          id?: string
+          period_end: string
+          period_start: string
+          snapshot_date: string
+          taken_at?: string
+          usd_rate?: number | null
+          variance_tzs: number
+        }
+        Update: {
+          actual_tzs?: number
+          casino_id?: string
+          created_at?: string
+          expected_tzs?: number
+          id?: string
+          period_end?: string
+          period_start?: string
+          snapshot_date?: string
+          taken_at?: string
+          usd_rate?: number | null
+          variance_tzs?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fin_morning_variance_snapshots_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fin_other_incomes: {
         Row: {
           amount: number
@@ -15469,6 +15520,14 @@ export type Database = {
         }
         Returns: Json
       }
+      fin_balance_totals: {
+        Args: { _snap: Json }
+        Returns: {
+          actual_tzs: number
+          expected_tzs: number
+          variance_tzs: number
+        }[]
+      }
       fin_bank_import_confirm_batch: {
         Args: { p_batch_id: string }
         Returns: Json
@@ -15644,6 +15703,10 @@ export type Database = {
       fin_month_report_is_closed: {
         Args: { p_casino_id: string; p_month: number; p_year: number }
         Returns: boolean
+      }
+      fin_morning_variance_capture: {
+        Args: Record<PropertyKey, never>
+        Returns: number
       }
       fin_open_month: {
         Args: {
