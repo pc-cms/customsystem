@@ -16,7 +16,7 @@ import {STAFF_ACTIONS,staffDeskDevice,staffDepartment,staffRows,staffClock,prima
 
 export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{casinoId:string;standalone?:boolean;actual?:boolean}){
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
- const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[tab,setTab]=useState("desk"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;requested?:StaffPlan;cardEntry?:string}|null>(null);
+ const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[tab,setTab]=useState(()=>{const page=standalone?new URLSearchParams(location.search).get("view"):null;return page==="rota"||canManage&&(page==="confirmations"||page==="cards")?page:"desk"}),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;requested?:StaffPlan;cardEntry?:string}|null>(null);
  const [numbers,updateNumbers]=useState<Record<string,string>>({});
  useEffect(()=>{
   let live=true;
@@ -66,7 +66,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
     <RotaList key={"rota-"+board.date} board={board} rows={rows} open={open}/>
     <TabsContent value="cards">{canManage?<StaffCardPanel tableView employees={context.employees.map(p=>({...rows.find(r=>r.person.id===p.id)?.person||p,employee_no:numbers[p.id]||p.employee_no}))} initialUid={registrationUid} onSaved={async()=>{setRegistrationUid("");await refresh(true);}}/>:<div className="cms-panel p-5"><h3 className="font-semibold">Staff card registration</h3><p className="text-sm text-muted-foreground mt-2">A manager or HR registers or revokes personal staff cards. Check-in is available with manual confirmation.</p><Button variant="outline" className="mt-3" onClick={()=>setScan(true)}>Check a staff card</Button></div>}</TabsContent>
-    <TabsContent value="confirmations"><StaffManualRequests context={context} casinoId={casinoId} canManage={canManage} onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/></TabsContent>
+    <TabsContent value="confirmations"><StaffManualRequests actual={actual} context={context} casinoId={casinoId} canManage={canManage} onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/></TabsContent>
    </>}
   </Tabs>
   <Dialog open={!!selected&&!!selectedRow} onOpenChange={v=>{if(!v&&!profileBusy)setSelected(null);}}><DialogContent className="inset-y-0 right-0 left-auto top-0 translate-x-0 translate-y-0 h-full w-full max-w-xl overflow-y-auto rounded-none p-0 [&>button]:hidden"><DialogHeader className="sr-only"><DialogTitle>Confirm staff attendance</DialogTitle><DialogDescription>Review the selected employee and confirm the explicit action. The staff list remains behind this panel.</DialogDescription></DialogHeader>{selectedRow&&selected&&<StaffCheckInProfile key={selected.id+":"+(selected.cardEntry||"manual")} casinoId={casinoId} station={station} row={selectedRow} now={board!.observed_at} initialAction={selected.action} requested={selected.requested} cardEntry={selected.cardEntry} onClose={()=>setSelected(null)} onSaved={saved} onBusyChange={setProfileBusy}/>}</DialogContent></Dialog>
@@ -74,7 +74,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  </section>;
 }
 
-function StaffManualRequests({context,casinoId,canManage,onSaved}:{context:StaffContext;casinoId:string;canManage:boolean;onSaved:()=>Promise<void>}){
+function StaffManualRequests({context,casinoId,canManage,onSaved,actual}:{actual:boolean;context:StaffContext;casinoId:string;canManage:boolean;onSaved:()=>Promise<void>}){
  const [editor,setEditor]=useState<StaffProposal|"new"|null>(null);
  const [query,setQuery]=useState(""),[department,setDepartment]=useState("");
  const employees=new Map(context.employees.map(e=>[e.id,e]));
@@ -107,7 +107,7 @@ function StaffManualRequests({context,casinoId,canManage,onSaved}:{context:Staff
     <p className="text-xs text-muted-foreground">Reason · {p.reason}{canManage&&" · Source · "+p.source_reference}</p><p>{p.review?.note}</p>
    </div>)}
   </details>}
-  {editor&&canManage&&<StaffCorrectionEditor context={context} casinoId={casinoId} proposal={editor==="new"?undefined:editor}
+  {editor&&canManage&&<StaffCorrectionEditor searchHistory={actual} context={context} casinoId={casinoId} proposal={editor==="new"?undefined:editor}
    close={()=>setEditor(null)} saved={async()=>{setEditor(null);await onSaved();}}/>}
  </div>;
 }

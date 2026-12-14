@@ -1,3 +1,7 @@
+import {inspectRota,slot,readSlots} from "./rota";
+import {available,timing} from "./month";
+import {payrollCheck} from "./payrollCheck";
+import type {PayrollEntry,Employee,BankExportRow} from "@/hooks/use-payroll";
 import {describe,it,expect} from "vitest";
 import {checkSheetImport,monthly,breaks,type Session,type Month} from "./month";
 import type {MonthlyAttendanceRow} from "@/hooks/use-attendance-monthly";
@@ -36,4 +40,33 @@ it("checks imported cells before overwriting any day",()=>{
  expect(checkSheetImport([{...row,manual_hours:0}],[v])).toMatch(/manual/);
  expect(checkSheetImport([row],[{...v,value:"25"}])).toMatch(/Invalid/);
  expect(checkSheetImport([row],[{...v,id:"other"}])).toMatch(/outside/);
+});
+
+it("checks the exact slot for late and early, with no guess on an unlinked session",()=>{
+ const t={...s,plan_key:"k",start_at:at("02T22:13"),end_at:at("03T05:41")};
+ expect(timing(t,sample.plans)).toEqual({late:780,early:1140});
+ expect(timing({...t,plan_key:null},sample.plans)).toEqual({late:null,early:null});
+ expect(monthly([row],{...sample,actual:[{...t,plan_key:"other"}]})[0]).toMatchObject({diff:null,check:1});
+});
+it("tracks committed annual leave independently from the master",()=>{
+ expect(available({earned:15,used:2,sold:1,approved:3.5})).toBe(8.5);
+});
+it("can draft two shifts, reject unknown times and flag overnight overlap",()=>{
+ const work=(date:string,value:string,leave=false)=>({date,list:readSlots(value,new Map([["N",slot("N","22:00","06:00")]])),leave});
+ const d=work("2026-12-01","08:00-12:00 / 14:00-18:00");
+ expect(inspectRota([d]).total).toBe(28800);
+ expect(inspectRota([work(d.date,"N"),work("2026-12-02","05:00-09:00")]).issues[d.date]).toBe("Overlap");
+ expect(inspectRota([work(d.date,"N",true)]).issues[d.date]).toBe("Leave conflict");
+ expect(inspectRota([work(d.date,"?")]).total).toBeNull();
+});
+it("checks a mid-month contract, holiday, off-day, banking, raw bonus source and loan",()=>{
+ const entry={id:"e",employee_id:"a",casino_id:"c",period_id:"p",prorata_days:15,prorata_factor:.5,worked_days:2,worked_hours:20,public_holiday_worked:1,off_days:1,off_days_hours:10,overtime_hours:2,loan_installment:45,net_salary:1250,night_allowance_hours:10,missing_days:0} as PayrollEntry;
+ const data={entry,month:"2026-11-01",person:{casino_id:"c",employment_date:"2026-11-03",termination_date:"2026-11-17"} as Employee,
+ bank:[{period_id:"p",employee_id:"a",bank_code:"SYN",account_number:"demo",amount:1250} as BankExportRow],
+ settings:{working_days:1,hours_per_month:16,overtime_enabled:true},payment:45,
+ actual:[{...s,seconds:72000,shift:"N"}],
+ sheet:Array.from({length:30},(_,i)=>({...row,d:"2026-11-"+String(i+1).padStart(2,"0"),raw_value:i===2||i===3?"10":"",effective_hours:i===2||i===3?10:0,is_holiday:i===2}))};
+ expect(payrollCheck(data)).toEqual([]);
+ const warnings=payrollCheck({...data,bank:[],payment:100,entry:{...entry,overtime_hours:9},sheet:data.sheet.map(x=>({...x,raw_value:""}))}).map(x=>x.issue).join("/");
+ for(const match of ["Loan payments","Overtime","Tips / bonus","bank export"])expect(warnings).toContain(match);
 });

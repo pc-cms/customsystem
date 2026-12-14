@@ -37,6 +37,7 @@ if(process.argv.includes("--actual")){
  runFile("tests/sql/people-release/actual-rollout.sql");
  if(original()!==baseline)throw Error("Migration altered original roster, flags or staff records");
  console.log("Synthetic baseline unchanged after repeated install and rollback");
+ runFile("staging/device-attendance/receiver.sql");
  runFile("staging/hikvision.sql");
  const scenarios="tests/sql/people-release/actual-shifts.sql";
  files.push(scenarios);
@@ -45,6 +46,7 @@ if(process.argv.includes("--actual")){
   runFile("drizzle/migrations/0074_hr_month.sql");
   runFile("drizzle/migrations/0074_hr_month.sql");
   runFile("tests/sql/people-release/hr-month.sql");
+  runFile("tests/sql/people-release/terminal-bridge.sql");
  }
 }
 fs.writeFileSync(output+"/sql-results.txt",logs.split("\n").map(l=>l.trimEnd()).join("\n").trim()+"\n");

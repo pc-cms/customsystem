@@ -95,12 +95,13 @@ SELECT test.ok(EXISTS(SELECT FROM jsonb_array_elements(public.cms_staff_actual_m
  (s->'events'->2->>'time')::timestamptz-(s->'events'->1->>'time')::timestamptz=interval '20 minutes'),'21:55 to 06:05 = 8h10, includes 20m break represented separately');
 SELECT test.ok(EXISTS(SELECT FROM jsonb_array_elements(public.cms_staff_actual_month(test.id('aru'),'2026-12-01')) s
  WHERE s->>'employee_id'=test.id('two-spans')::text AND s->>'day'='2026-12-05' AND s->>'status'='open' AND s->>'seconds' IS NULL),'second shift has no accrued hours until final exit');
+INSERT INTO test.results SELECT 'open-shift-of-month',s FROM jsonb_array_elements(public.cms_staff_actual_month(test.id('aru'),'2026-12-01')) s
+ WHERE s->>'employee_id'=test.id('two-spans')::text AND s->>'status'='open';
 SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,false);
 INSERT INTO test.results SELECT 'span-3',public.cms_staff_correction_propose(test.id('aru'),test.id('two-spans'),(s->>'id')::uuid,
  '[{"operation":"append_manual","event_kind":"end","occurred_at":"2026-12-05T15:30:00+03:00"}]',
  'Synthetic end of second span','Synthetic source three',test.id('p-span-3'))
- FROM jsonb_array_elements(public.cms_staff_correction_context(test.id('aru'),NULL)->'sessions') s
- WHERE s->>'employee_id'=test.id('two-spans')::text AND s->>'state'='inside';
+ FROM (SELECT v AS s FROM test.results WHERE k='open-shift-of-month') picked;
 SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,false);
 SELECT public.cms_staff_correction_review((v->>'proposal_id')::uuid,true,true,'Verified final time',test.id('r-span-3')) FROM test.results WHERE k='span-3';
 SELECT test.ok((SELECT count(*)=2 AND min((s->>'seconds')::numeric)=5400 AND sum((s->>'seconds')::numeric)=34800

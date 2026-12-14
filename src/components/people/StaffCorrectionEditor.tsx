@@ -53,8 +53,8 @@ function validate(events:Events,changes:ManualChange[]){
  return "";
 }
 
-type Props={initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
-export function StaffCorrectionEditor({initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
+type Props={searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
+export function StaffCorrectionEditor({searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
  const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
  const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
  const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
@@ -62,7 +62,20 @@ export function StaffCorrectionEditor({initialEmployee,initialSession,context,ca
  const [reason,setReason]=useState(""),[source,setSource]=useState(""),[confirmed,setConfirmed]=useState(false);
  const [decision,setDecision]=useState<"approve"|"reject"|null>(null);
  const cmd=usePeopleCommand(),setError=cmd.setError;
- const sessions=context.sessions.filter(s=>s.employee_id===employee);
+ const [term,search]=useState(""),[period,setPeriod]=useState("");
+ const [older,loadRows]=useState<StaffContext["sessions"]|null>(null);
+ const [unavailable,failed]=useState(false);
+ useEffect(()=>{
+  let live=true;
+  failed(false);loadRows(null);
+  if(period&&employee&&searchHistory){
+   peopleRpc<{id:string;employee_id:string;name:string;start_at:string|null;shift:string;status:string}[]>("cms_staff_actual_month",{p_casino:casinoId,p_month:period+"-01"})
+    .then(rows=>{if(live)loadRows(rows.filter(r=>r.employee_id===employee).map(r=>({id:r.id,employee_id:r.employee_id,state:r.status,full_name:r.name,projection:{effective_opened_at:r.start_at},plan_snapshot:{shift_code:r.shift}})))})
+    .catch(()=>{if(live)failed(true)});
+  }
+  return ()=>{live=false};
+ },[period,employee,casinoId,searchHistory]);
+ const sessions=period?(older||[]):context.sessions.filter(s=>s.employee_id===employee);
  const events=session==="new"?[]:history?.session===session?history.events:null;
  const canReview=!!proposal&&context.can_review&&proposal.actor_id!==context.actor_id&&
   context.proposals.some(p=>p.id===proposal.id&&!p.review);
@@ -111,16 +124,19 @@ export function StaffCorrectionEditor({initialEmployee,initialSession,context,ca
    </DialogHeader>
    <form onSubmit={submit}><fieldset disabled={cmd.busy} className="min-w-0 space-y-3 text-sm">
     {proposal?<div className="font-medium">{employeeLabel||"Staff member"} · {eat(proposal.recorded_at)}</div>:<>
-     <label className="block">Employee<select required className={field} value={employee} onChange={e=>{setEmployee(e.target.value);chooseSession("");}}>
+     {searchHistory&&<input className={field} type="search" placeholder="Search staff" aria-label="Search staff" value={term} onChange={e=>{search(e.target.value);setEmployee("");chooseSession("");loadRows(null)}}/>}
+     <label className="block">Employee<select required className={field} value={employee} onChange={e=>{setEmployee(e.target.value);loadRows(null);chooseSession("");}}>
       <option value="">Select employee</option>
-      {[...people].map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      {[...people].filter(([,name])=>name.toLowerCase().includes(term.trim().toLowerCase())).map(([id,label])=><option key={id} value={id}>{label}</option>)}
      </select></label>
+     {searchHistory&&employee&&<label className="block">Search all shifts by month<input type="month" className={field} value={period} onChange={e=>{setPeriod(e.target.value);loadRows(null);chooseSession("")}}/></label>}
+     {period&&employee&&<p role="status">{unavailable?"History unavailable for this month.":!older?"Loading shifts…":older.length+(older.length===1?" shift found":" shifts found")}</p>}
      {employee&&<label className="block">Shift<select required className={field} value={session} onChange={e=>chooseSession(e.target.value)}>
       <option value="">Select shift</option>
       {sessions.map(s=><option key={s.id} value={s.id}>{s.plan_snapshot?.shift_code||"Shift"} · {s.projection?.effective_opened_at?eat(s.projection.effective_opened_at):"Last recorded "+when(s.last_event_at)} · {s.projection?.state||s.state}</option>)}
-      {context.employees.some(e=>e.id===employee)&&<option value="new">New shift · missing check-in</option>}
+      {!period&&context.employees.some(e=>e.id===employee)&&<option value="new">New shift · missing check-in</option>}
      </select></label>}
-     {employee&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Monthly Attendance for older records. Do not recreate a missing older shift.</p>}
+     {employee&&!period&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Monthly Attendance for older records. Do not recreate a missing older shift.</p>}
     </>}
     {session&&!events&&!cmd.error&&<p role="status">Loading events…</p>}
     {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded events</p>

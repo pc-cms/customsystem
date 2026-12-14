@@ -11,12 +11,22 @@ import {usePeopleCommand} from "./use-people-command";
 import {CaseWorkspace} from "./CaseWorkspace";
 import {MonthlyDashboard,PolicyPanel} from "./PeopleReports";
 import {useAuth} from "@/lib/auth-context";
+const nextSteps:Record<string,string>={
+ queued:"Check facts",fact_review:"Review facts and decide next step",explanation_requested:"Record actual service",awaiting_explanation:"Record response or refusal",
+ explanation_received:"Review response",refusal_recorded:"Review evidence",no_response_recorded:"Review evidence",hearing_scheduled:"Check notice and record hearing",
+ hearing_held:"Record reasoned decision",decision_review:"HR decision review",decided:"Record actual outcome service",decision_served:"Check service and close"
+};
+function CaseAction({item}:{item:MatterSummary&{action_due_at?:string|null}}){
+ if(item.referred||!nextSteps[item.state])return null;
+ const due=item.action_due_at;
+ return <p className="text-xs mt-1">{nextSteps[item.state]} · <span className={due&&Date.parse(due)<Date.now()?"text-amber-500":""}>{due?"Due "+eat(due):"No deadline recorded"}</span></p>;
+}
 type Incident={id:string;incident_date:string;incident_time:string;incident?:string;employees?:string};
 export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean}){
  const {roles,user}=useAuth();
  const actorId=user?.id;
  const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]),[loading,setLoading]=useState(true);
- const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState("cases"),[linkOpen,setLinkOpen]=useState(false);
+ const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
  const cmd=usePeopleCommand(),setError=cmd.setError;
  const refresh=async()=>{if(canRead)setCases(await peopleRpc("cms_case_inbox_v2",{p_casino:casinoId}));};
  useEffect(()=>{let live=true;Promise.all([peopleRpc<LinkOptions>("cms_case_link_options",{p_casino:casinoId}),canRead?peopleRpc<MatterSummary[]>("cms_case_inbox_v2",{p_casino:casinoId}):Promise.resolve([])]).then(([o,c])=>{if(live){setOptions(o);setCases(c);setManager(o.managers.some(p=>p.id===actorId)?actorId!:o.managers.length===1?o.managers[0].id:"");setHr(o.hr.length===1?o.hr[0].id:"");setLoading(false);}}).catch(e=>{if(live){setError(e.message);setLoading(false);}});return()=>{live=false;};},[casinoId,canRead,setError,actorId]);
@@ -40,11 +50,11 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casi
    <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">Case inbox</TabsTrigger><TabsTrigger value="reports">Warnings & reports</TabsTrigger>{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>
    <TabsContent value="cases" className="space-y-4">{subject&&<Button variant="outline" onClick={()=>setSubject("")}>Show all employees</Button>}
     {selected?<><Button variant="outline" size="sm" onClick={()=>setSelected("")}><ArrowLeft className="w-4 h-4 mr-2"/>Back to case inbox</Button><CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/></>:<>
-     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>setFilter(String(key))} className={"cms-panel p-4 text-left "+(filter===key?"ring-1 ring-primary":"")}><p className="text-2xl font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
+     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>{setSubject("");setFilter(String(key))}} className={"cms-panel p-2 text-left "+(filter===key?"ring-1 ring-primary":"")}><p className="text-2xl font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
      <div className="relative"><Search className="absolute left-3 top-4 w-4 h-4 text-muted-foreground"/><Input aria-label="Search disciplinary cases" className="pl-10 h-12" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find employee or department…"/></div>
      {loading&&<p className="text-sm text-muted-foreground">Loading case inbox…</p>}
      {!loading&&!visible.length&&<div className="cms-panel p-8 text-center text-muted-foreground"><ClipboardList className="w-8 h-8 mx-auto mb-2"/><p>No cases in this view.</p><p className="text-xs mt-1">CCTV and managers link an existing incident from the Incidents journal.</p></div>}
-     <div className="space-y-2">{visible.map(c=><button key={c.id} className="cms-panel px-3 py-2 w-full flex gap-3 items-center text-left hover:bg-muted/40" onClick={()=>setSelected(c.id)}><div className="flex-1 min-w-0"><p className="font-semibold break-words">{c.full_name}</p><p className="text-xs text-muted-foreground mt-1">{c.department+" · "+c.incident_ids.length+" incident(s) · opened "+eat(c.created_at)}</p></div><Badge variant={c.referred?"destructive":"secondary"}>{c.referred?"CMA / Court hold":HUMAN_STATES[c.state]}</Badge><ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground"/></button>)}</div>
+     <div className="space-y-2">{visible.map(c=><button key={c.id} className="cms-panel px-3 py-2 w-full flex gap-3 items-center text-left hover:bg-muted/40" onClick={()=>setSelected(c.id)}><div className="flex-1 min-w-0"><p className="font-semibold break-words">{c.full_name}</p><p className="text-xs text-muted-foreground mt-1">{c.department+" · "+c.incident_ids.length+" incident(s) · opened "+eat(c.created_at)}</p><CaseAction item={c}/></div><Badge variant={c.referred?"destructive":"secondary"}>{c.referred?"CMA / Court hold":HUMAN_STATES[c.state]}</Badge><ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground"/></button>)}</div>
     </>}
    </TabsContent>
    <TabsContent value="reports"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Warnings and monthly measures</h2><MonthlyDashboard casinoId={casinoId} employees={options.employees}/></div></TabsContent>

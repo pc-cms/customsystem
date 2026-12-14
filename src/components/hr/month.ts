@@ -2,13 +2,15 @@ import type { StaffAction, StaffPlan } from "../people/staff-desk";
 import type { MonthlyAttendanceRow } from "@/hooks/use-attendance-monthly";
 
 export type Session = {
- id:string;employee_id:string;day:string;shift:string|null;start_at:string|null;end_at:string|null;
+ id:string;plan_key?:string|null;employee_id:string;day:string;shift:string|null;start_at:string|null;end_at:string|null;
  status:"closed"|"open"|"review";seconds:number|null;
  events:{kind:StaffAction;time:string|null;method:string;corrected:boolean}[];
 };
 export type Leave = {id:string;employee_id:string;first_day:string;last_day:string;kind:string;days:number;
  requester:string;log:{actor:string;action:string;reason:string;at_time:string}[]};
-export type Month = {from_day:string;plans:StaffPlan[];actual:Session[];leave:Leave[]};
+export type Balance={earned:number;used:number;sold:number;approved:number};
+export const available=(b:Balance)=>b.earned-b.used-b.sold-b.approved;
+export type Month = {balances?:Record<string,Balance>;from_day:string;plans:StaffPlan[];actual:Session[];leave:Leave[]};
 export type Day = {source:MonthlyAttendanceRow;slots:StaffPlan[];shifts:Session[];leave?:Leave};
 export const todayEAT=()=>new Date(Date.now()+10800000).toISOString().slice(0,10);
 export const duration=(seconds:number|null)=>{
@@ -28,6 +30,13 @@ export function breaks(s:Session){
  }
  return total;
 }
+export function timing(s:Session,slots:StaffPlan[]){
+ const matched=slots.filter(p=>s.plan_key?p.plan_key===s.plan_key:s.plan_key===undefined&&slots.length===1&&s.shift===p.shift_code);
+ const p=matched.length===1?matched[0]:undefined;
+ if(!p?.starts_at||!p.ends_at||s.status==="review"||!s.start_at)return {late:null,early:null};
+ return {late:Math.max(0,(Date.parse(s.start_at)-Date.parse(p.starts_at))/1000),
+  early:s.status==="closed"&&s.end_at?Math.max(0,(Date.parse(p.ends_at)-Date.parse(s.end_at))/1000):null};
+}
 export function daily(d:Day){
  const recorded=d.shifts.length>0;
  const issue=d.shifts.some(s=>s.status==="review"||s.status==="closed"&&!(Number(s.seconds)>0));
@@ -40,8 +49,10 @@ export function daily(d:Day){
  const label=issue?"Review":open?"Open":d.leave&&recorded?"Leave conflict":d.leave?d.leave.kind:recorded?
   (!d.slots.length?"Unplanned":d.slots.length!==d.shifts.length?"Check slots":"Closed"):
   plan==null?"Check plan":d.slots.length?(d.source.d<todayEAT()?"No check-in":"Expected"):"";
- const diff=actual!=null&&plan!=null&&(!d.slots.length||d.slots.length===d.shifts.length)?actual-plan:null;
- return {...d,plan,actual,diff,label,code,late:/^(?:\d+(?:\.\d+)?)?L$/.test(code),
+ const mismatched=recorded&&d.slots.length>0&&(d.shifts.length!==d.slots.length||d.shifts.some(s=>s.plan_key!==undefined&&(!s.plan_key||!d.slots.some(p=>p.plan_key===s.plan_key)))||new Set(d.shifts.map(s=>s.plan_key).filter(Boolean)).size<d.shifts.filter(s=>s.plan_key).length);
+ const diff=actual!=null&&plan!=null&&!mismatched?actual-plan:null;
+ const spans=d.shifts.map(s=>timing(s,d.slots));
+ return {...d,plan,actual,diff,label:mismatched&&label==="Closed"?"Check slots":label,code,early:spans.some(t=>Number(t.early)>0),late:spans.some(t=>Number(t.late)>0)||/^(?:\d+(?:\.\d+)?)?L$/.test(code),
   sick:/^(?:\d+(?:\.\d+)?)?S$/.test(code),absent:code==="A",suspended:code==="SP"};
 }
 export function monthly(rows:MonthlyAttendanceRow[],month:Month){
@@ -75,7 +86,7 @@ export function monthly(rows:MonthlyAttendanceRow[],month:Month){
    plan:days.every(d=>d.plan!=null)?days.reduce((a,d)=>a+d.plan!,0):null,
    actual:closed.length?closed.reduce((n,s)=>n+s.seconds!,0):null,
    pause:closed.length&&pauses.every(t=>t!=null)?pauses.reduce<number>((a,b)=>a+b!,0):null,
-   diff:matched.length?matched.reduce((a,d)=>a+d.diff!,0):null,late:count(d=>d.late),sick:count(d=>d.sick),
+   diff:matched.length?matched.reduce((a,d)=>a+d.diff!,0):null,late:count(d=>d.late),early:count(d=>d.early),sick:count(d=>d.sick),
    absent:count(d=>d.absent),suspended:count(d=>d.suspended),leave:count(d=>!!d.leave),
    check:count(d=>["Open","Review","Leave conflict","Check slots","Check plan","No check-in","Unplanned"].includes(d.label)),
    sheet:Math.round(days.reduce((n,d)=>n+Number(d.source.effective_hours||0),0)*3600)};

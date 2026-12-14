@@ -41,7 +41,14 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $
 DECLARE lo date:=greatest(people_private.hr_scope(p_casino),p_month); hi date:=(p_month+interval '1 month')::date;
 BEGIN
  IF p_month IS NULL OR extract(day FROM p_month)<>1 OR lo>=hi THEN RAISE EXCEPTION 'Month outside allowed range'; END IF;
- RETURN jsonb_build_object('from_day',lo,'actual',public.cms_staff_actual_month(p_casino,p_month),
+ RETURN jsonb_build_object('from_day',lo,'actual',coalesce((SELECT jsonb_agg(f.item||jsonb_build_object('plan_key',s.plan_snapshot->>'plan_key') ORDER BY f.ord)
+ FROM jsonb_array_elements(public.cms_staff_actual_month(p_casino,p_month)) WITH ORDINALITY f(item,ord)
+ JOIN people_private.sessions s ON s.id=(f.item->>'id')::uuid AND s.casino_id=p_casino),'[]'),
+ 'balances',coalesce((SELECT jsonb_object_agg(e.id,jsonb_build_object(
+ 'earned',coalesce(e.annual_leave_earned,0),'used',coalesce(e.annual_leave_used,0),'sold',coalesce(e.annual_leave_sold,0),
+ 'approved',coalesce((SELECT sum(r.days) FROM people_private.hr_leave r WHERE r.employee_id=e.id AND r.casino_id=p_casino AND r.kind='Annual'
+ AND (SELECT action FROM people_private.hr_leave_log WHERE request_id=r.id ORDER BY step DESC LIMIT 1)='Approved'),0)))
+ FROM public.employees e WHERE e.casino_id=p_casino AND e.deleted_at IS NULL),'{}'),
  'plans',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.plan_date,p.starts_at,p.plan_key)
  FROM generate_series(0,hi-lo-1) i CROSS JOIN LATERAL people_private.plans(p_casino,lo+i) p),'[]'),
  'leave',coalesce((SELECT jsonb_agg(to_jsonb(l)||jsonb_build_object('log',
@@ -78,7 +85,7 @@ BEGIN
   emp:=(p_data->>'employee')::uuid;
   IF l.id IS NOT NULL THEN
    IF l.requester=u AND l.employee_id=emp AND l.first_day=(p_data->>'first')::date AND l.last_day=(p_data->>'last')::date
-    AND l.kind=p_data->>'kind' AND l.days=(p_data->>'days')::numeric AND EXISTS(SELECT 1 FROM people_private.hr_leave_log WHERE request_id=p_id AND step=1 AND hr_leave_log.reason=p_data->>'reason') THEN RETURN p_id; END IF;
+    AND l.kind=p_data->>'kind' AND l.days=(p_data->>'days')::numeric AND EXISTS(SELECT 1 FROM people_private.hr_leave_log WHERE request_id=p_id AND step=1 AND hr_leave_log.reason=trim(p_data->>'reason')) THEN RETURN p_id; END IF;
    RAISE EXCEPTION 'Request already recorded';
   END IF;
   IF (p_data->>'first')::date<d OR NOT EXISTS(SELECT 1 FROM public.employees WHERE id=emp AND casino_id=p_casino AND deleted_at IS NULL AND payroll_status='active')
@@ -114,3 +121,18 @@ END $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION public.cms_hr_month(uuid,date),public.cms_hr_number(uuid,uuid,text),public.cms_hr_leave(uuid,uuid,text,jsonb) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.cms_hr_month(uuid,date),public.cms_hr_number(uuid,uuid,text),public.cms_hr_leave(uuid,uuid,text,jsonb) TO authenticated;
+
+--> statement-breakpoint
+-- Same ACL and predicates as 0061. Include only the recorded action deadline.
+CREATE OR REPLACE FUNCTION public.cms_case_inbox_v2(p_casino uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE u uuid;
+BEGIN
+ u:=people_private.authorize(p_casino,'cases');
+ RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'full_name',m.subject_snapshot->>'full_name','department',m.subject_snapshot->>'department',
+ 'employee_id',m.employee_id,'state',m.state,'version',m.version,'action_due_at',m.action_due_at,'manager_id',m.manager_id,'hr_id',m.hr_id,'created_at',m.created_at,
+ 'incident_ids',(SELECT jsonb_agg(incident_id ORDER BY created_at,id) FROM people_private.cases WHERE matter_id=m.id),
+ 'referred',EXISTS(SELECT 1 FROM people_private.matter_referrals WHERE matter_id=m.id)) ORDER BY m.created_at)
+ FROM people_private.matters m WHERE m.casino_id=p_casino AND (m.manager_id=u OR m.hr_id=u OR people_private.role_is(u,ARRAY['hr','super_admin'])
+ OR EXISTS(SELECT 1 FROM people_private.hearings WHERE matter_id=m.id AND chair_id=u))),'[]'::jsonb);
+END $$;

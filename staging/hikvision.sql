@@ -2,6 +2,7 @@
 -- The existing Anviz receiver must stay disabled for this source.
 CREATE TABLE people_private.hik_sources(
  source_id uuid PRIMARY KEY REFERENCES people_private.device_sources(id),
+ provider text NOT NULL DEFAULT 'hikvision' CHECK(provider IN('hikvision','anviz')),
  events_enabled boolean NOT NULL DEFAULT false,
  profile_checked boolean NOT NULL DEFAULT false,
  images_disabled boolean NOT NULL DEFAULT false
@@ -12,6 +13,7 @@ CREATE TABLE people_private.hik_facts(
  source_event_id text NOT NULL, device_employee_id text NOT NULL,
  employee_id uuid NOT NULL REFERENCES public.employees(id),
  session_id uuid NOT NULL REFERENCES people_private.sessions(id),
+ provider text NOT NULL CHECK(provider IN('hikvision','anviz')),
  kind text NOT NULL CHECK(kind IN ('start','temporary_exit','return','end')),
  occurred_at timestamptz NOT NULL, recorded_at timestamptz NOT NULL DEFAULT people_private.clock_now(),
  ledger_order bigint NOT NULL DEFAULT nextval('people_private.staff_ledger_order'),
@@ -65,7 +67,7 @@ CREATE OR REPLACE FUNCTION people_private.staff_effective(s uuid) RETURNS TABLE(
  WITH base AS(
  SELECT e.id,e.kind,e.recorded_at AS original_time,e.recorded_at,o.ledger_order,CASE WHEN e.method='manual_observation' THEN 'manual_observation' ELSE 'rfid_unverified' END::text AS method FROM people_private.presence_events e JOIN people_private.staff_original_order o ON o.event_id=e.id WHERE e.session_id=s
  UNION ALL SELECT e.id,e.kind,e.occurred_at,e.recorded_at,e.ledger_order,'manual_confirmed_record' FROM people_private.staff_manual_events e WHERE e.session_id=s
- UNION ALL SELECT h.id,h.kind,h.occurred_at,h.recorded_at,h.ledger_order,'hikvision' FROM people_private.hik_facts h WHERE h.session_id=s
+ UNION ALL SELECT h.id,h.kind,h.occurred_at,h.recorded_at,h.ledger_order,h.provider FROM people_private.hik_facts h WHERE h.session_id=s
  )
  SELECT b.id,b.kind,CASE WHEN c.change IS NOT NULL THEN (c.change->>'occurred_at')::timestamptz ELSE b.original_time END,
  b.recorded_at,b.ledger_order,b.method,c.change IS NOT NULL
@@ -82,16 +84,17 @@ $$;
 
 -- Only a trusted collector may supply this reduced, pre-approved event envelope.
 -- No HTTP endpoint, grants to browser roles or raw ISAPI ingestion.
-CREATE FUNCTION people_private.hik_accept(c uuid,src uuid,event jsonb) RETURNS text
+CREATE FUNCTION people_private.terminal_apply(c uuid,src uuid,event jsonb,origin text) RETURNS text
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE d people_private.device_sources; previous people_private.hik_facts; s people_private.sessions;
  emp uuid; number text; action text; mark timestamptz; plan jsonb; slots int; local_day date;
 BEGIN
  SELECT ds.* INTO d FROM people_private.device_sources ds JOIN people_private.hik_sources h ON h.source_id=ds.id
  JOIN people_private.flags f ON f.casino_id=ds.casino_id
- WHERE ds.id=src AND ds.casino_id=c AND f.reception_staff AND NOT ds.enabled AND ds.profile_verified
+ WHERE ds.id=src AND ds.casino_id=c AND f.reception_staff AND h.provider=origin AND ds.enabled=(origin='anviz') AND ds.profile_verified
  AND h.profile_checked AND h.images_disabled AND h.events_enabled FOR SHARE OF ds,h,f;
  IF NOT FOUND THEN RETURN 'disabled'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('terminal:'||src::text,0));
  IF jsonb_typeof(event) IS DISTINCT FROM 'object' THEN RETURN 'invalid'; END IF;
  IF NOT event ?& ARRAY['device_id','source_event_id','device_employee_id','occurred_at','action']
    OR event-ARRAY['device_id','source_event_id','device_employee_id','occurred_at','action']<>'{}'::jsonb
@@ -146,9 +149,66 @@ BEGIN
     WHERE p.employee_id=emp AND mark>=p.starts_at AND mark<p.ends_at AND p.plan_key IS DISTINCT FROM s.plan_snapshot->>'plan_key')
    THEN RETURN 'review_plan'; END IF;
  END IF;
- INSERT INTO people_private.hik_facts(source_id,source_event_id,device_employee_id,employee_id,session_id,kind,occurred_at)
- VALUES(src,event->>'source_event_id',number,emp,s.id,action,mark);
+ INSERT INTO people_private.hik_facts(source_id,source_event_id,device_employee_id,employee_id,session_id,provider,kind,occurred_at)
+ VALUES(src,event->>'source_event_id',number,emp,s.id,origin,action,mark);
  PERFORM people_private.staff_reproject(s.id);
  RETURN 'accepted';
 END $$;
-REVOKE ALL ON FUNCTION people_private.hik_accept(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION people_private.terminal_apply(uuid,uuid,jsonb,text) FROM PUBLIC,anon,authenticated;
+
+-- Lab only. Diagnostics retain categories, not the source payload or employee identifier.
+CREATE TABLE people_private.terminal_log (
+ seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ source_id uuid NOT NULL REFERENCES people_private.hik_sources(source_id),
+ received_at timestamptz NOT NULL DEFAULT people_private.clock_now(), result text NOT NULL
+);
+ALTER TABLE people_private.terminal_log ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON people_private.terminal_log FROM PUBLIC,anon,authenticated;
+CREATE FUNCTION people_private.terminal_result(c uuid,src uuid,outcome text) RETURNS text
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF outcome NOT IN('accepted','disabled','invalid','review_status','review_time','duplicate','conflict','review_mapping','review_order','review_plan','empty_sync','failed_sync')
+ THEN RAISE EXCEPTION 'Invalid result'; END IF;
+ INSERT INTO people_private.terminal_log(source_id,result)
+ SELECT h.source_id,outcome FROM people_private.hik_sources h JOIN people_private.device_sources d ON d.id=h.source_id WHERE h.source_id=src AND d.casino_id=c;
+ RETURN outcome;
+END $$;
+CREATE FUNCTION people_private.hik_accept(c uuid,src uuid,event jsonb) RETURNS text LANGUAGE sql
+ SET search_path=pg_catalog,pg_temp AS $$
+ SELECT people_private.terminal_result(c,src,people_private.terminal_apply(c,src,event,'hikvision'))
+$$;
+-- Collector only. Staging alone cannot change presence. Promote only after explicit approval of the mapping and IN/OUT profile.
+CREATE FUNCTION people_private.anviz_accept(c uuid,src uuid,staged uuid) RETURNS text
+LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE r people_private.device_staged_events; device text; outcome text;
+BEGIN
+ SELECT * INTO r FROM people_private.device_staged_events WHERE id=staged AND source_id=src;
+ SELECT d.device_id INTO device FROM people_private.device_sources d JOIN people_private.device_employee_map m ON m.source_id=d.id
+ WHERE d.id=src AND d.casino_id=c AND m.device_employee_id=r.device_employee_id AND m.employee_id=r.employee_id FOR SHARE OF m;
+ IF NOT FOUND THEN RETURN people_private.terminal_result(c,src,'review_mapping'); END IF;
+ outcome:=people_private.terminal_apply(c,src,jsonb_build_object('device_id',device,'source_event_id',r.id::text,
+ 'device_employee_id',r.device_employee_id,'action',CASE r.direction WHEN 'IN' THEN 'start' WHEN 'OUT' THEN 'end' END,
+ 'occurred_at',to_char(r.local_time,'YYYY-MM-DD"T"HH24:MI:SS')||'+03:00'),'anviz');
+ RETURN people_private.terminal_result(c,src,outcome);
+END $$;
+REVOKE ALL ON FUNCTION people_private.terminal_result(uuid,uuid,text),people_private.anviz_accept(uuid,uuid,uuid),people_private.hik_accept(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+CREATE FUNCTION public.cms_terminal_health(p_casino uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE u uuid:=people_private.authorize(p_casino,'cards');
+BEGIN
+ IF NOT people_private.role_is(u,ARRAY['super_admin']) THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF;
+ RETURN coalesce((SELECT jsonb_agg(to_jsonb(t)) FROM (
+ SELECT h.provider,d.device_id AS label,h.events_enabled AND h.profile_checked AND h.images_disabled AND d.profile_verified AND (d.enabled=(h.provider='anviz')) AS enabled,
+ (SELECT max(received_at) FROM people_private.terminal_log WHERE source_id=d.id) AS last_attempt,
+ (SELECT max(received_at) FROM people_private.terminal_log WHERE source_id=d.id AND result IN('accepted','duplicate','empty_sync')) AS last_success,
+ (SELECT result FROM people_private.terminal_log WHERE source_id=d.id ORDER BY seq DESC LIMIT 1) AS latest,
+ (SELECT count(*) FROM people_private.terminal_log WHERE source_id=d.id AND result='duplicate')+
+ (SELECT count(*) FROM people_private.device_import_results x JOIN people_private.device_import_batches b ON b.id=x.batch_id WHERE b.source_id=d.id AND x.status='duplicate') AS duplicates,
+ (SELECT count(*) FROM people_private.terminal_log WHERE source_id=d.id AND result='review_mapping')+
+ (SELECT count(*) FROM people_private.device_import_results x JOIN people_private.device_import_batches b ON b.id=x.batch_id WHERE b.source_id=d.id AND x.code='unmapped_employee') AS unknown,
+ (SELECT count(*) FROM people_private.terminal_log WHERE source_id=d.id AND result NOT IN('empty_sync','accepted','duplicate','review_mapping'))+
+ (SELECT count(*) FROM people_private.device_import_results x JOIN people_private.device_import_batches b ON b.id=x.batch_id WHERE b.source_id=d.id AND x.status='rejected' AND x.code<>'unmapped_employee') AS errors
+ FROM people_private.device_sources d JOIN people_private.hik_sources h ON h.source_id=d.id WHERE d.casino_id=p_casino ORDER BY d.device_id)t),'[]'::jsonb);
+END $$;
+REVOKE ALL ON FUNCTION public.cms_terminal_health(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.cms_terminal_health(uuid) TO authenticated;
