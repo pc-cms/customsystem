@@ -69,7 +69,7 @@ export default function HrWarnings() {
 
   return (
     <PageShell>
-      <PageHeader icon={AlertTriangle} title="HR Warnings" subtitle="Staff attendance issues this month">
+      <PageHeader icon={AlertTriangle} title="Attendance issues" subtitle="Attendance codes only. Formal warnings are under Disciplinary Cases.">
         <MonthCarousel year={year} month={month} onChange={setYM} />
       </PageHeader>
 
@@ -99,7 +99,7 @@ export default function HrWarnings() {
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : byDay.length === 0 ? (
-          <div className="cms-panel p-8 text-center text-muted-foreground">No warnings this month</div>
+          <div className="cms-panel p-8 text-center text-muted-foreground">No attendance issues this month</div>
         ) : byDay.map(([date, rows]) => (
           <div key={date} className="cms-panel mb-3">
             <div className="cms-header flex items-center justify-between">

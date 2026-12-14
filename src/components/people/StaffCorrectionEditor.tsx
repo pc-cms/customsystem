@@ -53,12 +53,12 @@ function validate(events:Events,changes:ManualChange[]){
  return "";
 }
 
-type Props={context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
-export function StaffCorrectionEditor({context,casinoId,proposal,close,saved}:Props){
- const [employee,setEmployee]=useState(proposal?.employee_id||"");
- const [session,setSession]=useState(proposal?.session_id||(proposal?"new":""));
+type Props={initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
+export function StaffCorrectionEditor({initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
+ const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
+ const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
  const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
- const [drafts,setDrafts]=useState<Draft[]>([blank()]);
+ const [drafts,setDrafts]=useState<Draft[]>([blank(initialSession==="new"?"start":"")]);
  const [reason,setReason]=useState(""),[source,setSource]=useState(""),[confirmed,setConfirmed]=useState(false);
  const [decision,setDecision]=useState<"approve"|"reject"|null>(null);
  const cmd=usePeopleCommand(),setError=cmd.setError;
@@ -120,7 +120,7 @@ export function StaffCorrectionEditor({context,casinoId,proposal,close,saved}:Pr
       {sessions.map(s=><option key={s.id} value={s.id}>{s.plan_snapshot?.shift_code||"Shift"} · {s.projection?.effective_opened_at?eat(s.projection.effective_opened_at):"Last recorded "+when(s.last_event_at)} · {s.projection?.state||s.state}</option>)}
       {context.employees.some(e=>e.id===employee)&&<option value="new">New shift · missing check-in</option>}
      </select></label>}
-     {employee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Only the latest 200 shifts at this location are available. Do not recreate a missing older shift.</p>}
+     {employee&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Monthly Attendance for older records. Do not recreate a missing older shift.</p>}
     </>}
     {session&&!events&&!cmd.error&&<p role="status">Loading events…</p>}
     {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded events</p>

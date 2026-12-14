@@ -21,6 +21,32 @@ const race=(statement)=>new Promise((resolve,reject)=>{const c=execFile("docker"
 const raceResults=await Promise.allSettled([race("SELECT public.cms_staff_manual_record(test.id('aru'),test.id('ux-race'),'start','Synthetic browser',test.id('ux-race-manual'),NULL,'Observed extra shift');"),race("SELECT public.cms_staff_presence_record(test.id('aru'),'SYN-UX-RACE','start','Synthetic reader',test.id('ux-race-rfid'),NULL,'Observed extra shift');")]);
 if(raceResults.filter(r=>r.status==='fulfilled').length!==1||!raceResults.some(r=>r.status==='rejected'&&r.reason.message.includes('Shift already open')))throw Error('Manual/RFID race did not serialize');
 logs+=psql("SELECT test.ok((SELECT count(*)=1 FROM people_private.sessions WHERE employee_id=test.id('ux-race')),'concurrent manual and RFID arrival creates exactly one session'); SELECT test.ok((SELECT count(*)=1 FROM people_private.presence_events WHERE employee_id=test.id('ux-race')),'concurrent manual and RFID arrival creates exactly one original event'); SELECT test.ok((SELECT state='inside' FROM people_private.sessions WHERE employee_id=test.id('ux-race')),'concurrent cross-source arrival retains a valid projection');");
+if(process.argv.includes("--actual")){
+ const runFile=(file)=>{files.push(file);console.log("Checking "+file);logs+=psql("BEGIN;\n"+fs.readFileSync(file,"utf8")+"\nCOMMIT;");};
+ runFile("tests/sql/people-release/actual-fixture.sql");
+ const original=()=>psql("SELECT md5(string_agg(body,'|' ORDER BY body)) FROM (SELECT to_jsonb(s)::text body FROM people_private.sessions s UNION ALL SELECT to_jsonb(e)::text FROM people_private.presence_events e UNION ALL SELECT to_jsonb(p)::text FROM people_private.staff_projections p UNION ALL SELECT to_jsonb(m)::text FROM people_private.staff_manual_events m UNION ALL SELECT to_jsonb(r)::text FROM public.staff_rota r UNION ALL SELECT to_jsonb(f)::text FROM people_private.flags f) t;");
+ const baseline=original();
+ runFile("drizzle/migrations/0073_staff_actual_hours.sql");
+ runFile("drizzle/migrations/0073_staff_actual_hours.sql");
+ runFile("tests/sql/people-release/actual-rollout.sql");
+ logs+=psql("SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,false); SET ROLE authenticated; SELECT test.ok(jsonb_typeof(public.cms_staff_actual_month(test.id('aru'),date_trunc('month',current_date)::date))='array','actual report works without terminal extension');");
+ runFile("docs/people/actual/rollback.sql");
+ logs+=psql("SELECT test.ok(to_regprocedure('public.cms_staff_actual_month(uuid,date)') IS NULL AND to_regprocedure('public.cms_staff_checkin_desk(uuid)') IS NOT NULL,'rollback keeps prior desk');");
+ runFile("drizzle/migrations/0073_staff_actual_hours.sql");
+ runFile("drizzle/migrations/0073_staff_actual_hours.sql");
+ runFile("tests/sql/people-release/actual-rollout.sql");
+ if(original()!==baseline)throw Error("Migration altered original roster, flags or staff records");
+ console.log("Synthetic baseline unchanged after repeated install and rollback");
+ runFile("staging/hikvision.sql");
+ const scenarios="tests/sql/people-release/actual-shifts.sql";
+ files.push(scenarios);
+ logs+=psql(fs.readFileSync(scenarios,"utf8"));
+ if(process.argv.includes("--hr")){
+  runFile("drizzle/migrations/0074_hr_month.sql");
+  runFile("drizzle/migrations/0074_hr_month.sql");
+  runFile("tests/sql/people-release/hr-month.sql");
+ }
+}
 fs.writeFileSync(output+"/sql-results.txt",logs.split("\n").map(l=>l.trimEnd()).join("\n").trim()+"\n");
 fs.writeFileSync(output+"/sql-summary.json",JSON.stringify({passed:(logs.match(/PASS:/g)||[]).length,db,files,version:psql("SELECT version()").trim()},null,2));
 console.log("Phase2 core passed", (logs.match(/PASS:/g)||[]).length);

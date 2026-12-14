@@ -1,3 +1,5 @@
+import {useStaffAdvances} from "@/hooks/use-staff-advances";
+import {useCasino} from "@/lib/casino-context";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Wallet, CheckCircle2, Lock, Unlock, FileSpreadsheet, Printer, History, RefreshCw } from "lucide-react";
@@ -100,7 +102,7 @@ const PayrollPeriodPage = () => {
       <Tabs defaultValue="entries">
         <TabsList>
           <TabsTrigger value="entries">Employee Payroll</TabsTrigger>
-          <TabsTrigger value="checklist">Checklist</TabsTrigger>
+          <TabsTrigger value="checklist">Validate payroll</TabsTrigger>
           <TabsTrigger value="taxes">Taxes</TabsTrigger>
           <TabsTrigger value="slips">Salary Slips</TabsTrigger>
           <TabsTrigger value="audit">Audit Log</TabsTrigger>
@@ -117,7 +119,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="checklist">
-          <ChecklistPanel periodId={period.id} />
+          <ChecklistPanel periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} />
         </TabsContent>
 
         <TabsContent value="taxes">
@@ -437,14 +439,28 @@ const TaxesPanel = ({ entries }: { entries: PayrollEntry[] }) => {
   );
 };
 
-const ChecklistPanel = ({ periodId }: { periodId: string }) => {
-  const { data: rows = [], isLoading } = usePayrollChecklist(periodId);
+const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;year:number;month:number;site:string;entries:PayrollEntry[] }) => {
+  const {activeCasinoId}=useCasino();
+  const checklist=usePayrollChecklist(periodId);
+  const advances=useStaffAdvances(year,month);
+  const isLoading=checklist.isLoading||advances.isLoading;
+  if(!entries.length)return <p>Load payroll entries before validation.</p>;
+  if(checklist.isError||advances.isError||site!==activeCasinoId)return <p role="alert">Cannot verify this payroll period. Check the location and refresh.</p>;
+  const rows=[...(checklist.data||[])];
+  for(const entry of entries){
+    const items=(advances.data||[]).filter(a=>a.employee_id===entry.employee_id&&a.casino_id===site);
+    const paid=items.filter(a=>a.paid_out).reduce((total,a)=>total+Number(a.amount),0);
+    const who={entry_id:entry.id,employee_id:entry.employee_id,full_name:entry.snapshot_full_name};
+    if(paid!==Number(entry.salary_advances))rows.push({...who,severity:"error",issue:"Paid advances "+fmt(paid)+" · deducted "+fmt(entry.salary_advances)+". Reconcile before approval."});
+    if(items.some(a=>!a.paid_out))rows.push({...who,severity:"warning",issue:"Unpaid advances excluded from paid total"});
+  }
   const errors = rows.filter(r => r.severity === "error");
   const warnings = rows.filter(r => r.severity === "warning");
 
   return (
     <PageSection card={false}>
       <div className="flex gap-3 mb-3">
+        <Button disabled={checklist.isFetching||advances.isFetching} onClick={()=>{void checklist.refetch();void advances.refetch()}}>Recheck</Button>
         <div className="rounded-md border border-border bg-card px-4 py-2">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Errors</div>
           <div className={`text-2xl font-bold font-mono ${errors.length ? "text-destructive" : "text-emerald-600"}`}>{errors.length}</div>
@@ -465,7 +481,7 @@ const ChecklistPanel = ({ periodId }: { periodId: string }) => {
         <DTBody>
           {isLoading && <DTRow><DTCell colSpan={3} className="py-6 text-center text-muted-foreground">Loading…</DTCell></DTRow>}
           {!isLoading && rows.length === 0 && (
-            <DTRow><DTCell colSpan={3} className="py-8 text-center text-emerald-600">All checks passed — period is ready to close</DTCell></DTRow>
+            <DTRow><DTCell colSpan={3} className="py-8 text-center text-emerald-600">No exceptions in this checklist</DTCell></DTRow>
           )}
           {[...errors, ...warnings].map((r, i) => (
             <DTRow key={`${r.entry_id}-${i}`}>
