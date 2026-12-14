@@ -98,37 +98,44 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
   <div className="cms-panel overflow-hidden">
    <table className="w-full table-fixed text-sm" aria-label="Staff check-in list">
     <thead className="border-b bg-muted/30 text-xs text-muted-foreground text-left">
-     <tr>{header("name","pl-2 sm:pl-4")}{header("shift","hidden md:table-cell w-[23%]")}{header("status","w-[32%] md:w-[15%]")}
+     <tr>{header("name","pl-2 sm:pl-3")}
+      <th scope="col" className="hidden lg:table-cell w-[13%]">Position</th>
+      <th scope="col" className="hidden lg:table-cell w-[10%]">Department</th>
+      {header("shift","hidden md:table-cell w-[21%] lg:w-[15%]")}{header("status","w-[32%] md:w-[15%] lg:w-[12%]")}
       {header("in","hidden md:table-cell w-[11%]")}{header("out","hidden md:table-cell w-[11%]")}
-      <th className="text-right pr-2 sm:pr-4 w-[85px] sm:w-32">Action</th>
+      <th className="text-right pr-2 sm:pr-3 w-[85px] sm:w-24">Action</th>
      </tr>
     </thead>
     <tbody className="divide-y divide-border">{visible.map(({row,name,department:d,plan,entry,exit,next})=>{
      const action=primaryStaffAction(row.presence?.state);
      const another=row.status==="out" && next && row.latest?.plan_key && next.plan_key!==row.latest.plan_key;
      return <tr key={row.person.id} className="hover:bg-muted/30">
-      <td className="px-2 sm:px-4 py-1.5">
-       <button aria-label={"Open profile for "+name} className="flex gap-2 items-center w-full text-left" onClick={()=>open(row)}>
-        <span className="hidden sm:inline-flex shrink-0"><StaffPhoto person={row.person}/></span>
+      <td className="px-2 sm:pl-3 py-1.5 lg:py-0.5 lg:h-9">
+       <button aria-label={"Open profile for "+name} className="flex gap-2 items-center w-full text-left lg:min-h-8" onClick={()=>open(row)}>
+        <span className="hidden sm:inline-flex shrink-0"><StaffPhoto compact person={row.person}/></span>
         <span className="min-w-0 break-words leading-tight font-medium">{name}
-         <span className="block text-xs font-normal text-muted-foreground">{d}</span>
+         <span className="block lg:hidden text-xs font-normal text-muted-foreground">{[row.person.position,d].filter(Boolean).join(" · ")}</span>
          {plan&&<span className="md:hidden text-xs text-muted-foreground">Shift {plan.shift_code} · {staffTime(plan.starts_at,board.date)}</span>}
         </span>
        </button>
       </td>
+      <td className="hidden lg:table-cell text-xs pr-2 break-words">{row.person.position||"—"}</td>
+      <td className="hidden lg:table-cell text-xs pr-2 break-words">{d||"—"}</td>
       <td className="hidden md:table-cell py-1">
        {plan?<div className="flex items-center gap-1.5"><Shift plan={plan}/><span className="tabular-nums text-xs"><Hours plan={plan}/></span></div>:<span className="text-xs text-muted-foreground">{row.latest?.planned?"Plan unavailable":"Unscheduled"}</span>}
        {another&&plan!==next&&<span className="block text-xs text-muted-foreground">Next planned {next.shift_code} · {staffTime(next.starts_at,board.date)}</span>}
       </td>
       <td className="py-1">
-       <Status status={row.status}/>
-       <span title={fullTime(row.status==="away"?row.presence?.effective_last_event_at:row.status==="out"?exit:entry??next?.starts_at)} className={"block tabular-nums text-xs "+(row.status==="away"?"":"md:sr-only")}>{deskTime(row,board.date)}</span>
+       <div className="md:flex md:items-center md:flex-wrap"><Status status={row.status}/>
+       {row.status==="away"&&<span className="hidden md:inline ml-1 text-xs tabular-nums" title={fullTime(row.presence?.effective_last_event_at)} aria-hidden>{staffTime(row.presence?.effective_last_event_at,board.date)}</span>}
+       {row.presence?.review_required&&<span className="block text-amber-600 dark:text-amber-400 text-xs md:inline-flex md:ml-1 md:align-middle" title="Check open shift" role="img" aria-label="Check open shift"><span className="md:sr-only">Check open shift</span><span aria-hidden className="hidden md:inline-grid place-items-center font-bold rounded-full w-4 h-4 border border-current">!</span></span>}
+       </div>
+       <span title={fullTime(row.status==="away"?row.presence?.effective_last_event_at:row.status==="out"?exit:entry??next?.starts_at)} className="block tabular-nums text-xs md:sr-only">{deskTime(row,board.date)}</span>
        {another&&<span className="block md:hidden text-xs text-muted-foreground">Next planned {staffTime(next.starts_at,board.date)}</span>}
-       {row.presence?.review_required&&<span className="block text-amber-600 text-xs">Check open shift</span>}
       </td>
-      <td className="hidden md:table-cell tabular-nums">{entry?<Mark at={entry} date={board.date}/>:row.latest||row.presence?"Unknown":"—"}</td>
-      <td className="hidden md:table-cell tabular-nums">{exit?<Mark at={exit} date={board.date}/>:row.status==="out"?"Unknown":"—"}</td>
-      <td className="text-right pr-2 sm:pr-4"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 px-2 sm:px-3 text-xs"
+      <td className="hidden md:table-cell tabular-nums text-xs pr-1">{entry?<Mark at={entry} date={board.date}/>:row.latest||row.presence?"Unknown":"—"}</td>
+      <td className="hidden md:table-cell tabular-nums text-xs pr-1">{exit?<Mark at={exit} date={board.date}/>:row.status==="out"?"Unknown":"—"}</td>
+      <td className="text-right pr-2 sm:pr-3"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 lg:h-8 px-2 text-xs"
        disabled={row.person.active===false} aria-label={STAFF_ACTIONS[action]+" "+name} onClick={()=>open(row)}>{STAFF_ACTIONS[action]}</Button></td>
      </tr>;
     })}</tbody>
@@ -175,11 +182,12 @@ export function RotaList({board,rows,open}:Props){
   <div className="cms-panel overflow-hidden">
    <table className="w-full text-sm text-left table-fixed" aria-label="Today's staff rota">
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b">
-     <tr><th className="hidden sm:table-cell w-[18%] px-3 py-2">Department</th>
+     <tr><th className="hidden sm:table-cell w-[18%] lg:w-[14%] px-3 py-2">Department</th>
       {sort.heading("name","px-2")}
-      {sort.heading("shift","w-[14%] sm:w-[11%]")}
-      {sort.heading("start","w-[26%] sm:w-[24%]")}
-      {sort.heading("status","w-[25%] sm:w-[21%]","Now")}
+      <th scope="col" className="hidden lg:table-cell w-[15%]">Position</th>
+      {sort.heading("shift","w-[14%] sm:w-[11%] lg:w-[8%]")}
+      {sort.heading("start","w-[26%] sm:w-[24%] lg:w-[23%]")}
+      {sort.heading("status","w-[25%] sm:w-[21%] lg:w-[16%]","Now")}
      </tr>
     </thead>
     {rotaGroups(plans,order,staff,sort.key,sort.reverse).map(group=><tbody key={group.department} className="border-b last:border-b-0">
@@ -191,13 +199,14 @@ export function RotaList({board,rows,open}:Props){
         className="hidden sm:table-cell align-top py-2.5 px-3 bg-muted/20 font-medium break-words">
         {p.department}{group.department&&<span className="ml-2 text-xs text-muted-foreground">{group.items.length}</span>}
        </th>}
-       <td className="p-2 break-words leading-tight">
-        <button className="text-left font-medium hover:text-primary" disabled={!row} onClick={()=>row&&open(row)}>{p.full_name}</button>
-        <span className="block sm:hidden text-xs text-muted-foreground">{p.department}</span>
+       <td className="p-2 lg:py-0.5 lg:h-9 break-words leading-tight">
+        <button className="text-left font-medium hover:text-primary lg:min-h-8" disabled={!row} onClick={()=>row&&open(row)}>{p.full_name}</button>
+        <span className="block lg:hidden text-xs text-muted-foreground">{row?.person.position}<span className="sm:hidden">{row?.person.position?" · ":""}{p.department}</span></span>
        </td>
+       <td className="hidden lg:table-cell text-xs pr-2 break-words">{row?.person.position||"—"}</td>
        <td><Shift plan={p}/></td>
-       <td className="text-xs sm:text-sm py-2 pr-1 tabular-nums"><Hours plan={p}/>
-        {overnight&&<time dateTime={p.plan_date} title={displayDay(p.plan_date)} aria-label={displayDay(p.plan_date)} className="block text-xs text-muted-foreground">{dayLabel(p.plan_date,board.date)}</time>}
+       <td className="text-xs lg:text-[13px] py-2 lg:py-1 pr-1 tabular-nums"><Hours plan={p}/>
+        {overnight&&<time dateTime={p.plan_date} title={displayDay(p.plan_date)} aria-label={displayDay(p.plan_date)} className="block lg:inline lg:ml-2 text-xs text-muted-foreground">{dayLabel(p.plan_date,board.date)}</time>}
        </td>
        <td>{row?<Status status={row.status}/>:"—"}</td>
       </tr>;
