@@ -14,24 +14,26 @@ import {StaffCorrectionPanel} from "./StaffCorrectionPanel";
 import {StaffCardScan,StaffCheckInProfile} from "./StaffActionDialogs";
 import {STAFF_ACTIONS,staffDeskDevice,staffRows,staffClock,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffProposal} from "./staff-desk";
 
-export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;standalone?:boolean}){
+export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{casinoId:string;standalone?:boolean;actual?:boolean}){
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
  const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[tab,setTab]=useState("desk"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
  const serial=useRef(0),live=useRef(true);
  useEffect(()=>{setStation(staffDeskDevice(casinoId));},[casinoId]);
  async function refresh(wasSaved=false){
   const ticket=++serial.current;
-  try{const[b,c]=await Promise.all([peopleRpc<StaffBoard>("cms_staff_checkin_desk",{p_casino:casinoId}),peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:null})]);
+  try{const[b,c]=await Promise.all([peopleRpc<StaffBoard>(actual?"cms_staff_actual_desk":"cms_staff_checkin_desk",{p_casino:casinoId}),peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:null})]);
    if(b.desk_version!==2||!b.people||!b.attendance)throw Error("The staff check-in update is being installed. Reload when the update is available.");
    // The v2 desk has timestamps but the rota key is held in the correction context.
    // Join by both identifiers. Never match a shift by date or name.
-   const keyed=new Map(c.sessions.map(s=>[s.id,s]));
-   b.attendance=b.attendance.map(s=>{
-    const match=keyed.get(s.session_id);
-    return match&&match.employee_id===s.employee_id
-     ?{...s,plan_key:match.plan_snapshot?.plan_key??null}
-     :s;
-   });
+   if(!actual){
+    const keyed=new Map(c.sessions.map(s=>[s.id,s]));
+    b.attendance=b.attendance.map(s=>{
+     const match=keyed.get(s.session_id);
+     return match&&match.employee_id===s.employee_id
+      ?{...s,plan_key:match.plan_snapshot?.plan_key??null}
+      :s;
+    });
+   }
    if(live.current&&ticket===serial.current){setBoard(b);setContext(c);setError("");return b;}
   }catch(e){if(live.current&&ticket===serial.current){setBoard(null);setContext(null);setError(wasSaved?"Action recorded; staff list could not be refreshed. Reload before recording another action.":(e as Error).message);}}
   return null;
@@ -39,7 +41,7 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
  useEffect(()=>{live.current=true;void refresh();const timer=setInterval(()=>void refresh(),15000);return()=>{live.current=false;clearInterval(timer);};
  // Location keys remount the panel; response tickets reject stale refreshes.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[casinoId]);
+ },[casinoId,actual]);
  async function saved(action?:StaffAction,recordedAt?:string){setSelected(null);setNotice(action&&recordedAt?STAFF_ACTIONS[action]+" recorded · "+eat(recordedAt):"Staff attendance updated.");await refresh(true);}
  const rows=board&&context?staffRows(board,context.employees):[],selectedRow=selected?rows.find(r=>r.person.id===selected.id):undefined;
  const pending=context?.proposals.filter(p=>!p.review)||[];
