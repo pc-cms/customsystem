@@ -1,4 +1,4 @@
-import {personName, staffDepartment, type StaffBoard, type StaffPlan, type StaffRow, type StaffStatus} from "./staff-desk";
+import {STAFF_ACTIONS,primaryStaffAction,personName, staffDepartment, type StaffBoard, type StaffPlan, type StaffRow, type StaffStatus} from "./staff-desk";
 
 const eatDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Dar_es_Salaam", day: "numeric", month: "short", year: "numeric",
@@ -11,9 +11,8 @@ export const byStart = (a: StaffPlan, b: StaffPlan) =>
   (a.starts_at ? Date.parse(a.starts_at) : Infinity) - (b.starts_at ? Date.parse(b.starts_at) : Infinity)
   || byText(a.full_name, b.full_name) || byText(a.plan_key,b.plan_key);
 
-export type SortKey = "status" | "in" | "out" | "shift" | "name";
+export type SortKey = "status" | "in" | "out" | "shift" | "name" | "position" | "department" | "action";
 export type Sort = {key: SortKey; reverse: boolean};
-export const initialSort: Sort = {key: "status", reverse: false};
 const rank: Record<StaffStatus, number> = {inside:0, away:1, expected:2, out:3, not_checked_in:4};
 
 export function deskEntries(board: StaffBoard, rows: StaffRow[]) {
@@ -40,8 +39,11 @@ export type DeskEntry = ReturnType<typeof deskEntries>[number];
 export const deskCompare = ({key,reverse}: Sort) => (a:DeskEntry,b:DeskEntry) => {
   const value = (e:DeskEntry) => {
     if (key === "name") return e.name;
+    if (key === "position") return e.row.person.position?.trim() || null;
+    if (key === "department") return e.department.trim() || null;
+    if (key === "action") return STAFF_ACTIONS[primaryStaffAction(e.row.presence?.state)];
     if (key === "status") return rank[e.row.status];
-    if (key === "shift") return e.plan?.shift_code;
+    if (key === "shift") return e.plan?.shift_code || null;
     const time = key === "in" ? e.entry : e.exit;
     return time ? Date.parse(time) : null;
   };
@@ -55,9 +57,11 @@ export const deskCompare = ({key,reverse}: Sort) => (a:DeskEntry,b:DeskEntry) =>
 };
 
 export function rotaGroups(plans:StaffPlan[],order:string,staff:Map<string,StaffRow>,
- key:"name"|"shift"|"start"|"status",reverse:boolean) {
+ key:"name"|"shift"|"start"|"status"|"position"|"department",reverse:boolean) {
  function value(p:StaffPlan) {
   if(key==="name")return p.full_name;
+  if(key==="position")return staff.get(p.employee_id)?.person.position?.trim()||null;
+  if(key==="department")return p.department.trim()||null;
   if(key==="shift")return p.shift_code||null;
   if(key==="start")return p.starts_at?Date.parse(p.starts_at):null;
   const row=staff.get(p.employee_id);
@@ -77,7 +81,7 @@ export function rotaGroups(plans:StaffPlan[],order:string,staff:Map<string,Staff
     items.push(plan);
     groups.set(key,items);
   }
-  return [...groups].sort(([a],[b])=>byText(a,b)*(order==="za"?-1:1)).map(([department,items])=>({
+  return [...groups].sort(([a],[b])=>Number(!a)-Number(!b)||byText(a,b)*(order==="za"?-1:1)).map(([department,items])=>({
     department, items:items.sort(compare)
   }));
 }

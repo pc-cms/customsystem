@@ -6,7 +6,7 @@ import {personName,staffDepartment,type StaffPerson} from "./staff-desk";
 import {byText,choices} from "./staff-list-model";
 import {useTableOrder} from "./useTableOrder";
 
-const labels={name:"Employee",number:"Employee No.",department:"Department",status:"Card status"};
+const labels={name:"Employee",number:"Employee No.",department:"Department",status:"Card status",position:"Position",action:"Action"};
 const selectStyle="min-w-0 rounded-md border bg-background h-9 px-2 text-xs";
 
 // Only a dedicated display number may be shown. The current desk provides none.
@@ -19,7 +19,7 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
  const [query,setQuery]=useState(""),[dept,setDept]=useState(""),[status,setStatus]=useState("");
  const term=query.trim().toLowerCase();
  const rows=people.map(person=>({person,name:personName(person.label),number:publicNumber(person),
-  department:staffDepartment(person),status:person.has_card?"Registered":"Not registered"}));
+  department:staffDepartment(person),position:person.position?.trim()||"",action:person.has_card?"Replace":"Register",status:person.has_card?"Registered":"Not registered"}));
  const hasNumbers=rows.some(r=>r.number);
  const sort=useTableOrder<keyof typeof labels>(labels,"name");
  const visible=rows.filter(r=>(!dept||dept===r.department)&&(!status||status===r.status)
@@ -47,12 +47,12 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b"><tr>
      {sort.heading("name","px-2 sm:px-3")}
      {hasNumbers&&sort.heading("number","hidden sm:table-cell sm:w-[15%]")}
-     <th scope="col" className="hidden lg:table-cell w-[18%]">Position</th>
+     {sort.heading("position","hidden lg:table-cell w-[18%]")}
      {sort.heading("department","hidden sm:table-cell sm:w-[18%] lg:w-[15%]")}
      {sort.heading("status","w-[27%] sm:w-[19%] lg:w-[16%]")}
-     <th className="pr-2 text-right w-[27%] sm:w-28">Action</th>
+     {sort.heading("action","pr-2 text-right w-[27%] sm:w-28")}
     </tr></thead>
-    <tbody className="divide-y">{visible.map(({person,name,number,department,status:label})=>
+    <tbody className="divide-y">{visible.map(({person,name,number,department,status:label,action})=>
      <tr key={person.id} className="hover:bg-muted/30">
       <td className="p-2 sm:px-3 lg:h-9 lg:py-0.5"><div className="flex items-center gap-2">
        <div className="hidden sm:block shrink-0"><StaffPhoto compact person={person}/></div>
@@ -67,7 +67,7 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
       <td className={"text-xs pr-1 "+(person.has_card?"text-emerald-700 dark:text-emerald-400":"text-muted-foreground")}>{label}</td>
       <td className="pr-2 text-right"><Button variant="outline" size="sm" className="px-2 text-xs lg:h-8"
        aria-label={name+(person.has_card?" Replace or revoke card":" Register card")} onClick={()=>choose(person)}>
-       {person.has_card?"Replace":"Register"}</Button></td>
+       {action}</Button></td>
      </tr>)}</tbody>
    </table>
    {!visible.length&&<p className="text-sm p-3 text-muted-foreground">No matching employees.</p>}
