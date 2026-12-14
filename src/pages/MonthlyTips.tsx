@@ -14,11 +14,13 @@ import {
   useUpsertMonthlyTipsEntry, useUpsertMonthlyTipsPool,
   getPeriodStart16, getPeriodEnd15, addMonthsPeriod, enumerateDays,
 } from "@/hooks/use-monthly-tips";
-import { useStaffRotaRange, useStaffAttendanceRange, useSetStaffAttendance } from "@/hooks/use-staff";
+import { useStaffRotaRange, useStaffAttendanceRange, useSetStaffAttendance, useStaffMembers, ROTA_GROUPS } from "@/hooks/use-staff";
 import { useDataScope } from "@/hooks/use-data-scope";
 import { useTipsCollectedForPeriod } from "@/hooks/use-tips";
 import { fmtDateOnly } from "@/lib/format-date";
-import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift } from "@/lib/shift-colors";
+import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift, getShiftColor } from "@/lib/shift-colors";
+import { useUnitHoursMaps, SHIFT_CODES_FROM } from "@/hooks/use-shift-codes";
+import { useCasino } from "@/lib/casino-context";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -40,9 +42,8 @@ const CATEGORY_ORDER: Record<string, number> = {
 
 const DENOMS = [10000, 5000, 2000, 1000];
 
-import { parseAttValue as parseValue, normalizeAttInput as normalizeAttRaw, pitBossHours } from "@/lib/attendance-code";
+import { parseAttValue as parseValue, normalizeAttInput as normalizeAttRaw, tipsDayHours, isWorkingRotaCode, attCodeHoursForDate } from "@/lib/attendance-code";
 
-const normalizeAttInput = (raw: string): string | null => normalizeAttRaw(raw);
 
 
 const fmtMoney = (n: number) =>
@@ -91,6 +92,22 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
   const [calculated, setCalculated] = useState<boolean>(false);
   const locked = !!pool?.is_calculated;
 
+  // Same configured shift codes as Rota / Attendance (per casino + sub-department).
+  const { activeCasino } = useCasino();
+  const { data: staffMembers = [] } = useStaffMembers();
+  const pitHours = useUnitHoursMaps(activeCasino?.id, "pit");
+  const floorHours = useUnitHoursMaps(activeCasino?.id, "floor");
+  const securityHours = useUnitHoursMaps(activeCasino?.id, "security");
+  const officeHours = useUnitHoursMaps(activeCasino?.id, "office");
+  const codeHoursOf = (d: any): Record<string, number> | undefined => {
+    const unit = (staffMembers as any[]).find((s) => s.id === d.id)?.department as string | undefined;
+    if (!unit) return pitHours(d.is_pit_boss ? "pit_bosses" : "dealers");
+    if ((ROTA_GROUPS.security.departments as readonly string[]).includes(unit)) return securityHours(unit);
+    if ((ROTA_GROUPS.office.departments as readonly string[]).includes(unit)) return officeHours(unit);
+    if ((ROTA_GROUPS.floor.departments as readonly string[]).includes(unit)) return floorHours(unit);
+    return undefined;
+  };
+
   // Local edit buffer for attendance cells (keyed by `${dealerId}|${date}`).
   const [attDraft, setAttDraft] = useState<Record<string, string>>({});
   // Live edit buffers for Extra / Bonus — PTS updates as the user types.
@@ -132,9 +149,10 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
         const att = (attDraft[key] ?? attMap.get(key)) ?? "";
         const shift = rotaMap.get(key) ?? "";
         const p = parseValue(att);
-        hours += d.is_pit_boss ? pitBossHours(p, shift) : p.hours;
+        hours += tipsDayHours(p, shift, { isPitBoss: d.is_pit_boss, legacyPitBossRule: locked });
         if (isExtraShift(shift)) extraComputed += 1;
-        return { att, shift, parsed: p, key, day };
+        const scheduled = isWorkingRotaCode(shift, codeHoursOf(d));
+        return { att, shift, parsed: p, key, day, scheduled };
       });
       const entry = entryMap.get(d.id);
       const storedExtra = entry?.extra_override ?? extraComputed;
@@ -157,7 +175,7 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
       if (c !== 0) return c;
       return a.dealer.name.localeCompare(b.dealer.name);
     });
-  }, [dealers, tipsExtraStaff, attendance, staffAttendance, rota, staffRota, entries, days, attDraft, extraDraft, bonusDraft]);
+  }, [dealers, tipsExtraStaff, attendance, staffAttendance, rota, staffRota, entries, days, attDraft, extraDraft, bonusDraft, locked, codeHoursOf]);
 
   // Ids of non-Pit participants — their attendance edits must go to staff_attendance.
   const extraStaffIds = useMemo(
@@ -210,7 +228,8 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
   };
 
   const commitAtt = (dealerId: string, date: string, raw: string, original: string) => {
-    const norm = normalizeAttInput(raw);
+    const person = rows.find((r) => r.dealer.id === dealerId)?.dealer;
+    const norm = normalizeAttRaw(raw, attCodeHoursForDate(date, SHIFT_CODES_FROM, person ? codeHoursOf(person) : undefined));
     if (norm === null) return;
     if (norm === (original || "")) return;
 
@@ -383,7 +402,7 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
                       const isSuspend = p.kind === "suspend";
                       const isHours = p.kind === "hours";
                       const isHoursSick = p.kind === "hours-sick" || p.kind === "hours-late";
-                      const isScheduled = !!c.shift;
+                      const isScheduled = c.scheduled;
                       const isEmpty = p.kind === "empty";
                       const cellCls = isSuspend
                         ? "bg-red-600/20 text-red-600 dark:text-red-400 font-extrabold ring-2 ring-red-500 ring-inset"
@@ -396,7 +415,7 @@ export default function MonthlyTips({ belowHeader }: { belowHeader?: ReactNode }
                               ? "bg-transparent text-card-foreground font-bold ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset"
                               : "bg-transparent text-card-foreground font-bold"
                             : isScheduled && isEmpty
-                              ? cn(UNIFIED_SHIFT_TINTS[c.shift] || "bg-muted/30 text-muted-foreground", "placeholder:text-current placeholder:opacity-60", isExtraShift(c.shift) && "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset")
+                              ? cn(UNIFIED_SHIFT_TINTS[c.shift] || getShiftColor(c.shift), "placeholder:text-current placeholder:opacity-60", isExtraShift(c.shift) && "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset")
                               : "bg-slate-700/90 dark:bg-slate-900 text-slate-300 placeholder:text-slate-400/60";
                       return (
                         <td key={i} className="px-0.5 py-0.5 text-center border-l border-border/25 no-print">
