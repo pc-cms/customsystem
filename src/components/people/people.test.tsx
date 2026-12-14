@@ -90,6 +90,7 @@ describe("guest-style staff check-in through real Reception",()=>{
  });
  it("orders by actual In, Out, Shift and Status without putting missing marks first",async()=>{
   board.presence[0].effective_opened_at=stamp(-2);
+  board.attendance!.push({...board.attendance![0],employee_id:"employee",session_id:"second-out",check_in_at:stamp(-3),check_out_at:stamp(-0.5)});
   mount(Reception,"/reception?tab=staff");
   const list=await screen.findByRole("table",{name:"Staff check-in list"});
   const first=()=>list.querySelector("tbody tr");
@@ -97,7 +98,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   click("In");expect(first()).toHaveTextContent("Synthetic Left Staff");
   click("In");expect(first()).toHaveTextContent("Synthetic Inside Staff");
   click("Out");expect(first()).toHaveTextContent("Synthetic Left Staff");
-  click("Out");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  click("Out");expect(first()).toHaveTextContent("Synthetic Employee");
   click("Shift");click("Shift");expect(first()).toHaveTextContent("Synthetic Left Staff");
   click("Status");expect(first()).toHaveTextContent("Synthetic Inside Staff");
   expect(screen.queryByText("Reset filters")).toBeNull();
@@ -126,7 +127,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(table.querySelector("tbody tr")).toHaveTextContent("Security");
   const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
   select("Shift start date","2026-12-15");expect(table).not.toHaveTextContent("Synthetic Left Staff");
-  select("Shift start date","2026-12-14");select("Rota department","Security");select("Shift period","now");
+  select("Shift start date","2026-12-14");select("Department","Security");select("Shift period","now");
   expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
   expect(table).toHaveTextContent("Synthetic Left Staff");
   fireEvent.click(screen.getByText("Reset filters"));
@@ -149,6 +150,68 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(screen.getByRole("columnheader",{name:"Position"})).toBeTruthy();
   expect(list.querySelector("tbody tr td:nth-child(2)")).toHaveTextContent("Cashier");
  });
+ it("uses the same staff search and department first on every tab, with no repeated headings",async()=>{
+  m.roles=["manager"];
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>{
+   const result=await base(n,a);
+   if(n!=="cms_staff_correction_context")return result;
+   return {...result,proposals:employees.map(e=>({id:e.id,employee_id:e.id,actor_id:"other",changes:[],recorded_at:now(),reason:"Test record",review:null}))};
+  });
+  mount(Reception,"/reception?tab=staff");
+  await screen.findByRole("table",{name:"Staff check-in list"});
+  for(const name of ["Today","Today's rota","Staff cards",/^Corrections\s*3$/]){
+   fireEvent.mouseDown(screen.getByRole("tab",{name}),{button:0,ctrlKey:false});
+   const search=await screen.findByPlaceholderText("Search staff");
+   expect(search.parentElement?.parentElement?.querySelector("select")).toBe(screen.getByLabelText("Department"));
+   expect(screen.queryByRole("heading",{name:/^(Staff cards|Attendance correction reviews)$/})).toBeNull();
+   fireEvent.change(search,{target:{value:"Guard"}});
+   fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Security"}});
+   const matches=()=>search.closest('[role="tabpanel"]')!.querySelectorAll("tbody tr, h4");
+   const names=()=>Array.from(matches()).map(el=>el.textContent).join(" ");
+   expect(names()).toContain("Synthetic Left Staff");
+   expect(names()).not.toContain("Synthetic Inside Staff");
+   expect(screen.getByRole("tab",{name:/^Corrections\s*3$/})).toBeTruthy();
+   fireEvent.click(screen.getByText("Reset filters"));
+   expect(names()).toContain("Synthetic Inside Staff");
+  }
+ });
+ it("sorts every visible staff heading without opening a profile or writing attendance",async()=>{
+  m.roles=["manager"];
+  mount(Reception,"/reception?tab=staff");
+  const table=await screen.findByRole("table",{name:"Staff check-in list"});
+  function checkHeaders(t:HTMLElement,n:number){
+   const heads=t.querySelectorAll("thead th");
+   expect(heads.length).toBe(n);
+   for(const head of heads){
+    const btn=head.querySelector("button")!;
+    expect(btn).toBeTruthy();
+    fireEvent.click(btn);
+    const initial=head.getAttribute("aria-sort");
+    expect(["ascending","descending"]).toContain(initial);
+    fireEvent.click(btn);
+    expect(head.getAttribute("aria-sort")).toBe(initial==="ascending"?"descending":"ascending");
+   }
+  }
+  checkHeaders(table,8);
+  const sort=(field:string,value:string)=>fireEvent.change(screen.getByLabelText(field),{target:{value}});
+  const first=()=>table.querySelector("tbody tr");
+  sort("Sort staff","position");expect(first()).toHaveTextContent("Cashier");
+  sort("Sort staff","position-desc");expect(first()).toHaveTextContent("Receptionist");
+  sort("Sort staff","department-desc");expect(first()).toHaveTextContent("Security");
+  sort("Sort staff","department");expect(first()).toHaveTextContent("Floor");
+  sort("Sort staff","action-desc");expect(first()).toHaveTextContent("Check-out");
+  sort("Sort staff","action");expect(first()).toHaveTextContent("Check-in");
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Staff cards"}),{button:0,ctrlKey:false});
+  const cards=await screen.findByRole("table",{name:"Staff cards"});
+  checkHeaders(cards,5);
+  sort("Sort staff cards","position");expect(cards.querySelector("tbody tr")).toHaveTextContent("Cashier");
+  sort("Sort staff cards","position-desc");expect(cards.querySelector("tbody tr")).toHaveTextContent("Receptionist");
+  sort("Sort staff cards","action-desc");expect(cards.querySelector("tbody tr")).toHaveTextContent("Replace");
+  sort("Sort staff cards","action");expect(cards.querySelector("tbody tr")).toHaveTextContent("Register");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(m.rpc.mock.calls.map(([name])=>name).filter(n=>!["cms_people_capabilities","cms_staff_checkin_desk","cms_staff_correction_context"].includes(n))).toEqual([]);
+ });
  it("sorts actual rota rows both ways within department, with filtered overnight hours",async()=>{
   board.date="2026-12-15";board.observed_at="2026-12-14T21:30:00Z";
   board.plans=board.plans.map((p,i)=>({...p,department:i===0?"Pit":"Floor",
@@ -164,10 +227,14 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(screen.getByRole("columnheader",{name:"Position"})).toBeTruthy();
   expect(first()).toHaveTextContent("Cashier");
   expect(first()).toHaveTextContent("23:30 – 05:00 +1");
+  click("Department");expect(first()).toHaveTextContent("Pit");
+  click("Department");expect(first()).toHaveTextContent("Floor");
+  select("Group or sort rota","flat");click("Department");expect(first()).toHaveTextContent("Floor");
+  click("Department");expect(first()).toHaveTextContent("Pit");
   select("Group or sort rota","za");expect(first()).toHaveTextContent("Pit");
-  select("Rota department","Floor");select("Shift period","now");select("Search today's rota","synthetic");
+  select("Department","Floor");select("Shift period","now");select("Search staff","synthetic");
   expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
-  for(const name of ["Planned hours","Staff","Shift","Current staff status"]){
+  for(const name of ["Planned hours","Staff","Position","Shift","Current staff status"]){
    if(name!=="Planned hours")click(name);
    expect(screen.getByRole("columnheader",{name})).toHaveAttribute("aria-sort","ascending");
    expect(first()).toHaveTextContent("Synthetic Inside Staff");
@@ -206,7 +273,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   click("Department");expect(first()).toHaveTextContent("Pit");
   click("Card status");expect(first()).toHaveTextContent("Not registered");
   click("Card status");expect(first()).toHaveTextContent("A10");
-  select("Card department","Floor");select("Card status","Registered");select("Find employee for staff card","a10");
+  select("Department","Floor");select("Card status","Registered");select("Search staff","a10");
   expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
   expect(first()).toHaveTextContent("Replace");
   expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_card_manage_v2")).toBe(false);
@@ -286,7 +353,7 @@ describe("guest-style staff check-in through real Reception",()=>{
  });
  it("renders today's rota as rows with department, shift and planned hours",async()=>{
   const early=board.plans.find(p=>p.employee_id==="left")!;early.starts_at=stamp(-8);early.ends_at=stamp(-5);board.plans.push({...early,plan_key:"staff:second-left",shift_code:"D",starts_at:stamp(2),ends_at:stamp(5)});
-  mount(Reception,"/reception?tab=staff");await screen.findByRole("table",{name:"Staff check-in list"});fireEvent.mouseDown(screen.getByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});const table=await screen.findByRole("table",{name:"Today's staff rota"});expect(table.querySelectorAll("tbody tr")).toHaveLength(4);expect(screen.getByRole("columnheader",{name:"Current staff status"})).toBeTruthy();const splitRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.textContent?.includes("Synthetic Left Staff"));expect(splitRows).toHaveLength(2);for(const row of splitRows)expect(row).toHaveTextContent("OUT");expect(screen.getByRole("columnheader",{name:"Department"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Shift"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Planned hours"})).toBeTruthy();fireEvent.change(screen.getByLabelText("Rota department"),{target:{value:"Security"}});expect(table.querySelectorAll("tbody tr")).toHaveLength(2);expect(table).toHaveTextContent("Synthetic Left Staff");
+  mount(Reception,"/reception?tab=staff");await screen.findByRole("table",{name:"Staff check-in list"});fireEvent.mouseDown(screen.getByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});const table=await screen.findByRole("table",{name:"Today's staff rota"});expect(table.querySelectorAll("tbody tr")).toHaveLength(4);expect(screen.getByRole("columnheader",{name:"Current staff status"})).toBeTruthy();const splitRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.textContent?.includes("Synthetic Left Staff"));expect(splitRows).toHaveLength(2);for(const row of splitRows)expect(row).toHaveTextContent("OUT");expect(screen.getByRole("columnheader",{name:"Department"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Shift"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Planned hours"})).toBeTruthy();fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Security"}});expect(table.querySelectorAll("tbody tr")).toHaveLength(2);expect(table).toHaveTextContent("Synthetic Left Staff");
  });
  it("preserves the server-off and missing-backend gates",async()=>{
   const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_checkin_desk"?{date:board.date,observed_at:board.observed_at,plans:[],presence:[]}:base(n,a));mount(Reception,"/reception?tab=staff");expect(await screen.findByRole("alert")).toHaveTextContent("staff check-in update is being installed");expect(screen.queryByRole("table",{name:"Staff check-in list"})).toBeNull();
