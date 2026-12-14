@@ -1,8 +1,8 @@
 import {useTableOrder} from "./useTableOrder";
 import {useState} from "react";
-import {ArrowDown, ArrowUp, CreditCard, Search, X} from "lucide-react";
+import {ArrowDown, ArrowUp, CreditCard} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {Input} from "@/components/ui/input";
+import {StaffToolbar} from "./StaffToolbar";
 import {Badge} from "@/components/ui/badge";
 import {TabsContent} from "@/components/ui/tabs";
 import {getShiftColor} from "@/lib/shift-colors";
@@ -12,12 +12,8 @@ import {STAFF_ACTIONS, STAFF_STATUS, deskTime, primaryStaffAction, shiftHours, s
 import {choices, deskCompare, deskEntries, displayDay, rotaGroups, type SortKey} from "./staff-list-model";
 
 type Props = {board:StaffBoard; rows:StaffRow[]; open:(row:StaffRow)=>void};
-const field="bg-background border border-input h-9 rounded-md text-xs px-2 min-w-0";
 const statusKeys:StaffStatus[]=["inside","away","expected","out"];
 const sortNames:Record<SortKey,string>={name:"Staff",position:"Position",department:"Department",shift:"Shift",status:"Status",in:"In",out:"Out",action:"Action"};
-function Clear({reset}:{reset:()=>void}){
- return <Button size="sm" variant="ghost" className="px-2 gap-1 text-xs" onClick={reset}><X className="w-3.5 h-3.5"/>Reset filters</Button>;
-}
 function Options({values}:{values:string[]}){
  return <>{values.map(v=><option key={v} value={v}>{v}</option>)}</>;
 }
@@ -50,29 +46,18 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
    (row.person.label+" "+(row.person.position||"")).toLowerCase().includes(term)
  ).map(e=>shift && e.plan?.shift_code!==shift ? {...e,plan:e.plans.find(p=>p.shift_code===shift)} : e);
  const visible=scoped.filter(e=>!status||e.row.status===status).sort(deskCompare(sort));
- const filtered=!!(term||department||shift||status||marks);
- const reset=()=>{setQuery("");setDepartment("");setShift("");setStatus("");setMarks("");};
  return <TabsContent value="desk" className="space-y-2 mt-2">
-  <div className="flex flex-wrap items-center gap-1.5" aria-label="Staff check-in controls">
-   <div className="flex items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-1 sm:min-w-[326px]">
-    <div className="relative flex-1 min-w-0"><Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground"/>
-     <Input aria-label="Search staff" placeholder="Manual check-in" className="pl-9 h-9 text-sm placeholder:text-xs" value={query} onChange={e=>setQuery(e.target.value)}/>
-    </div>
-    <Button className="h-9 px-3 text-xs shrink-0 gap-1.5" onClick={scan}><CreditCard className="w-3.5 h-3.5"/>Scan staff card</Button>
-   </div>
-   <div className="grid grid-cols-2 sm:flex gap-1.5 w-full sm:w-auto">
-    <select aria-label="Department" className={field+" sm:max-w-40"} value={department} onChange={e=>setDepartment(e.target.value)}>
-     <option value="">All departments</option><Options values={choices(entries.map(e=>e.department))}/>
-    </select>
-    <select aria-label="Shift filter" className={field} value={shift} onChange={e=>setShift(e.target.value)}>
+  <StaffToolbar query={query} setQuery={setQuery} department={department} setDepartment={setDepartment}
+   departments={entries.map(e=>e.department)} extraFilters={!!(shift||marks||status)} resetExtra={()=>{setShift("");setMarks("");setStatus("");}}>
+    <select aria-label="Shift filter" value={shift} onChange={e=>setShift(e.target.value)}>
      <option value="">All shifts</option><Options values={choices(board.plans.map(p=>p.shift_code))}/>
     </select>
-    <select aria-label="In / Out" className={field} value={marks} onChange={e=>setMarks(e.target.value)}>
+    <select aria-label="In / Out" value={marks} onChange={e=>setMarks(e.target.value)}>
      <option value="">In / Out</option><option value="in">Has check-in</option><option value="out">Has check-out</option><option value="none">No check-in</option>
     </select>
+    <Button className="sm:order-last sm:ml-auto h-9 px-1 sm:px-3 text-xs gap-1.5" onClick={scan}><CreditCard className="w-3.5 h-3.5"/>Scan staff card</Button>
     {sort.mobile("Sort staff")}
-   </div>
-   <div className="flex flex-wrap items-center gap-0.5 max-sm:[&>button]:px-1 max-sm:[&>button]:text-[11px]" aria-label="Attendance status filters">
+   <div className="col-span-2 flex flex-wrap items-center gap-0.5 max-sm:[&>button]:px-1 max-sm:[&>button]:text-[11px]" aria-label="Attendance status filters">
     {["",...statusKeys].map(k=>{
      const label=k?STAFF_STATUS[k as StaffStatus]:null;
      return <Button key={k} size="sm" aria-pressed={status===k} variant={status===k?"secondary":"ghost"}
@@ -81,8 +66,7 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
      </Button>;
     })}
    </div>
-   {filtered&&<Clear reset={reset}/>}
-  </div>
+  </StaffToolbar>
   <div className="cms-panel overflow-hidden">
    <table className="w-full table-fixed text-sm" aria-label="Staff check-in list">
     <thead className="border-b bg-muted/30 text-xs text-muted-foreground text-left">
@@ -141,33 +125,28 @@ export function RotaList({board,rows,open}:Props){
  const origins=choices(board.plans.map(p=>p.plan_date));
  const day=origins.length>1 && origins.includes(startDate)?startDate:"";
  const term=query.trim().toLowerCase();
- const filtered=term||department||period||day;
+ const staff=new Map(rows.map(row=>[row.person.id,row]));
  const plans=board.plans.filter(p=>
   (!day||p.plan_date===day) && (!department||p.department===department) &&
   (!period||shiftPeriod(p,board.observed_at)===period) &&
-  (p.full_name+" "+p.department+" "+p.shift_code).toLowerCase().includes(term));
- const staff=new Map(rows.map(row=>[row.person.id,row]));
+  (p.full_name+" "+p.department+" "+p.shift_code+" "+(staff.get(p.employee_id)?.person.position||"")).toLowerCase().includes(term));
  return <TabsContent value="rota" className="mt-2 space-y-2">
-  <div aria-label="Rota controls" className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
-   <select aria-label="Rota department" className={field+" sm:max-w-44"} value={department} onChange={e=>setDepartment(e.target.value)}>
-    <option value="">All departments</option><Options values={choices(board.plans.map(p=>p.department))}/>
-   </select>
-   <select aria-label="Group or sort rota" className={field} value={order} onChange={e=>{if(sort.key==="department")sort.reset();setOrder(e.target.value);}}>
+  <StaffToolbar query={query} setQuery={setQuery} department={department} setDepartment={setDepartment}
+   departments={board.plans.map(p=>p.department)} extraFilters={!!(period||day)} resetExtra={()=>{setPeriod("");setStartDate("");}}>
+   <select aria-label="Group or sort rota" value={order} onChange={e=>{if(sort.key==="department")sort.reset();setOrder(e.target.value);}}>
     <option value="az">Department A–Z</option><option value="za">Department Z–A</option>
     <option value="flat">All together</option>
    </select>
-   <select aria-label="Shift period" className={field} value={period} onChange={e=>setPeriod(e.target.value)}>
+   <select aria-label="Shift period" value={period} onChange={e=>setPeriod(e.target.value)}>
     <option value="">All shifts</option><option value="now">Scheduled now</option><option value="upcoming">Next shifts</option>
     <option value="earlier">Earlier</option><option value="unknown">Hours missing</option>
    </select>
    {sort.mobile("Sort rota rows",order==="flat"?undefined:"department")}
-   {origins.length>1&&<select aria-label="Shift start date" className={field} value={day} onChange={e=>setStartDate(e.target.value)}>
+   {origins.length>1&&<select aria-label="Shift start date" value={day} onChange={e=>setStartDate(e.target.value)}>
     <option value="">All start dates</option>{origins.map(d=><option key={d} value={d}>{displayDay(d)}{d===board.date?"":" · overnight"}</option>)}
    </select>}
-   <Input aria-label="Search today's rota" placeholder="Search rota" value={query} onChange={e=>setQuery(e.target.value)} className={"h-9 text-sm sm:w-44 "+(origins.length<=1?"col-span-2":"")}/>
-   {!!filtered&&<Clear reset={()=>{setQuery("");setDepartment("");setPeriod("");setStartDate("");}}/>}
    <span className="hidden sm:block ml-auto text-xs text-muted-foreground" role="status">{plans.length} {plans.length===1?"shift":"shifts"}</span>
-  </div>
+  </StaffToolbar>
   <div className="cms-panel overflow-hidden">
    <table className="w-full text-sm text-left table-fixed" aria-label="Today's staff rota">
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b">

@@ -1,13 +1,12 @@
 import {useState} from "react";
-import {Input} from "@/components/ui/input";
+import {StaffToolbar} from "./StaffToolbar";
 import {Button} from "@/components/ui/button";
 import {StaffPhoto} from "./StaffPhoto";
 import {personName,staffDepartment,type StaffPerson} from "./staff-desk";
-import {byText,choices} from "./staff-list-model";
+import {byText} from "./staff-list-model";
 import {useTableOrder} from "./useTableOrder";
 
 const labels={name:"Employee",number:"Employee No.",department:"Department",status:"Card status",position:"Position",action:"Action"};
-const selectStyle="min-w-0 rounded-md border bg-background h-9 px-2 text-xs";
 
 // Only a dedicated display number may be shown. The current desk provides none.
 function publicNumber(p:StaffPerson) {
@@ -23,25 +22,21 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
  const hasNumbers=rows.some(r=>r.number);
  const sort=useTableOrder<keyof typeof labels>(labels,"name");
  const visible=rows.filter(r=>(!dept||dept===r.department)&&(!status||status===r.status)
-  &&[r.name,r.number,r.department].some(s=>s.toLowerCase().includes(term)))
+  &&[r.name,r.number,r.department,r.position].some(s=>s.toLowerCase().includes(term)))
   .sort((a,b)=>{
    const x=a[sort.key],y=b[sort.key];
    if(Boolean(x)!==Boolean(y))return !x?1:-1;
    return byText(x,y)*(sort.reverse?-1:1)||byText(a.name,b.name)||byText(a.person.id,b.person.id);
   });
  return <div className="space-y-2">
-  <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
-   <Input className="min-w-0 h-9 sm:max-w-sm" aria-label="Find employee for staff card" placeholder={hasNumbers?"Name or number":"Find employee"} value={query} onChange={e=>setQuery(e.target.value)}/>
-   {sort.mobile("Sort staff cards",hasNumbers?undefined:"number")}
-   <select aria-label="Card department" className={selectStyle} value={dept} onChange={e=>setDept(e.target.value)}>
-    <option value="">All departments</option>{choices(rows.map(r=>r.department)).map(d=><option key={d}>{d}</option>)}
-   </select>
-   <select aria-label="Card status" className={selectStyle} value={status} onChange={e=>setStatus(e.target.value)}>
+  <StaffToolbar query={query} setQuery={setQuery} department={dept} setDepartment={setDept}
+   departments={rows.map(r=>r.department)} extraFilters={!!status} resetExtra={()=>setStatus("")}>
+   <select aria-label="Card status" value={status} onChange={e=>setStatus(e.target.value)}>
     <option value="">All card statuses</option><option>Registered</option><option>Not registered</option>
    </select>
-   {(query||dept||status)&&<Button variant="ghost" size="sm" onClick={()=>{setQuery("");setDept("");setStatus("");}}>Reset filters</Button>}
-   <span role="status" className="ml-auto self-center text-xs text-muted-foreground">{visible.length} of {rows.length}</span>
-  </div>
+   {sort.mobile("Sort staff cards",hasNumbers?undefined:"number")}
+   <span role="status" className="hidden sm:block ml-auto self-center text-xs text-muted-foreground">{visible.length} of {rows.length}</span>
+  </StaffToolbar>
   <div className="cms-panel">
    <table aria-label="Staff cards" className="w-full table-fixed text-sm text-left">
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b"><tr>
