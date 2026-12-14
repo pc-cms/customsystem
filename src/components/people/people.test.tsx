@@ -121,7 +121,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   await screen.findByText("15 Dec 2026 · 00:00 EAT");
   const table=screen.getByRole("table",{name:"Today's staff rota"});
   expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
-  expect(table).toHaveTextContent("From 14 Dec 2026");
+  expect(table).toHaveTextContent("Yesterday");
   fireEvent.change(screen.getByLabelText("Group or sort rota"),{target:{value:"za"}});
   expect(table.querySelector("tbody tr")).toHaveTextContent("Security");
   const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
@@ -132,6 +132,77 @@ describe("guest-style staff check-in through real Reception",()=>{
   fireEvent.click(screen.getByText("Reset filters"));
   expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
   expect(screen.queryByText("Reset filters")).toBeNull();
+ });
+ it("displays short EAT marks with exact labels, including the previous year and an open shift",async()=>{
+  board.date="2027-01-01";board.observed_at="2027-01-01T04:00:00Z";
+  board.presence[0].effective_opened_at="2026-12-31T20:59:00Z";
+  board.presence[0].review_required=true;
+  board.attendance![0].check_in_at="2026-12-30T08:45:00Z";
+  board.attendance![0].check_out_at="2026-12-31T21:00:00Z";
+  mount(Reception,"/reception?tab=staff");
+  const list=await screen.findByRole("table",{name:"Staff check-in list"});
+  expect(list.querySelector('time[title="31 Dec 2026 · 23:59 EAT"]')?.textContent).toBe("23:59 · Yesterday");
+  expect(list.querySelector('time[title="1 Jan 2027 · 00:00 EAT"]')?.textContent).toBe("00:00");
+  expect(list.querySelector('time[title="30 Dec 2026 · 11:45 EAT"]')?.textContent).toBe("11:45 · 30 Dec");
+  expect(list).toHaveTextContent("Check open shift");
+ });
+ it("sorts actual rota rows both ways within department, with filtered overnight hours",async()=>{
+  board.date="2026-12-15";board.observed_at="2026-12-14T21:30:00Z";
+  board.plans=board.plans.map((p,i)=>({...p,department:i===0?"Pit":"Floor",
+   plan_date:i===2?"2026-12-14":board.date,starts_at:i===2?"2026-12-14T23:30:00+03:00":"2026-12-15T00:10:00+03:00",
+   ends_at:"2026-12-15T05:00:00+03:00"}));
+  mount(Reception,"/reception?tab=staff");
+  fireEvent.mouseDown(await screen.findByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});
+  const table=await screen.findByRole("table",{name:"Today's staff rota"});
+  const first=()=>table.querySelector("tbody tr");
+  const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+  const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  expect(first()).toHaveTextContent("23:30 – 05:00 +1");
+  select("Group or sort rota","za");expect(first()).toHaveTextContent("Pit");
+  select("Rota department","Floor");select("Shift period","now");select("Search today's rota","synthetic");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  for(const name of ["Planned hours","Staff","Shift","Current staff status"]){
+   if(name!=="Planned hours")click(name);
+   expect(screen.getByRole("columnheader",{name})).toHaveAttribute("aria-sort","ascending");
+   expect(first()).toHaveTextContent("Synthetic Inside Staff");
+   click(name);
+   expect(first()).toHaveTextContent("Synthetic Left Staff");
+   expect(screen.getByRole("columnheader",{name})).toHaveAttribute("aria-sort","descending");
+  }
+  select("Sort rota rows","start");expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  select("Sort rota rows","start-desc");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  fireEvent.click(screen.getByText("Reset filters"));
+  expect(first()).toHaveTextContent("Pit");
+ });
+ it("shows all card rows and sorts safe numbers naturally, with blanks last in both directions",async()=>{
+  m.roles=["manager"];
+  const staff=Array.from({length:35},(_,i)=>({id:"internal-"+i,label:"Sample "+i+" · "+(i===0?"Pit":"Floor"),
+    employee_no:i===1?"A10":i===2?"A2":i===3?"567890ab-1234-4321-9012-0123456789ab":null,has_card:i===1}));
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_context"
+   ?{actor_id:"operator",can_review:true,employees:staff,sessions:[],events:[],proposals:[]}:base(n,a));
+  mount(Reception,"/reception?tab=staff");
+  fireEvent.mouseDown(await screen.findByRole("tab",{name:"Staff cards"}),{button:0,ctrlKey:false});
+  const table=await screen.findByRole("table",{name:"Staff cards"});
+  const first=()=>table.querySelector("tbody tr");
+  const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name,{selector:"select,input"}),{target:{value}});
+  const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(35);
+  expect(table).not.toHaveTextContent("internal-");
+  expect(table).not.toHaveTextContent("567890ab");
+  expect(first()).toHaveTextContent("Sample 0");
+  click("Employee");expect(first()).toHaveTextContent("Sample 34");
+  click("Employee No.");expect(first()).toHaveTextContent("A2");
+  click("Employee No.");expect(first()).toHaveTextContent("A10");
+  click("Department");expect(first()).toHaveTextContent("Floor");
+  click("Department");expect(first()).toHaveTextContent("Pit");
+  click("Card status");expect(first()).toHaveTextContent("Not registered");
+  click("Card status");expect(first()).toHaveTextContent("A10");
+  select("Card department","Floor");select("Card status","Registered");select("Find employee for staff card","a10");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(first()).toHaveTextContent("Replace");
+  expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_card_manage_v2")).toBe(false);
  });
  it("shows a photo/name/status list with departments and actual In/Out times",async()=>{
   mount(Reception,"/reception?tab=staff");const table=await screen.findByRole("table",{name:"Staff check-in list"});expect(table.querySelectorAll("tbody tr")).toHaveLength(3);

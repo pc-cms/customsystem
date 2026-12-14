@@ -2,7 +2,7 @@ export type StaffAction = "start" | "temporary_exit" | "return" | "end";
 export const STAFF_ACTIONS: Record<StaffAction,string> = {start:"Check-in",temporary_exit:"Temporary exit",return:"Return",end:"Check-out"};
 export type StaffPlan = {plan_key:string;employee_id:string;full_name:string;department:string;plan_date:string;shift_code:string;starts_at:string|null;ends_at:string|null};
 export type StaffPresence = {session_id:string;employee_id:string;full_name:string;department:string;state:"inside"|"away";effective_opened_at?:string|null;effective_last_event_at:string|null;last_recorded_at:string;has_unknown_times:boolean;review_required:boolean;planned:boolean};
-export type StaffPerson = {id:string;label:string;full_name?:string;department?:string;position?:string;photo_url?:string|null;has_card?:boolean;active?:boolean};
+export type StaffPerson = {id:string;label:string;employee_no?:string|null;full_name?:string;department?:string;position?:string;photo_url?:string|null;has_card?:boolean;active?:boolean};
 export type StaffEvent = {kind:StaffAction;occurred_at:string|null;recorded_at:string;method:string;corrected:boolean};
 export type StaffSession = {session_id:string;plan_key?:string|null;employee_id:string;state:string;recorded_opened_at:string;check_in_at:string|null;check_out_at:string|null;last_event_at:string|null;last_recorded_at:string;has_unknown_times:boolean;planned:boolean;events:StaffEvent[]};
 export type StaffBoard = {date:string;observed_at:string;plans:StaffPlan[];presence:StaffPresence[];desk_version?:number;people?:StaffPerson[];attendance?:StaffSession[]};
@@ -57,14 +57,28 @@ export function shiftPeriod(p:StaffPlan,now:string):"now"|"upcoming"|"earlier"|"
 export const primaryStaffAction=(state?:string):StaffAction=>state==="away"?"return":state==="inside"?"end":"start";
 export function staffActions(state?:string):StaffAction[] {return state==="inside"?["temporary_exit","end"]:state==="away"?["return","end"]:["start"];}
 export function staffClock(s:string|null|undefined):string {return s?new Date(s).toLocaleTimeString("en-GB",{timeZone:"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"}):"Unknown";}
-export function shiftHours(p:StaffPlan):string {
+const eatZone="Africa/Dar_es_Salaam";
+const localDate=new Intl.DateTimeFormat("sv-SE",{timeZone:eatZone,year:"numeric",month:"2-digit",day:"2-digit"});
+const shortDate=new Intl.DateTimeFormat("en-GB",{timeZone:eatZone,day:"numeric",month:"short"});
+const fullDate=new Intl.DateTimeFormat("en-GB",{timeZone:eatZone,day:"numeric",month:"short",year:"numeric"});
+export function dayLabel(day:string,today:string) {
+ if(day===today)return "";
+ // Compare calendar dates from the server, irrespective of the operator's browser zone.
+ if(Date.parse(today)-Date.parse(day)===86400000)return "Yesterday";
+ return shortDate.format(new Date(day+"T12:00:00+03:00"));
+}
+export function fullTime(s:string|null|undefined) {
+ return s?fullDate.format(new Date(s))+" · "+staffClock(s)+" EAT":undefined;
+}
+export function shiftHours(p:StaffPlan,compact=false):string {
  if(!p.starts_at||!p.ends_at)return "Hours not configured";
- const day=(s:string)=>new Date(s).toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
- return staffClock(p.starts_at)+" – "+staffClock(p.ends_at)+(day(p.starts_at)!==day(p.ends_at)?" (+1 day)":"");
+ const overnight=localDate.format(new Date(p.starts_at))!==localDate.format(new Date(p.ends_at));
+ return staffClock(p.starts_at)+" – "+staffClock(p.ends_at)+(overnight?(compact?" +1":" (+1 day)"):"");
 }
 export function staffTime(s:string|null|undefined,date:string):string {
- if(!s)return "Unknown";const d=new Date(s).toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
- return staffClock(s)+(d!==date?" · "+d:"");
+ if(!s)return "Unknown";
+ const label=dayLabel(localDate.format(new Date(s)),date);
+ return staffClock(s)+(label?" · "+label:"");
 }
 export const personName=(label:string)=>label.split(" · ")[0];
 export const staffDepartment=(person:StaffPerson)=>person.department||person.label.split(" · ").slice(1).join(" · ");
