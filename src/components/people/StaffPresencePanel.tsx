@@ -13,16 +13,16 @@ import {StaffCardPanel} from "./StaffCardPanel";
 import {StaffCorrectionPanel} from "./StaffCorrectionPanel";
 import {StaffCardScan,StaffCheckInProfile} from "./StaffActionDialogs";
 import {StaffPhoto} from "./StaffPhoto";
-import {STAFF_ACTIONS,STAFF_STATUS,shiftPeriod,shiftHours,personName,staffDepartment,staffDeskDevice,staffRows,staffTime,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffProposal,type StaffStatus} from "./staff-desk";
+import {STAFF_ACTIONS,STAFF_STATUS,shiftPeriod,shiftHours,personName,staffDepartment,staffDeskDevice,staffRows,deskTime,staffTime,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffProposal,type StaffStatus} from "./staff-desk";
 
 export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;standalone?:boolean}){
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
- const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[query,setQuery]=useState(""),[department,setDepartment]=useState("all"),[tab,setTab]=useState("desk"),[rota,setRota]=useState("all"),[scope,setScope]=useState("today"),[status,setStatus]=useState("all"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
+ const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[query,setQuery]=useState(""),[department,setDepartment]=useState("all"),[tab,setTab]=useState("desk"),[rota,setRota]=useState("all"),[status,setStatus]=useState("all"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
  const serial=useRef(0),live=useRef(true);
  useEffect(()=>{setStation(staffDeskDevice(casinoId));},[casinoId]);
  async function refresh(wasSaved=false){
   const ticket=++serial.current;
-  try{const[b,c]=await Promise.all([peopleRpc<StaffBoard>("cms_staff_checkin_desk",{p_casino:casinoId}),peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:null})]);
+  try{const[b,c]=await Promise.all([peopleRpc<StaffBoard>("cms_staff_actual_desk",{p_casino:casinoId}),peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:null})]);
    if(b.desk_version!==2||!b.people||!b.attendance)throw Error("The staff check-in update is being installed. Reload when the update is available.");
    if(live.current&&ticket===serial.current){setBoard(b);setContext(c);setError("");return b;}
   }catch(e){if(live.current&&ticket===serial.current){setBoard(null);setContext(null);setError(wasSaved?"Action recorded; staff list could not be refreshed. Reload before recording another action.":(e as Error).message);}}
@@ -35,8 +35,9 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
  async function saved(action?:StaffAction,recordedAt?:string){setSelected(null);setNotice(action&&recordedAt?STAFF_ACTIONS[action]+" recorded · "+eat(recordedAt):"Staff attendance updated.");await refresh(true);}
  const rows=board&&context?staffRows(board,context.employees):[],selectedRow=selected?rows.find(r=>r.person.id===selected.id):undefined;
  const term=query.trim().toLocaleLowerCase(),departments=[...new Set(rows.map(r=>staffDepartment(r.person)))].filter(Boolean).sort();
- const scoped=rows.filter(r=>(scope==="all"||r.plans.length>0||r.sessions.length>0||r.presence)&&(department==="all"||staffDepartment(r.person)===department)&&(r.person.label+" "+(r.person.position||"")).toLocaleLowerCase().includes(term));
- const visible=scoped.filter(r=>status==="all"||r.status===status);
+ const scoped=rows.filter(r=>(term||r.plans.length>0||r.sessions.length>0||r.presence)&&(department==="all"||staffDepartment(r.person)===department)&&(r.person.label+" "+(r.person.position||"")).toLocaleLowerCase().includes(term));
+ const matches=(r:StaffRow,k:string)=>k==="all"||r.status===k||(k==="expected"&&r.status==="out"&&r.plans.length>0&&!!r.latest?.plan_key);
+ const visible=scoped.filter(r=>matches(r,status));
  const plans=board?.plans.filter(p=>(p.full_name+" "+p.department+" "+p.shift_code).toLocaleLowerCase().includes(term)&&(department==="all"||p.department===department)&&(rota==="all"||shiftPeriod(p,board.observed_at)===rota)).sort((a,b)=>a.department.localeCompare(b.department)||(a.starts_at||"").localeCompare(b.starts_at||"")||a.full_name.localeCompare(b.full_name))||[];
  const pending=context?.proposals.filter(p=>!p.review)||[];
  function open(row:StaffRow,action?:StaffAction,cardEntry?:string){setSelected({id:row.person.id,action:action||primaryStaffAction(row.presence?.state),cardEntry});setNotice("");}
@@ -48,7 +49,7 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
   <Tabs value={tab} onValueChange={v=>{setTab(v);setSelected(null);}}>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2">
     <Heading className="text-lg font-semibold tracking-tight shrink-0">Staff check-in</Heading>
-    <TabsList className="grid grid-cols-2 sm:flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Check-in / out</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
+    <TabsList className="flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Today</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
     <div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-[11px] text-muted-foreground tabular-nums" title={"Updated "+eat(board.observed_at)}>EAT {staffTime(board.observed_at,board.date)}</time>}<Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw className="w-3.5 h-3.5"/></Button></div>
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
@@ -56,13 +57,46 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
     <TabsContent value="desk" className="space-y-2 mt-2">
      <>
       <div className="flex flex-wrap items-center gap-2" aria-label="Staff check-in controls">
-       <div className="flex items-center gap-2 min-w-[280px] flex-1 sm:flex-none sm:w-[370px]"><div className="relative flex-1 min-w-0"><Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground"/><Input aria-label="Search staff" placeholder="Search staff..." className="pl-9 h-9 text-sm" value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value.trim())setScope("all");}}/></div><Button variant="outline" className="h-9 px-3 text-xs shrink-0" onClick={()=>setScan(true)}><CreditCard className="w-3.5 h-3.5 mr-1.5"/>Scan staff card</Button></div>
+       <div className="flex items-center gap-2 min-w-0 w-full basis-full flex-1 sm:flex-none sm:basis-auto sm:w-[420px]"><div className="relative flex-1 min-w-0"><Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground"/><Input aria-label="Search staff" placeholder="Manual check-in" className="pl-9 h-9 text-sm placeholder:text-xs" value={query} onChange={e=>{setQuery(e.target.value);setStatus("all");}}/></div><Button className="h-9 px-3 text-xs shrink-0" onClick={()=>setScan(true)}><CreditCard className="w-3.5 h-3.5 mr-1.5"/>Scan staff card</Button></div>
        {deptSelect}<select id="staff-department" className="border rounded-md bg-background h-9 px-2 text-xs max-w-[180px]" value={department} onChange={e=>setDepartment(e.target.value)}><option value="all">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select>
-       <select aria-label="Staff list scope" title="Today's roster or recorded attendance; choose All staff for an unplanned arrival" className="border rounded-md bg-background h-9 px-2 text-xs" value={scope} onChange={e=>setScope(e.target.value)}><option value="today">Today's staff</option><option value="all">All staff</option></select>
-       <div className="flex items-center gap-0.5 flex-wrap" aria-label="Attendance status filters"><Button size="sm" className="h-8 px-2 text-xs" variant={status==="all"?"secondary":"ghost"} onClick={()=>setStatus("all")}>All <span className="ml-1 tabular-nums text-muted-foreground">{scoped.length}</span></Button>{(["inside","away","out","expected"] as StaffStatus[]).map(k=><Button key={k} size="sm" variant={status===k?"secondary":"ghost"} className={"h-8 px-2 text-xs "+(status===k?STAFF_STATUS[k].className:"")} onClick={()=>setStatus(k)}>{STAFF_STATUS[k].label} <span className="ml-1 tabular-nums text-muted-foreground">{scoped.filter(r=>r.status===k).length}</span></Button>)}</div>
+       <div className="flex items-center gap-0.5 flex-wrap max-sm:[&>button]:px-1 max-sm:[&>button]:text-[11px] max-sm:[&>button]:gap-0" aria-label="Attendance status filters"><Button size="sm" className="h-8 px-2 text-xs" aria-pressed={status==="all"} variant={status==="all"?"secondary":"ghost"} onClick={()=>setStatus("all")}>All <span className="ml-1 tabular-nums text-muted-foreground">{scoped.length}</span></Button>{(["inside","away","expected","out"] as StaffStatus[]).map(k=><Button key={k} size="sm" aria-pressed={status===k} variant={status===k?"secondary":"ghost"} className={"h-8 px-2 text-xs "+(status===k?STAFF_STATUS[k].className:"")} onClick={()=>setStatus(k)}>{STAFF_STATUS[k].label} <span className="ml-1 tabular-nums text-muted-foreground">{scoped.filter(r=>matches(r,k)).length}</span></Button>)}</div>
       </div>
-      <div className="cms-panel overflow-x-auto"><table className="w-full text-sm" aria-label="Staff check-in list"><thead className="bg-muted/30 border-b border-border text-xs text-muted-foreground"><tr><th className="px-2 sm:px-3 py-2 text-left">Staff</th><th className="px-2 sm:px-3 py-2 text-left hidden md:table-cell">Department</th><th className="px-2 sm:px-3 py-2 text-left hidden lg:table-cell">Shift</th><th className="px-2 sm:px-3 py-2 text-left">In / Out</th><th className="px-2 sm:px-3 py-2 text-left hidden sm:table-cell">Status</th><th className="px-2 sm:px-3 py-2 text-right">Action</th></tr></thead><tbody className="divide-y divide-border">{visible.map(row=>{const name=personName(row.person.label),label=STAFF_STATUS[row.status];return <tr key={row.person.id} className="hover:bg-muted/30"><td className="px-2 sm:px-3 py-2"><button aria-label={"Open profile for "+name} className="flex gap-2 sm:gap-3 items-center w-full text-left min-w-0" onClick={()=>open(row)}><StaffPhoto person={row.person}/><span className="min-w-0"><span className="font-medium block max-w-[100px] break-words leading-tight sm:truncate sm:max-w-[240px] xl:max-w-none">{name}</span><span className="text-xs text-muted-foreground block">{row.person.position||staffDepartment(row.person)}</span><span className="sm:hidden"><Badge className={label.className+" text-[9px] px-1 py-0 mt-1"}>{label.label}</Badge></span></span></button></td><td className="px-2 sm:px-3 py-2 hidden md:table-cell"><Badge variant="outline">{staffDepartment(row.person)}</Badge></td><td className="px-2 sm:px-3 py-2 hidden lg:table-cell"><div className="flex flex-wrap gap-1">{row.plans.map(p=><Badge key={p.plan_key} className={getShiftColor(p.shift_code)} title={shiftHours(p)}>{p.shift_code}</Badge>)}</div></td><td className="px-2 sm:px-3 py-2 font-mono text-xs tabular-nums"><div><span className="text-emerald-600 dark:text-emerald-400 mr-2">In</span>{row.latest?staffTime(row.latest.check_in_at,board.date):"—"}</div><div className="mt-1"><span className="text-muted-foreground mr-2">Out</span>{row.latest?.state==="ended"?staffTime(row.latest.check_out_at,board.date):"—"}</div></td><td className="px-2 sm:px-3 py-2 hidden sm:table-cell"><Badge className={label.className}>{label.label}</Badge>{row.presence?.state==="away"&&<p className="text-[10px] text-muted-foreground mt-1">Since {staffTime(row.presence.effective_last_event_at,board.date)}</p>}</td><td className="px-2 sm:px-3 py-2 text-right"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 whitespace-nowrap" disabled={row.person.active===false} aria-label={STAFF_ACTIONS[primaryStaffAction(row.presence?.state)]+" "+name} onClick={()=>open(row,primaryStaffAction(row.presence?.state))}>{row.presence?.state==="inside"?<LogOut className="w-3.5 h-3.5 sm:mr-1"/>:<LogIn className="w-3.5 h-3.5 sm:mr-1"/>}<span className="hidden sm:inline">{STAFF_ACTIONS[primaryStaffAction(row.presence?.state)]}</span></Button></td></tr>;})}</tbody></table>{!visible.length&&<p className="p-8 text-center text-sm text-muted-foreground">No staff in this view. Search a name or choose All staff for an unplanned arrival.</p>}</div>
-      <p className="text-[11px] text-muted-foreground">Expected = scheduled · IN / OUT = recorded attendance</p>
+      <div className="cms-panel overflow-hidden">
+       <table className="w-full table-fixed text-sm" aria-label="Staff check-in list">
+        <thead className="border-b bg-muted/30 text-xs text-muted-foreground text-left">
+         <tr><th className="p-2 sm:px-4">Staff</th><th className="hidden sm:table-cell w-[20%]">Department</th>
+          <th className="w-[32%] sm:w-[34%]">Status · EAT</th><th className="text-right pr-2 sm:pr-4 w-[85px] sm:w-36">Action</th></tr>
+        </thead>
+        <tbody className="divide-y divide-border">{visible.map(row=>{
+         const next=status==="expected"&&row.status==="out";
+         const name=personName(row.person.label),label=STAFF_STATUS[next?"expected":row.status],action=primaryStaffAction(row.presence?.state);
+         return <tr key={row.person.id} className="hover:bg-muted/30">
+          <td className="px-2 sm:px-4 py-1.5">
+           <button aria-label={"Open profile for "+name} className="flex gap-2 items-center w-full text-left" onClick={()=>open(row)}>
+            <span className="hidden min-[380px]:inline-flex shrink-0"><StaffPhoto person={row.person}/></span>
+            <span className="min-w-0 break-words leading-tight font-medium">{name}
+             <span className="block sm:hidden text-xs font-normal text-muted-foreground">{staffDepartment(row.person)}</span>
+            </span>
+           </button>
+          </td>
+          <td className="hidden sm:table-cell text-muted-foreground">{staffDepartment(row.person)}</td>
+          <td className="py-1">
+           <div className="flex flex-col items-start sm:flex-row sm:items-center gap-0.5 sm:gap-3">
+            <Badge className={label.className+" text-[10px] px-1.5 sm:min-w-20 justify-center"}>{label.label}</Badge>
+            <span className="tabular-nums text-xs sm:text-sm">{next?"Planned "+staffTime(row.plans[0].starts_at,board.date):deskTime(row,board.date)}</span>
+           </div>
+           {row.presence?.review_required&&<span className="text-amber-600 text-xs">Check open shift</span>}
+           {!next&&row.status==="out"&&row.latest?.plan_key&&row.plans.length>0&&<span className="text-xs text-muted-foreground">Next planned {staffTime(row.plans[0].starts_at,board.date)}</span>}
+          </td>
+          <td className="text-right pr-2 sm:pr-4"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 px-2 sm:px-3 text-xs"
+            disabled={row.person.active===false} aria-label={STAFF_ACTIONS[action]+" "+name} onClick={()=>open(row,action)}>
+            {row.status==="inside"?<LogOut className="hidden sm:block w-3.5 h-3.5"/>:<LogIn className="hidden sm:block w-3.5 h-3.5"/>}
+            {STAFF_ACTIONS[action]}</Button></td>
+         </tr>;
+        })}</tbody>
+       </table>
+       {!visible.length&&<p className="p-6 text-center text-sm text-muted-foreground">No matches. Search by name for an unscheduled check-in.</p>}
+      </div>
      </>
     </TabsContent>
     <TabsContent value="rota" className="space-y-2 mt-2">

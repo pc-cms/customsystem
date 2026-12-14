@@ -1,3 +1,4 @@
+import { TerminalLink } from "@/components/staff-master/TerminalLink";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { useMemo, useRef, useState, useCallback } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -429,6 +430,8 @@ const StaffMaster = () => {
       <PageHeader icon={UserCheck} title="Staff Master" subtitle="Universal directory of all casino personnel">
         {canEdit && (
           <>
+            {import.meta.env.VITE_HIKVISION_STAGING==="true" && activeCasinoId && roles.some(r=>["hr","manager","super_admin"].includes(r)) &&
+              <TerminalLink key={activeCasinoId} casinoId={activeCasinoId} employees={employees} />}
             <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={handlePickFile} />
             <Button size="sm" onClick={focusNewEmployeeRow}>
               <Plus className="w-4 h-4 mr-1" /> Add Employee

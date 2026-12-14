@@ -1,10 +1,12 @@
+import {ActualAttendance} from "@/components/people/ActualAttendance";
+import {peopleRpc,PEOPLE_BUILD_ENABLED} from "@/components/people/people-api";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 /**
  * Monthly Attendance — single big grid (employees × days of month).
  * Cells show hours (number) or code (A=absent). Holiday columns highlighted
  * with their pay multiplier. Right-side columns aggregate totals.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -36,12 +38,30 @@ const fmtNum = (n: number) =>
 const firstName = (full: string | null | undefined) =>
   (full ?? "").trim().split(/\s+/)[0] || (full ?? "");
 
-const today = () => new Date();
+const today = () => {
+  const day = new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Dar_es_Salaam"});
+  return new Date(day+"T12:00:00");
+};
 const monthFirst = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 
 const AttendanceMonthly = () => {
   const { roles } = useAuth();
-  const { activeCasino } = useCasino();
+  const { activeCasino,activeCasinoId } = useCasino();
+  const checkAccess = PEOPLE_BUILD_ENABLED && roles.some(r=>["manager","hr","super_admin"].includes(r));
+  const [capability,setCapability] = useState<{location:string;enabled:boolean}|null>(null);
+  useEffect(()=>{
+    let live=true;
+    setCapability(null);
+    if(checkAccess && activeCasinoId){
+      const update=(enabled:boolean)=>{if(live)setCapability({location:activeCasinoId,enabled});};
+      peopleRpc<{presence:boolean;staff_actual?:boolean}>("cms_people_capabilities",{p_casino:activeCasinoId})
+        .then(c=>update(c?.presence===true && c.staff_actual===true)).catch(()=>update(false));
+    }
+    return ()=>{live=false;};
+  },[activeCasinoId,checkAccess]);
+  const canSeeActual = checkAccess && capability?.location===activeCasinoId && capability?.enabled;
+  const [showActual,setShowActual] = useState(true);
+  const actual = canSeeActual && showActual;
   const canEdit = useModuleWrite("staff_master");
 
   const [cursor, setCursor] = useState<Date>(() => {
@@ -161,12 +181,14 @@ const AttendanceMonthly = () => {
     );
   };
 
+  if(checkAccess && activeCasinoId && capability?.location!==activeCasinoId)
+    return <PageShell><p role="status">Loading attendance…</p></PageShell>;
   return (
     <PageShell>
       <PageHeader
         icon={CalendarDays}
         title="Monthly Attendance"
-        subtitle="All employees × days of month — hours, holidays, totals"
+        subtitle={actual?"Check-in to check-out · EAT":"Recorded hours, codes, holidays and adjustments"}
       >
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>
@@ -177,6 +199,11 @@ const AttendanceMonthly = () => {
             <ChevronRight className="w-4 h-4" />
           </Button>
         </div>
+        {canSeeActual && <div className="inline-flex gap-1">
+          <Button size="sm" aria-pressed={actual} variant={actual?"default":"outline"} onClick={()=>setShowActual(true)}>Actual shifts</Button>
+          <Button size="sm" aria-pressed={!actual} variant={actual?"outline":"default"} onClick={()=>setShowActual(false)}>Timesheet</Button>
+        </div>}
+        {!actual && <>
         <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={employees.length === 0}>
           <Download className="w-4 h-4 mr-1" /> Export to Excel
         </Button>
@@ -204,6 +231,7 @@ const AttendanceMonthly = () => {
             <Sparkles className="w-4 h-4 mr-1" /> Mark Holiday
           </Button>
         )}
+        </>}
       </PageHeader>
 
       <PageSection card={false}>
@@ -224,7 +252,7 @@ const AttendanceMonthly = () => {
             })}
           </div>
         )}
-        {isLoading ? (
+        {actual ? (activeCasinoId && <ActualAttendance key={activeCasinoId+monthStr} casinoId={activeCasinoId} month={monthStr} allowed={unitFilter==="all"?null:new Set(employees.map(e=>e.meta.employee_id))} />) : isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : employees.length === 0 ? (
           <div className="text-sm text-muted-foreground p-4">No employees — open Staff Master and click Reimport.</div>

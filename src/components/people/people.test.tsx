@@ -42,8 +42,8 @@ async function scan(){fireEvent.click(await screen.findByRole("button",{name:"Sc
 beforeEach(()=>{
  localStorage.clear();sessionStorage.clear();m.enabled=true;m.roles=["reception"];m.rpc.mockReset();m.guestWrites.mockReset();m.photos.mockReset();m.boardCalls=0;board=fixture();const requests=new Map<string,unknown>();
  m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>={})=>{
-  if(name==="cms_people_capabilities")return{presence:true,intake:true,cases:true};
-  if(name==="cms_staff_checkin_desk"){m.boardCalls++;return structuredClone(board);}
+  if(name==="cms_people_capabilities")return{presence:true,staff_actual:true,intake:true,cases:true};
+  if(name==="cms_staff_actual_desk"){m.boardCalls++;return structuredClone(board);}
   if(name==="cms_staff_correction_context")return {actor_id:"operator",can_review:m.roles.includes("manager"),employees,sessions:[],events:[],proposals:[]};
   if(name==="cms_staff_card_lookup")return {found:true,active:true,employee:person,plans:board.plans.filter(p=>p.employee_id===person.id),presence:board.presence.find(p=>p.employee_id===person.id)||null,observed_at:board.observed_at};
   if(name==="cms_staff_manual_record"||name==="cms_staff_presence_record"){
@@ -64,6 +64,18 @@ beforeEach(()=>{
 afterEach(cleanup);
 describe("guest-style staff check-in through real Reception",()=>{
  it("keeps guest check-in as default and makes no staff requests",()=>{mount(Reception,"/reception?tab=checkin");expect(screen.getByPlaceholderText("Search player or scan RFID...")).toBeInTheDocument();expect(m.rpc).not.toHaveBeenCalled();});
+ it("keeps the original check-in path until a site is enabled",async()=>{
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>{
+   if(n==="cms_people_capabilities")return {presence:true};
+   if(n==="cms_staff_checkin_desk")return structuredClone(board);
+   return base(n,a);
+  });
+  mount(Reception,"/reception?tab=staff");
+  expect(await screen.findByLabelText("Staff list scope")).toBeTruthy();
+  expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_actual_desk")).toBe(false);
+  expect(screen.getByRole("button",{name:"Scan staff card"})).toBeTruthy();
+ });
  it("hides Staff when its build flag is off",()=>{m.enabled=false;mount(Reception,"/reception?tab=checkin");expect(screen.queryByRole("tab",{name:"Staff"})).toBeNull();expect(m.rpc).not.toHaveBeenCalled();});
  it("shows a photo/name/status list with departments and actual In/Out times",async()=>{
   mount(Reception,"/reception?tab=staff");const table=await screen.findByRole("table",{name:"Staff check-in list"});expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
@@ -83,6 +95,28 @@ describe("guest-style staff check-in through real Reception",()=>{
  it("rejects another employee's card in the selected profile",async()=>{
   const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_card_lookup"?{found:true,active:true,employee:employees[2]}:base(n,a));mount(Reception,"/reception?tab=staff");await openManual();fireEvent.click(screen.getByRole("button",{name:"Use staff card"}));const input=screen.getByLabelText("Confirm with staff card");fireEvent.change(input,{target:{value:"OTHER-STAFF-CARD"}});fireEvent.submit(input.closest("form")!);expect(await screen.findByRole("alert")).toHaveTextContent("different staff member");expect(screen.getByRole("button",{name:"Confirm Check-in"})).toBeDisabled();expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_presence_record")).toBe(false);
  });
+ it("prioritizes actual presence, separates planned time and shows automatic sources without a punch button",async()=>{
+  const current=board.attendance!.find(s=>s.employee_id==="inside")!;
+  current.events[0].method="hikvision";
+  mount(Reception,"/reception?tab=staff");
+  const list=await screen.findByRole("table",{name:"Staff check-in list"});
+  expect(list.querySelector("tbody tr")).toHaveTextContent("Synthetic Inside Staff");
+  expect(list.querySelector("tbody tr")).toHaveTextContent("Since ");
+  expect(screen.getByRole("button",{name:"Check-in Synthetic Employee"}).closest("tr")).toHaveTextContent("Planned ");
+  fireEvent.click(screen.getByRole("button",{name:"Open profile for Synthetic Inside Staff"}));
+  expect(await screen.findByText(/Last source · Hikvision terminal/)).toBeTruthy();
+  expect(screen.queryByRole("button",{name:/Hikvision/})).toBeNull();
+ });
+ it("keeps checkout visible and selects the second rota slot for a later check-in",async()=>{
+  const earlier=board.plans.find(p=>p.employee_id==="left")!;
+  board.attendance!.find(s=>s.employee_id==="left")!.plan_key=earlier.plan_key;
+  board.plans.push({...earlier,plan_key:"staff:second",starts_at:stamp(1),ends_at:stamp(3)});
+  mount(Reception,"/reception?tab=staff");
+  const button=await screen.findByRole("button",{name:"Check-in Synthetic Left Staff"});
+  expect(button.closest("tr")).toHaveTextContent("Next planned");
+  fireEvent.click(button);
+  expect(await screen.findByLabelText(/Scheduled shift/)).toHaveValue("staff:second");
+ });
  it("records checkout while retaining the original entry time",async()=>{
   const before=board.attendance!.find(s=>s.employee_id==="inside")!.check_in_at;mount(Reception,"/reception?tab=staff");fireEvent.click(await screen.findByRole("button",{name:"Check-out Synthetic Inside Staff"}));fireEvent.click(await screen.findByRole("button",{name:"Confirm Check-out"}));await screen.findByText(/Check-out recorded/);
   const session=board.attendance!.find(s=>s.employee_id==="inside")!;expect(session.check_in_at).toBe(before);expect(session.check_out_at).toBeTruthy();expect(session.events.map(e=>e.kind)).toEqual(["start","end"]);expect(m.rpc.mock.calls.find(c=>c[0]==="cms_staff_manual_record")?.[1]).toMatchObject({p_kind:"end",p_employee:"inside"});
@@ -96,7 +130,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   const calls=m.rpc.mock.calls.filter(c=>c[0]==="cms_staff_manual_record");expect(calls).toHaveLength(2);expect(calls[0][1].p_request).toBe(calls[1][1].p_request);expect(board.attendance!.filter(s=>s.employee_id==="employee")).toHaveLength(1);
  });
  it("does not duplicate a saved fact when the subsequent refresh fails",async()=>{
-  let saved=false;const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>{if(n==="cms_staff_manual_record")saved=true;else if(n==="cms_staff_checkin_desk"&&saved)throw Error("Synthetic refresh failure");return base(n,a);});mount(Reception,"/reception?tab=staff");await openManual();fireEvent.click(screen.getByRole("button",{name:"Confirm Check-in"}));expect(await screen.findByRole("alert")).toHaveTextContent("Action recorded; staff list could not be refreshed");expect(m.rpc.mock.calls.filter(c=>c[0]==="cms_staff_manual_record")).toHaveLength(1);
+  let saved=false;const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>{if(n==="cms_staff_manual_record")saved=true;else if(n==="cms_staff_actual_desk"&&saved)throw Error("Synthetic refresh failure");return base(n,a);});mount(Reception,"/reception?tab=staff");await openManual();fireEvent.click(screen.getByRole("button",{name:"Confirm Check-in"}));expect(await screen.findByRole("alert")).toHaveTextContent("Action recorded; staff list could not be refreshed");expect(m.rpc.mock.calls.filter(c=>c[0]==="cms_staff_manual_record")).toHaveLength(1);
  });
  it("requires only the missing reason for an unplanned manual arrival",async()=>{
   board.plans=board.plans.filter(p=>p.employee_id!=="employee");mount(Reception,"/reception?tab=staff");fireEvent.change(await screen.findByLabelText("Search staff"),{target:{value:"Synthetic Employee"}});await openManual();expect(screen.getByRole("button",{name:"Confirm Check-in"})).toBeDisabled();fireEvent.change(screen.getByLabelText("Reason for unplanned arrival"),{target:{value:"Observed extra duty"}});fireEvent.click(screen.getByRole("button",{name:"Confirm Check-in"}));await screen.findByText(/Check-in recorded/);const args=m.rpc.mock.calls.find(c=>c[0]==="cms_staff_manual_record")?.[1];expect(args).toMatchObject({p_plan_key:null,p_unplanned_reason:"Observed extra duty"});expect(args).not.toHaveProperty("p_occurred_at");
@@ -106,7 +140,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   mount(Reception,"/reception?tab=staff");await screen.findByRole("table",{name:"Staff check-in list"});fireEvent.mouseDown(screen.getByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});const table=await screen.findByRole("table",{name:"Today's staff rota"});expect(table.querySelectorAll("tbody tr")).toHaveLength(4);expect(screen.getByRole("columnheader",{name:"Current staff status"})).toBeTruthy();const splitRows=[...table.querySelectorAll("tbody tr")].filter(r=>r.textContent?.includes("Synthetic Left Staff"));expect(splitRows).toHaveLength(2);for(const row of splitRows)expect(row).toHaveTextContent("OUT");expect(screen.getByRole("columnheader",{name:"Department"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Shift"})).toBeTruthy();expect(screen.getByRole("columnheader",{name:"Planned hours"})).toBeTruthy();fireEvent.change(screen.getByLabelText("Rota department"),{target:{value:"Security"}});expect(table.querySelectorAll("tbody tr")).toHaveLength(2);expect(table).toHaveTextContent("Synthetic Left Staff");
  });
  it("preserves the server-off and missing-backend gates",async()=>{
-  const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_checkin_desk"?{date:board.date,observed_at:board.observed_at,plans:[],presence:[]}:base(n,a));mount(Reception,"/reception?tab=staff");expect(await screen.findByRole("alert")).toHaveTextContent("staff check-in update is being installed");expect(screen.queryByRole("table",{name:"Staff check-in list"})).toBeNull();
+  const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_actual_desk"?{date:board.date,observed_at:board.observed_at,plans:[],presence:[]}:base(n,a));mount(Reception,"/reception?tab=staff");expect(await screen.findByRole("alert")).toHaveTextContent("staff check-in update is being installed");expect(screen.queryByRole("table",{name:"Staff check-in list"})).toBeNull();
  });
  it("does not request staff data when the server feature flag is off",async()=>{m.rpc.mockResolvedValue({presence:false,intake:false,cases:false});mount(Reception,"/reception?tab=staff");await waitFor(()=>expect(m.rpc).toHaveBeenCalled());expect(m.rpc.mock.calls.every(c=>c[0]==="cms_people_capabilities")).toBe(true);});
  it("carries an unknown scanned card into existing employee registration",async()=>{
