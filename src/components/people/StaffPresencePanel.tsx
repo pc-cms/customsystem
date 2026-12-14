@@ -1,23 +1,22 @@
 import {useEffect,useRef,useState} from "react";
-import {Search,CreditCard,RefreshCw,LogIn,LogOut} from "lucide-react";
+import {RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {Input} from "@/components/ui/input";
+import {CheckInList,RotaList} from "./StaffLists";
 import {Badge} from "@/components/ui/badge";
 import {Tabs,TabsContent,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
-import {getShiftColor} from "@/lib/shift-colors";
+import {displayDay} from "./staff-list-model";
 import {useAuth} from "@/lib/auth-context";
 import {peopleRpc,eat} from "./people-api";
 import {usePeopleCommand} from "./use-people-command";
 import {StaffCardPanel} from "./StaffCardPanel";
 import {StaffCorrectionPanel} from "./StaffCorrectionPanel";
 import {StaffCardScan,StaffCheckInProfile} from "./StaffActionDialogs";
-import {StaffPhoto} from "./StaffPhoto";
-import {STAFF_ACTIONS,STAFF_STATUS,shiftPeriod,shiftHours,personName,staffDepartment,staffDeskDevice,staffRows,deskTime,staffTime,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffProposal,type StaffStatus} from "./staff-desk";
+import {STAFF_ACTIONS,staffDeskDevice,staffRows,staffClock,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffProposal} from "./staff-desk";
 
 export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;standalone?:boolean}){
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
- const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[query,setQuery]=useState(""),[department,setDepartment]=useState("all"),[tab,setTab]=useState("desk"),[rota,setRota]=useState("all"),[status,setStatus]=useState("all"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
+ const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[tab,setTab]=useState("desk"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
  const serial=useRef(0),live=useRef(true);
  useEffect(()=>{setStation(staffDeskDevice(casinoId));},[casinoId]);
  async function refresh(wasSaved=false){
@@ -34,15 +33,9 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
  },[casinoId]);
  async function saved(action?:StaffAction,recordedAt?:string){setSelected(null);setNotice(action&&recordedAt?STAFF_ACTIONS[action]+" recorded · "+eat(recordedAt):"Staff attendance updated.");await refresh(true);}
  const rows=board&&context?staffRows(board,context.employees):[],selectedRow=selected?rows.find(r=>r.person.id===selected.id):undefined;
- const term=query.trim().toLocaleLowerCase(),departments=[...new Set(rows.map(r=>staffDepartment(r.person)))].filter(Boolean).sort();
- const scoped=rows.filter(r=>(term||r.plans.length>0||r.sessions.length>0||r.presence)&&(department==="all"||staffDepartment(r.person)===department)&&(r.person.label+" "+(r.person.position||"")).toLocaleLowerCase().includes(term));
- const matches=(r:StaffRow,k:string)=>k==="all"||r.status===k||(k==="expected"&&r.status==="out"&&r.plans.length>0&&!!r.latest?.plan_key);
- const visible=scoped.filter(r=>matches(r,status));
- const plans=board?.plans.filter(p=>(p.full_name+" "+p.department+" "+p.shift_code).toLocaleLowerCase().includes(term)&&(department==="all"||p.department===department)&&(rota==="all"||shiftPeriod(p,board.observed_at)===rota)).sort((a,b)=>a.department.localeCompare(b.department)||(a.starts_at||"").localeCompare(b.starts_at||"")||a.full_name.localeCompare(b.full_name))||[];
  const pending=context?.proposals.filter(p=>!p.review)||[];
  function open(row:StaffRow,action?:StaffAction,cardEntry?:string){setSelected({id:row.person.id,action:action||primaryStaffAction(row.presence?.state),cardEntry});setNotice("");}
  const Heading=standalone?"h1":"h2";
- const deptSelect=<label className="sr-only" htmlFor="staff-department">Department</label>;
  return <section aria-label="Staff roster and presence" className="space-y-2">
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
@@ -50,59 +43,12 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2">
     <Heading className="text-lg font-semibold tracking-tight shrink-0">Staff check-in</Heading>
     <TabsList className="flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Today</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
-    <div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-[11px] text-muted-foreground tabular-nums" title={"Updated "+eat(board.observed_at)}>EAT {staffTime(board.observed_at,board.date)}</time>}<Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw className="w-3.5 h-3.5"/></Button></div>
+    <div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-[11px] text-muted-foreground tabular-nums" title={"Updated "+eat(board.observed_at)}>{displayDay(board.date)} · {staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw className="w-3.5 h-3.5"/></Button></div>
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
    {board&&context&&<>
-    <TabsContent value="desk" className="space-y-2 mt-2">
-     <>
-      <div className="flex flex-wrap items-center gap-2" aria-label="Staff check-in controls">
-       <div className="flex items-center gap-2 min-w-0 w-full basis-full flex-1 sm:flex-none sm:basis-auto sm:w-[420px]"><div className="relative flex-1 min-w-0"><Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground"/><Input aria-label="Search staff" placeholder="Manual check-in" className="pl-9 h-9 text-sm placeholder:text-xs" value={query} onChange={e=>{setQuery(e.target.value);setStatus("all");}}/></div><Button className="h-9 px-3 text-xs shrink-0" onClick={()=>setScan(true)}><CreditCard className="w-3.5 h-3.5 mr-1.5"/>Scan staff card</Button></div>
-       {deptSelect}<select id="staff-department" className="border rounded-md bg-background h-9 px-2 text-xs max-w-[180px]" value={department} onChange={e=>setDepartment(e.target.value)}><option value="all">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select>
-       <div className="flex items-center gap-0.5 flex-wrap max-sm:[&>button]:px-1 max-sm:[&>button]:text-[11px] max-sm:[&>button]:gap-0" aria-label="Attendance status filters"><Button size="sm" className="h-8 px-2 text-xs" aria-pressed={status==="all"} variant={status==="all"?"secondary":"ghost"} onClick={()=>setStatus("all")}>All <span className="ml-1 tabular-nums text-muted-foreground">{scoped.length}</span></Button>{(["inside","away","expected","out"] as StaffStatus[]).map(k=><Button key={k} size="sm" aria-pressed={status===k} variant={status===k?"secondary":"ghost"} className={"h-8 px-2 text-xs "+(status===k?STAFF_STATUS[k].className:"")} onClick={()=>setStatus(k)}>{STAFF_STATUS[k].label} <span className="ml-1 tabular-nums text-muted-foreground">{scoped.filter(r=>matches(r,k)).length}</span></Button>)}</div>
-      </div>
-      <div className="cms-panel overflow-hidden">
-       <table className="w-full table-fixed text-sm" aria-label="Staff check-in list">
-        <thead className="border-b bg-muted/30 text-xs text-muted-foreground text-left">
-         <tr><th className="p-2 sm:px-4">Staff</th><th className="hidden sm:table-cell w-[20%]">Department</th>
-          <th className="w-[32%] sm:w-[34%]">Status · EAT</th><th className="text-right pr-2 sm:pr-4 w-[85px] sm:w-36">Action</th></tr>
-        </thead>
-        <tbody className="divide-y divide-border">{visible.map(row=>{
-         const next=status==="expected"&&row.status==="out";
-         const name=personName(row.person.label),label=STAFF_STATUS[next?"expected":row.status],action=primaryStaffAction(row.presence?.state);
-         return <tr key={row.person.id} className="hover:bg-muted/30">
-          <td className="px-2 sm:px-4 py-1.5">
-           <button aria-label={"Open profile for "+name} className="flex gap-2 items-center w-full text-left" onClick={()=>open(row)}>
-            <span className="hidden min-[380px]:inline-flex shrink-0"><StaffPhoto person={row.person}/></span>
-            <span className="min-w-0 break-words leading-tight font-medium">{name}
-             <span className="block sm:hidden text-xs font-normal text-muted-foreground">{staffDepartment(row.person)}</span>
-            </span>
-           </button>
-          </td>
-          <td className="hidden sm:table-cell text-muted-foreground">{staffDepartment(row.person)}</td>
-          <td className="py-1">
-           <div className="flex flex-col items-start sm:flex-row sm:items-center gap-0.5 sm:gap-3">
-            <Badge className={label.className+" text-[10px] px-1.5 sm:min-w-20 justify-center"}>{label.label}</Badge>
-            <span className="tabular-nums text-xs sm:text-sm">{next?"Planned "+staffTime(row.plans[0].starts_at,board.date):deskTime(row,board.date)}</span>
-           </div>
-           {row.presence?.review_required&&<span className="text-amber-600 text-xs">Check open shift</span>}
-           {!next&&row.status==="out"&&row.latest?.plan_key&&row.plans.length>0&&<span className="text-xs text-muted-foreground">Next planned {staffTime(row.plans[0].starts_at,board.date)}</span>}
-          </td>
-          <td className="text-right pr-2 sm:pr-4"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 px-2 sm:px-3 text-xs"
-            disabled={row.person.active===false} aria-label={STAFF_ACTIONS[action]+" "+name} onClick={()=>open(row,action)}>
-            {row.status==="inside"?<LogOut className="hidden sm:block w-3.5 h-3.5"/>:<LogIn className="hidden sm:block w-3.5 h-3.5"/>}
-            {STAFF_ACTIONS[action]}</Button></td>
-         </tr>;
-        })}</tbody>
-       </table>
-       {!visible.length&&<p className="p-6 text-center text-sm text-muted-foreground">No matches. Search by name for an unscheduled check-in.</p>}
-      </div>
-     </>
-    </TabsContent>
-    <TabsContent value="rota" className="space-y-2 mt-2">
-     <div className="flex flex-wrap items-center gap-2"><Input aria-label="Search today's rota" placeholder="Search rota..." value={query} onChange={e=>setQuery(e.target.value)} className="h-9 text-sm min-w-[160px] flex-1 sm:flex-none sm:w-60"/><select aria-label="Rota department" className="border rounded-md bg-background h-9 px-2 text-xs" value={department} onChange={e=>setDepartment(e.target.value)}><option value="all">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select><div className="flex flex-wrap gap-0.5">{[["all","Full day"],["now","Scheduled now"],["upcoming","Next shifts"],["earlier","Earlier"],["unknown","Hours missing"]].map(([value,label])=><Button key={value} className="h-8 px-2 text-xs" size="sm" variant={rota===value?"secondary":"ghost"} onClick={()=>setRota(value)}>{label}</Button>)}</div></div>
-     <div className="cms-panel overflow-x-auto"><table className="w-full text-sm min-w-[660px]" aria-label="Today's staff rota"><caption className="text-left px-3 py-2 text-xs text-muted-foreground">Today's rota · {board.date} · {plans.length} shifts · Planned times, EAT · Status is current for the employee</caption><thead className="border-y bg-muted/30 text-xs text-muted-foreground"><tr><th className="p-3 text-left">Department</th><th className="p-3 text-left">Staff</th><th className="p-3 text-left">Shift</th><th className="p-3 text-left">Roster date</th><th className="p-3 text-left">Planned hours</th><th className="p-3 text-left">Current staff status</th></tr></thead><tbody className="divide-y divide-border">{plans.map(p=>{const row=rows.find(r=>r.person.id===p.employee_id),label=row?STAFF_STATUS[row.status]:STAFF_STATUS.expected;return <tr key={p.plan_key} className="hover:bg-muted/30"><td className="p-3">{p.department}</td><td className="p-3"><button className="text-left font-medium hover:text-primary" onClick={()=>{if(row){open(row);setTab("desk");}}}>{p.full_name}</button></td><td className="p-3"><Badge className={getShiftColor(p.shift_code)}>{p.shift_code}</Badge></td><td className="p-3 font-mono text-xs">{p.plan_date}{p.plan_date!==board.date&&<span className="text-muted-foreground block">Overnight shift</span>}</td><td className="p-3 font-mono text-xs">{shiftHours(p)}</td><td className="p-3"><Badge className={label.className}>{label.label}</Badge></td></tr>;})}</tbody></table>{!plans.length&&<p className="p-6 text-center text-sm text-muted-foreground">No scheduled shifts in this view.</p>}</div>
-    </TabsContent>
+    <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
+    <RotaList key={"rota-"+board.date} board={board} rows={rows} open={row=>{open(row);setTab("desk");}}/>
     <TabsContent value="cards">{canManage?<StaffCardPanel employees={context.employees.map(p=>rows.find(r=>r.person.id===p.id)?.person||p)} initialUid={registrationUid} onSaved={async()=>{setRegistrationUid("");setNotice("Staff card updated.");await refresh(true);}}/>:<div className="cms-panel p-5"><h3 className="font-semibold">Staff card registration</h3><p className="text-sm text-muted-foreground mt-2">A manager or HR registers or revokes personal staff cards. Check-in is available with manual confirmation.</p><Button variant="outline" className="mt-3" onClick={()=>setScan(true)}>Check a staff card</Button></div>}</TabsContent>
     <TabsContent value="confirmations"><StaffManualRequests context={context} casinoId={casinoId} onSaved={saved}/>{canManage&&<details className="mt-5"><summary className="cursor-pointer text-sm font-medium">Attendance history and corrections</summary><div className="mt-3"><StaffCorrectionPanel casinoId={casinoId}/></div></details>}</TabsContent>
    </>}
