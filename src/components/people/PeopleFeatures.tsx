@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useCasino } from "@/lib/casino-context";
+import { StaffPresencePanel as PreviousStaffDesk } from "./legacy773/StaffPresencePanel";
 import { useAuth } from "@/lib/auth-context";
 import { PEOPLE_BUILD_ENABLED, peopleRpc } from "./people-api";
 import { StaffPresencePanel } from "./StaffPresencePanel";
@@ -7,8 +9,11 @@ import { CaseQueuePanel } from "./CaseQueuePanel";
 type IncidentChoice = { id: string; incident_date: string; incident_time: string };
 export function ReceptionStaffFeature({ unavailable, standalone = false }: { unavailable?: React.ReactNode; standalone?: boolean } = {}) {
   const { casinoId, user, roles } = useAuth();
+  const { activeCasino } = useCasino();
+  // Presentation only. The existing server still checks role and location for each operation.
+  const Desk = activeCasino?.id === casinoId && activeCasino?.code === "ARU" ? StaffPresencePanel : PreviousStaffDesk;
   if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !roles.some(r => ["reception","manager","hr","super_admin"].includes(r))) return unavailable ?? null;
-  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable}><StaffPresencePanel casinoId={casinoId} standalone={standalone} /></Enabled>;
+  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable}><Desk casinoId={casinoId} standalone={standalone} /></Enabled>;
 }
 export function DisciplinaryCasesFeature({ incidents, unavailable, embedded = false }: { incidents: IncidentChoice[]; unavailable?: React.ReactNode; embedded?: boolean }) {
   const { casinoId, user, roles } = useAuth();

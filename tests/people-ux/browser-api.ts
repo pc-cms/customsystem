@@ -11,7 +11,7 @@ const detail:CaseDetail={actor_id:"manager",can_hr:false,server_now:now,matter:{
 export async function peopleRpc<T>(name:string,args:Record<string,unknown>):Promise<T>{let result:unknown;
  switch(name){case"cms_people_capabilities":result={presence:true,intake:true,cases:true};break;
  case"cms_staff_checkin_desk":result={date:new Date(Date.now()+10800000).toISOString().slice(0,10),observed_at:new Date().toISOString(),desk_version:2,people,attendance,plans,presence};break;
- case"cms_staff_correction_context":result={actor_id:"manager",can_review:true,employees:people,sessions:presence,events:[],proposals:[]};break;
+ case"cms_staff_correction_context":result={actor_id:"manager",can_review:true,employees:people,sessions:attendance.map(s=>({id:s.session_id,employee_id:s.employee_id,state:s.state,plan_snapshot:plans.find(p=>p.employee_id===s.employee_id)})),events:[],proposals:[]};break;
  case"cms_staff_card_lookup":result=String(args.p_uid).includes("UNKNOWN")?{found:false}:{found:true,active:true,employee:people[4],plans:[plans[4]],presence:presence.find(p=>p.employee_id===people[4].id)||null,observed_at:now};break;
  case"cms_staff_manual_record":case"cms_staff_presence_record":{
  const id=String(args.p_employee||people[4].id),person=people.find(p=>p.id===id)!,time=new Date().toISOString(),i=presence.findIndex(p=>p.employee_id===id),kind=args.p_kind as StaffAction;
