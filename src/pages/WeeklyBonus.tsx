@@ -15,7 +15,9 @@ import {
 import { useDataScope } from "@/hooks/use-data-scope";
 import { useDailyResults } from "@/hooks/use-import-reports";
 import { fmtDateOnly } from "@/lib/format-date";
-import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift } from "@/lib/shift-colors";
+import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift, getShiftColor } from "@/lib/shift-colors";
+import { useUnitHoursMaps, SHIFT_CODES_FROM } from "@/hooks/use-shift-codes";
+import { useCasino } from "@/lib/casino-context";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -37,9 +39,8 @@ const CATEGORY_ORDER: Record<string, number> = {
 
 const DENOMS = [10000, 5000, 2000, 1000];
 
-import { parseAttValue as parseValue, normalizeAttInput as normalizeAttRaw, pitBossHours } from "@/lib/attendance-code";
+import { parseAttValue as parseValue, normalizeAttInput as normalizeAttRaw, tipsDayHours, isWorkingRotaCode, attCodeHoursForDate } from "@/lib/attendance-code";
 
-const normalizeAttInput = (raw: string): string | null => normalizeAttRaw(raw);
 
 
 /** Coefficient is clamped to the DB range 1.00 – 2.00. */
@@ -92,6 +93,11 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
   const [calculated, setCalculated] = useState<boolean>(false);
   const locked = !!pool?.is_calculated;
 
+  // Same configured shift codes as Rota / Attendance (per casino + sub-department).
+  const { activeCasino } = useCasino();
+  const pitHours = useUnitHoursMaps(activeCasino?.id, "pit");
+  const codeHoursOf = (d: any): Record<string, number> | undefined => pitHours(d.is_pit_boss ? "pit_bosses" : "dealers");
+
   // Local edit buffer for attendance cells (keyed by `${dealerId}|${date}`).
   const [attDraft, setAttDraft] = useState<Record<string, string>>({});
   // Live edit buffers for Extra / Bonus — PTS updates as the user types,
@@ -134,9 +140,10 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
         const att = (attDraft[key] ?? attMap.get(key)) ?? "";
         const shift = rotaMap.get(key) ?? "";
         const p = parseValue(att);
-        hours += d.is_pit_boss ? pitBossHours(p, shift) : p.hours;
+        hours += tipsDayHours(p, shift, { isPitBoss: d.is_pit_boss, legacyPitBossRule: locked });
         if (isExtraShift(shift)) extraComputed += 1;
-        return { att, shift, parsed: p, key, day };
+        const scheduled = isWorkingRotaCode(shift, codeHoursOf(d));
+        return { att, shift, parsed: p, key, day, scheduled };
       });
       const entry = entryMap.get(d.id);
       const storedExtra = entry?.extra_override ?? extraComputed;
@@ -163,7 +170,7 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
       if (c !== 0) return c;
       return a.dealer.name.localeCompare(b.dealer.name);
     });
-  }, [dealers, attendance, rota, entries, days, attDraft, extraDraft, bonusDraft, coefDraft]);
+  }, [dealers, attendance, rota, entries, days, attDraft, extraDraft, bonusDraft, coefDraft, locked, codeHoursOf]);
 
   const totalPoints = Math.round(rows.reduce((s, r) => s + r.points, 0) * 10) / 10;
   const poolAmount = calculated ? (parseInt(poolInput.replace(/\s/g, ""), 10) || 0) : 0;
@@ -211,7 +218,8 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
   };
 
   const commitAtt = (dealerId: string, date: string, raw: string, original: string) => {
-    const norm = normalizeAttInput(raw);
+    const person = rows.find((r) => r.dealer.id === dealerId)?.dealer;
+    const norm = normalizeAttRaw(raw, attCodeHoursForDate(date, SHIFT_CODES_FROM, person ? codeHoursOf(person) : undefined));
     if (norm === null) return;
     if (norm === (original || "")) return;
 
@@ -372,7 +380,7 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
                       const isSuspend = p.kind === "suspend";
                       const isHours = p.kind === "hours";
                       const isHoursSick = p.kind === "hours-sick" || p.kind === "hours-late";
-                      const isScheduled = !!c.shift;
+                      const isScheduled = c.scheduled;
                       const isEmpty = p.kind === "empty";
                       const cellCls = isSuspend
                         ? "bg-red-600/20 text-red-600 dark:text-red-400 font-extrabold ring-2 ring-red-500 ring-inset"
@@ -385,7 +393,7 @@ export default function WeeklyBonus({ belowHeader }: { belowHeader?: ReactNode }
                               ? "bg-transparent text-card-foreground font-bold ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset"
                               : "bg-transparent text-card-foreground font-bold"
                             : isScheduled && isEmpty
-                              ? cn(UNIFIED_SHIFT_TINTS[c.shift] || "bg-muted/30 text-muted-foreground", "placeholder:text-current placeholder:opacity-60", isExtraShift(c.shift) && "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset")
+                              ? cn(UNIFIED_SHIFT_TINTS[c.shift] || getShiftColor(c.shift), "placeholder:text-current placeholder:opacity-60", isExtraShift(c.shift) && "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset")
                               : "bg-slate-700/90 dark:bg-slate-900 text-slate-300 placeholder:text-slate-400/60";
                       return (
                         <td key={i} className="px-0.5 py-0.5 text-center border-l border-border/25">

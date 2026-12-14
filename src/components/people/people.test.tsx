@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-const m=vi.hoisted(()=>({enabled:true,roles:["reception"],rpc:vi.fn(),guestWrites:vi.fn(),boardCalls:0,photos:vi.fn()}));
+const m=vi.hoisted(()=>({site:"ARU",actual:true,enabled:true,roles:["reception"],rpc:vi.fn(),guestWrites:vi.fn(),boardCalls:0,photos:vi.fn()}));
 vi.mock("./people-api",()=>({get PEOPLE_BUILD_ENABLED(){return m.enabled;}, peopleRpc:(...args:unknown[])=>m.rpc(...args),eat:(v:string|null)=>v? v+" EAT":"Time not configured"}));
+vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:"aru",code:m.site}})}));
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({casinoId:"aru",user:{id:"operator"},roles:m.roles,isManager:false})}));
 vi.mock("@/components/SignedImage",()=>({SignedImage:(props:{src:string;bucket:string;alt:string})=>{m.photos(props);return <img src="/synthetic-portrait.svg" alt={props.alt}/>;}}));
 vi.mock("@/lib/logging",()=>({logAction:vi.fn()}));
@@ -40,10 +41,10 @@ function mount(Page:React.ComponentType,path:string){return render(<QueryClientP
 async function openManual(id="Synthetic Employee"){fireEvent.click(await screen.findByRole("button",{name:"Check-in "+id}));await screen.findByRole("region",{name:"Staff check-in profile"});}
 async function scan(){fireEvent.click(await screen.findByRole("button",{name:"Scan staff card"}));const input=screen.getByLabelText("Scan staff card");fireEvent.change(input,{target:{value:"SYNTHETIC-STAFF-CARD"}});fireEvent.submit(input.closest("form")!);await screen.findByRole("button",{name:"Confirm Check-in"});}
 beforeEach(()=>{
- localStorage.clear();sessionStorage.clear();m.enabled=true;m.roles=["reception"];m.rpc.mockReset();m.guestWrites.mockReset();m.photos.mockReset();m.boardCalls=0;board=fixture();const requests=new Map<string,unknown>();
+ localStorage.clear();sessionStorage.clear();m.site="ARU";m.actual=true;m.enabled=true;m.roles=["reception"];m.rpc.mockReset();m.guestWrites.mockReset();m.photos.mockReset();m.boardCalls=0;board=fixture();const requests=new Map<string,unknown>();
  m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>={})=>{
-  if(name==="cms_people_capabilities")return{presence:true,staff_actual:true,intake:true,cases:true};
-  if(name==="cms_staff_actual_desk"){m.boardCalls++;return structuredClone(board);}
+  if(name==="cms_people_capabilities")return{presence:true,staff_actual:m.actual,intake:true,cases:true};
+  if(name==="cms_staff_checkin_desk"||name==="cms_staff_actual_desk"){m.boardCalls++;return structuredClone(board);}
   if(name==="cms_staff_correction_context")return {actor_id:"operator",can_review:m.roles.includes("manager"),employees,sessions:[],events:[],proposals:[]};
   if(name==="cms_staff_card_lookup")return {found:true,active:true,employee:person,plans:board.plans.filter(p=>p.employee_id===person.id),presence:board.presence.find(p=>p.employee_id===person.id)||null,observed_at:board.observed_at};
   if(name==="cms_staff_manual_record"||name==="cms_staff_presence_record"){
@@ -75,6 +76,18 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(await screen.findByLabelText("Staff list scope")).toBeTruthy();
   expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_actual_desk")).toBe(false);
   expect(screen.getByRole("button",{name:"Scan staff card"})).toBeTruthy();
+ });
+ it("keeps the released Arusha desk on the previous API while monthly actuals are disabled",async()=>{
+  m.actual=false;
+  mount(Reception,"/reception?tab=staff");
+  expect(await screen.findByLabelText("Shift filter")).toBeTruthy();
+  expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_actual_desk")).toBe(false);
+ });
+ it("keeps the original UI elsewhere before activation",async()=>{
+  m.actual=false;m.site="MWZ";
+  mount(Reception,"/reception?tab=staff");
+  expect(await screen.findByLabelText("Staff list scope")).toBeTruthy();
+  expect(screen.queryByLabelText("Shift filter")).toBeNull();
  });
  it("hides Staff when its build flag is off",()=>{m.enabled=false;mount(Reception,"/reception?tab=checkin");expect(screen.queryByRole("tab",{name:"Staff"})).toBeNull();expect(m.rpc).not.toHaveBeenCalled();});
  it("combines actual marks, department, shift, status and name; keeps a reset only for active filters",async()=>{

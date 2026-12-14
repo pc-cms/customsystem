@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
 import { PEOPLE_BUILD_ENABLED, peopleRpc } from "./people-api";
 import { StaffPresencePanel } from "./StaffPresencePanel";
@@ -8,8 +9,10 @@ import { CaseQueuePanel } from "./CaseQueuePanel";
 type IncidentChoice = { id: string; incident_date: string; incident_time: string };
 export function ReceptionStaffFeature({ unavailable, standalone = false }: { unavailable?: React.ReactNode; standalone?: boolean } = {}) {
   const { casinoId, user, roles } = useAuth();
+  const { activeCasino } = useCasino();
+  const Desk = activeCasino?.id === casinoId && activeCasino?.code === "ARU" ? StaffPresencePanel : PreviousStaffDesk;
   if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !roles.some(r => ["reception","manager","hr","super_admin"].includes(r))) return unavailable ?? null;
-  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable} previous={<PreviousStaffDesk casinoId={casinoId} standalone={standalone}/>}><StaffPresencePanel casinoId={casinoId} standalone={standalone} /></Enabled>;
+  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable} previous={<Desk casinoId={casinoId} standalone={standalone}/>}><StaffPresencePanel actual casinoId={casinoId} standalone={standalone} /></Enabled>;
 }
 export function DisciplinaryCasesFeature({ incidents, unavailable, embedded = false }: { incidents: IncidentChoice[]; unavailable?: React.ReactNode; embedded?: boolean }) {
   const { casinoId, user, roles } = useAuth();
