@@ -167,10 +167,13 @@ describe("guest-style staff check-in through real Reception",()=>{
    expect(screen.queryByRole("heading",{name:/^(Staff cards|Attendance correction reviews)$/})).toBeNull();
    fireEvent.change(search,{target:{value:"Guard"}});
    fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Security"}});
-   expect(search.closest('[role="tabpanel"]')).toHaveTextContent("Synthetic Left Staff");
-   expect(search.closest('[role="tabpanel"]')).not.toHaveTextContent("Synthetic Inside Staff");
+   const matches=()=>search.closest('[role="tabpanel"]')!.querySelectorAll("tbody tr, h4");
+   const names=()=>Array.from(matches()).map(el=>el.textContent).join(" ");
+   expect(names()).toContain("Synthetic Left Staff");
+   expect(names()).not.toContain("Synthetic Inside Staff");
+   expect(screen.getByRole("tab",{name:/^Corrections\s*3$/})).toBeTruthy();
    fireEvent.click(screen.getByText("Reset filters"));
-   expect(search.closest('[role="tabpanel"]')).toHaveTextContent("Synthetic Inside Staff");
+   expect(names()).toContain("Synthetic Inside Staff");
   }
  });
  it("sorts every visible staff heading without opening a profile or writing attendance",async()=>{
