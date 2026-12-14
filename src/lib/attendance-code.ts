@@ -104,3 +104,21 @@ export const pitBossHours = (parsed: ParsedAtt, shift: string | null | undefined
   if (PIT_BOSS_SHORT.has(s)) return 8;
   return parsed.hours;
 };
+
+/**
+ * Hours one day contributes to Weekly Bonus / Monthly Tips: exactly what
+ * Attendance recorded. Only locked (already paid) periods keep the old fixed
+ * Pit Boss rule, so signed-off amounts never change afterwards.
+ */
+export const tipsDayHours = (
+  parsed: ParsedAtt,
+  shift: string | null | undefined,
+  opts: { isPitBoss?: boolean; legacyPitBossRule?: boolean } = {},
+): number => (opts.isPitBoss && opts.legacyPitBossRule ? pitBossHours(parsed, shift) : parsed.hours);
+
+/** Code → hours map used for an attendance entry on that date (configured codes apply from `codesFrom`). */
+export const attCodeHoursForDate = (
+  date: string,
+  codesFrom: string,
+  codeHours: Record<string, number> | undefined,
+): Record<string, number> | undefined => (date >= codesFrom ? codeHours : undefined);
