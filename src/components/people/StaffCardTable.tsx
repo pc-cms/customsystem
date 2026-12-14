@@ -47,22 +47,25 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b"><tr>
      {sort.heading("name","px-2 sm:px-3")}
      {hasNumbers&&sort.heading("number","hidden sm:table-cell sm:w-[15%]")}
-     {sort.heading("department","hidden sm:table-cell sm:w-[18%]")}
-     {sort.heading("status","w-[27%] sm:w-[19%]")}
+     <th scope="col" className="hidden lg:table-cell w-[18%]">Position</th>
+     {sort.heading("department","hidden sm:table-cell sm:w-[18%] lg:w-[15%]")}
+     {sort.heading("status","w-[27%] sm:w-[19%] lg:w-[16%]")}
      <th className="pr-2 text-right w-[27%] sm:w-28">Action</th>
     </tr></thead>
     <tbody className="divide-y">{visible.map(({person,name,number,department,status:label})=>
      <tr key={person.id} className="hover:bg-muted/30">
-      <td className="p-2 sm:px-3"><div className="flex items-center gap-2">
-       <div className="hidden sm:block shrink-0"><StaffPhoto person={person}/></div>
+      <td className="p-2 sm:px-3 lg:h-10 lg:py-0.5"><div className="flex items-center gap-2">
+       <div className="hidden sm:block shrink-0"><StaffPhoto compact person={person}/></div>
        <div className="min-w-0 break-words"><div className="font-medium">{name}</div>
+        {person.position&&<div className="lg:hidden text-xs text-muted-foreground">{person.position}</div>}
         <div className="sm:hidden text-xs text-muted-foreground">{number&&number+" · "}{department}</div>
        </div>
       </div></td>
       {hasNumbers&&<td className="hidden sm:table-cell break-all pr-2 tabular-nums">{number||"—"}</td>}
+      <td className="hidden lg:table-cell pr-2 text-[13px] break-words">{person.position||"—"}</td>
       <td className="hidden sm:table-cell break-words pr-2">{department}</td>
       <td className={"text-xs pr-1 "+(person.has_card?"text-emerald-700 dark:text-emerald-400":"text-muted-foreground")}>{label}</td>
-      <td className="pr-2 text-right"><Button variant="outline" size="sm" className="px-2 text-xs"
+      <td className="pr-2 text-right"><Button variant="outline" size="sm" className="px-2 text-xs lg:h-8"
        aria-label={name+(person.has_card?" Replace or revoke card":" Register card")} onClick={()=>choose(person)}>
        {person.has_card?"Replace":"Register"}</Button></td>
      </tr>)}</tbody>

@@ -145,6 +145,9 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(list.querySelector('time[title="1 Jan 2027 · 00:00 EAT"]')?.textContent).toBe("00:00");
   expect(list.querySelector('time[title="30 Dec 2026 · 11:45 EAT"]')?.textContent).toBe("11:45 · 30 Dec");
   expect(list).toHaveTextContent("Check open shift");
+  expect(screen.getByRole("img",{name:"Check open shift"})).toHaveAttribute("title","Check open shift");
+  expect(screen.getByRole("columnheader",{name:"Position"})).toBeTruthy();
+  expect(list.querySelector("tbody tr td:nth-child(2)")).toHaveTextContent("Cashier");
  });
  it("sorts actual rota rows both ways within department, with filtered overnight hours",async()=>{
   board.date="2026-12-15";board.observed_at="2026-12-14T21:30:00Z";
@@ -158,6 +161,8 @@ describe("guest-style staff check-in through real Reception",()=>{
   const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
   const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
   expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  expect(screen.getByRole("columnheader",{name:"Position"})).toBeTruthy();
+  expect(first()).toHaveTextContent("Cashier");
   expect(first()).toHaveTextContent("23:30 – 05:00 +1");
   select("Group or sort rota","za");expect(first()).toHaveTextContent("Pit");
   select("Rota department","Floor");select("Shift period","now");select("Search today's rota","synthetic");
@@ -189,6 +194,8 @@ describe("guest-style staff check-in through real Reception",()=>{
   const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name,{selector:"select,input"}),{target:{value}});
   const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
   expect(table.querySelectorAll("tbody tr")).toHaveLength(35);
+  expect(screen.getByRole("columnheader",{name:"Position"})).toBeTruthy();
+  expect(first()?.querySelector("td:nth-child(3)")?.textContent).toBe("\u2014");
   expect(table).not.toHaveTextContent("internal-");
   expect(table).not.toHaveTextContent("567890ab");
   expect(first()).toHaveTextContent("Sample 0");
