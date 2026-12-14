@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-const m=vi.hoisted(()=>({enabled:true,roles:["reception"],rpc:vi.fn(),guestWrites:vi.fn(),boardCalls:0,photos:vi.fn()}));
+const m=vi.hoisted(()=>({site:"ARU",enabled:true,roles:["reception"],rpc:vi.fn(),guestWrites:vi.fn(),boardCalls:0,photos:vi.fn()}));
 vi.mock("./people-api",()=>({get PEOPLE_BUILD_ENABLED(){return m.enabled;}, peopleRpc:(...args:unknown[])=>m.rpc(...args),eat:(v:string|null)=>v? v+" EAT":"Time not configured"}));
+vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:"aru",code:m.site}})}));
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({casinoId:"aru",user:{id:"operator"},roles:m.roles,isManager:false})}));
 vi.mock("@/components/SignedImage",()=>({SignedImage:(props:{src:string;bucket:string;alt:string})=>{m.photos(props);return <img src="/synthetic-portrait.svg" alt={props.alt}/>;}}));
 vi.mock("@/lib/logging",()=>({logAction:vi.fn()}));
@@ -40,7 +41,7 @@ function mount(Page:React.ComponentType,path:string){return render(<QueryClientP
 async function openManual(id="Synthetic Employee"){fireEvent.click(await screen.findByRole("button",{name:"Check-in "+id}));await screen.findByRole("region",{name:"Staff check-in profile"});}
 async function scan(){fireEvent.click(await screen.findByRole("button",{name:"Scan staff card"}));const input=screen.getByLabelText("Scan staff card");fireEvent.change(input,{target:{value:"SYNTHETIC-STAFF-CARD"}});fireEvent.submit(input.closest("form")!);await screen.findByRole("button",{name:"Confirm Check-in"});}
 beforeEach(()=>{
- localStorage.clear();sessionStorage.clear();m.enabled=true;m.roles=["reception"];m.rpc.mockReset();m.guestWrites.mockReset();m.photos.mockReset();m.boardCalls=0;board=fixture();const requests=new Map<string,unknown>();
+ localStorage.clear();sessionStorage.clear();m.site="ARU";m.enabled=true;m.roles=["reception"];m.rpc.mockReset();m.guestWrites.mockReset();m.photos.mockReset();m.boardCalls=0;board=fixture();const requests=new Map<string,unknown>();
  m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>={})=>{
   if(name==="cms_people_capabilities")return{presence:true,intake:true,cases:true};
   if(name==="cms_staff_checkin_desk"){m.boardCalls++;return structuredClone(board);}
@@ -64,7 +65,74 @@ beforeEach(()=>{
 afterEach(cleanup);
 describe("guest-style staff check-in through real Reception",()=>{
  it("keeps guest check-in as default and makes no staff requests",()=>{mount(Reception,"/reception?tab=checkin");expect(screen.getByPlaceholderText("Search player or scan RFID...")).toBeInTheDocument();expect(m.rpc).not.toHaveBeenCalled();});
+ it("keeps the existing reception desk outside the pilot",async()=>{
+  m.site="MWZ";
+  mount(Reception,"/reception?tab=staff");
+  expect(await screen.findByLabelText("Staff list scope")).toBeTruthy();
+  expect(screen.queryByLabelText("Shift filter")).toBeNull();
+ });
  it("hides Staff when its build flag is off",()=>{m.enabled=false;mount(Reception,"/reception?tab=checkin");expect(screen.queryByRole("tab",{name:"Staff"})).toBeNull();expect(m.rpc).not.toHaveBeenCalled();});
+ it("combines actual marks, department, shift, status and name; keeps a reset only for active filters",async()=>{
+  mount(Reception,"/reception?tab=staff");
+  const list=await screen.findByRole("table",{name:"Staff check-in list"});
+  const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name,{exact:true}),{target:{value}});
+  expect(screen.queryByText("Reset filters")).toBeNull();
+  select("Department","Floor");select("Shift filter","D");select("In / Out","in");
+  fireEvent.click(screen.getByRole("button",{name:/^IN /}));
+  select("Search staff","Inside");
+  expect(list.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(list).toHaveTextContent("Synthetic Inside Staff");
+  select("In / Out","out");
+  expect(list.querySelectorAll("tbody tr")).toHaveLength(0);
+  fireEvent.click(screen.getByText("Reset filters"));
+  expect(list.querySelectorAll("tbody tr")).toHaveLength(3);
+  expect(screen.queryByText("Reset filters")).toBeNull();
+ });
+ it("orders by actual In, Out, Shift and Status without putting missing marks first",async()=>{
+  board.presence[0].effective_opened_at=stamp(-2);
+  mount(Reception,"/reception?tab=staff");
+  const list=await screen.findByRole("table",{name:"Staff check-in list"});
+  const first=()=>list.querySelector("tbody tr");
+  const click=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  click("In");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  click("In");expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  click("Out");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  click("Out");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  click("Shift");click("Shift");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  click("Status");expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  expect(screen.queryByText("Reset filters")).toBeNull();
+ });
+ it("keeps rota independent and rolls the displayed EAT date at midnight",async()=>{
+  board.date="2026-12-14";board.observed_at="2026-12-14T20:59:59Z";
+  const overnight={...board.plans[1],plan_date:board.date,starts_at:"2026-12-14T21:55:00+03:00",ends_at:"2026-12-15T06:05:00+03:00"};
+  board.plans=[overnight];
+  mount(Reception,"/reception?tab=staff");
+  await screen.findByText("14 Dec 2026 · 23:59 EAT");
+  fireEvent.change(screen.getByLabelText("Search staff"),{target:{value:"Inside"}});
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});
+  const list=await screen.findByRole("table",{name:"Today's staff rota"});
+  expect(list).toHaveTextContent("Synthetic Left Staff");
+  expect(screen.queryByText("Full day")).toBeNull();
+  expect(screen.queryByText("Roster date")).toBeNull();
+  expect(screen.queryByLabelText("Shift start date")).toBeNull();
+  board.date="2026-12-15";board.observed_at="2026-12-14T21:00:01Z";
+  board.plans=[overnight,{...fixture().plans[0],plan_date:board.date,starts_at:"2026-12-15T14:00:00+03:00",ends_at:"2026-12-15T15:30:00+03:00"}];
+  fireEvent.click(screen.getByLabelText("Refresh staff desk"));
+  await screen.findByText("15 Dec 2026 · 00:00 EAT");
+  const table=screen.getByRole("table",{name:"Today's staff rota"});
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(table).toHaveTextContent("From 14 Dec 2026");
+  fireEvent.change(screen.getByLabelText("Group or sort rota"),{target:{value:"za"}});
+  expect(table.querySelector("tbody tr")).toHaveTextContent("Security");
+  const select=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+  select("Shift start date","2026-12-15");expect(table).not.toHaveTextContent("Synthetic Left Staff");
+  select("Shift start date","2026-12-14");select("Rota department","Security");select("Shift period","now");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(table).toHaveTextContent("Synthetic Left Staff");
+  fireEvent.click(screen.getByText("Reset filters"));
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(screen.queryByText("Reset filters")).toBeNull();
+ });
  it("shows a photo/name/status list with departments and actual In/Out times",async()=>{
   mount(Reception,"/reception?tab=staff");const table=await screen.findByRole("table",{name:"Staff check-in list"});expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
   expect(await screen.findByRole("img",{name:"Synthetic Employee"})).toBeTruthy();expect(m.photos.mock.calls.some(([p])=>p.src==="employee/synthetic.jpg"&&p.bucket==="employee-photos")).toBe(true);
@@ -82,6 +150,43 @@ describe("guest-style staff check-in through real Reception",()=>{
  });
  it("rejects another employee's card in the selected profile",async()=>{
   const base=m.rpc.getMockImplementation()!;m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_card_lookup"?{found:true,active:true,employee:employees[2]}:base(n,a));mount(Reception,"/reception?tab=staff");await openManual();fireEvent.click(screen.getByRole("button",{name:"Use staff card"}));const input=screen.getByLabelText("Confirm with staff card");fireEvent.change(input,{target:{value:"OTHER-STAFF-CARD"}});fireEvent.submit(input.closest("form")!);expect(await screen.findByRole("alert")).toHaveTextContent("different staff member");expect(screen.getByRole("button",{name:"Confirm Check-in"})).toBeDisabled();expect(m.rpc.mock.calls.some(c=>c[0]==="cms_staff_presence_record")).toBe(false);
+ });
+ it("prioritizes actual presence, separates planned time and shows automatic sources without a punch button",async()=>{
+  const current=board.attendance!.find(s=>s.employee_id==="inside")!;
+  current.events[0].method="hikvision";
+  mount(Reception,"/reception?tab=staff");
+  const list=await screen.findByRole("table",{name:"Staff check-in list"});
+  expect(list.querySelector("tbody tr")).toHaveTextContent("Synthetic Inside Staff");
+  expect(list.querySelector("tbody tr")).toHaveTextContent("Since ");
+  expect(screen.getByRole("button",{name:"Check-in Synthetic Employee"}).closest("tr")).toHaveTextContent("Planned ");
+  fireEvent.click(screen.getByRole("button",{name:"Open profile for Synthetic Inside Staff"}));
+  expect(await screen.findByText(/Last source · Hikvision terminal/)).toBeTruthy();
+  expect(screen.queryByRole("button",{name:/Hikvision/})).toBeNull();
+ });
+ it("keeps checkout visible and selects the second rota slot for a later check-in",async()=>{
+  const earlier=board.plans.find(p=>p.employee_id==="left")!;
+  const previous=board.attendance!.find(s=>s.employee_id==="left")!;
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_context"
+   ?{...await base(n,a),sessions:[{id:previous.session_id,employee_id:"left",plan_snapshot:{plan_key:earlier.plan_key}}]}:base(n,a));
+  board.plans.push({...earlier,plan_key:"staff:second",starts_at:stamp(1),ends_at:stamp(3)});
+  mount(Reception,"/reception?tab=staff");
+  const button=await screen.findByRole("button",{name:"Check-in Synthetic Left Staff"});
+  expect(button.closest("tr")).toHaveTextContent("Next planned");
+  fireEvent.click(button);
+  expect(await screen.findByLabelText(/Scheduled shift/)).toHaveValue("staff:second");
+ });
+ it("does not guess the rota slot when a session has fallen outside the context window",async()=>{
+  const left=board.attendance!.find(s=>s.employee_id==="left")!;left.planned=true;
+  const earlier=board.plans.find(p=>p.employee_id==="left")!;
+  board.plans.push({...earlier,plan_key:"staff:second",starts_at:stamp(1),ends_at:stamp(3)});
+  mount(Reception,"/reception?tab=staff");
+  fireEvent.click(await screen.findByRole("button",{name:"Check-in Synthetic Left Staff"}));
+  const selector=await screen.findByLabelText(/Scheduled shift/);
+  expect(selector).toHaveValue("choose");
+  expect(screen.getByRole("button",{name:"Confirm Check-in"})).toBeDisabled();
+  fireEvent.change(selector,{target:{value:"staff:second"}});
+  expect(screen.getByRole("button",{name:"Confirm Check-in"})).toBeEnabled();
  });
  it("records checkout while retaining the original entry time",async()=>{
   const before=board.attendance!.find(s=>s.employee_id==="inside")!.check_in_at;mount(Reception,"/reception?tab=staff");fireEvent.click(await screen.findByRole("button",{name:"Check-out Synthetic Inside Staff"}));fireEvent.click(await screen.findByRole("button",{name:"Confirm Check-out"}));await screen.findByText(/Check-out recorded/);

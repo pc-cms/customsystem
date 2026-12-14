@@ -5,6 +5,7 @@ import { StaffPresencePage, DisciplinaryCasesPage } from "@/pages/People";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
 import { MODULES } from "@/lib/modules";
 const m = vi.hoisted(() => ({ roles: ["manager"] as string[], enabled: true, user: true, rpc: vi.fn() }));
+vi.mock("@/lib/casino-context", () => ({ useCasino: () => ({ activeCasino: { id: "SYNTHETIC-LOCATION", code: "ARU" } }) }));
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ casinoId: "SYNTHETIC-LOCATION", user: m.user ? { id: "SYNTHETIC-OPERATOR" } : null, roles: m.roles }) }));
 vi.mock("./people-api", () => ({ PEOPLE_BUILD_ENABLED: true, peopleRpc: (...a: unknown[]) => m.rpc(...a), eat: (s: string) => s }));
 vi.mock("@/components/layout/PageShell", () => ({ PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
