@@ -65,7 +65,8 @@ beforeEach(()=>{
 afterEach(cleanup);
 describe("guest-style staff check-in through real Reception",()=>{
  it("keeps guest check-in as default and makes no staff requests",()=>{mount(Reception,"/reception?tab=checkin");expect(screen.getByPlaceholderText("Search player or scan RFID...")).toBeInTheDocument();expect(m.rpc).not.toHaveBeenCalled();});
- it("keeps the original check-in path until a site is enabled",async()=>{
+ it("keeps the original check-in outside Arusha if the actual-hours capability is absent",async()=>{
+  m.site="MWZ";
   const base=m.rpc.getMockImplementation()!;
   m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>{
    if(n==="cms_people_capabilities")return {presence:true};
