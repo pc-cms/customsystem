@@ -1,3 +1,4 @@
+import {useTableOrder} from "./useTableOrder";
 import {useState} from "react";
 import {ArrowDown, ArrowUp, ArrowUpDown, CreditCard, Search, X} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -6,7 +7,7 @@ import {Badge} from "@/components/ui/badge";
 import {TabsContent} from "@/components/ui/tabs";
 import {getShiftColor} from "@/lib/shift-colors";
 import {StaffPhoto} from "./StaffPhoto";
-import {STAFF_ACTIONS, STAFF_STATUS, deskTime, primaryStaffAction, shiftHours, shiftPeriod, staffTime,
+import {STAFF_ACTIONS, STAFF_STATUS, deskTime, primaryStaffAction, shiftHours, shiftPeriod, staffTime, fullTime, dayLabel,
  type StaffBoard, type StaffPlan, type StaffRow, type StaffStatus} from "./staff-desk";
 import {choices, deskCompare, deskEntries, displayDay, initialSort, rotaGroups, type Sort, type SortKey} from "./staff-list-model";
 
@@ -28,6 +29,14 @@ function Status({status}:{status:StaffStatus}){
  return <Badge className={label.className+" text-[10px] px-1.5 whitespace-nowrap justify-center"}>{label.label}</Badge>;
 }
 
+function Mark({at,date}:{at:string;date:string}){
+ const title=fullTime(at);
+ return <time dateTime={at} title={title} aria-label={title}>{staffTime(at,date)}</time>;
+}
+function Hours({plan}:{plan:StaffPlan}){
+ const title=plan.starts_at&&plan.ends_at?fullTime(plan.starts_at)+" – "+fullTime(plan.ends_at):undefined;
+ return <span title={title} aria-label={title}>{shiftHours(plan,true)}</span>;
+}
 export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
  const [query,setQuery]=useState(""), [department,setDepartment]=useState(""), [shift,setShift]=useState("");
  const [status,setStatus]=useState(""), [marks,setMarks]=useState("");
@@ -108,17 +117,17 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
        </button>
       </td>
       <td className="hidden md:table-cell py-1">
-       {plan?<div className="flex items-center gap-1.5"><Shift plan={plan}/><span className="tabular-nums text-xs">{shiftHours(plan)}</span></div>:<span className="text-xs text-muted-foreground">{row.latest?.planned?"Plan unavailable":"Unscheduled"}</span>}
+       {plan?<div className="flex items-center gap-1.5"><Shift plan={plan}/><span className="tabular-nums text-xs"><Hours plan={plan}/></span></div>:<span className="text-xs text-muted-foreground">{row.latest?.planned?"Plan unavailable":"Unscheduled"}</span>}
        {another&&plan!==next&&<span className="block text-xs text-muted-foreground">Next planned {next.shift_code} · {staffTime(next.starts_at,board.date)}</span>}
       </td>
       <td className="py-1">
        <Status status={row.status}/>
-       <span className={"block tabular-nums text-xs "+(row.status==="away"?"":"md:sr-only")}>{deskTime(row,board.date)}</span>
+       <span title={fullTime(row.status==="away"?row.presence?.effective_last_event_at:row.status==="out"?exit:entry??next?.starts_at)} className={"block tabular-nums text-xs "+(row.status==="away"?"":"md:sr-only")}>{deskTime(row,board.date)}</span>
        {another&&<span className="block md:hidden text-xs text-muted-foreground">Next planned {staffTime(next.starts_at,board.date)}</span>}
        {row.presence?.review_required&&<span className="block text-amber-600 text-xs">Check open shift</span>}
       </td>
-      <td className="hidden md:table-cell tabular-nums">{entry?staffTime(entry,board.date):row.latest||row.presence?"Unknown":"—"}</td>
-      <td className="hidden md:table-cell tabular-nums">{exit?staffTime(exit,board.date):row.status==="out"?"Unknown":"—"}</td>
+      <td className="hidden md:table-cell tabular-nums">{entry?<Mark at={entry} date={board.date}/>:row.latest||row.presence?"Unknown":"—"}</td>
+      <td className="hidden md:table-cell tabular-nums">{exit?<Mark at={exit} date={board.date}/>:row.status==="out"?"Unknown":"—"}</td>
       <td className="text-right pr-2 sm:pr-4"><Button size="sm" variant={row.presence?"secondary":"default"} className="h-9 px-2 sm:px-3 text-xs"
        disabled={row.person.active===false} aria-label={STAFF_ACTIONS[action]+" "+name} onClick={()=>open(row)}>{STAFF_ACTIONS[action]}</Button></td>
      </tr>;
@@ -132,6 +141,7 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
 export function RotaList({board,rows,open}:Props){
  const [query,setQuery]=useState(""),[department,setDepartment]=useState(""),[period,setPeriod]=useState("");
  const [order,setOrder]=useState("az"),[startDate,setStartDate]=useState("");
+ const sort=useTableOrder<"name"|"shift"|"start"|"status">({name:"Staff",shift:"Shift",start:"Planned hours",status:"Current staff status"},"start");
  const origins=choices(board.plans.map(p=>p.plan_date));
  const day=origins.length>1 && origins.includes(startDate)?startDate:"";
  const term=query.trim().toLowerCase();
@@ -148,28 +158,31 @@ export function RotaList({board,rows,open}:Props){
    </select>
    <select aria-label="Group or sort rota" className={field} value={order} onChange={e=>setOrder(e.target.value)}>
     <option value="az">Department A–Z</option><option value="za">Department Z–A</option>
-    <option value="time">Start time</option><option value="staff">Staff A–Z</option>
+    <option value="flat">All together</option>
    </select>
    <select aria-label="Shift period" className={field} value={period} onChange={e=>setPeriod(e.target.value)}>
     <option value="">All shifts</option><option value="now">Scheduled now</option><option value="upcoming">Next shifts</option>
     <option value="earlier">Earlier</option><option value="unknown">Hours missing</option>
    </select>
+   {sort.mobile("Sort rota rows")}
    {origins.length>1&&<select aria-label="Shift start date" className={field} value={day} onChange={e=>setStartDate(e.target.value)}>
     <option value="">All start dates</option>{origins.map(d=><option key={d} value={d}>{displayDay(d)}{d===board.date?"":" · overnight"}</option>)}
    </select>}
-   <Input aria-label="Search today's rota" placeholder="Search rota" value={query} onChange={e=>setQuery(e.target.value)} className={"h-9 text-sm sm:w-44 "+(origins.length>1?"col-span-2":"")}/>
+   <Input aria-label="Search today's rota" placeholder="Search rota" value={query} onChange={e=>setQuery(e.target.value)} className={"h-9 text-sm sm:w-44 "+(origins.length<=1?"col-span-2":"")}/>
    {!!filtered&&<Clear reset={()=>{setQuery("");setDepartment("");setPeriod("");setStartDate("");}}/>}
    <span className="hidden sm:block ml-auto text-xs text-muted-foreground" role="status">{plans.length} {plans.length===1?"shift":"shifts"}</span>
   </div>
   <div className="cms-panel overflow-hidden">
    <table className="w-full text-sm text-left table-fixed" aria-label="Today's staff rota">
     <thead className="bg-muted/30 text-xs text-muted-foreground border-b">
-     <tr><th className="hidden sm:table-cell w-[18%] px-3 py-2">Department</th><th className="px-2">Staff</th>
-      <th className="w-[14%] sm:w-[10%]">Shift</th><th className="w-[26%] sm:w-[24%]">Planned hours</th>
-      <th aria-label="Current staff status" className="py-2 w-[25%] sm:w-[21%]"><span className="hidden sm:inline">Current staff status</span><span className="sm:hidden">Now</span></th>
+     <tr><th className="hidden sm:table-cell w-[18%] px-3 py-2">Department</th>
+      {sort.heading("name","px-2")}
+      {sort.heading("shift","w-[14%] sm:w-[11%]")}
+      {sort.heading("start","w-[26%] sm:w-[24%]")}
+      {sort.heading("status","w-[25%] sm:w-[21%]","Now")}
      </tr>
     </thead>
-    {rotaGroups(plans,order).map(group=><tbody key={group.department} className="border-b last:border-b-0">
+    {rotaGroups(plans,order,staff,sort.key,sort.reverse).map(group=><tbody key={group.department} className="border-b last:border-b-0">
      {group.items.map((p,i)=>{
       const row=staff.get(p.employee_id);
       const overnight=p.plan_date!==board.date;
@@ -183,8 +196,8 @@ export function RotaList({board,rows,open}:Props){
         <span className="block sm:hidden text-xs text-muted-foreground">{p.department}</span>
        </td>
        <td><Shift plan={p}/></td>
-       <td className="text-xs sm:text-sm py-2 pr-1 tabular-nums">{shiftHours(p)}
-        {overnight&&<span className="block text-xs text-muted-foreground">From {displayDay(p.plan_date)}</span>}
+       <td className="text-xs sm:text-sm py-2 pr-1 tabular-nums"><Hours plan={p}/>
+        {overnight&&<time dateTime={p.plan_date} title={displayDay(p.plan_date)} aria-label={displayDay(p.plan_date)} className="block text-xs text-muted-foreground">{dayLabel(p.plan_date,board.date)}</time>}
        </td>
        <td>{row?<Status status={row.status}/>:"—"}</td>
       </tr>;

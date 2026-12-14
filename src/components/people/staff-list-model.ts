@@ -54,7 +54,21 @@ export const deskCompare = ({key,reverse}: Sort) => (a:DeskEntry,b:DeskEntry) =>
     || byText(a.department,b.department) || byText(a.name,b.name) || byText(a.row.person.id,b.row.person.id);
 };
 
-export function rotaGroups(plans:StaffPlan[],order:string) {
+export function rotaGroups(plans:StaffPlan[],order:string,staff:Map<string,StaffRow>,
+ key:"name"|"shift"|"start"|"status",reverse:boolean) {
+ function value(p:StaffPlan) {
+  if(key==="name")return p.full_name;
+  if(key==="shift")return p.shift_code||null;
+  if(key==="start")return p.starts_at?Date.parse(p.starts_at):null;
+  const row=staff.get(p.employee_id);
+  return row?rank[row.status]:null;
+ }
+ function compare(a:StaffPlan,b:StaffPlan) {
+  const x=value(a),y=value(b);
+  if((x==null)!==(y==null))return x==null?1:-1;
+  const delta=typeof x==="number"&&typeof y==="number"?x-y:byText(String(x),String(y));
+  return delta*(reverse?-1:1)||byStart(a,b);
+ }
   const grouped = order==="az" || order==="za";
   const groups = new Map<string,StaffPlan[]>();
   for (const plan of plans) {
@@ -64,6 +78,6 @@ export function rotaGroups(plans:StaffPlan[],order:string) {
     groups.set(key,items);
   }
   return [...groups].sort(([a],[b])=>byText(a,b)*(order==="za"?-1:1)).map(([department,items])=>({
-    department, items:items.sort((a,b)=>(order==="staff" ? byText(a.full_name,b.full_name) : 0) || byStart(a,b))
+    department, items:items.sort(compare)
   }));
 }

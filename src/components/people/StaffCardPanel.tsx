@@ -1,3 +1,4 @@
+import {StaffCardTable} from "./StaffCardTable";
 import {StaffPhoto} from "./StaffPhoto";
 import {useEffect,useState} from "react";
 import {Search,CheckCircle2} from "lucide-react";
@@ -9,7 +10,7 @@ import {peopleRpc} from "./people-api";
 import {usePeopleCommand} from "./use-people-command";
 import {personName,type StaffPerson} from "./staff-desk";
 type CardPerson=StaffPerson&{has_card?:boolean};
-export function StaffCardPanel({employees:provided,onSaved,initialUid=""}:{employees?:CardPerson[];onSaved?:()=>Promise<void>;initialUid?:string}={}){
+export function StaffCardPanel({employees:provided,onSaved,initialUid="",tableView=false}:{tableView?:boolean;employees?:CardPerson[];onSaved?:()=>Promise<void>;initialUid?:string}={}){
  const {casinoId}=useAuth(),cmd=usePeopleCommand();
  const [employees,setEmployees]=useState<CardPerson[]>([]),[query,setQuery]=useState(""),[selected,setSelected]=useState<CardPerson|null>(null),[mode,setMode]=useState("issue"),[uid,setUid]=useState(""),[reason,setReason]=useState(""),[done,setDone]=useState("");
  const list=provided||employees;
@@ -26,7 +27,7 @@ export function StaffCardPanel({employees:provided,onSaved,initialUid=""}:{emplo
  return <section className="space-y-4" aria-label="Staff card registration">
   <div><h3 className="font-semibold">Staff cards</h3><p className="text-sm text-muted-foreground">Choose an existing employee and scan their personal staff card. Guest cards are kept separate.</p></div>
   {cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{done&&<p role="status" className="text-sm text-primary flex gap-2 items-center"><CheckCircle2 className="w-4 h-4"/>{done}</p>}
-  {!selected?<><div className="relative"><Search className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground"/><Input aria-label="Find employee for staff card" placeholder="Find employee by name or department…" value={query} onChange={e=>setQuery(e.target.value)} className="pl-10 h-12"/></div>
+  {!selected&&tableView?<StaffCardTable people={list} choose={choose}/>:!selected?<><div className="relative"><Search className="absolute left-3 top-3.5 w-4 h-4 text-muted-foreground"/><Input aria-label="Find employee for staff card" placeholder="Find employee by name or department…" value={query} onChange={e=>setQuery(e.target.value)} className="pl-10 h-12"/></div>
    <div className="cms-panel divide-y max-h-[48vh] overflow-y-auto">{list.filter(e=>e.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0,30).map(e=><button key={e.id} onClick={()=>choose(e)} className="w-full text-left p-3 flex items-center gap-3 hover:bg-muted/50"><StaffPhoto person={e}/><div className="flex-1 min-w-0"><p className="font-medium truncate">{personName(e.label)}</p><p className="text-xs text-muted-foreground truncate">{e.label.split(" · ").slice(1).join(" · ")}</p></div><Badge variant="outline">{e.has_card?"Card linked":"Register card"}</Badge></button>)}</div>
   </>:<><div className="cms-panel p-4 flex items-center gap-3"><StaffPhoto person={selected}/><div className="flex-1 min-w-0"><p className="font-semibold truncate">{personName(selected.label)}</p><p className="text-xs text-muted-foreground">{selected.label.split(" · ").slice(1).join(" · ")}</p></div><Button variant="outline" size="sm" onClick={()=>setSelected(null)}>Change employee</Button></div>
    <h4 className="font-medium">{mode==="issue"?"Register a personal staff card":"Revoke the current staff card"}</h4>

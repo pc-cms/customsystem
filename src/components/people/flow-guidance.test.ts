@@ -17,6 +17,6 @@ describe("guidance preserves the human procedure",()=>{
 });
 describe("rota and actual state stay distinct",()=>{
  const plan:StaffPlan={plan_key:"plan",employee_id:"staff",full_name:"Synthetic",department:"Floor",plan_date:"2026-12-09",shift_code:"N",starts_at:"2026-12-09T18:00:00+03:00",ends_at:"2026-12-10T05:00:00+03:00"};
- it("includes an overnight shift while it is running, and moves it to earlier when it ends",()=>{expect(shiftPeriod(plan,"2026-12-10T04:59:00+03:00")).toBe("now");expect(shiftPeriod(plan,"2026-12-10T05:00:00+03:00")).toBe("earlier");expect(shiftHours(plan)).toBe("18:00 – 05:00 (+1 day)");});
+ it("includes an overnight shift while it is running, and moves it to earlier when it ends",()=>{expect(shiftPeriod(plan,"2026-12-10T04:59:00+03:00")).toBe("now");expect(shiftPeriod(plan,"2026-12-10T05:00:00+03:00")).toBe("earlier");expect(shiftHours(plan)).toBe("18:00 – 05:00 (+1 day)");expect(shiftHours(plan,true)).toBe("18:00 – 05:00 +1");});
  it("does not treat missing roster hours as attendance or permit blind toggle",()=>{expect(shiftPeriod({...plan,starts_at:null},"2026-12-10T14:00:00Z")).toBe("unknown");expect(staffActions()).toEqual(["start"]);expect(staffActions("inside")).toEqual(["temporary_exit","end"]);expect(staffActions("away")).toEqual(["return","end"]);});
 });
