@@ -1,0 +1,178 @@
+import {useEffect,useState} from "react";
+import {Button} from "@/components/ui/button";
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
+import {peopleRpc,eat} from "./people-api";
+import {eatInputIso} from "./people-time";
+import {usePeopleCommand} from "./use-people-command";
+import {attendanceSource,STAFF_ACTIONS,type ManualChange,type StaffAction,type StaffContext,type StaffProposal} from "./staff-desk";
+
+type Events=StaffContext["events"];
+type Draft={operation:string;target:string;kind:StaffAction|"";time:string;unknown:boolean};
+const blank=(kind:StaffAction|""=""):Draft=>({operation:"append_manual",target:"",kind,time:"",unknown:false});
+const field="w-full min-w-0 bg-background border rounded-md h-10 px-2 text-sm";
+const when=(time?:string|null)=>time?eat(time):"Time unknown";
+
+export function ChangeList({changes,events=[]}:{changes:ManualChange[];events?:Events}){
+ return <ul className="text-sm space-y-1">{changes.map((c,i)=>{
+  const event=events.find(e=>e.event_id===c.target_event_id);
+  const label=event?STAFF_ACTIONS[event.kind]+" · "+when(event.occurred_at):"Attendance event";
+  return <li key={i}>{c.event_kind?STAFF_ACTIONS[c.event_kind]+" · "+when(c.occurred_at):
+   c.operation==="void"?"Void "+label:label+" → "+when(c.occurred_at)}</li>;
+ })}</ul>;
+}
+
+function encode(d:Draft):ManualChange {
+ return {operation:d.operation,...(d.operation==="append_manual"?{event_kind:d.kind||undefined}:{target_event_id:d.target}),
+  ...(d.operation==="void"?{}:{occurred_at:d.unknown?null:eatInputIso(d.time)})};
+}
+
+// Apply edits in ledger order, including voids, before appending new facts.
+function validate(events:Events,changes:ManualChange[]){
+ const edits=new Map<string,ManualChange>();
+ for(const c of changes){
+  if(c.target_event_id){
+   if(edits.has(c.target_event_id))return "Choose each event only once.";
+   if(!events.some(e=>e.event_id===c.target_event_id))return "Select an existing event.";
+   edits.set(c.target_event_id,c);
+  }
+ }
+ const sequence=events.flatMap(e=>{
+  const edit=edits.get(e.event_id);
+  return edit?.operation==="void"?[]:[{event_kind:e.kind,occurred_at:edit?edit.occurred_at:e.occurred_at}];
+ });
+ let previous=-Infinity;
+ let allowed:StaffAction[]=["start"];
+ for(const item of [...sequence,...changes.filter(c=>c.operation==="append_manual")]){
+  if(!item.event_kind||!allowed.includes(item.event_kind))return "Check the order of entries, exits and returns.";
+  allowed=item.event_kind==="end"?[]:item.event_kind==="temporary_exit"?["return","end"]:["temporary_exit","end"];
+  if(!item.occurred_at)continue;
+  const time=Date.parse(item.occurred_at);
+  if(!Number.isFinite(time)||time<previous)return "Check event dates and times in EAT.";
+  previous=time;
+ }
+ return "";
+}
+
+type Props={context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
+export function StaffCorrectionEditor({context,casinoId,proposal,close,saved}:Props){
+ const [employee,setEmployee]=useState(proposal?.employee_id||"");
+ const [session,setSession]=useState(proposal?.session_id||(proposal?"new":""));
+ const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
+ const [drafts,setDrafts]=useState<Draft[]>([blank()]);
+ const [reason,setReason]=useState(""),[source,setSource]=useState(""),[confirmed,setConfirmed]=useState(false);
+ const [decision,setDecision]=useState<"approve"|"reject"|null>(null);
+ const cmd=usePeopleCommand(),setError=cmd.setError;
+ const sessions=context.sessions.filter(s=>s.employee_id===employee);
+ const events=session==="new"?[]:history?.session===session?history.events:null;
+ const canReview=!!proposal&&context.can_review&&proposal.actor_id!==context.actor_id&&
+  context.proposals.some(p=>p.id===proposal.id&&!p.review);
+ const approve=decision==="approve";
+ const reviewReady=canReview&&decision&&(!approve||(confirmed&&events&&!validate(events,proposal.changes)));
+ const people=new Map(context.employees.map(e=>[e.id,e.label]));
+ for(const s of context.sessions)if(!people.has(s.employee_id))people.set(s.employee_id,s.full_name);
+ const employeeLabel=people.get(employee);
+ useEffect(()=>{
+  let live=true;
+  setHistory(null);setError("");
+  if(session&&session!=="new"){
+   peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:session}).then(c=>{
+    if(live)setHistory({session,events:c.events});
+   }).catch(e=>{if(live)setError(e.message);});
+  }
+  return ()=>{live=false;};
+ },[casinoId,session,setError]);
+ function chooseSession(id:string){
+  setSession(id);setDrafts([blank(id==="new"?"start":"")]);setReason("");setSource("");setError("");
+ }
+ function change(i:number,patch:Partial<Draft>){
+  setDrafts(ds=>ds.map((d,j)=>i===j?{...d,...patch}:d));setError("");
+ }
+ async function submit(e:React.FormEvent){
+  e.preventDefault();
+  if(cmd.busy||!reason.trim())return;
+  if(proposal){
+   if(!reviewReady)return;
+   await cmd.command("cms_staff_correction_review",{p_proposal:proposal.id,p_approve:approve,
+    p_confirmed_actual_record:approve&&confirmed,p_note:reason.trim()},saved);
+   return;
+  }
+  if(!events||!source.trim()||!employeeLabel||!session)return;
+  if(session!=="new"&&!sessions.some(s=>s.id===session)){setError("The shift list has changed. Select a shift again.");return;}
+  const changes=drafts.map(encode);
+  const error=validate(events,changes);
+  if(error){setError(error);return;}
+  await cmd.command("cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
+   p_changes:changes,p_reason:reason.trim(),p_source_reference:source.trim()},saved);
+ }
+ return <Dialog open onOpenChange={v=>{if(!v&&!cmd.busy)close();}}>
+  <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
+   <DialogHeader><DialogTitle>{proposal?"Review correction":"New correction"}</DialogTitle>
+    <DialogDescription>{proposal?"Check the source and the proposed change before deciding.":"Attendance changes only after a different manager or HR approves."}</DialogDescription>
+   </DialogHeader>
+   <form onSubmit={submit}><fieldset disabled={cmd.busy} className="min-w-0 space-y-3 text-sm">
+    {proposal?<div className="font-medium">{employeeLabel||"Staff member"} · {eat(proposal.recorded_at)}</div>:<>
+     <label className="block">Employee<select required className={field} value={employee} onChange={e=>{setEmployee(e.target.value);chooseSession("");}}>
+      <option value="">Select employee</option>
+      {[...people].map(([id,label])=><option key={id} value={id}>{label}</option>)}
+     </select></label>
+     {employee&&<label className="block">Shift<select required className={field} value={session} onChange={e=>chooseSession(e.target.value)}>
+      <option value="">Select shift</option>
+      {sessions.map(s=><option key={s.id} value={s.id}>{s.plan_snapshot?.shift_code||"Shift"} · {s.projection?.effective_opened_at?eat(s.projection.effective_opened_at):"Last recorded "+when(s.last_event_at)} · {s.projection?.state||s.state}</option>)}
+      {context.employees.some(e=>e.id===employee)&&<option value="new">New shift · missing check-in</option>}
+     </select></label>}
+     {employee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Only the latest 200 shifts at this location are available. Do not recreate a missing older shift.</p>}
+    </>}
+    {session&&!events&&!cmd.error&&<p role="status">Loading events…</p>}
+    {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded events</p>
+     {events.map((ev,i)=><div className="text-xs" key={ev.event_id}>{i+1}. {STAFF_ACTIONS[ev.kind]} · {when(ev.occurred_at)} · {attendanceSource(ev.method)}
+      <span className="block text-muted-foreground">Recorded {eat(ev.recorded_at)}{ev.corrected?" · Corrected":""}</span></div>)}
+    </div>}
+    {proposal?<div className="space-y-2 rounded-md border p-3 break-words">
+     <p className="font-medium">Proposed change</p>
+     <ChangeList changes={proposal.changes} events={events||[]}/>
+     <p>Reason · {proposal.reason}</p><p>Source · {proposal.source_reference}</p>
+     {!canReview?<p role="alert">This request is no longer available for review.</p>:<>
+      {events&&validate(events,proposal.changes)&&<p role="alert">Check the original events. This change can no longer be approved.</p>}
+      <div className="flex gap-2">{(["approve","reject"] as const).map(value=>
+       <Button type="button" key={value} aria-pressed={decision===value} variant={decision===value?"default":"outline"}
+        onClick={()=>{setDecision(value);setConfirmed(false);}}>{value==="approve"?"Approve":"Reject"}</Button>)}</div>
+      {approve&&<label className="flex gap-2 items-start"><input type="checkbox" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I checked the supporting record.</label>}
+     </>}
+    </div>:events&&<>
+     {drafts.map((d,i)=><div key={i} className="border rounded-md p-3 space-y-2">
+      <div className="flex items-center gap-2">
+       {events.length?<select aria-label="Change" className={field} value={d.operation} onChange={e=>change(i,{...blank(),operation:e.target.value})}>
+        <option value="append_manual">Add missing event</option>
+        {!!events.length&&<><option value="change_time">Correct time</option><option value="void">Void event · keep original</option></>}
+       </select>:<span className="font-medium">{i===0&&session==="new"?"Check-in":"Add missing event"}</span>}
+       {drafts.length>1&&!(session==="new"&&i===0)&&<Button variant="ghost" size="sm" type="button" onClick={()=>setDrafts(ds=>ds.filter((_,j)=>i!==j))}>Remove</Button>}
+      </div>
+      {session==="new"&&i===0?null:d.operation==="append_manual"?<select required aria-label="Staff action" className={field} value={d.kind} onChange={e=>change(i,{kind:e.target.value as StaffAction})}>
+       <option value="">Choose action</option>
+       {Object.entries(STAFF_ACTIONS).filter(([k])=>session!=="new"||k!=="start").map(([k,label])=><option key={k} value={k}>{label}</option>)}
+      </select>:<select aria-label="Recorded event" className={field} value={d.target} required onChange={e=>change(i,{target:e.target.value})}>
+       <option value="">Select event</option>
+       {events.map((ev,j)=><option key={ev.event_id} value={ev.event_id}>{j+1}. {STAFF_ACTIONS[ev.kind]} · {when(ev.occurred_at)}</option>)}
+      </select>}
+      {d.operation!=="void"&&<>
+       <label className="block">Actual time (EAT)<input className={field} required={!d.unknown} disabled={d.unknown} type="datetime-local" value={d.time} onChange={e=>change(i,{time:e.target.value})}/></label>
+       <label className="flex gap-2 items-center"><input type="checkbox" checked={d.unknown} onChange={e=>change(i,{unknown:e.target.checked,time:""})}/>Time unknown</label>
+      </>}
+     </div>)}
+     <Button variant="outline" type="button" size="sm" disabled={drafts.length>=50} onClick={()=>setDrafts(ds=>[...ds,blank()])}>+ Add another event</Button>
+    </>}
+    {(events||proposal)&&<>
+     <label className="block">{proposal?"Review note":"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+     {!proposal&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
+    </>}
+    {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
+    <div className="flex flex-wrap gap-2 justify-end">
+     <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+     <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||!source.trim()||!employeeLabel)}>
+      {cmd.busy?"Saving…":!proposal?"Send for review":decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
+     </Button>
+    </div>
+   </fieldset></form>
+  </DialogContent>
+ </Dialog>;
+}

@@ -11,7 +11,7 @@ import {STAFF_ACTIONS, STAFF_STATUS, deskTime, primaryStaffAction, shiftHours, s
  type StaffBoard, type StaffPlan, type StaffRow, type StaffStatus} from "./staff-desk";
 import {choices, deskCompare, deskEntries, displayDay, rotaGroups, type SortKey} from "./staff-list-model";
 
-type Props = {board:StaffBoard; rows:StaffRow[]; open:(row:StaffRow)=>void};
+type Props = {board:StaffBoard; rows:StaffRow[]; open:(row:StaffRow,plan?:StaffPlan)=>void};
 const statusKeys:StaffStatus[]=["inside","away","expected","out"];
 const sortNames:Record<SortKey,string>={name:"Staff",position:"Position",department:"Department",shift:"Shift",status:"Status",in:"In",out:"Out",action:"Action"};
 function Options({values}:{values:string[]}){
@@ -173,7 +173,7 @@ export function RotaList({board,rows,open}:Props){
         {p.department}{group.department&&<span className="ml-2 text-xs text-muted-foreground">{group.items.length}</span>}
        </th>}
        <td className="p-2 lg:py-0.5 lg:h-9 break-words leading-tight">
-        <button className="text-left font-medium hover:text-primary lg:min-h-8" disabled={!row} onClick={()=>row&&open(row)}>{p.full_name}</button>
+        <button className="text-left font-medium hover:text-primary lg:min-h-8" disabled={!row} onClick={()=>row&&open(row,p)}>{p.full_name}</button>
         <span className="block lg:hidden text-xs text-muted-foreground">{row?.person.position}<span className="sm:hidden">{row?.person.position?" · ":""}{p.department}</span></span>
        </td>
        <td className="hidden lg:table-cell text-xs pr-2 break-words">{row?.person.position||"—"}</td>

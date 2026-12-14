@@ -308,6 +308,109 @@ describe("guest-style staff check-in through real Reception",()=>{
   expect(await screen.findByText(/Last source · Hikvision terminal/)).toBeTruthy();
   expect(screen.queryByRole("button",{name:/Hikvision/})).toBeNull();
  });
+ it.each(["manual","card"])("uses only the second shift selected in Rota via %s",async method=>{
+  const first=board.plans[0];
+  board.plans.push({...first,shift_code:"N",plan_key:"second",starts_at:stamp(5),ends_at:stamp(10)});
+  mount(Reception,"/reception?tab=staff");
+  fireEvent.mouseDown(await screen.findByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});
+  await screen.findByRole("table",{name:"Today's staff rota"});
+  fireEvent.click(screen.getAllByRole("button",{name:"Synthetic Employee"})[1]);
+  expect(await screen.findByText(/Selected shift · N/)).toBeTruthy();
+  expect(screen.queryByLabelText(/Scheduled shift/)).toBeNull();
+  if(method==="card"){
+   fireEvent.click(screen.getByRole("button",{name:"Use staff card"}));
+   const input=screen.getByLabelText("Confirm with staff card");
+   fireEvent.change(input,{target:{value:"SYNTHETIC-CARD"}});
+   fireEvent.submit(input.closest("form")!);
+   await screen.findByText("Staff card matched");
+  }
+  fireEvent.click(screen.getByRole("button",{name:"Confirm Check-in"}));
+  await screen.findByText(/Check-in recorded/);
+  const calls=m.rpc.mock.calls.filter(([n])=>n===(method==="manual"?"cms_staff_manual_record":"cms_staff_presence_record"));
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1]).toMatchObject({p_kind:"start",p_plan_key:"second"});
+  expect(screen.getByRole("table",{name:"Today's staff rota"})).toBeVisible();
+ });
+ it("does not reuse a completed rota slot or close another open session",async()=>{
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_context"
+   ?{...await base(n,a),sessions:board.attendance!.map(s=>({id:s.session_id,employee_id:s.employee_id,plan_snapshot:{plan_key:"staff:plan-"+s.employee_id}}))}:base(n,a));
+  board.plans.push({...board.plans[2],plan_key:"future",starts_at:stamp(2),ends_at:stamp(3)});
+  mount(Reception,"/reception?tab=staff");
+  fireEvent.mouseDown(await screen.findByRole("tab",{name:"Today's rota"}),{button:0,ctrlKey:false});
+  fireEvent.click(await screen.findByRole("button",{name:"Synthetic Left Staff"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("completed");
+  expect(screen.queryByRole("button",{name:"Confirm Check-in"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Back to rota"}));
+  fireEvent.click((await screen.findAllByRole("button",{name:"Synthetic Inside Staff"}))[1]);
+  expect(await screen.findByRole("alert")).toHaveTextContent("not linked");
+  expect(screen.queryByRole("button",{name:"Confirm Check-out"})).toBeNull();
+ });
+ it("sends one correction for review, with unknown time retained and no edit to a live punch",async()=>{
+  m.roles=["manager"];
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_propose"?{ok:true}:base(n,a));
+  mount(Reception,"/reception?tab=staff");
+  await screen.findByRole("table",{name:"Staff check-in list"});
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Corrections"}),{button:0,ctrlKey:false});
+  fireEvent.click(await screen.findByRole("button",{name:"New correction"}));
+  const choose=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
+  choose("Employee","employee");choose("Shift","new");choose("Reason","Reader unavailable");choose("Supporting record","Signed log");
+  fireEvent.click(screen.getByLabelText("Time unknown"));
+  fireEvent.click(screen.getByRole("button",{name:"Send for review"}));
+  await screen.findByText("Correction saved.");
+  expect(m.rpc.mock.calls.find(([n])=>n==="cms_staff_correction_propose")?.[1]).toMatchObject({p_employee:"employee",p_session:null,p_changes:[{event_kind:"start",operation:"append_manual",occurred_at:null}]});
+  expect(m.rpc.mock.calls.some(([n])=>n==="cms_staff_manual_record"||n==="cms_staff_correction_review")).toBe(false);
+ });
+ it("shows a time correction with its source and prevents self review",async()=>{
+  m.roles=["manager"];
+  const base=m.rpc.getMockImplementation()!;
+  const proposal={id:"internal-proposal",employee_id:"employee",session_id:"internal-session",recorded_at:now(),reason:"Late record",source_reference:"Signed log 7",changes:[{operation:"change_time",target_event_id:"internal-event",occurred_at:stamp(-1)}],review:null};
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_review"?{ok:true}:n==="cms_staff_correction_context"?
+   {...await base(n,a),proposals:[{...proposal,actor_id:"other"},{...proposal,id:"own",actor_id:"operator"}],events:[{event_id:"internal-event",kind:"start",occurred_at:stamp(-2),recorded_at:stamp(-2),method:"manual_observation"}]}:base(n,a));
+  mount(Reception,"/reception?tab=staff");
+  await screen.findByRole("table",{name:"Staff check-in list"});
+  fireEvent.mouseDown(screen.getByRole("tab",{name:/Corrections/}),{button:0,ctrlKey:false});
+  fireEvent.click(await screen.findByRole("button",{name:"Review"}));
+  await screen.findByText("Recorded events");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Signed log 7");
+  expect(screen.getByRole("dialog")).not.toHaveTextContent("internal-");
+  fireEvent.click(screen.getByRole("button",{name:"Approve"}));
+  fireEvent.change(screen.getByLabelText("Review note"),{target:{value:"Verified"}});
+  expect(screen.getByRole("button",{name:"Confirm approval"})).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("I checked the supporting record."));
+  fireEvent.click(screen.getByRole("button",{name:"Confirm approval"}));
+  await screen.findByText("Correction saved.");
+  expect(m.rpc.mock.calls.find(([n])=>n==="cms_staff_correction_review")?.[1]).toMatchObject({p_proposal:"internal-proposal",p_approve:true,p_confirmed_actual_record:true});
+ });
+ it("checks overnight correction order and sends a single EAT batch for independent review",async()=>{
+  m.roles=["hr"];
+  const base=m.rpc.getMockImplementation()!;
+  m.rpc.mockImplementation(async(n:string,a:Record<string,unknown>)=>n==="cms_staff_correction_propose"?{ok:true}:base(n,a));
+  mount(Reception,"/reception?tab=staff");
+  await screen.findByRole("table",{name:"Staff check-in list"});
+  fireEvent.mouseDown(screen.getByRole("tab",{name:"Corrections"}),{button:0,ctrlKey:false});
+  fireEvent.click(await screen.findByRole("button",{name:"New correction"}));
+  const choose=(name:string,value:string,i=0)=>fireEvent.change(screen.getAllByLabelText(name)[i],{target:{value}});
+  const press=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
+  choose("Employee","employee");choose("Shift","new");
+  choose("Actual time (EAT)","2026-12-09T21:55");
+  choose("Reason","Offline");choose("Supporting record","Door log");
+  const actions=["temporary_exit","return","end"];
+  for(const [i,t] of ["01:00","01:20","00:50"].entries()){
+   press("+ Add another event");
+   choose("Staff action",actions[i],i);
+   choose("Actual time (EAT)","2026-12-10T"+t,i+1);
+  }
+  press("Send for review");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Check event dates");
+  expect(m.rpc.mock.calls.some(([n])=>n==="cms_staff_correction_propose")).toBe(false);
+  choose("Actual time (EAT)","2026-12-10T06:05",3);press("Send for review");
+  await screen.findByText("Correction saved.");
+  const calls=m.rpc.mock.calls.filter(([n])=>n==="cms_staff_correction_propose");
+  expect(calls).toHaveLength(1);
+  expect(calls[0][1].p_changes.map((c:{occurred_at:string})=>c.occurred_at)).toEqual(["2026-12-09T21:55:00+03:00","2026-12-10T01:00:00+03:00","2026-12-10T01:20:00+03:00","2026-12-10T06:05:00+03:00"]);
+ });
  it("keeps checkout visible and selects the second rota slot for a later check-in",async()=>{
   const earlier=board.plans.find(p=>p.employee_id==="left")!;
   const previous=board.attendance!.find(s=>s.employee_id==="left")!;
