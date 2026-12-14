@@ -101,7 +101,7 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
      <tr>{header("name","pl-2 sm:pl-3")}
       <th scope="col" className="hidden lg:table-cell w-[13%]">Position</th>
       <th scope="col" className="hidden lg:table-cell w-[10%]">Department</th>
-      {header("shift","hidden md:table-cell w-[21%] lg:w-[16%]")}{header("status","w-[32%] md:w-[15%] lg:w-[11%]")}
+      {header("shift","hidden md:table-cell w-[21%] lg:w-[15%]")}{header("status","w-[32%] md:w-[15%] lg:w-[12%]")}
       {header("in","hidden md:table-cell w-[11%]")}{header("out","hidden md:table-cell w-[11%]")}
       <th className="text-right pr-2 sm:pr-3 w-[85px] sm:w-24">Action</th>
      </tr>
@@ -110,7 +110,7 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
      const action=primaryStaffAction(row.presence?.state);
      const another=row.status==="out" && next && row.latest?.plan_key && next.plan_key!==row.latest.plan_key;
      return <tr key={row.person.id} className="hover:bg-muted/30">
-      <td className="px-2 sm:pl-3 py-1.5 lg:py-0.5 lg:h-10">
+      <td className="px-2 sm:pl-3 py-1.5 lg:py-0.5 lg:h-9">
        <button aria-label={"Open profile for "+name} className="flex gap-2 items-center w-full text-left lg:min-h-8" onClick={()=>open(row)}>
         <span className="hidden sm:inline-flex shrink-0"><StaffPhoto compact person={row.person}/></span>
         <span className="min-w-0 break-words leading-tight font-medium">{name}
@@ -126,10 +126,11 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
        {another&&plan!==next&&<span className="block text-xs text-muted-foreground">Next planned {next.shift_code} · {staffTime(next.starts_at,board.date)}</span>}
       </td>
       <td className="py-1">
-       <div className="md:flex md:items-center"><Status status={row.status}/>
+       <div className="md:flex md:items-center md:flex-wrap"><Status status={row.status}/>
+       {row.status==="away"&&<span className="hidden md:inline ml-1 text-xs tabular-nums" title={fullTime(row.presence?.effective_last_event_at)} aria-hidden>{staffTime(row.presence?.effective_last_event_at,board.date)}</span>}
        {row.presence?.review_required&&<span className="block text-amber-600 dark:text-amber-400 text-xs md:inline-flex md:ml-1 md:align-middle" title="Check open shift" role="img" aria-label="Check open shift"><span className="md:sr-only">Check open shift</span><span aria-hidden className="hidden md:inline-grid place-items-center font-bold rounded-full w-4 h-4 border border-current">!</span></span>}
        </div>
-       <span title={fullTime(row.status==="away"?row.presence?.effective_last_event_at:row.status==="out"?exit:entry??next?.starts_at)} className={"block tabular-nums text-xs "+(row.status==="away"?"":"md:sr-only")}>{deskTime(row,board.date)}</span>
+       <span title={fullTime(row.status==="away"?row.presence?.effective_last_event_at:row.status==="out"?exit:entry??next?.starts_at)} className="block tabular-nums text-xs md:sr-only">{deskTime(row,board.date)}</span>
        {another&&<span className="block md:hidden text-xs text-muted-foreground">Next planned {staffTime(next.starts_at,board.date)}</span>}
       </td>
       <td className="hidden md:table-cell tabular-nums text-xs pr-1">{entry?<Mark at={entry} date={board.date}/>:row.latest||row.presence?"Unknown":"—"}</td>
@@ -200,8 +201,7 @@ export function RotaList({board,rows,open}:Props){
        </th>}
        <td className="p-2 lg:py-0.5 lg:h-9 break-words leading-tight">
         <button className="text-left font-medium hover:text-primary lg:min-h-8" disabled={!row} onClick={()=>row&&open(row)}>{p.full_name}</button>
-        <span className="block sm:hidden text-xs text-muted-foreground">{p.department}</span>
-        {row?.person.position&&<span className="block lg:hidden text-xs text-muted-foreground">{row.person.position}</span>}
+        <span className="block lg:hidden text-xs text-muted-foreground">{row?.person.position}<span className="sm:hidden">{row?.person.position?" · ":""}{p.department}</span></span>
        </td>
        <td className="hidden lg:table-cell text-xs pr-2 break-words">{row?.person.position||"—"}</td>
        <td><Shift plan={p}/></td>

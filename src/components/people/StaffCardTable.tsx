@@ -54,7 +54,7 @@ export function StaffCardTable({people,choose}:{people:StaffPerson[];choose:(p:S
     </tr></thead>
     <tbody className="divide-y">{visible.map(({person,name,number,department,status:label})=>
      <tr key={person.id} className="hover:bg-muted/30">
-      <td className="p-2 sm:px-3 lg:h-10 lg:py-0.5"><div className="flex items-center gap-2">
+      <td className="p-2 sm:px-3 lg:h-9 lg:py-0.5"><div className="flex items-center gap-2">
        <div className="hidden sm:block shrink-0"><StaffPhoto compact person={person}/></div>
        <div className="min-w-0 break-words"><div className="font-medium">{name}</div>
         {person.position&&<div className="lg:hidden text-xs text-muted-foreground">{person.position}</div>}
