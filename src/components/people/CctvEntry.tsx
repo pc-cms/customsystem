@@ -1,0 +1,250 @@
+import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { compressImage } from "@/lib/image-compress";
+import { usePeopleCommand } from "./use-people-command";
+import { areas, staffLabel, candidates, localNow, type Area, type List } from "./cctv-model";
+type Participant = { id: string; duty: string; plan: string };
+export function CctvEntry({
+  site,
+  list,
+  initial,
+  at,
+  setAt,
+  done,
+  close,
+  loading,
+}: {
+  site: string;
+  list: List;
+  initial: Area;
+  at: string;
+  setAt: (v: string) => void;
+  done: (id: string) => void;
+  close: () => void;
+  loading: boolean;
+}) {
+  const [area, change] = useState(initial),
+    [kind, setKind] = useState("Incident"),
+    [type, pick] = useState(""),
+    [table, seat] = useState("");
+  const [staff, assign] = useState<Participant[]>([]),
+    [manager, route] = useState(list.managers.length === 1 ? list.managers[0].id : "");
+  const [text, describe] = useState(""),
+    [photo, attach] = useState(""),
+    [uploading, upload] = useState(false);
+  const cmd = usePeopleCommand(),
+    people = candidates(list.staff, area);
+  const labels = people.map(staffLabel),
+    ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
+  function add(id: string) {
+    const p = people.find((v) => v.id === id);
+    if (!p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
+    const duty =
+      area !== "game"
+        ? "Employee"
+        : /inspect/i.test(p.position)
+          ? "Inspector"
+          : /boss/i.test(p.position)
+            ? "Pit boss"
+            : /dealer/i.test(p.position)
+              ? "Dealer"
+              : "Employee";
+    assign([...staff, { id, duty, plan: p.plans.length === 1 ? p.plans[0].key : "" }]);
+  }
+  const patch = (id: string, values: Partial<Participant>) =>
+    assign(staff.map((p) => (p.id === id ? { ...p, ...values } : p)));
+  async function addPhoto(file: File) {
+    upload(true);
+    cmd.setError("");
+    try {
+      const compressed = await compressImage(file);
+      const path = localNow().slice(0, 10) + "/" + Date.now() + ".jpg";
+      const { error } = await supabase.storage
+        .from("incident-photos")
+        .upload(path, compressed.thumbnail, { contentType: "image/jpeg", upsert: false });
+      if (error) throw error;
+      attach(path);
+    } catch {
+      cmd.setError("Photo upload failed. Select the image again.");
+    } finally {
+      upload(false);
+    }
+  }
+  return (
+    <form
+      className="ct-form"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!staff.length || loading || uploading || !type) return;
+        const result = await cmd.command<{ id: string }>("cms_cctv_write", {
+          p_casino: site,
+          p_action: "Record",
+          p_data: { at, area, kind, type, manager, table, people: staff, description: text, photo },
+        });
+        if (result) done(result.id);
+      }}
+    >
+      <div className="ct-bar wide">
+        <strong>New report</strong>
+        <span>{list.observer} · EAT</span>
+      </div>
+      <label>
+        Area
+        <select
+          value={area}
+          onChange={(e) => {
+            change(e.target.value as Area);
+            pick("");
+            assign([]);
+            seat("");
+          }}
+        >
+          {Object.entries(areas).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Event time · EAT
+        <input
+          type="datetime-local"
+          required
+          max={localNow()}
+          value={at}
+          onChange={(e) => {
+            setAt(e.target.value);
+            assign(staff.map((p) => ({ ...p, plan: "" })));
+          }}
+        />
+      </label>
+      <label>
+        Record as
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option>Incident</option>
+          <option>Observation</option>
+        </select>
+      </label>
+      <label>
+        Type
+        <select required value={type} onChange={(e) => pick(e.target.value)}>
+          <option value="">Select type</option>
+          {list.types
+            .filter((t) => t.active && t.area === area)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+        </select>
+      </label>
+      {area === "game" && (
+        <label>
+          Table
+          <select value={table} onChange={(e) => seat(e.target.value)}>
+            <option value="">No table</option>
+            {list.tables.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Responsible manager
+        <select value={manager} required={kind === "Incident"} onChange={(e) => route(e.target.value)}>
+          <option value="">Select manager</option>
+          {list.managers.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="wide">
+        Participants · recorded in and scheduled first
+        <select value="" disabled={loading || staff.length >= 16} onChange={(e) => add(e.target.value)}>
+          <option value="">{loading ? "Loading roster…" : "Add employee"}</option>
+          {people
+            .filter((p) => !staff.some((s) => s.id === p.id))
+            .map((p) => (
+              <option disabled={ambiguous.has(staffLabel(p))} value={p.id} key={p.id}>
+                {staffLabel(p)}
+                {ambiguous.has(staffLabel(p)) ? " · Verify identity with HR" : ""}
+              </option>
+            ))}
+        </select>
+      </label>
+      {staff.map((p) => {
+        const who = people.find((x) => x.id === p.id);
+        return (
+          <div key={p.id} className="ct-bar wide">
+            <strong>
+              {who?.name}
+              {who?.number ? " · " + who.number : ""}
+            </strong>
+            {area === "game" && (
+              <select
+                aria-label={"Role for " + who?.name}
+                value={p.duty}
+                onChange={(e) => patch(p.id, { duty: e.target.value })}
+              >
+                {["Dealer", "Inspector", "Pit boss", "Employee"].map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label={"Shift for " + who?.name}
+              value={p.plan}
+              onChange={(e) => patch(p.id, { plan: e.target.value })}
+            >
+              <option value="">No shift selected</option>
+              {who?.plans.map((v, i) => (
+                <option key={v.key} value={v.key}>
+                  {v.code}
+                  {v.start ? " · " + v.start : who.plans.length > 1 ? " · Slot " + (i + 1) : ""}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => assign(staff.filter((s) => s.id !== p.id))}>
+              Remove
+            </button>
+          </div>
+        );
+      })}
+      <label className="wide">
+        Observed facts and evidence reference
+        <textarea required maxLength={4000} rows={3} value={text} onChange={(e) => describe(e.target.value)} />
+      </label>
+      <label className="wide">
+        {photo ? "Photo attached" : uploading ? "Uploading…" : "Incident photo (optional)"}
+        <input
+          type="file"
+          accept="image/*"
+          disabled={uploading || cmd.busy}
+          onChange={(e) => {
+            if (e.target.files?.[0]) void addPhoto(e.target.files[0]);
+          }}
+        />
+      </label>
+      {cmd.error && (
+        <p role="alert" className="wide">
+          {cmd.error}
+        </p>
+      )}
+      <div className="ct-bar wide">
+        <button
+          type="submit"
+          className="ct-main"
+          disabled={cmd.busy || uploading || loading || !staff.length || !text.trim()}
+        >
+          {kind === "Observation" ? "Save observation" : "Send for review"}
+        </button>
+        <button type="button" disabled={cmd.busy || uploading} onClick={close}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}

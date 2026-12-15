@@ -9,7 +9,7 @@ vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:"aru",code
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({casinoId:"aru",user:{id:"operator"},roles:m.roles,isManager:false})}));
 vi.mock("@/components/SignedImage",()=>({SignedImage:(props:{src:string;bucket:string;alt:string})=>{m.photos(props);return <img src="/synthetic-portrait.svg" alt={props.alt}/>;}}));
 vi.mock("@/lib/logging",()=>({logAction:vi.fn()}));
-vi.mock("@/hooks/use-module-permissions",()=>({useModuleAccess:()=>true}));
+vi.mock("@/hooks/use-module-permissions",()=>({useModuleAccess:()=>true,useModuleWrite:()=>true}));
 vi.mock("@/hooks/use-casino-data",()=>({usePlayers:()=>({data:[]}),useVisitsToday:()=>({data:[]})}));
 vi.mock("@/hooks/use-last-visit",()=>({useLastVisitsByPlayers:()=>({data:new Map()})}));
 vi.mock("@/hooks/use-business-day-closure",()=>({useEffectiveBusinessDate:()=>({data:"2026-12-09"})}));

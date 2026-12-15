@@ -21,6 +21,10 @@ const race=(statement)=>new Promise((resolve,reject)=>{const c=execFile("docker"
 const raceResults=await Promise.allSettled([race("SELECT public.cms_staff_manual_record(test.id('aru'),test.id('ux-race'),'start','Synthetic browser',test.id('ux-race-manual'),NULL,'Observed extra shift');"),race("SELECT public.cms_staff_presence_record(test.id('aru'),'SYN-UX-RACE','start','Synthetic reader',test.id('ux-race-rfid'),NULL,'Observed extra shift');")]);
 if(raceResults.filter(r=>r.status==='fulfilled').length!==1||!raceResults.some(r=>r.status==='rejected'&&r.reason.message.includes('Shift already open')))throw Error('Manual/RFID race did not serialize');
 logs+=psql("SELECT test.ok((SELECT count(*)=1 FROM people_private.sessions WHERE employee_id=test.id('ux-race')),'concurrent manual and RFID arrival creates exactly one session'); SELECT test.ok((SELECT count(*)=1 FROM people_private.presence_events WHERE employee_id=test.id('ux-race')),'concurrent manual and RFID arrival creates exactly one original event'); SELECT test.ok((SELECT state='inside' FROM people_private.sessions WHERE employee_id=test.id('ux-race')),'concurrent cross-source arrival retains a valid projection');");
+for(const f of ["tests/sql/people-release/cctv-fixture.sql","drizzle/migrations/0073_staff_actual_hours.sql","drizzle/migrations/0074_hr_month.sql","drizzle/migrations/0076_staff_cctv.sql","drizzle/migrations/0076_staff_cctv.sql","tests/sql/people-release/cctv-workspace.sql"]) {
+ files.push(f);
+ logs+=psql("BEGIN;\n"+fs.readFileSync(f,"utf8")+"\nCOMMIT;");
+}
 fs.writeFileSync(output+"/sql-results.txt",logs.split("\n").map(l=>l.trimEnd()).join("\n").trim()+"\n");
 fs.writeFileSync(output+"/sql-summary.json",JSON.stringify({passed:(logs.match(/PASS:/g)||[]).length,db,files,version:psql("SELECT version()").trim()},null,2));
 console.log("Phase2 core passed", (logs.match(/PASS:/g)||[]).length);

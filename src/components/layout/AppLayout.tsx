@@ -1,3 +1,4 @@
+import { StaffNavigation } from "../hr/StaffNavigation";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
@@ -82,6 +83,7 @@ export const AppLayout = () => {
         <PWAUpdateNotification />
         {isMobile && <div className="no-print"><MobileHeader /></div>}
 
+        <StaffNavigation />
         <main className="flex-1 overflow-y-auto">
           {isFullWidth ? (
             <div className="p-3 sm:p-4 animate-fade-in h-full">

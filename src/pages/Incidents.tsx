@@ -1,3 +1,6 @@
+import {CctvWorkspace} from "@/components/people/CctvWorkspace";
+import {staffUiAtSite} from "@/components/hr/aruDirectory";
+import {useCasino} from "@/lib/casino-context";
 import { DisciplinaryCasesFeature } from "@/components/people/PeopleFeatures";
 /**
  * Incidents — CCTV/Manager violation journal.
@@ -112,6 +115,14 @@ const COLS = {
 };
 
 const Incidents = () => {
+  const {roles,user,casinoId}=useAuth();
+  const {activeCasino}=useCasino();
+  const original=<IncidentJournal/>;
+  return user&&casinoId&&staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))
+    ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original}/>
+    : original;
+};
+const IncidentJournal = () => {
   const { roles } = useAuth();
   const canPost = roles.some((r) => ["super_admin", "manager", "surveillance"].includes(r));
   // Managers / Shift Managers / Super Admin / Surveillance see the full history by default.
@@ -341,7 +352,7 @@ const Incidents = () => {
     <PageShell>
       <PageHeader
         icon={AlertTriangle}
-        title="Incidents"
+        title="Incidents · All records"
         subtitle={`Violation journal · ${filtered.length} entries · ${totalPts} pts`}
         belowHeader={
           <div className="flex items-center gap-2 flex-wrap w-full">

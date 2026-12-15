@@ -1,3 +1,4 @@
+import {useListPosition,useStaffMemory} from "./staff-view";
 import { Users, Menu, ChevronDown, ChevronRight, Search, UserPlus, LogIn, CalendarDays, Clock3, ListChecks, Briefcase, BarChart3, Wallet, Table2, Check, X, ArrowUpDown, ArrowUp, ArrowDown, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
 import "./directory.css";
 import {EmployeeProfile} from "./EmployeeProfile";
@@ -24,9 +25,11 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const permissions=useMyEffectivePerms();
  const rights=profileAccess(roles.includes("super_admin"),permissions.isError?undefined:permissions.data);
  const [params,go]=useSearchParams();
- const [query,find]=useState(""),[dept,pick]=useState(""),[due,showDue]=useState(false);
- const [subset,pickSet]=useState("");
- const [sort,order]=useState<Key>("full_name"),[reverse,flip]=useState(false);
+ const scope=site+":"+user?.id;
+ useListPosition(scope,params.has("profile"));
+ const [query,find]=useStaffMemory(scope,"query",""),[dept,pick]=useStaffMemory(scope,"dept",""),[due,showDue]=useStaffMemory(scope,"due",false);
+ const [subset,pickSet]=useStaffMemory(scope,"subset","");
+ const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
  const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager");
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const roster=employees.filter(e=>e.casino_id===site);
@@ -72,38 +75,16 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
   return !x||!y?Number(!x)-Number(!y):(reverse?-1:1)*x.localeCompare(y,undefined,{numeric:true})||a.full_name.localeCompare(b.full_name);
  });
 
- const [menu, setMenu] = useState(false);
  const [filtersOpen, toggleFilters] = useState(false);
  const filtered = Boolean(dept || query || due || subset);
  const reset = () => { pick(""); find(""); showDue(false); pickSet(""); };
- const nav = <nav aria-label="Staff navigation" className="hr-nav">
-   <div className="hr-mobile-bar">
-   <button type="button" className="hr-toggle" aria-expanded={menu} onClick={()=>setMenu(!menu)}>
-     <Menu/> HR menu <ChevronDown/>
-   </button>
-   <button className="hr-toggle" type="button" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}>
-     <SlidersHorizontal/> Filters{(subset || due) && " (" + (Number(!!subset)+Number(due)) + ")"}
-   </button>
-   </div>
-   <div className="hr-links" data-open={menu}>
-     <Link to="/staff/master" aria-current="page"><Users/>Employees</Link>
-     <Link to="/staff/master?view=sheet"><Table2/>All fields</Link>
-     {operator && rights.live && <>
-       <Link to="/people/staff"><LogIn/>Check-in</Link>
-       <Link to="/people/staff?view=rota"><CalendarDays/>Rota</Link>
-
-       <Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link>
-       
-     </>}
-     <Link to="/attendance/monthly"><Clock3/>Attendance</Link>
-     {operator && rights.cases && <>
-       <Link to="/people/cases" title="Disciplinary cases · open count"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link>
-       <Link to="/people/cases?view=reports"><BarChart3/>Reports</Link>
-     </>}
-     
-     {rights.payroll && <Link to="/payroll"><Wallet/>Payroll</Link>}
-   </div>
- </nav>;
+ const nav=<div className="hr-links">
+    <Link to="/staff/master?view=sheet"><Table2/>All fields</Link>
+    {roles.includes("super_admin")&&<Link to="/staff/playlist"><Users/>Team notes</Link>}
+    {operator&&rights.live&&<Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link>}
+    {operator&&rights.cases&&<Link to="/people/cases"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link>}
+    <button className="hr-toggle !flex lg:!hidden" type="button" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}><SlidersHorizontal/>Filters</button>
+ </div>;
  if(params.has("profile"))return <PageShell className="hr-dir">
    {selected && hr && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
      numberValue={numberMap?.[selected.id]} canAssign={canEdit&&!!numberMap} reloadNumbers={async()=>{await numbers.refetch()}}
@@ -121,13 +102,13 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir">
-   <header className="flex items-center gap-3">
-     <h1 className="text-xl font-semibold mr-auto">Staff Master</h1>
+   <header className="flex flex-wrap items-center gap-3">
+     <h1 className="text-xl font-semibold mr-auto">Employee List</h1>
+     {nav}
      {canEdit && <Button size="compact" asChild className="hr-primary">
        <Link to="/staff/master?view=sheet&focus=new"><UserPlus/>Add employee</Link>
      </Button>}
    </header>
-   {nav}
    
    <div className="hr-filters" data-open={filtersOpen} role="group" aria-label="Filter employees">
      {quick("active","Active",roster.filter(e=>e.payroll_status==="active").length,"good","Active employees")}

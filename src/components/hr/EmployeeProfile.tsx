@@ -1,3 +1,4 @@
+import {CctvHistory} from "../people/CctvHistory";
 import {useState, type ReactNode} from "react";
 import {Link} from "react-router-dom";
 import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil} from "lucide-react";
@@ -245,6 +246,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
       <small>{showDate(m.created_at)} · {m.incident_ids.length} linked incident{m.incident_ids.length===1?"":"s"}</small></span><ChevronRight size={16}/></Link>):<small>{matters?"No visible cases":"Case list unavailable"}</small>}
     <p className="ep-note">Reports are allegations until reviewed. Private documents stay in each case.</p>
    </Panel>
+   {r.history&&<Panel title="Performance & discipline"><CctvHistory actor={actor} site={p.casino_id} id={p.id} month={month}/></Panel>}
    <Panel title="Findings & warnings">{stats?<><Line name="Reported this month">{value(stats.registered_episodes)}</Line><Line name="Confirmed findings">{value(stats.confirmed_findings)}</Line>
    <Line name="Hearings held">{value(stats.hearings_held)}</Line><Line name="Accepted decisions">{value(stats.decisions_accepted)}</Line>
    <Line name="Active warnings">{value(stats.warnings_active)}</Line><Line name="Expired warnings">{value(stats.warnings_expired)}</Line>

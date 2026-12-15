@@ -1,0 +1,90 @@
+.staff-shell {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+  border-bottom: 1px solid hsl(var(--primary) / 0.38);
+  background: hsl(var(--card));
+  flex: none;
+  font-size: 13px;
+}
+.staff-shell strong {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.staff-shell nav {
+  display: flex;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.staff-shell :is(a, span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}
+.staff-shell a {
+  padding: 0 11px;
+  height: 46px;
+  flex: none;
+  border-bottom: 2px solid transparent;
+}
+.staff-shell a:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: -3px;
+}
+.staff-shell a:hover,
+.staff-shell a[aria-current] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.09);
+  border-bottom-color: currentColor;
+}
+.staff-shell .staff-back {
+  color: hsl(var(--primary));
+  padding: 0 6px;
+}
+@media (max-width: 1190px) {
+  .staff-shell {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .staff-shell a {
+    padding: 0 8px;
+  }
+  .staff-shell span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .staff-shell {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    padding-top: 6px;
+  }
+  .staff-shell nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .staff-shell span {
+    display: flex;
+    margin-left: auto;
+    font-size: 11px;
+  }
+  .staff-shell .staff-back {
+    order: 0;
+    height: 36px;
+  }
+  .staff-shell nav a {
+    height: 44px;
+  }
+}
+@media print {
+  .staff-shell {
+    display: none !important;
+  }
+}

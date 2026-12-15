@@ -1,3 +1,6 @@
+import {CctvHistory} from "@/components/people/CctvHistory";
+import {useListPosition} from "@/components/hr/staff-view";
+import {Link,useSearchParams} from "react-router-dom";
 /**
  * Employee List — Excel-like roster of every active employee in the casino.
  *
@@ -162,6 +165,10 @@ const SortHeader = ({
 };
 
 export default function EmployeePlaylist() {
+  const {roles,casinoId,user:viewer}=useAuth();
+  const [params]=useSearchParams();
+  const [period,setPeriod]=useState(()=>new Date(Date.now()+10800000).toISOString().slice(0,7));
+  useListPosition("team:"+casinoId+viewer?.id,params.has("profile"));
   const { data: employees = [], isLoading } = useEmployees();
   const { data: notes = {} } = usePlaylistNotes();
   const [query, setQuery] = useSessionState<string>("search", "");
@@ -241,6 +248,24 @@ export default function EmployeePlaylist() {
     ]);
   };
 
+  if(params.has("profile")){
+    const employee=active.find(p=>p.id===params.get("profile")&&p.casino_id===casinoId);
+    return <PageShell>
+      <Link to="/staff/playlist" className="text-primary">← Employee List</Link>
+      {isLoading?<p>Loading…</p>:!employee?<p>Employee unavailable at this location.</p>:<>
+       <h1 className="font-semibold text-xl">{employee.full_name}</h1>
+       <p>{employee.department} · {employee.position}</p>
+       <section className="cms-panel p-4 space-y-2"><h2 className="font-semibold">Team note</h2>
+        <NoteCell key={employee.id} employeeId={employee.id} value={notes[employee.id]??""}/>
+       </section>
+       {viewer&&casinoId&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))&&
+        <section className="cms-panel p-4 space-y-2"><h2 className="font-semibold">CCTV reports</h2>
+         <input className="bg-background border p-2 rounded" type="month" aria-label="Reporting month" value={period} onChange={e=>{if(e.target.value)setPeriod(e.target.value)}}/>
+         <CctvHistory actor={viewer.id} site={casinoId} id={employee.id} month={period}/>
+        </section>}
+       </>}
+    </PageShell>;
+  }
   return (
     <PageShell>
       <PageHeader
@@ -339,7 +364,7 @@ export default function EmployeePlaylist() {
                         <Eye className="w-4 h-4" />
                       </Button>
                     </td>
-                    <td className="px-3 py-1.5 font-medium whitespace-nowrap">{e.full_name}</td>
+                    <td className="px-3 py-1.5 font-medium whitespace-nowrap">{roles.includes("super_admin")?<Link className="hover:underline text-primary" to={"/staff/master?profile="+e.id}>{e.full_name}</Link>:<Link className="hover:underline" to={"/staff/playlist?profile="+e.id}>{e.full_name}</Link>}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">{e.position || <span className="text-muted-foreground">·</span>}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap">{e.department || <span className="text-muted-foreground">·</span>}</td>
                     <td className="px-3 py-1.5 whitespace-nowrap" title={start ? fmtDate(start) : ""}>

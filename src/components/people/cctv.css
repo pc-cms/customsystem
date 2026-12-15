@@ -1,0 +1,203 @@
+.ct-work {
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ct-bar,
+.ct-search,
+.ct-work button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.ct-work :is(button, input, select, textarea),
+.ct-search {
+  font: inherit;
+  min-height: 36px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: hsl(var(--background));
+  max-width: 100%;
+  min-width: 0;
+}
+.ct-work :is(input, select, button, textarea):focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 1px;
+}
+.ct-work .ct-main {
+  margin-left: auto;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 600;
+}
+.ct-work button:hover,
+.ct-work button[aria-pressed="true"] {
+  background: hsl(var(--primary) / 0.13);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.55);
+}
+.ct-work button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ct-work h1 {
+  font-size: 18px;
+  font-weight: 650;
+  margin-right: 14px;
+}
+.ct-work p,
+.ct-bar > span {
+  color: hsl(var(--muted-foreground));
+  overflow-wrap: anywhere;
+}
+.ct-work [role="alert"] {
+  color: hsl(var(--destructive));
+}
+.ct-search {
+  flex: 1 1 225px;
+  max-width: 470px;
+  flex-wrap: nowrap;
+  padding: 0 10px;
+}
+.ct-work .ct-search input {
+  padding: 0;
+  border: 0;
+  flex: 1;
+  min-height: 34px;
+}
+.ct-work .ct-search:focus-within {
+  outline: 2px solid hsl(var(--primary));
+}
+.ct-work .ct-search input:focus-visible {
+  outline: none;
+}
+.ct-work table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+.ct-work :is(th, td) {
+  padding: 4px 7px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+}
+.ct-work th {
+  font-size: 12px;
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--muted));
+}
+.ct-work table button {
+  background: none;
+  border: none;
+  min-height: 30px;
+  padding: 2px 0;
+  font-weight: 600;
+  text-align: left;
+}
+.ct-work td:first-child {
+  font-variant-numeric: tabular-nums;
+}
+.ct-work tr:hover td {
+  background: hsl(var(--muted) / 0.35);
+}
+.ct-work .ct-open {
+  color: hsl(var(--primary));
+}
+.ct-work :is(.ct-status, .ct-pending) {
+  display: inline-block;
+  border-radius: 4px;
+  background: hsl(var(--muted));
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.ct-work .ct-pending {
+  background: hsl(var(--primary) / 0.13);
+  color: hsl(var(--primary));
+}
+.ct-review,
+.ct-form {
+  background: hsl(var(--card));
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid hsl(var(--border));
+  display: grid;
+  gap: 12px;
+  max-width: 900px;
+  min-width: 0;
+}
+.ct-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ct-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.ct-form .wide {
+  grid-column: 1/-1;
+}
+.ct-line {
+  justify-content: space-between;
+  border-bottom: 1px solid hsl(var(--border));
+  padding-bottom: 6px;
+}
+.ct-sort {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .ct-work thead {
+    display: none;
+  }
+  .ct-work tbody,
+  .ct-work table {
+    display: block;
+  }
+  .ct-work tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid hsl(var(--border));
+    padding: 8px 0;
+  }
+  .ct-work td {
+    border: none;
+    display: block;
+    padding: 4px;
+  }
+  .ct-work td:before {
+    content: attr(data-label);
+    display: block;
+    color: hsl(var(--muted-foreground));
+    font-size: 11px;
+  }
+  .ct-work :is(input, button, select),
+  .ct-work table button {
+    min-height: 42px;
+  }
+  .ct-sort {
+    display: flex;
+    gap: 8px;
+  }
+}
+@media (max-width: 620px) {
+  .ct-work tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ct-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ct-search {
+    flex-basis: 100%;
+  }
+  .ct-work h1 {
+    width: 100%;
+  }
+  .ct-review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
