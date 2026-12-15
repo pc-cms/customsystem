@@ -1,3 +1,5 @@
+import { Users, Menu, ChevronDown, ChevronRight, Search, UserPlus, LogIn, CalendarDays, Clock3, ListChecks, Briefcase, BarChart3, Wallet, Table2, Check, X, ArrowUpDown, ArrowUp, ArrowDown, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
+import "./directory.css";
 import {ProfileHistory} from "./Profile";
 import {useState,type ReactNode} from "react";
 import {Link,useSearchParams} from "react-router-dom";
@@ -59,57 +61,159 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const missingLicense=(e:Employee)=>e.payroll_status==="active"&&((!!e.license_type&&!e.license_available)||!!e.license_pass_date&&e.license_pass_date<=until);
  const stats=overview.data;
  const selectedSet=subset==="inside"?stats?.inside:subset==="open"?stats?.open:subset==="expected"?stats?.expected:subset==="late"?stats?.late:null;
- const visible=roster.filter(e=>(subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===e.department)&&(!due||expiring(e))&&
+ const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===e.department)&&(!due||expiring(e))&&
  [e.full_name,e.position,e.department].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
   const x=get(a,sort),y=get(b,sort);
   return !x||!y?Number(!x)-Number(!y):(reverse?-1:1)*x.localeCompare(y,undefined,{numeric:true})||a.full_name.localeCompare(b.full_name);
  });
- const nav=<nav className="flex gap-x-4 gap-y-2 flex-wrap text-sm font-medium py-2 border-b mb-3">
-  <Link to="/staff/master">Overview & employees</Link>
-  <Link to="/staff/master?view=sheet">All fields</Link>
-  {operator&&<><Link to="/people/staff">Check-in</Link><Link to="/people/staff?view=rota">Rota</Link><Link to="/attendance/monthly">Attendance</Link><Link to="/people/cases">Discipline</Link><Link to="/people/cases?view=reports">Reports</Link></>}
-  {(hr||roles.includes("finance_manager"))&&<Link to="/payroll">Payroll</Link>}
+
+ const [menu, setMenu] = useState(false);
+ const [filtersOpen, toggleFilters] = useState(false);
+ const filtered = Boolean(dept || query || due || subset);
+ const reset = () => { pick(""); find(""); showDue(false); pickSet(""); };
+ const nav = <nav aria-label="Staff navigation" className="hr-nav">
+   <div className="hr-mobile-bar">
+   <button type="button" className="hr-toggle" aria-expanded={menu} onClick={()=>setMenu(!menu)}>
+     <Menu/> HR menu <ChevronDown/>
+   </button>
+   <button className="hr-toggle" type="button" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}>
+     <SlidersHorizontal/> Filters{(subset || due) && " (" + (Number(!!subset)+Number(due)) + ")"}
+   </button>
+   </div>
+   <div className="hr-links" data-open={menu}>
+     <Link to="/staff/master" aria-current="page"><Users/>Employees</Link>
+     <Link to="/staff/master?view=sheet"><Table2/>All fields</Link>
+     {operator && <>
+       <Link to="/people/staff"><LogIn/>Check-in</Link>
+       <Link to="/people/staff?view=rota"><CalendarDays/>Rota</Link>
+       <Link to="/attendance/monthly"><Clock3/>Attendance</Link>
+       <Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link>
+       
+       <Link to="/people/cases" title="Disciplinary cases · open count"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link>
+       <Link to="/people/cases?view=reports"><BarChart3/>Reports</Link>
+     </>}
+     
+     {(hr||roles.includes("finance_manager")) && <Link to="/payroll"><Wallet/>Payroll</Link>}
+   </div>
  </nav>;
- if(params.has("profile"))return <PageShell>{nav}{selected?<>
+ if(params.has("profile"))return <PageShell className="hr-dir">{selected?<>
   <div className="flex items-center flex-wrap gap-3 border-b pb-4">
    <Button variant="outline" size="sm" onClick={()=>{go({})}}>← Employees</Button>
-   {photo(selected)}<div className="mr-auto max-w-full break-words"><h1 className="text-xl font-semibold">{selected.full_name}</h1>
-   <p>{selected.position} · {selected.department} · {selected.payroll_status}</p></div>
-   {canEdit&&<Button asChild variant="outline"><Link to={"/staff/master?view=sheet&focus="+selected.id}>Edit employee</Link></Button>}
+   <span className="hr-photo">{photo(selected)}</span><div className="mr-auto max-w-full break-words"><h1 className="text-xl font-semibold">{selected.full_name}</h1>
+   <p className="text-sm text-muted-foreground">{[selected.position, selected.department, label(selected.payroll_status || "")].filter(Boolean).join(" · ")}</p></div>
+   {canEdit&&<Button asChild className="hr-primary"><Link to={"/staff/master?view=sheet&focus="+selected.id}>Edit employee</Link></Button>}
   </div>
-  {operator&&<div className="flex gap-5 flex-wrap py-3 text-sm text-primary"><Link to="/attendance/monthly">Monthly attendance →</Link>
+  {operator&&<div className="hr-links hr-shortcuts"><Link to="/attendance/monthly">Monthly attendance →</Link>
    <Link to="/people/cases">Disciplinary cases →</Link><Link to="/people/staff?view=cards">Staff cards →</Link></div>}
   {operator&&<ProfileHistory person={selected}/>}
   <div className="grid lg:grid-cols-2 gap-x-8 gap-y-4">
    {Object.entries(groups).filter(([title])=>title!=="Payroll"||hr||roles.includes("finance_manager")).map(([title,fields])=>
-    <section key={title}><h2 className="font-semibold border-b py-2 text-primary">{title}</h2>
+    <section key={title} className="rounded-lg border border-border/40 bg-card px-4"><h2 className="font-semibold border-b border-border/40 py-3">{title}</h2>
      <dl className="divide-y text-sm">{fields.map(k=><div key={k} className="grid grid-cols-2 py-2 gap-3"><dt className="text-muted-foreground">{label(k)}</dt><dd className="break-words">{value(selected[k])}</dd></div>)}
       {title==="Annual leave"&&<div className="flex justify-between py-2"><dt>Master balance</dt><dd>{selected.annual_leave_earned-selected.annual_leave_used-selected.annual_leave_sold}</dd></div>}
 
       {title==="Payroll"&&selected.bank&&<div className="py-2">{selected.bank.bank_name} · •••• {selected.bank.account_number?.slice(-4)}</div>}
      </dl>
     </section>)}
-  </div></>:<p>Employee unavailable at this location.</p>}</PageShell>;
- return <PageShell><h1 className="text-xl font-semibold">Staff Master</h1>{nav}
-  <div className="flex gap-x-5 gap-y-2 flex-wrap text-sm mb-4">
-   <b>Active {roster.filter(e=>e.payroll_status==="active").length}</b>
-   {operator&&<>{([["inside","In"],["expected","Due without matched check-in"],["late","Late"],["open","Check open shifts"]] as const).map(([k,title])=><button key={k} className={subset===k?"text-primary underline":""} disabled={!stats?.loaded||((k==="expected"||k==="late")&&!stats.matchedAvailable)} aria-pressed={subset===k} onClick={()=>pickSet(subset===k?"":k)}>{title} {stats?.loaded&&((k!=="expected"&&k!=="late")||stats.matchedAvailable)?stats[k].size:"—"}</button>)}
-    <Link to="/people/staff?view=confirmations">Corrections {value(stats?.review)}</Link><Link to="/people/cases">Open cases {value(stats?.cases)}</Link></>}
+  </div></>:<p>Employee unavailable at this location. <Link to="/staff/master" className="underline">Back to employees</Link></p>}</PageShell>;
 
-   <button title="Based on Staff Master Renew / Pass Date. Verify the expiry date on the licence." aria-pressed={subset==="license"} onClick={()=>pickSet(subset==="license"?"":"license")}>Licence review · missing or Renew ≤ 30 days · {roster.filter(missingLicense).length}</button>
-   <button aria-pressed={due} onClick={()=>showDue(!due)} className="text-amber-500">Contracts due or expired · 30 days · {roster.filter(expiring).length}</button>
-  </div>
-  <div className="flex flex-wrap items-center gap-2 mb-2">
-   <input className={field+" grow"} placeholder="Search staff" aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
-   <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}><option value="">All departments</option>{[...new Set(roster.map(e=>e.department))].sort().map(d=><option key={d}>{d}</option>)}</select>
-   {(dept||query||due||subset)&&<Button variant="ghost" onClick={()=>{pick("");find("");showDue(false);pickSet("")}}>Reset</Button>}
-   {canEdit&&<Button size="sm" asChild><Link to="/staff/master?view=sheet&focus=new">Add employee</Link></Button>}
-  </div>
-  <div className="overflow-x-auto"><table className="text-sm w-full text-left"><thead className="text-xs bg-muted"><tr>
-   {(Object.keys(columns) as Key[]).map(k=><th key={k} className="p-2" aria-sort={sort===k?reverse?"descending":"ascending":"none"}><button onClick={()=>{flip(k===sort&&!reverse);order(k)}}>{columns[k]} {sort===k?reverse?"↓":"↑":"↕"}</button></th>)}
-  </tr></thead><tbody>{visible.map(e=><tr key={e.id} className="border-b hover:bg-muted/40">
-   <td className="p-1 sticky left-0 bg-background"><div className="flex gap-2 items-center">{photo(e)}<Link className="font-medium hover:underline" to={"/staff/master?profile="+e.id}>{e.full_name}</Link></div></td>
-   <td>{e.department}</td><td>{e.position}</td><td>{e.payroll_status}</td><td className={expiring(e)?"text-amber-500":""}>{value(e.contract_end)}</td>
-  </tr>)}</tbody></table></div>
- </PageShell>
+ const keys = (Object.keys(columns) as Key[]);
+ const quick = (key:string, title:string, count:number|undefined, tone:string, hint:string, icon?:ReactNode) => {
+   const contract = key === "contracts";
+   const pressed = contract ? due : subset === key;
+   return <button key={key} title={hint} aria-pressed={pressed} disabled={count==null}
+     onClick={()=>contract ? showDue(!due) : pickSet(pressed?"":key)}>
+     {pressed ? <Check/> : icon}
+     {title} <b data-tone={count ? tone : ""}>{count ?? "—"}</b>
+   </button>;
+ };
+ return <PageShell className="hr-dir">
+   <header className="flex items-center gap-3">
+     <h1 className="text-xl font-semibold mr-auto">Staff Master</h1>
+     {canEdit && <Button size="compact" asChild className="hr-primary">
+       <Link to="/staff/master?view=sheet&focus=new"><UserPlus/>Add employee</Link>
+     </Button>}
+   </header>
+   {nav}
+   
+   <div className="hr-filters" data-open={filtersOpen} role="group" aria-label="Filter employees">
+     {quick("active","Active",roster.filter(e=>e.payroll_status==="active").length,"good","Active employees")}
+     {operator && <>
+       {quick("inside","Checked in",stats?.loaded?stats.inside.size:undefined,"good","Currently on site")}
+       {quick("expected","No check-in",stats?.matchedAvailable?stats.expected.size:undefined,"warn","Started shifts today without a matching check-in. Verify before acting.")}
+       {quick("late","Late",stats?.matchedAvailable?stats.late.size:undefined,"warn","Check-in after the scheduled start")}
+       {quick("open","Review shifts",stats?.loaded?stats.open.size:undefined,"warn","Open shifts that need checking")}
+     </>}
+     {quick("license","Licence review",roster.filter(missingLicense).length,"warn","Missing licence or renewal date within 30 days. Verify the licence.",<BadgeCheck/>)}
+     {quick("contracts","Contract review",roster.filter(expiring).length,"warn","Active staff with expired contracts or contracts ending within 30 days",<FileText/>)}
+   </div>
+   <div className="hr-tools">
+     <label className="relative">
+       <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
+       <input className={field+" pl-9 w-full"} placeholder="Search staff" aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
+     </label>
+     <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
+       <option value="">All departments</option>
+       {[...new Set(roster.map(e=>e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
+     </select>
+     {filtered && <Button variant="ghost" size="compact" onClick={reset}><X/>Reset</Button>}
+     <span role="status" className="ml-auto text-sm text-muted-foreground">{visible.length} of {roster.length} employees</span>
+   </div>
+   {subset && !filtersOpen && <p className="hr-mobile-selected">Filtered by {({active:"Active",inside:"Checked in",expected:"No check-in",open:"Review shifts",late:"Late",license:"Licence review"} as Record<string,string>)[subset]}</p>}
+   {due && <p className="text-sm text-muted-foreground">Active employees with expired contracts or contracts ending in the next 30 days.</p>}
+   {subset==="expected" && <p className="text-sm text-muted-foreground">No matching check-in for a shift already started today. Verify the record before marking an absence.</p>}
+   {subset==="license" && <p className="text-sm text-muted-foreground">Missing licence or renewal due within 30 days. Check the date on the licence.</p>}
+   <div className="hr-mobile-sort">
+     <label htmlFor="employee-sort">Sort by</label>
+     <select className={field} id="employee-sort" value={sort}
+       onChange={event=>{order(event.target.value as Key);flip(false)}}>
+       {keys.map(key=><option key={key} value={key}>{columns[key]}</option>)}
+     </select>
+     <Button size="compact" variant="outline" onClick={()=>flip(!reverse)}
+       aria-label={reverse?"Sort ascending":"Sort descending"}>
+       {reverse ? <ArrowDown/> : <ArrowUp/>}{sort==="contract_end"?(reverse?"Latest":"Earliest"):(reverse?"Z–A":"A–Z")}
+     </Button>
+   </div>
+   <div className="hr-table">
+     <table aria-label="Employees">
+       <thead><tr>{keys.map(k=>{
+         const Arrow = sort!==k ? ArrowUpDown : reverse ? ArrowDown : ArrowUp;
+         return <th key={k} aria-sort={sort===k?reverse?"descending":"ascending":"none"}>
+           <button onClick={()=>{flip(k===sort&&!reverse);order(k)}}>{columns[k]}<Arrow/></button>
+         </th>;
+       })}</tr></thead>
+       <tbody>{visible.map(e=>{
+         const expired = expiring(e) && e.contract_end! < today;
+         return <tr key={e.id}>
+           <td><div className="hr-name">
+             <span className="hr-photo" title={canEdit && !e.photo_url ? "Add photo" : undefined}>{photo(e)}</span>
+             <Link to={"/staff/master?profile="+e.id}>{e.full_name}<ChevronRight aria-hidden/></Link>
+           </div></td>
+           
+           <td data-field="Department">{value(e.department)}</td>
+           <td data-field="Position">{value(e.position)}</td>
+           <td className="hr-status"><span className="hr-tag" data-tone={e.payroll_status==="active"?"good":""}>
+             {label(value(e.payroll_status))}
+           </span></td>
+           <td className="hr-contract" data-field="Contract end">
+             <div>{e.contract_end ? <time dateTime={e.contract_end}>{contractDate(e.contract_end)}</time> : "—"}
+               {expiring(e) && <span className="hr-tag" data-tone={expired?"bad":"warn"}>
+                 <AlertCircle/>{expired?"Expired":e.contract_end===today?"Ends today":"Due soon"}
+               </span>}
+             </div>
+           </td>
+         </tr>;
+       })}</tbody>
+     </table>
+     {!visible.length && <div className="text-center py-6 text-sm">
+       {filtered ? <>No employees match these filters. <button className="underline" onClick={reset}>Clear filters</button></> : "No employees at this location."}
+     </div>}
+   </div>
+ </PageShell>;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+function contractDate(date:string) {
+ const day = new Date(date);
+ return Number.isNaN(day.valueOf()) ? date : dateFormat.format(day);
 }
