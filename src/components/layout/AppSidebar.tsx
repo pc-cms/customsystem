@@ -16,6 +16,7 @@ import { resetPWACache } from "@/lib/pwa-register";
 import { useTheme } from "@/lib/theme";
 import { useDensity } from "@/lib/density";
 import { useAuth } from "@/lib/auth-context";
+import { staffUiAtSite } from "../hr/aruDirectory";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { usePitBookUnread } from "@/hooks/use-pit-book-unread";
@@ -541,7 +542,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
   const { theme, toggle } = useTheme();
   const { effective: densityEffective, setMode: setDensityMode } = useDensity();
   const toggleDensity = () => setDensityMode(densityEffective === "compact" ? "comfort" : "compact");
-  const { displayName, roles, signOut, isManager, managerOverride, activateManagerOverride, deactivateManagerOverride } = useAuth();
+  const { casinoId, displayName, roles, signOut, isManager, managerOverride, activateManagerOverride, deactivateManagerOverride } = useAuth();
   const uiV2 = useUiV2Stored();
   const canUiV2 = roles.includes("super_admin");
   const { activeCasino, isSummaryMode } = useCasino();
@@ -580,7 +581,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
   // No hard-coded role whitelists — only super_admin bypass + the matrix.
   // Items without a module mapping (mk null) stay visible to everyone (they
   // are auxiliary entries that don't correspond to a gated module).
-  const visibleItems = NAV_ITEMS.filter(item => {
+  const permittedItems = NAV_ITEMS.filter(item => {
     // Dividers always pass through; SidebarSections renders them as <hr>.
     if (item.to.startsWith("__divider__")) return true;
     // Cage and Cage View are separate top-level buttons, never parent/sub-items.
@@ -617,6 +618,21 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
     return allowedModules.has(mk);
   }).map(item=>activeCasino?.code==="ARU"&&item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
 
+  // Collapse only when the destination is reachable through the same licensed Staff shell.
+  const entry=permittedItems.find(i=>i.to==="/staff/master")
+  const isOffice=isSuper||roles.some(r=>["hr","manager","finance_manager"].includes(r))
+  const compact=!!entry&&staffUiAtSite(activeCasino,casinoId)&&isOffice&&!isSummaryMode
+  const visibleItems=compact?permittedItems.filter(i=>{
+    if(i.to==="/staff/playlist")return !(isSuper||roles.includes("manager"))
+    if(i.to==="/people/staff"||i.to==="/people/cases")return !(isSuper||roles.some(r=>["hr","manager"].includes(r)))
+    if(i.to==="/hr/advances"||i.to==="/attendance/monthly")return false
+    if(i.to.startsWith("/payroll")) {
+      if(!permittedItems.some(x=>x.to==="/payroll"))return true
+      if(i.to==="/payroll/bank-export")return !(isSuper||roles.includes("finance_manager"))
+      return !(isSuper||roles.includes("hr")||roles.includes("finance_manager"))
+    }
+    return true
+  }).map(i=>i.to==="/staff/master"?{...i,label:"Staff"}:i):permittedItems
   const nativeManager = roles.includes("manager" as AppRole);
 
   const handleManagerOverrideConfirm = (managerId: string) => {

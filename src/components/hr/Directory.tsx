@@ -102,8 +102,8 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir">
-   <header className="flex flex-wrap items-center gap-3">
-     <h1 className="text-xl font-semibold mr-auto">Employee List</h1>
+   <header className="staff-tools flex flex-wrap items-center justify-between gap-3">
+     <h1 className="sr-only">Employee List</h1>
      {nav}
      {canEdit && <Button size="compact" asChild className="hr-primary">
        <Link to="/staff/master?view=sheet&focus=new"><UserPlus/>Add employee</Link>

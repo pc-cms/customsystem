@@ -7,6 +7,7 @@ import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { SignedImage } from "@/components/SignedImage";
 import { peopleRpc } from "./people-api";
 import { usePeopleCommand } from "./use-people-command";
+import { IncidentRegister } from "./IncidentRegister";
 import { CaseQueuePanel } from "./CaseQueuePanel";
 import { CctvEntry } from "./CctvEntry";
 import {
@@ -293,7 +294,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [end, through] = useState(() => business(localNow()));
   const [days, range] = useState(30),
     [area, pick] = useState<Area | "all">("all"),
-    [view, show] = useState("Reports"),
+    [view, show] = useState("All"),
     [search, find] = useState("");
   const [id, select] = useState(""),
     [order, sort] = useState<Col>("at"),
@@ -313,7 +314,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
   });
   const records = useQuery({
     queryKey: [...query, "feed", days, end],
-    enabled: !!options.data && !!end && view !== "Journal",
+    enabled: !!options.data && !!end && view !== "Journal" && view !== "All",
     queryFn: () =>
       peopleRpc<Report[]>("cms_cctv_feed", {
         p_casino: site,
@@ -357,13 +358,13 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     filter("");
     select("");
   };
-  const menu = ["Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
+  const menu = ["All","Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
   const count = rows.filter((r) => needsReview(r) && (admin || r.mine || r.author)).length;
   return (
     <>
       <section className="ct-work">
         <div className="ct-bar">
-          <h1>CCTV Reports</h1>
+          <h1 className="sr-only">CCTV Reports</h1>
           {!creating && (
             <>
               {menu.map((v) => (
@@ -377,10 +378,10 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   }}
                 >
                   {v === "Queue"
-                    ? "Queue · " + count
+                    ? (records.data ? "Queue · " + count : "Queue")
                     : v === "Journal"
-                      ? "All records"
-                      : v === "Reports"
+                      ? "Journal"
+                      : v === "All" ? "All records" : v === "Reports"
                         ? "Staff reports"
                         : v}
                 </button>
@@ -432,7 +433,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
           />
         ) : view === "Types" && admin ? (
           <Catalogue site={site} list={options.data} refresh={refresh} />
-        ) : view === "Journal" ? null : selected ? (
+        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected ? (
           <Review
             r={selected}
             site={site}

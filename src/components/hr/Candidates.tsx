@@ -109,6 +109,7 @@ export function Candidates({
   const [sort, order] = useState("Last contact"),
     [desc, reverse] = useState(true),
     [mail, settings] = useState(false);
+  const [available, setAvailable] = useState<boolean>();
   const request = useRef(crypto.randomUUID()),
     seq = useRef(0),
     lock = useRef(false);
@@ -119,6 +120,14 @@ export function Candidates({
     const n = ++seq.current;
     warn("");
     try {
+      const enabled = await rpc<boolean>("enabled");
+      if (n !== seq.current) return;
+      setAvailable(enabled);
+      if (!enabled) {
+        set(undefined);
+        show(undefined);
+        return;
+      }
       const b = await rpc<Board>("List"),
         p = id && id !== "new" ? await rpc<Detail>("Profile", { id }) : undefined;
       if (n === seq.current) {
@@ -241,6 +250,19 @@ export function Candidates({
         />
       </label>
     ));
+  if (available === false && !error) {
+    return (
+      <section className="recruit">
+        <h1>Candidates</h1>
+        <p role="status">Recruitment is not available for this location or account.</p>
+        <p>Ask the administrator to verify the city recruitment inbox and your HR access.</p>
+        <div className="rc-line">
+          <Link to="/staff/master">Employee List</Link>
+          <button onClick={() => void load()}><RefreshCw /> Check again</button>
+        </div>
+      </section>
+    );
+  }
   const candidate = p || id === "new";
   return (
     <section className="recruit">

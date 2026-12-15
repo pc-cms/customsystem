@@ -88,3 +88,116 @@
     display: none !important;
   }
 }
+/* Same origin for every Staff route, including pages that use the full-width shell. */
+.staff-shell {
+  padding-inline: 16px;
+  gap: 10px;
+}
+.staff-shell nav {
+  scrollbar-width: none;
+}
+.staff-shell nav::-webkit-scrollbar {
+  display: none;
+}
+.staff-shell nav a {
+  padding-inline: 9px;
+}
+.staff-shell ~ main {
+  scrollbar-gutter: stable;
+}
+.staff-shell ~ main > div:first-child {
+  max-width: none;
+  margin-inline: 0;
+  padding: 12px 16px;
+  animation: none;
+}
+.staff-shell
+  ~ main
+  :is(
+    .staff-tools,
+    .ct-work > .ct-bar:first-child,
+    [aria-label="Staff roster and presence"] [role="tablist"]
+  ) {
+  min-height: 36px;
+}
+.staff-shell ~ main [aria-label="Disciplinary case queue"] > [role="tablist"],
+.staff-shell ~ main [aria-label="Disciplinary case queue"] > div > [role="tablist"],
+.staff-finance {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-start;
+  padding: 0 0 8px;
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid hsl(var(--border));
+  flex-wrap: wrap;
+}
+.staff-finance {
+  padding: 10px 16px 0;
+  border: none;
+}
+.staff-finance a,
+.staff-shell ~ main [role="tablist"] [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 5px;
+  padding: 5px 11px;
+}
+.staff-finance a:hover,
+.staff-finance a[aria-current],
+.staff-shell ~ main [role="tab"][data-state="active"] {
+  background: hsl(var(--primary) / 0.11);
+  color: hsl(var(--primary));
+  box-shadow: none;
+}
+.staff-shell ~ main .hr-dir > header.staff-tools {
+  margin-block: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.staff-shell ~ main .hr-links {
+  margin-left: 0;
+}
+.staff-shell ~ main .ct-work .ct-bar > button[aria-pressed] {
+  border-color: transparent;
+}
+.staff-shell ~ main .ct-work .ct-bar > button[aria-pressed="true"] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.11);
+}
+@media (max-width: 1280px) {
+  .staff-shell nav a {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .staff-shell nav a svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .staff-shell ~ main > div:first-child {
+    padding: 10px;
+  }
+  .staff-shell {
+    padding-inline: 10px;
+  }
+  .staff-shell nav a {
+    font-size: 13px;
+  }
+  .staff-finance a,
+  .staff-shell ~ main [role="tablist"] [role="tab"] {
+    min-height: 40px;
+  }
+  .staff-shell ~ main {
+    scrollbar-gutter: auto;
+  }
+}
+@media print {
+  .staff-finance {
+    display: none;
+  }
+}
