@@ -31,9 +31,15 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const roster=employees.filter(e=>e.casino_id===site);
  const selected=roster.find(p=>p.id===params.get("profile"));
- const overview=useQuery({queryKey:["hr-overview",site,user?.id,roles,today,rights],enabled:operator && (rights.live||rights.cases),retry:false,gcTime:0,refetchInterval:60000,queryFn:async()=>{
+ const capability=useQuery({queryKey:["hr-enabled",site,roles,user?.id],gcTime:0,retry:false,enabled:hr&&!!user?.id&&rights.live,
+  queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site})});
+ const actual=hr&&rights.live&&!capability.isError&&capability.data?.staff_actual===true;
+ const numbers=useQuery({queryKey:["hr-numbers",site,user?.id,roles],gcTime:0,retry:false,enabled:actual,
+  queryFn:()=>peopleRpc<Record<string,string>>("cms_hr_number",{p_casino:site})});
+ const numberMap=actual&&!numbers.isError?numbers.data:undefined;
+ const overview=useQuery({queryKey:["hr-overview",site,user?.id,roles,today,rights,actual],enabled:operator && (rights.live||rights.cases),retry:false,gcTime:0,refetchInterval:60000,queryFn:async()=>{
   const [desk,requests,cases]=await Promise.allSettled([
-   rights.live?peopleRpc<StaffBoard>("cms_staff_checkin_desk",{p_casino:site}):null,
+   rights.live?peopleRpc<StaffBoard>(actual?"cms_staff_actual_desk":"cms_staff_checkin_desk",{p_casino:site}):null,
    rights.live?peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:site,p_session:null}):null,
    rights.cases?peopleRpc<MatterSummary[]>("cms_case_inbox_v2",{p_casino:site}):null
   ]);
@@ -61,7 +67,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const stats=overview.isError?undefined:overview.data;
  const selectedSet=subset==="inside"?stats?.inside:subset==="open"?stats?.open:subset==="expected"?stats?.expected:subset==="late"?stats?.late:null;
  const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===e.department)&&(!due||expiring(e))&&
- [e.full_name,e.position,e.department].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
+ [e.full_name,e.position,e.department,numberMap?.[e.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
   const x=get(a,sort),y=get(b,sort);
   return !x||!y?Number(!x)-Number(!y):(reverse?-1:1)*x.localeCompare(y,undefined,{numeric:true})||a.full_name.localeCompare(b.full_name);
  });
@@ -100,6 +106,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  </nav>;
  if(params.has("profile"))return <PageShell className="hr-dir">
    {selected && hr && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
+     numberValue={numberMap?.[selected.id]} canAssign={canEdit&&!!numberMap} reloadNumbers={async()=>{await numbers.refetch()}}
      actor={user.id} rights={rights} live={stats?.live} canEdit={canEdit} back={()=>go({})}/>
     : <p>Employee unavailable at this location. <Link to="/staff/master" className="underline">Back to employees</Link></p>}
  </PageShell>;
@@ -136,7 +143,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    <div className="hr-tools">
      <label className="relative">
        <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
-       <input className={field+" pl-9 w-full"} placeholder="Search staff" aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
+       <input className={field+" pl-9 w-full"} placeholder={numberMap?"Search staff or employee no.":"Search staff"} aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
      </label>
      <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
        <option value="">All departments</option>
@@ -173,7 +180,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
          return <tr key={e.id}>
            <td><div className="hr-name">
              <span className="hr-photo" title={canEdit && !e.photo_url ? "Add photo" : undefined}>{photo(e)}</span>
-             <Link to={"/staff/master?profile="+e.id}>{e.full_name}<ChevronRight aria-hidden/></Link>
+             <Link to={"/staff/master?profile="+e.id}><span>{e.full_name}{numberMap?.[e.id]&&<small className="ml-2 text-muted-foreground break-all">{numberMap[e.id]}</small>}</span><ChevronRight aria-hidden/></Link>
            </div></td>
            
            <td data-field="Department">{value(e.department)}</td>

@@ -75,8 +75,9 @@ const AttendanceMonthly = () => {
   const [sheet,showSheet]=useState(false);
   const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
   const site=activeCasino?.id;
-  const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:aru&&!!site&&roles.some(r=>["manager","super_admin","hr"].includes(r)),queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
-  const ready=aru&&!!site&&capable.data?.staff_actual;
+  const monthEligible=staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","super_admin","hr"].includes(r));
+  const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:monthEligible&&!!site,gcTime:0,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
+  const ready=monthEligible&&!!site&&!capable.isError&&capable.data?.staff_actual;
 
   const [holidayOpen, setHolidayOpen] = useState(false);
 
