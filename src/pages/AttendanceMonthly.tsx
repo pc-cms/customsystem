@@ -1,3 +1,4 @@
+import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useQuery} from "@tanstack/react-query";
 import {HrMonth} from "@/components/hr/HrMonth";
 import {peopleRpc} from "@/components/people/people-api";
@@ -53,7 +54,7 @@ const AttendanceMonthly = () => {
   const aru=!!casinoId&&casinoId===activeCasino?.id&&activeCasino.code==="ARU";
   const canEdit = useModuleWrite("staff_master");
 
-  const profileParams = aru ? new URLSearchParams(location.search) : null;
+  const profileParams = staffUiAtSite(activeCasino,casinoId) ? new URLSearchParams(location.search) : null;
   const profileEmployee = profileParams?.get("employee");
   const [cursor, setCursor] = useState<Date>(() => {
     const month=profileParams?.get("month");

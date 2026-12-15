@@ -1,4 +1,4 @@
-import {isArushaDirectoryEnabled} from "@/components/hr/aruDirectory";
+import {isStaffDirectoryEnabled} from "@/components/hr/aruDirectory";
 import { Directory } from "@/components/hr/Directory";
 import {useSearchParams,Link} from "react-router-dom";
 import {useEffect} from "react";
@@ -265,7 +265,7 @@ function SortHeaderTh({
 const StaffMaster = () => {
   const { roles,casinoId,user } = useAuth();
   const { activeCasinoId, activeCasino } = useCasino();
-  const aruDirectory = isArushaDirectoryEnabled(activeCasino,activeCasinoId,casinoId,roles,user?.id);
+  const staffDirectory = isStaffDirectoryEnabled(activeCasino,activeCasinoId,casinoId,roles,user?.id);
   const qc = useQueryClient();
   const canEdit = useModuleWrite("staff_master");
   const { data: employees = [], isLoading } = useEmployees();
@@ -431,17 +431,17 @@ const StaffMaster = () => {
   const [params]=useSearchParams();
   const focus=params.get("focus");
   useEffect(()=>{
-    if(!aruDirectory||isLoading||!focus||params.get("view")!=="sheet")return;
+    if(!staffDirectory||isLoading||!focus||params.get("view")!=="sheet")return;
     if(focus==="new")focusNewEmployeeRow();
     else document.getElementById("employee-"+focus)?.scrollIntoView({block:"center"});
-  },[aruDirectory,focus,params,isLoading,focusNewEmployeeRow]);
-  if(aruDirectory&&!isLoading&&activeCasinoId&&params.get("view")!=="sheet")
+  },[staffDirectory,focus,params,isLoading,focusNewEmployeeRow]);
+  if(staffDirectory&&!isLoading&&activeCasinoId&&params.get("view")!=="sheet")
     return <Directory key={activeCasinoId+user?.id} employees={employees} site={activeCasinoId} canEdit={canEdit} photo={e=><PhotoBadge employee={e} canEdit={canEdit}/>}/>;
   // ===== Render =====
   return (
     <PageShell>
-      <PageHeader icon={UserCheck} title="Staff Master" subtitle={aruDirectory?"All fields":"Universal directory of all casino personnel"}>
-        {aruDirectory&&<Button asChild size="sm" variant="outline"><Link to={focus&&focus!=="new"?"/staff/master?profile="+focus:"/staff/master"}>← Back</Link></Button>}
+      <PageHeader icon={UserCheck} title="Staff Master" subtitle={staffDirectory?"All fields":"Universal directory of all casino personnel"}>
+        {staffDirectory&&<Button asChild size="sm" variant="outline"><Link to={focus&&focus!=="new"?"/staff/master?profile="+focus:"/staff/master"}>← Back</Link></Button>}
         {canEdit && (
           <>
             <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={handlePickFile} />

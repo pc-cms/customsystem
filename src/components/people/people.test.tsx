@@ -65,8 +65,15 @@ beforeEach(()=>{
 afterEach(cleanup);
 describe("guest-style staff check-in through real Reception",()=>{
  it("keeps guest check-in as default and makes no staff requests",()=>{mount(Reception,"/reception?tab=checkin");expect(screen.getByPlaceholderText("Search player or scan RFID...")).toBeInTheDocument();expect(m.rpc).not.toHaveBeenCalled();});
- it("keeps the existing reception desk outside the pilot",async()=>{
-  m.site="MWZ";
+ it.each(["MWZ","DOD","MBY"])("uses the staff desk at %s without recording an event",async code=>{
+  m.site=code;
+  mount(Reception,"/reception?tab=staff");
+  expect(await screen.findByLabelText("Shift filter")).toBeTruthy();
+  expect(m.guestWrites).not.toHaveBeenCalled();
+  expect(m.rpc.mock.calls.every(([fn])=>["cms_people_capabilities","cms_staff_checkin_desk","cms_staff_correction_context"].includes(fn))).toBe(true);
+ });
+ it("keeps the existing reception desk outside recognised locations",async()=>{
+  m.site="UNKNOWN";
   mount(Reception,"/reception?tab=staff");
   expect(await screen.findByLabelText("Staff list scope")).toBeTruthy();
   expect(screen.queryByLabelText("Shift filter")).toBeNull();
