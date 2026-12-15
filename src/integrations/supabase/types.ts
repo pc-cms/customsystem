@@ -4147,6 +4147,7 @@ export type Database = {
           license_available: boolean
           license_pass_date: string | null
           license_type: string | null
+          moved_out_at: string | null
           nationality: string | null
           nssf_number: string | null
           onboarding_date: string | null
@@ -4196,6 +4197,7 @@ export type Database = {
           license_available?: boolean
           license_pass_date?: string | null
           license_type?: string | null
+          moved_out_at?: string | null
           nationality?: string | null
           nssf_number?: string | null
           onboarding_date?: string | null
@@ -4244,6 +4246,7 @@ export type Database = {
           license_available?: boolean
           license_pass_date?: string | null
           license_type?: string | null
+          moved_out_at?: string | null
           nationality?: string | null
           nssf_number?: string | null
           onboarding_date?: string | null
@@ -15105,6 +15108,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_candidates: {
+        Args: { p_action: string; p_casino: string; p_data?: Json }
+        Returns: Json
+      }
       cms_case_detail_v2: { Args: { p_matter: string }; Returns: Json }
       cms_case_document_access: {
         Args: { p_action: string; p_document: string }
@@ -15229,6 +15236,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_recruit_worker: {
+        Args: { p_action: string; p_data: Json }
+        Returns: Json
+      }
       cms_staff_actual_desk: { Args: { p_casino: string }; Returns: Json }
       cms_staff_actual_month: {
         Args: { p_casino: string; p_month: string }
@@ -15298,6 +15309,10 @@ export type Database = {
           p_request: string
           p_unplanned_reason?: string
         }
+        Returns: Json
+      }
+      cms_staff_mobility: {
+        Args: { p_action: string; p_casino: string; p_data?: Json }
         Returns: Json
       }
       cms_staff_presence_record: {

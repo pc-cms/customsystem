@@ -561,6 +561,13 @@
       "when": 1797372000000,
       "tag": "0079_staff_mobility",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797373636052,
+      "tag": "0080_apply_pending_0078_0079",
+      "breakpoints": true
     }
   ]
 }
