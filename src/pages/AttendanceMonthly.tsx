@@ -8,7 +8,7 @@ import { useModuleWrite } from "@/hooks/use-module-permissions";
  * Cells show hours (number) or code (A=absent). Holiday columns highlighted
  * with their pay multiplier. Right-side columns aggregate totals.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -53,7 +53,11 @@ const AttendanceMonthly = () => {
   const aru=!!casinoId&&casinoId===activeCasino?.id&&activeCasino.code==="ARU";
   const canEdit = useModuleWrite("staff_master");
 
+  const profileParams = aru ? new URLSearchParams(location.search) : null;
+  const profileEmployee = profileParams?.get("employee");
   const [cursor, setCursor] = useState<Date>(() => {
+    const month=profileParams?.get("month");
+    if(profileEmployee && month && /^20\d{2}-(0[1-9]|1[0-2])$/.test(month))return new Date(month+"-01T12:00:00");
     const d = aru?today():new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
@@ -177,6 +181,11 @@ const AttendanceMonthly = () => {
     );
   };
 
+  useEffect(()=>{
+    if(profileEmployee && !isLoading && (!ready || sheet)){
+      document.getElementById("profile-attendance-row")?.scrollIntoView?.({block:"center"});
+    }
+  },[profileEmployee,isLoading,ready,sheet,monthStr]);
   if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
   if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} preview={previewMonth===site+monthStr} clipboard={roles.includes("super_admin")&&copied?.site===site&&copied?.owner===user?.id?copied:null} copy={v=>setCopied(v&&user?{...v,site,owner:user.id}:null)} stay={s=>stay(s?site+s:"")} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit}/>;
   return (
@@ -297,7 +306,8 @@ const AttendanceMonthly = () => {
                   for (const e of list) {
                     const t = totalsByEmployee.get(e.meta.employee_id) ?? { hours: 0, dWorked: 0, leave: 0, holH: 0, otH: 0 };
                     rowsOut.push(
-                      <tr key={e.meta.employee_id} className="border-t border-border hover:bg-muted/20">
+                      <tr key={e.meta.employee_id} id={profileEmployee===e.meta.employee_id?"profile-attendance-row":undefined}
+                       className={"border-t border-border hover:bg-muted/20"+(profileEmployee===e.meta.employee_id?" outline outline-2 outline-primary":"")}>
                         <td className="sticky left-0 z-10 bg-card px-2 py-0.5 font-sans">
                           <div className="font-medium text-xs flex items-center gap-1">
                             {displayName(e)}
