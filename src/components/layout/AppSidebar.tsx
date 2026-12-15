@@ -17,6 +17,7 @@ import { useTheme } from "@/lib/theme";
 import { useDensity } from "@/lib/density";
 import { useAuth } from "@/lib/auth-context";
 import { staffUiAtSite } from "../hr/aruDirectory";
+import { isLocalMode } from "@/lib/runtime-config";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { usePitBookUnread } from "@/hooks/use-pit-book-unread";
@@ -69,6 +70,7 @@ const NAV_ITEMS: NavItem[] = [
   // ANALYTICS
   { to: "/reports", icon: FileBarChart, label: "Statistics", roles: ["super_admin", "boss", "general_manager", "manager", "shift_manager", "finance_manager", "surveillance"], section: "ANALYTICS" },
   { to: "/reports/graphics", icon: TrendingUp, label: "Graphics", roles: ["super_admin", "boss", "general_manager", "manager", "shift_manager", "finance_manager", "surveillance"], section: "ANALYTICS" },
+  { to: "/jackpot-studio", icon: SlidersHorizontal, label: "Jackpot Studio", roles: ["super_admin", "finance_manager"], section: "ANALYTICS" },
   { to: "/analytics/ace", icon: Activity, label: "ACE", roles: ["super_admin"], section: "ANALYTICS" },
   { to: "/analytics/ace-control", icon: SlidersHorizontal, label: "ACE Control", roles: ["super_admin"], section: "SYSTEM" },
   { to: "/groups", icon: UsersRound, label: "Groups", roles: ["super_admin", "boss", "general_manager", "manager", "finance_manager"], section: "ANALYTICS" },
@@ -542,7 +544,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
   const { theme, toggle } = useTheme();
   const { effective: densityEffective, setMode: setDensityMode } = useDensity();
   const toggleDensity = () => setDensityMode(densityEffective === "compact" ? "comfort" : "compact");
-  const { casinoId, displayName, roles, signOut, isManager, managerOverride, activateManagerOverride, deactivateManagerOverride } = useAuth();
+  const { primaryCasinoId, casinoId, displayName, roles, signOut, isManager, managerOverride, activateManagerOverride, deactivateManagerOverride } = useAuth();
   const uiV2 = useUiV2Stored();
   const canUiV2 = roles.includes("super_admin");
   const { activeCasino, isSummaryMode } = useCasino();
@@ -587,6 +589,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
     // Cage and Cage View are separate top-level buttons, never parent/sub-items.
     if (item.to === "/cage" && !isSuper && !roles.includes("cashier" as AppRole)) return false;
     if (item.to === "/cage/view" && !isSuper && roles.includes("cashier" as AppRole)) return false;
+    if (item.to === "/jackpot-studio" && (!item.roles.some(r => roles.includes(r)) || isSummaryMode || !activeCasino || activeCasino.id !== casinoId || casinoId !== primaryCasinoId || (!isLocalMode() && !["ARU","MWZ"].includes(activeCasino.code) && !["arusha","mwanza"].includes(activeCasino.slug ?? "")))) return false;
     if (item.to === "/crm/players" && !item.roles.some(r => roles.includes(r))) return false;
     // Blacklist lives in the sidebar for every role allowed by the module matrix.
     // Shift Manager must not see Groups / Budget / HR Warnings.

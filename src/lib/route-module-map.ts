@@ -190,6 +190,7 @@ export const moduleKeyForRoute = (to: string, label?: string): ModuleKey | null 
   // Label-based fallback (rare)
   if (label === "CCTV") return "cctv";
 
+  if (base === "/jackpot-studio") return "finance_review";
   // Unknown route — leave ungated. Add an entry above when introducing a new screen.
   return null;
 };

@@ -156,6 +156,7 @@ const LotterySalesReport = lazy(() => import("@/pages/reports/LotterySalesReport
 
 const BlanksPage = lazy(() => import("@/pages/reports/BlanksPage"));
 const GraphicsPage = lazy(() => import("@/pages/reports/GraphicsPage"));
+const JackpotStudio = lazy(() => import("@/pages/JackpotStudio"));
 const AceAnalytics = lazy(() => import("@/pages/analytics/AceAnalytics"));
 const AceControl = lazy(() => import("@/pages/analytics/AceControl"));
 
@@ -578,6 +579,7 @@ const ProtectedRoutes = () => {
 
           <Route path="/reports/blanks" element={<RoleGuard path="/reports/blanks"><ErrorBoundary><BlanksPage /></ErrorBoundary></RoleGuard>} />
           <Route path="/reports/graphics" element={<RoleGuard path="/reports/graphics"><ErrorBoundary><GraphicsPage /></ErrorBoundary></RoleGuard>} />
+          <Route path="/jackpot-studio" element={<RoleGuard path="/jackpot-studio"><ErrorBoundary><JackpotStudio /></ErrorBoundary></RoleGuard>} />
           <Route path="/analytics/ace" element={<RoleGuard path="/analytics/ace"><ErrorBoundary><AceAnalytics /></ErrorBoundary></RoleGuard>} />
           <Route path="/analytics/ace-control" element={<RoleGuard path="/analytics/ace-control"><ErrorBoundary><AceControl /></ErrorBoundary></RoleGuard>} />
 
