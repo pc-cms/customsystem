@@ -15161,6 +15161,28 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_cctv_feed: {
+        Args: {
+          p_casino: string
+          p_employee?: string
+          p_from: string
+          p_until: string
+        }
+        Returns: Json
+      }
+      cms_cctv_options: {
+        Args: { p_at: string; p_casino: string }
+        Returns: Json
+      }
+      cms_cctv_write: {
+        Args: {
+          p_action: string
+          p_casino: string
+          p_data: Json
+          p_request: string
+        }
+        Returns: Json
+      }
       cms_hr_leave: {
         Args: { p_action: string; p_casino: string; p_data: Json; p_id: string }
         Returns: string
