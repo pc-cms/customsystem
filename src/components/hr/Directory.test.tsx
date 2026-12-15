@@ -6,7 +6,8 @@ import {Directory} from "./Directory";
 import type {Employee} from "@/hooks/use-payroll";
 
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({user:{id:"demo"},roles:["hr"]})}));
-vi.mock("./Profile",()=>({ProfileHistory:()=>null}));
+vi.mock("@/hooks/use-module-permissions",()=>({useMyEffectivePerms:()=>({data:[]})}));
+vi.mock("@/integrations/supabase/client",()=>({supabase:{}}));
 vi.mock("../people/people-api",()=>({peopleRpc:async()=>{throw Error("No source")}}));
 afterEach(cleanup);
 
