@@ -16,7 +16,7 @@ import { resetPWACache } from "@/lib/pwa-register";
 import { useTheme } from "@/lib/theme";
 import { useDensity } from "@/lib/density";
 import { useAuth } from "@/lib/auth-context";
-import { staffUiAtSite } from "../hr/aruDirectory";
+import { groupPeople, sectionOf, usePeopleMenu } from "../hr/people-menu";
 import { isLocalMode } from "@/lib/runtime-config";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
@@ -50,6 +50,7 @@ type NavItem = {
   label: string;
   roles: AppRole[];
   section: Section;
+  blockActive?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
@@ -301,6 +302,7 @@ const SidebarSections = ({
         ? [...(grouped[s] || []), ...(isManager ? [{ to: "/admin" } as NavItem] : [])]
         : grouped[s] || [];
       const hit = items.some(it => {
+        if (it.blockActive !== undefined) return it.blockActive;
         const base = it.to.split("?")[0];
         if (base === "/") return location.pathname === "/";
         return EXACT_NAV_PATHS.has(base) ? location.pathname === base : location.pathname.startsWith(base);
@@ -465,7 +467,7 @@ const SidebarSections = ({
           onFocus={() => prefetchRoute(itemBase)}
           onTouchStart={() => prefetchRoute(itemBase)}
           className={({ isActive }) => {
-            const active = isTabAware ? isTabAwareActive : isActive;
+            const active = item.blockActive ?? (isTabAware ? isTabAwareActive : isActive);
             return `flex items-center gap-3 px-3 h-8 rounded-md text-sm transition-colors ${
               active ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
             }`;
@@ -619,23 +621,11 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
       return true;
     }
     return allowedModules.has(mk);
-  }).map(item=>activeCasino?.code==="ARU"&&item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
-
-  // Collapse only when the destination is reachable through the same licensed Staff shell.
-  const entry=permittedItems.find(i=>i.to==="/staff/master")
-  const isOffice=isSuper||roles.some(r=>["hr","manager","finance_manager"].includes(r))
-  const compact=!!entry&&staffUiAtSite(activeCasino,casinoId)&&isOffice&&!isSummaryMode
-  const visibleItems=compact?permittedItems.filter(i=>{
-    if(i.to==="/staff/playlist")return !(isSuper||roles.includes("manager"))
-    if(i.to==="/people/staff"||i.to==="/people/cases")return !(isSuper||roles.some(r=>["hr","manager"].includes(r)))
-    if(i.to==="/hr/advances"||i.to==="/attendance/monthly")return false
-    if(i.to.startsWith("/payroll")) {
-      if(!permittedItems.some(x=>x.to==="/payroll"))return true
-      if(i.to==="/payroll/bank-export")return !(isSuper||roles.includes("finance_manager"))
-      return !(isSuper||roles.includes("hr")||roles.includes("finance_manager"))
-    }
-    return true
-  }).map(i=>i.to==="/staff/master"?{...i,label:"Staff"}:i):permittedItems
+  }).map(item=>item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
+  const menu = usePeopleMenu();
+  const visibleItems = menu.enabled
+    ? groupPeople<NavItem>(permittedItems, menu, location.pathname, "HR")
+    : permittedItems;
   const nativeManager = roles.includes("manager" as AppRole);
 
   const handleManagerOverrideConfirm = (managerId: string) => {
@@ -689,7 +679,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
               const targetTo = subs ? subs[0].to : item.to;
               const { base: itemBase, tab: itemTab } = parseItemTo(targetTo);
               const isTabAware = itemTab !== null;
-              const isActive = subs
+              const isActive = item.blockActive !== undefined ? item.blockActive : subs
                 ? subs.some(s => s.matchTab
                     ? (location.pathname === s.matchPath && currentTab === s.matchTab)
                     : location.pathname === s.matchPath)
@@ -703,6 +693,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
                   <TooltipTrigger asChild>
                     <NavLink
                       to={targetTo}
+                      aria-label={item.label}
                       end={targetTo === "/"}
                       onMouseEnter={() => prefetchRoute(itemBase)}
                       onFocus={() => prefetchRoute(itemBase)}
@@ -1057,7 +1048,9 @@ export const MobileHeader = () => {
       if (tab !== null) return false;
       return routeMatchesNavItem(location.pathname, item.to);
     });
-  const pageTitle = currentItem?.label || "CMS";
+  const menu = usePeopleMenu();
+  const block = menu.enabled ? sectionOf(location.pathname) : undefined;
+  const pageTitle = block || currentItem?.label || "CMS";
 
   const isBossPhone = location.pathname === "/boss-phone";
   const periodView = searchParams.get("view") === "monthly" ? "monthly" : "today";
@@ -1072,8 +1065,8 @@ export const MobileHeader = () => {
 
   return (
     <>
-      <header className="h-12 flex items-center gap-2 px-3 border-b border-border bg-sidebar shrink-0">
-        <Button variant="ghost" size="sm" className="h-9 w-9 p-0" onClick={() => setOpen(true)}>
+      <header data-people-block={block} className="h-12 flex items-center gap-2 px-3 border-b border-border bg-sidebar shrink-0">
+        <Button variant="ghost" size="sm" className="h-9 w-9 p-0" aria-label="Open navigation" onClick={() => setOpen(true)}>
           <Menu className="w-5 h-5" />
         </Button>
         {isBossPhone ? (
@@ -1100,6 +1093,7 @@ export const MobileHeader = () => {
         ) : (
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <span className="text-sm font-bold text-foreground truncate">{pageTitle}</span>
+            {block && <span className="ml-auto text-xs text-muted-foreground truncate">{menu.site}</span>}
           </div>
         )}
       </header>
