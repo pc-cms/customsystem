@@ -88,6 +88,7 @@ export function attendanceSource(method:string){
   case "manual_observation": return "Manual confirmation";
   case "manual_confirmed_record": return "Reviewed manual record";
   case "rfid_unverified": return "Staff card";
+  case "anviz": return "Anviz terminal";
   case "hikvision": return "Hikvision terminal";
   default: return "Source unknown";
  }

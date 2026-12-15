@@ -1,3 +1,13 @@
+import {useQuery} from "@tanstack/react-query";
+import {supabase} from "@/integrations/supabase/client";
+import {useMonthlyAttendance} from "@/hooks/use-attendance-monthly";
+import {useBankExport,useStaffLoans} from "@/hooks/use-payroll";
+import {peopleRpc} from "@/components/people/people-api";
+import type {Session} from "@/components/hr/month";
+import {payrollCheck} from "@/components/hr/payrollCheck";
+import {downloadXlsx} from "@/lib/excel-export";
+import {useStaffAdvances} from "@/hooks/use-staff-advances";
+import {useCasino} from "@/lib/casino-context";
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Wallet, CheckCircle2, Lock, Unlock, FileSpreadsheet, Printer, History, RefreshCw } from "lucide-react";
@@ -43,7 +53,8 @@ const fmt = (n: number) => new Intl.NumberFormat("en-US").format(n).replace(/,/g
 const PayrollPeriodPage = () => {
   const nav = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { roles } = useAuth();
+  const { roles,casinoId:assignedSite } = useAuth();
+  const { activeCasino }=useCasino();
   const isHR = roles.includes("hr") || roles.includes("super_admin");
   const isFinance = roles.includes("finance_manager") || roles.includes("super_admin");
   const isSuper = roles.includes("super_admin");
@@ -72,6 +83,7 @@ const PayrollPeriodPage = () => {
   const isLocked = period.status === "locked";
   const isPaid = period.status === "paid";
   const canEdit = isDraft && isHR;
+  const validate=activeCasino?.code==="ARU" && period.casino_id===activeCasino.id && assignedSite===period.casino_id && (isHR||isFinance);
   const periodLabel = `${MONTHS[period.month - 1]} ${period.year}`;
 
   return (
@@ -100,7 +112,7 @@ const PayrollPeriodPage = () => {
       <Tabs defaultValue="entries">
         <TabsList>
           <TabsTrigger value="entries">Employee Payroll</TabsTrigger>
-          <TabsTrigger value="checklist">Checklist</TabsTrigger>
+          <TabsTrigger value="checklist">{validate?"Validate payroll":"Checklist"}</TabsTrigger>
           <TabsTrigger value="taxes">Taxes</TabsTrigger>
           <TabsTrigger value="slips">Salary Slips</TabsTrigger>
           <TabsTrigger value="audit">Audit Log</TabsTrigger>
@@ -117,7 +129,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="checklist">
-          <ChecklistPanel periodId={period.id} />
+          {validate?<ChecklistPanel key={period.id} periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} />:<LegacyChecklist periodId={period.id}/>}
         </TabsContent>
 
         <TabsContent value="taxes">
@@ -129,7 +141,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="audit">
-          <AuditPanel periodId={period.id} />
+          <AuditPanel periodId={period.id} validate={validate} />
         </TabsContent>
       </Tabs>
 
@@ -437,14 +449,64 @@ const TaxesPanel = ({ entries }: { entries: PayrollEntry[] }) => {
   );
 };
 
-const ChecklistPanel = ({ periodId }: { periodId: string }) => {
+const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;year:number;month:number;site:string;entries:PayrollEntry[] }) => {
+  const {activeCasinoId}=useCasino();
+  const checklist=usePayrollChecklist(periodId);
+  const advances=useStaffAdvances(year,month);
+  const first=year+"-"+String(month).padStart(2,"0")+"-01";
+  const bank=useBankExport(periodId),staff=useEmployees(),loans=useStaffLoans(),sheet=useMonthlyAttendance(first);
+  const {user,roles}=useAuth();
+  const source=useQuery({queryKey:["pay-check",site,periodId,first,user?.id],enabled:site===activeCasinoId,retry:false,queryFn:async()=>{
+    const [rules,payments]=await Promise.all([
+      supabase.from("payroll_settings").select("hours_per_month,working_days,overtime_enabled,prorata_enabled,night_hours_per_day").eq("casino_id",site).lte("effective_from",first).order("effective_from",{ascending:false}).limit(1).maybeSingle(),
+      supabase.from("staff_loan_payments").select("loan_id,amount").eq("period_id",periodId)
+    ]);
+    if(rules.error||payments.error)throw Error("Payroll verification unavailable");
+    return {settings:rules.data,payments:payments.data||[]};
+  }});
+  const capability=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:site===activeCasinoId&&roles.some(r=>["hr","super_admin"].includes(r)),retry:false,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site})});
+  const actual=useQuery({queryKey:["pay-check-actual",site,first,user?.id,roles],enabled:capability.data?.staff_actual===true&&site===activeCasinoId&&roles.some(r=>["hr","super_admin","manager"].includes(r)),retry:false,queryFn:()=>peopleRpc<Session[]>("cms_staff_actual_month",{p_casino:site,p_month:first})});
+  const required=[checklist,advances,bank,staff,loans,sheet,source];
+  const isLoading=required.some(q=>q.isLoading);
+  const busy=required.some(q=>q.isFetching)||actual.isFetching;
+  function recheck(){for(const q of required)void q.refetch();if(capability.data?.staff_actual===true)void actual.refetch()}
+  if(isLoading)return <p>Loading payroll sources…</p>;
+  if(!entries.length)return <p>Load payroll entries before validation.</p>;
+  if(site!==activeCasinoId||entries.some(e=>e.casino_id!==site||e.period_id!==periodId))return <p role="alert">Check the period and location.</p>;
+  if(required.some(q=>q.isError||!q.data))return <p role="alert">Not all payroll sources are available. <Button disabled={busy} onClick={recheck}>Retry verification</Button></p>;
+  const rows=[...(checklist.data||[])];
+  for(const entry of entries){
+    const ids=new Set(loans.data?.filter(l=>l.casino_id===site&&l.employee_id===entry.employee_id).map(l=>l.id));
+    const payment=source.data?.payments.filter(p=>ids.has(p.loan_id)).reduce((v,p)=>v+Number(p.amount),0)??0;
+    rows.push(...payrollCheck({entry,month:first,bank:bank.data||[],sheet:sheet.data||[],person:staff.data?.find(p=>p.id===entry.employee_id),settings:source.data?.settings,payment,actual:actual.isError?undefined:actual.data}));
+    const items=(advances.data||[]).filter(a=>a.employee_id===entry.employee_id&&a.casino_id===site);
+    const paid=items.filter(a=>a.paid_out).reduce((total,a)=>total+Number(a.amount),0);
+    const who={entry_id:entry.id,employee_id:entry.employee_id,full_name:entry.snapshot_full_name};
+    if(paid!==Number(entry.salary_advances))rows.push({...who,severity:"error",issue:"Paid advances "+fmt(paid)+" · deducted "+fmt(entry.salary_advances)+". Reconcile before approval."});
+    if(items.some(a=>!a.paid_out))rows.push({...who,severity:"warning",issue:"Unpaid advances excluded from paid total"});
+  }
+  for(const a of advances.data||[]){
+    if(a.paid_out&&a.casino_id===site&&!entries.some(e=>e.employee_id===a.employee_id))rows.push({entry_id:a.id,employee_id:a.employee_id,full_name:staff.data?.find(e=>e.id===a.employee_id)?.full_name||"Unlinked employee",severity:"error",issue:"Issued advance has no matching payroll entry"});
+  }
+  for(const b of bank.data||[]){
+    if(!entries.some(e=>e.employee_id===b.employee_id))rows.push({entry_id:b.id,employee_id:b.employee_id,full_name:b.name,severity:"error",issue:"Bank export has no matching payroll entry"});
+  }
+  return <ReviewTable rows={rows} isLoading={isLoading} busy={busy} first={first} recheck={recheck} hasActual={!!actual.data&&!actual.isError}/>;
+};
+const LegacyChecklist = ({ periodId }: { periodId: string }) => {
   const { data: rows = [], isLoading } = usePayrollChecklist(periodId);
+  return <ReviewTable rows={rows} isLoading={isLoading}/>;
+};
+function ReviewTable({rows,isLoading,busy,first,recheck,hasActual}:{rows:NonNullable<ReturnType<typeof usePayrollChecklist>["data"]>;isLoading:boolean;busy?:boolean;first?:string;recheck?:()=>void;hasActual?:boolean}){
   const errors = rows.filter(r => r.severity === "error");
   const warnings = rows.filter(r => r.severity === "warning");
 
   return (
     <PageSection card={false}>
       <div className="flex gap-3 mb-3">
+        {recheck&&<><Button disabled={busy} onClick={recheck}>Recheck</Button>
+        <Button variant="outline" disabled={busy} onClick={()=>void downloadXlsx("Payroll-check-"+first+".xlsx",[{name:"Exceptions",rows:[["Employee","Severity","Check"],...rows.map(r=>[r.full_name,r.severity,r.issue])]}])}>Export checks</Button>
+        <div className="text-xs max-w-xs">Read-only comparison with current sources. Bonus periods may differ. {hasActual?"Actual shift intervals include breaks.":"Actual shifts unavailable. Verify separately."}</div></>}
         <div className="rounded-md border border-border bg-card px-4 py-2">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Errors</div>
           <div className={`text-2xl font-bold font-mono ${errors.length ? "text-destructive" : "text-emerald-600"}`}>{errors.length}</div>
@@ -465,7 +527,7 @@ const ChecklistPanel = ({ periodId }: { periodId: string }) => {
         <DTBody>
           {isLoading && <DTRow><DTCell colSpan={3} className="py-6 text-center text-muted-foreground">Loading…</DTCell></DTRow>}
           {!isLoading && rows.length === 0 && (
-            <DTRow><DTCell colSpan={3} className="py-8 text-center text-emerald-600">All checks passed — period is ready to close</DTCell></DTRow>
+            <DTRow><DTCell colSpan={3} className="py-8 text-center text-emerald-600">No exceptions in this checklist</DTCell></DTRow>
           )}
           {[...errors, ...warnings].map((r, i) => (
             <DTRow key={`${r.entry_id}-${i}`}>
@@ -524,12 +586,13 @@ const ACTION_LABELS: Record<string, string> = {
   rebuilt: "Rebuilt from scratch",
 };
 
-const AuditPanel = ({ periodId }: { periodId: string }) => {
+const AuditPanel = ({ periodId,validate }: { periodId: string;validate:boolean }) => {
   const { data: log = [], isLoading } = usePayrollAuditLog(periodId);
   return (
     <PageSection card={false}>
       <div className="flex items-center gap-2 mb-3 text-sm text-muted-foreground">
-        <History className="w-4 h-4" /> Immutable audit trail — all approvals, reverts and unlocks.
+        <History className="w-4 h-4" /> Approvals, reverts and unlocks
+        {validate&&<Button size="sm" variant="outline" disabled={!log.length} onClick={()=>void downloadXlsx("Payroll-history.xlsx",[{name:"Changes",rows:[["Time UTC","Action"],...log.map(r=>[r.created_at,r.action])]}])}>Export changes</Button>}
       </div>
       {isLoading ? (
         <div className="text-sm text-muted-foreground p-4">Loading audit log…</div>
