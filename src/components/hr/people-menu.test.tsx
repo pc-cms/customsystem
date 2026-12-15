@@ -1,0 +1,76 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { StaffNavigation } from "./StaffNavigation";
+import { blocks, groupPeople, peopleMenu, sectionOf } from "./people-menu";
+
+const state = vi.hoisted(()=>({roles:["super_admin"], code:"ARU", site:"demo", denied:""}));
+vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:state.roles,user:{id:"u"},casinoId:"demo"})}));
+vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:state.site,code:state.code,name:"Site"}})}));
+vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data:new Set(["incidents","staff_presence"])})}));
+vi.mock("@/hooks/use-license",()=>({useLicense:()=>({}),hasModule:(_:unknown,key:string)=>key!==state.denied}));
+afterEach(()=>{cleanup();state.roles=["super_admin"];state.site="demo";state.denied=""});
+const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><StaffNavigation/></MemoryRouter>);
+const labels=()=>screen.queryAllByRole("link").map(a=>a.textContent);
+const current=()=>document.querySelector("[aria-current=page]")?.textContent;
+
+it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags inside Staff at %s",code=>{
+  state.code=code;
+  open("/staff/master");
+  fireEvent.click(screen.getByText("Attendance issues"));
+  expect(current()).toBe("Attendance issues");
+  expect(labels()).toContain("Rota");
+  for(const title of ["Payroll","Advances","Cases","CCTV Reports","Monthly Attendance"]) expect(labels()).not.toContain(title);
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:"/attendance/floor"}});
+  expect(screen.getByRole("combobox").getAttribute("aria-current")).toBe("page");
+  fireEvent.click(screen.getByText("Employee List"));
+  expect(current()).toBe("Employee List");
+});
+it("stays inside Payroll on period and advance details",()=>{
+  open("/payroll/period");
+  expect(labels()).toEqual(["Periods","Advances","Dashboard","Loans","Bank export","Settings"]);
+  expect(current()).toBe("Periods");
+  fireEvent.click(screen.getByText("Advances"));
+  expect(current()).toBe("Advances");
+});
+it("keeps the monthly controls on the sheet without duplicate tabs",()=>{
+  open("/attendance/monthly");
+  expect(screen.getByText("Monthly Attendance")).toBeTruthy();
+  expect(labels()).toEqual([]);
+});
+it("keeps the CCTV inbox and warnings inside Incidents",()=>{
+  open("/people/cases?view=inbox");
+  expect(labels()).toEqual(["CCTV Reports","Cases","Warnings & reports"]);
+  expect(current()).toBe("Cases");
+  fireEvent.click(screen.getByText("Warnings & reports"));
+  expect(current()).toBe("Warnings & reports");
+});
+it("keeps the CCTV entry for surveillance without HR access",()=>{
+  state.roles=["surveillance"]; open("/incidents");
+  expect(labels()).toEqual(["CCTV Reports"]);
+});
+it("honours site and licence checks even for an admin",()=>{
+  state.site="other";open("/staff/master");expect(labels()).toEqual([]);
+  cleanup();state.site="demo";state.denied="hr_warnings";open("/staff/master");
+  expect(labels()).not.toContain("Attendance issues");
+});
+it("collapses permitted entries into four independent sidebar items",()=>{
+  const menu=peopleMenu(["super_admin"],()=>true);
+  const paths=[...new Set(Object.values(menu.tabs).flat().map(t=>t.to.split("?")[0])),"/staff/playlist","__dept:live__","/guest"];
+  const items=paths.map(to=>({to,label:to,section:"HR",blockActive:false}));
+  for(const path of ["/hr/warnings","/people/cases","/hr/advances","/attendance/monthly","/people/staff","/rota/live","/payroll/demo"]){
+    const result=groupPeople(items,menu,path,"HR");
+    expect(result.map(i=>i.label)).toEqual([...blocks,"/guest"]);
+    expect(result.filter(i=>i.blockActive).map(i=>i.label)).toEqual([sectionOf(path)]);
+  }
+});
+it("keeps fallback access and hides management and denied destinations",()=>{
+  const menu=peopleMenu(["hr"],p=>!["/incidents","/payroll/bank-export","/attendance/floor"].includes(p));
+  expect(menu.tabs.Incidents[0].to).toBe("/people/cases");
+  expect(menu.tabs.Payroll.some(t=>t.label==="Bank export")).toBe(false);
+  expect(menu.departments.some(d=>d.name==="Management")).toBe(false);
+  expect(menu.departments.flatMap(d=>d.rows)).not.toContain("/attendance/floor");
+  expect(peopleMenu(["shift_manager"],()=>true).tabs.Staff.some(t=>t.to==="/hr/warnings")).toBe(false);
+  const items=[{to:"/people/staff",label:"Staff Check-in",section:"STAFF"}];
+  expect(groupPeople(items,peopleMenu(["reception"],()=>true),"/people/staff","HR")).toEqual(items);
+});

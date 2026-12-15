@@ -1,4 +1,3 @@
-import {useCasino} from "@/lib/casino-context";
 /**
  * HR Warnings — month-by-month inbox of attendance issues.
  *
@@ -27,7 +26,6 @@ const KIND_META: Record<WarningKind, { label: string; cls: string }> = {
 const KIND_ORDER: WarningKind[] = ["suspend", "absent", "sick", "late"];
 
 export default function HrWarnings() {
-  const aru=useCasino().activeCasino?.code==="ARU";
   const { year, month, setYM } = useMonthFromUrl();
   const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
   const lastDay = new Date(year, month, 0).getDate();
@@ -71,7 +69,7 @@ export default function HrWarnings() {
 
   return (
     <PageShell>
-      <PageHeader icon={AlertTriangle} title={aru?"Attendance issues":"HR Warnings"} subtitle={aru?"Attendance codes only. Formal warnings are under Disciplinary Cases.":"Staff attendance issues this month"}>
+      <PageHeader icon={AlertTriangle} title="Attendance issues" subtitle="Attendance codes only. Formal warnings are in Incidents.">
         <MonthCarousel year={year} month={month} onChange={setYM} />
       </PageHeader>
 
@@ -101,7 +99,7 @@ export default function HrWarnings() {
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : byDay.length === 0 ? (
-          <div className="cms-panel p-8 text-center text-muted-foreground">{aru?"No attendance issues this month":"No warnings this month"}</div>
+          <div className="cms-panel p-8 text-center text-muted-foreground">No attendance issues this month</div>
         ) : byDay.map(([date, rows]) => (
           <div key={date} className="cms-panel mb-3">
             <div className="cms-header flex items-center justify-between">

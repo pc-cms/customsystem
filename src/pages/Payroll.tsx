@@ -50,7 +50,7 @@ const Payroll = () => {
 
   return (
     <PageShell>
-      <PageHeader icon={Wallet} title="Payroll" subtitle="Monthly payroll periods">
+      <PageHeader icon={Wallet} title="Monthly payroll periods">
         {canCreate && (
           <Button size="sm" onClick={() => setNewOpen(true)}><Plus className="w-4 h-4 mr-1"/>New Month</Button>
         )}

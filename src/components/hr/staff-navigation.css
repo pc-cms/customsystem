@@ -44,10 +44,7 @@
   background: hsl(var(--primary) / 0.09);
   border-bottom-color: currentColor;
 }
-.staff-shell .staff-back {
-  color: hsl(var(--primary));
-  padding: 0 6px;
-}
+
 @media (max-width: 1190px) {
   .staff-shell {
     gap: 8px;
@@ -75,10 +72,7 @@
     margin-left: auto;
     font-size: 11px;
   }
-  .staff-shell .staff-back {
-    order: 0;
-    height: 36px;
-  }
+  
   .staff-shell nav a {
     height: 44px;
   }
@@ -121,8 +115,7 @@
   min-height: 36px;
 }
 .staff-shell ~ main [aria-label="Disciplinary case queue"] > [role="tablist"],
-.staff-shell ~ main [aria-label="Disciplinary case queue"] > div > [role="tablist"],
-.staff-finance {
+.staff-shell ~ main [aria-label="Disciplinary case queue"] > div > [role="tablist"] {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -133,11 +126,7 @@
   border-bottom: 1px solid hsl(var(--border));
   flex-wrap: wrap;
 }
-.staff-finance {
-  padding: 10px 16px 0;
-  border: none;
-}
-.staff-finance a,
+
 .staff-shell ~ main [role="tablist"] [role="tab"] {
   display: inline-flex;
   align-items: center;
@@ -147,8 +136,6 @@
   border-radius: 5px;
   padding: 5px 11px;
 }
-.staff-finance a:hover,
-.staff-finance a[aria-current],
 .staff-shell ~ main [role="tab"][data-state="active"] {
   background: hsl(var(--primary) / 0.11);
   color: hsl(var(--primary));
@@ -188,7 +175,6 @@
   .staff-shell nav a {
     font-size: 13px;
   }
-  .staff-finance a,
   .staff-shell ~ main [role="tablist"] [role="tab"] {
     min-height: 40px;
   }
@@ -196,8 +182,28 @@
     scrollbar-gutter: auto;
   }
 }
-@media print {
-  .staff-finance {
-    display: none;
-  }
+.staff-shell { min-height: 47px; }
+.staff-shell > span { margin-left: auto; }
+.staff-depts {
+  align-self: center;
+  height: 36px;
+  padding: 0 6px;
+  color: hsl(var(--muted-foreground));
+  background: hsl(var(--card));
+  border-radius: 5px;
+  cursor: pointer;
 }
+.staff-depts:is(:hover, [aria-current], :focus-visible) {
+  color: hsl(var(--primary));
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+@media (max-width: 760px) {
+  .staff-shell { padding-top: 0; }
+  .staff-shell strong { line-height: 36px; }
+  .staff-depts { height: 44px; }
+}
+
+/* The mobile hamburger row already identifies the section and the site. */
+.no-print:has(> header[data-people-block]) + .staff-shell > :is(strong, span),
+.no-print:has(> header[data-people-block]) + .staff-shell:not(:has(nav)) { display: none; }

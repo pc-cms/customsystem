@@ -1,0 +1,94 @@
+import { Users, UserPlus, UserMinus, LogIn, CalendarDays, AlertTriangle, Clock3,
+  Video, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
+import { useMyModulePermissions } from "@/hooks/use-module-permissions";
+import { moduleKeyForRoute } from "@/lib/route-module-map";
+import { useLicense, hasModule } from "@/hooks/use-license";
+import { useAuth } from "@/lib/auth-context";
+import { useCasino } from "@/lib/casino-context";
+import { staffUiAtSite } from "./aruDirectory";
+
+export const blocks = ["Staff", "Monthly Attendance", "Payroll", "Incidents"] as const;
+type Block = typeof blocks[number];
+type Tab = { to: string; label: string; icon: typeof Users };
+const master = "/staff/master", notes = "/staff/playlist", desk = "/people/staff";
+const cases = "/people/cases", issues = "/hr/warnings", month = "/attendance/monthly";
+
+export function sectionOf(path: string): Block | undefined {
+  if (path === month) return "Monthly Attendance";
+  if (path === "/incidents" || path === cases) return "Incidents";
+  if (path === "/hr/advances" || path === "/payroll" || path.startsWith("/payroll/")) return "Payroll";
+  if ([master, notes, desk, issues, "/staff/employees"].includes(path) ||
+    /^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(path)) return "Staff";
+}
+
+export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean) {
+  const admin = roles.includes("super_admin");
+  const has = (...r:string[]) => admin || r.some(role => roles.includes(role));
+  const office = has("hr","manager","finance_manager");
+  const tabs: Record<Block, Tab[]> = {Staff:[], "Monthly Attendance":[], Payroll:[], Incidents:[]};
+  const add = (to:string, label:string, icon: typeof Users, eligible=true) => {
+    const path = to.split("?")[0];
+    if (eligible && can(path)) tabs[sectionOf(path)!].push({to,label,icon});
+  };
+  const hr = has("hr") && can(master);
+  add(master, hr ? "Employee List" : "Staff Master", Users, office || has("shift_manager"));
+  add(notes, hr ? "Team notes" : "Employee List", Users, !admin && (office || has("shift_manager","surveillance")));
+  add(desk, "Check-in", LogIn, has("manager","hr","reception"));
+  add(desk+"?view=rota", "Rota", CalendarDays, has("manager","hr","reception"));
+  add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
+  add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
+  add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");
+  add(month, "Monthly Attendance", Clock3, office);
+  add("/payroll", "Periods", Wallet, office);
+  add("/hr/advances", "Advances", HandCoins, office);
+  add("/payroll/dashboard", "Dashboard", BarChart3, office);
+  add("/payroll/loans", "Loans", BookOpen, office);
+  add("/payroll/bank-export", "Bank export", Landmark, office);
+  add("/payroll/settings", "Settings", Settings, office);
+  add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
+  add(cases, "Cases", Briefcase, has("manager","hr"));
+  add(cases+"?view=reports", "Warnings & reports", BarChart3, has("manager","hr"));
+  const departments: {name:string; rows:string[]}[] = [];
+  for (const name of ["Live","Floor","Security","Office","Management"]) {
+    const unit = name.toLowerCase();
+    if (!can("__dept:"+unit+"__") || (unit==="management" && !has("boss","general_manager","manager","shift_manager","surveillance"))) continue;
+    const rows = ["/rota/","/attendance/"].map(prefix => prefix+unit).filter(can);
+    if (rows.length) departments.push({name,rows});
+  }
+  return {tabs, departments, office, admin};
+}
+
+export function usePeopleMenu() {
+  const {roles, user, casinoId} = useAuth();
+  const {activeCasino, isSummaryMode} = useCasino();
+  const license = useLicense();
+  const {data: perms} = useMyModulePermissions();
+  const menu = peopleMenu(roles, path => {
+    const key = moduleKeyForRoute(path);
+    return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key));
+  });
+  return {...menu, site:activeCasino?.name, enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
+}
+
+// Only collapse destinations which can still be reached from the section.
+export function groupPeople<T extends {to:string;label:string;section:string}>(
+  items:T[], menu:ReturnType<typeof peopleMenu>, current:string, section:T["section"]
+) {
+  if (!menu.office || !menu.tabs.Staff.some(t=>t.to===master)) return items;
+  const covered = new Set<string>();
+  const grouped:T[] = [];
+  for (const block of blocks) {
+    const tabs = menu.tabs[block];
+    const entry = items.find(i=>i.to===tabs[0]?.to);
+    if (!entry) continue;
+    tabs.forEach(t=>covered.add(t.to));
+    grouped.push({...entry,section,label:block,blockActive:sectionOf(current)===block});
+  }
+  // Team notes is already a direct action on the HR directory.
+  if (menu.admin) covered.add(notes);
+  menu.departments.forEach(d=>covered.add("__dept:"+d.name.toLowerCase()+"__"));
+  const rest = items.filter(i=>!covered.has(i.to));
+  const index = rest.findIndex(i=>i.section===section);
+  rest.splice(index<0 ? rest.length : index,0,...grouped);
+  return rest;
+}
