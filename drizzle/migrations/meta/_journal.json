@@ -512,6 +512,20 @@
       "when": 1797077455171,
       "tag": "0072_morning_snapshot_restore_and_inbox_clear_all",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797246000000,
+      "tag": "0073_staff_actual_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797283200000,
+      "tag": "0074_hr_month",
+      "breakpoints": true
     }
   ]
 }

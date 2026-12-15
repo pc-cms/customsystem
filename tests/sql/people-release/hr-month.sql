@@ -1,0 +1,28 @@
+UPDATE public.employees SET annual_leave_earned=5 WHERE id=test.id('h-person');
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,false);
+SELECT test.ok(public.cms_hr_month(test.id('aru'),'2026-12-01') ? 'plans','plans and ledger scoped to month');
+SELECT test.denied($q$SELECT public.cms_hr_month(test.id('other'),'2026-12-01')$q$,'no cross-site month');
+SELECT test.ok(public.cms_hr_number(test.id('aru'),test.id('h-person'),'demo-01')->>test.id('h-person')::text='DEMO-01','number assigned');
+SELECT test.denied($q$SELECT public.cms_hr_number(test.id('aru'),test.id('h-other'),'DEMO-01')$q$,'number unique per site');
+SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Request',jsonb_build_object('employee',test.id('h-person'),'kind','Annual','first','2026-12-21','last','2026-12-22','days',2,'reason','Synthetic'));
+SELECT test.denied($q$SELECT public.cms_hr_leave(test.id('aru'),test.id('leave2'),'Request',jsonb_build_object('employee',test.id('h-person'),'kind','Annual','first','2026-12-22','last','2026-12-23','days',2,'reason','Synthetic'))$q$,'no duplicate days');
+SELECT test.denied($q$SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Approved','{"reason":"skip"}')$q$,'cannot skip manager');
+SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,false);
+SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Manager approved','{"reason":"manager"}');
+SELECT test.denied($q$SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Approved','{"reason":"skip"}')$q$,'cannot review twice');
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,false);
+SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Approved','{"reason":"verified"}');
+SELECT test.ok(public.cms_hr_month(test.id('aru'),'2026-12-01')#>>'{leave,0,log,2,action}'='Approved','approved absence in month');
+SELECT test.ok(public.cms_hr_month(test.id('aru'),'2026-12-01')->'balances'->test.id('h-person')::text->>'approved'='2','annual approved commitment');
+SELECT public.cms_hr_leave(test.id('aru'),test.id('leave1'),'Cancelled','{"reason":"new dates"}');
+SELECT test.ok(public.cms_hr_month(test.id('aru'),'2026-12-01')#>>'{leave,0,log,3,action}'='Cancelled','cancellation preserves history');
+SELECT test.ok(public.cms_hr_month(test.id('aru'),'2026-12-01')->'balances'->test.id('h-person')::text->>'approved'='0','cancel releases commitment');
+RESET ROLE;
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,false);
+SELECT public.cms_people_policy_review(test.id('aru'),6,6,48,365,'Synthetic review 6/6/48/365','Synthetic manual retention review, no automatic deletion, preserve holds.',test.id('pilot-365'));
+SELECT test.ok(public.cms_people_policy_get(test.id('aru'))->>'retention_days'='365','manual retention review after 365 days');
+SELECT test.ok(NOT EXISTS(SELECT FROM jsonb_array_elements(public.cms_case_inbox_v2(test.id('aru'))) i WHERE NOT i ? 'action_due_at'),'dated inbox includes explicit deadlines');
+RESET ROLE;
