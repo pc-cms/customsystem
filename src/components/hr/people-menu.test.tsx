@@ -14,11 +14,10 @@ const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><Staff
 const labels=()=>screen.queryAllByRole("link").map(a=>a.textContent);
 const current=()=>document.querySelector("[aria-current=page]")?.textContent;
 
-it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags inside Staff at %s",code=>{
+it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff at %s",code=>{
   state.code=code;
   open("/staff/master");
-  fireEvent.click(screen.getByText("Attendance issues"));
-  expect(current()).toBe("Attendance issues");
+  expect(labels()).not.toContain("Attendance issues");
   expect(labels()).toContain("Rota");
   for(const title of ["Payroll","Advances","Cases","CCTV Reports","Monthly Attendance"]) expect(labels()).not.toContain(title);
   fireEvent.change(screen.getByRole("combobox"),{target:{value:"/attendance/floor"}});
@@ -40,7 +39,7 @@ it("keeps the monthly controls on the sheet without duplicate tabs",()=>{
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","Cases","Warnings & reports"]);
+  expect(labels()).toEqual(["CCTV Reports","Cases","Warnings & reports","Attendance issues"]);
   expect(current()).toBe("Cases");
   fireEvent.click(screen.getByText("Warnings & reports"));
   expect(current()).toBe("Warnings & reports");
@@ -51,7 +50,7 @@ it("keeps the CCTV entry for surveillance without HR access",()=>{
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
-  cleanup();state.site="demo";state.denied="hr_warnings";open("/staff/master");
+  cleanup();state.site="demo";state.denied="hr_warnings";open("/incidents");
   expect(labels()).not.toContain("Attendance issues");
 });
 it("collapses permitted entries into four independent sidebar items",()=>{
@@ -70,7 +69,22 @@ it("keeps fallback access and hides management and denied destinations",()=>{
   expect(menu.tabs.Payroll.some(t=>t.label==="Bank export")).toBe(false);
   expect(menu.departments.some(d=>d.name==="Management")).toBe(false);
   expect(menu.departments.flatMap(d=>d.rows)).not.toContain("/attendance/floor");
-  expect(peopleMenu(["shift_manager"],()=>true).tabs.Staff.some(t=>t.to==="/hr/warnings")).toBe(false);
+  expect(peopleMenu(["shift_manager"],()=>true).tabs.Incidents.some(t=>t.to==="/hr/warnings")).toBe(false);
   const items=[{to:"/people/staff",label:"Staff Check-in",section:"STAFF"}];
   expect(groupPeople(items,peopleMenu(["reception"],()=>true),"/people/staff","HR")).toEqual(items);
+});
+
+it("returns to the previous screen and handles a direct deep link",()=>{
+  open("/incidents");
+  fireEvent.click(screen.getByText("Attendance issues"));
+  expect(current()).toBe("Attendance issues");
+  fireEvent.click(screen.getByRole("button",{name:"Back to CCTV Reports"}));
+  expect(current()).toBe("CCTV Reports");
+  cleanup();open("/payroll/settings");
+  fireEvent.click(screen.getByRole("button",{name:"Back to Periods"}));
+  expect(current()).toBe("Periods");
+});
+it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
+  const menu=peopleMenu(["hr"],p=>["/people/cases","/hr/warnings","/staff/master"].includes(p));
+  expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["Cases","Warnings & reports","Attendance issues"]);
 });
