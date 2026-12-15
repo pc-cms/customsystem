@@ -31,6 +31,7 @@ export interface ParsedAttRow {
 }
 
 interface Props {
+  exactOnly?: boolean;
   /** People shown in the grid — import only touches these. */
   people: ImportPerson[];
   /** Month being displayed, "YYYY-MM". */
@@ -75,7 +76,7 @@ const readSheet = async (file: File): Promise<string[][]> => {
   return out;
 };
 
-export const AttendanceImportDialog = ({ people, month, onApply, disabled, label = "Import" }: Props) => {
+export const AttendanceImportDialog = ({ exactOnly, people, month, onApply, disabled, label = "Import" }: Props) => {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ParsedAttRow[]>([]);
   const [unmatched, setUnmatched] = useState<string[]>([]);
@@ -106,8 +107,14 @@ export const AttendanceImportDialog = ({ people, month, onApply, disabled, label
   }, [people]);
 
   const matchPerson = (raw: string): ImportPerson | null => {
-    const n = norm(raw);
-    if (!n) return null;
+    if(exactOnly){
+      const exact=(s:string)=>s.normalize("NFC").toLowerCase().trim().replace(/\s+/g," ");
+      if(!exact(raw))return null;
+      const candidates=people.filter(p=>exact(p.name)===exact(raw));
+      return candidates.length===1?candidates[0]:null;
+    }
+    const n=norm(raw);
+    if(!n)return null;
     const hit = nameIndex.exact.get(n);
     if (hit) return hit;
     const first = nameIndex.byFirst.get(n.split(" ")[0]);
@@ -191,7 +198,10 @@ export const AttendanceImportDialog = ({ people, month, onApply, disabled, label
           const raw = (r[c] || "").trim();
           if (raw === "") continue;
           const value = normalizeAttInput(raw);
-          if (value === null || value === "") continue;
+          if (value === null || value === "") {
+            if(exactOnly)throw new Error("Invalid timesheet value at row "+(ri+1)+", day "+day+".");
+            continue;
+          }
           parsed.push({
             id: person.id,
             name: person.name,
@@ -291,7 +301,7 @@ export const AttendanceImportDialog = ({ people, month, onApply, disabled, label
             {unmatched.length > 0 && (
               <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
                 <div className="flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="w-3.5 h-3.5" /> Not matched ({unmatched.length})
+                  <AlertTriangle className="w-3.5 h-3.5" /> Not matched ({unmatched.length}) {exactOnly && "· Resolve names before applying"}
                 </div>
                 <div className="mt-1 text-muted-foreground">{unmatched.join(", ")}</div>
               </div>
@@ -314,7 +324,7 @@ export const AttendanceImportDialog = ({ people, month, onApply, disabled, label
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={confirm} disabled={busy || rows.length === 0}>
+            <Button onClick={confirm} disabled={busy || rows.length === 0 || (exactOnly && unmatched.length>0)}>
               Apply {rows.length > 0 ? `(${rows.length})` : ""}
             </Button>
           </DialogFooter>

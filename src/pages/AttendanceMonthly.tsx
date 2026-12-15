@@ -1,3 +1,7 @@
+import {useQuery} from "@tanstack/react-query";
+import {HrMonth} from "@/components/hr/HrMonth";
+import {peopleRpc} from "@/components/people/people-api";
+import {checkSheetImport,todayEAT} from "@/components/hr/month";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 /**
  * Monthly Attendance — single big grid (employees × days of month).
@@ -36,26 +40,38 @@ const fmtNum = (n: number) =>
 const firstName = (full: string | null | undefined) =>
   (full ?? "").trim().split(/\s+/)[0] || (full ?? "");
 
-const today = () => new Date();
+const today = () => new Date(todayEAT()+"T12:00:00");
 const monthFirst = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 
+const validSheet=(raw:string,manual:boolean)=>{
+ const v=raw.trim().toUpperCase();
+ return /^\d+(?:\.\d+)?$/.test(v)?Number(v)<=24:!manual&&/^(?:A|SP|(?:\d+(?:\.\d+)?)?[SL])?$/.test(v)&&!(parseFloat(v)>24);
+};
 const AttendanceMonthly = () => {
-  const { roles } = useAuth();
+  const { roles,user,casinoId } = useAuth();
   const { activeCasino } = useCasino();
+  const aru=!!casinoId&&casinoId===activeCasino?.id&&activeCasino.code==="ARU";
   const canEdit = useModuleWrite("staff_master");
 
   const [cursor, setCursor] = useState<Date>(() => {
-    const d = today();
+    const d = aru?today():new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const monthStr = monthFirst(cursor);
   const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-  const { data: rows = [], isLoading } = useMonthlyAttendance(monthStr);
+  const { data: rows = [], isLoading, isError } = useMonthlyAttendance(monthStr);
   const { data: holidays = [] } = useHolidays(monthStr);
   const setHours = useSetAttendanceHours();
   const setCode = useSetAttendanceCode();
+  const [copied,setCopied]=useState<{site:string;owner:string;range:string;values:Record<string,string>}|null>(null);
+  const [previewMonth,stay]=useState("");
+  const [sheet,showSheet]=useState(false);
+  const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
+  const site=activeCasino?.id;
+  const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:aru&&!!site&&roles.some(r=>["manager","super_admin","hr"].includes(r)),queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
+  const ready=aru&&!!site&&capable.data?.staff_actual;
 
   const [holidayOpen, setHolidayOpen] = useState(false);
 
@@ -112,7 +128,7 @@ const AttendanceMonthly = () => {
         const code = (r.raw_value || "").toUpperCase();
         hours += h;
         if (h > 0) dWorked += 1;
-        if (code === "L" || code === "S" || code === "SP" || /^[0-9.]+[SL]$/.test(code)) leave += 1;
+        if (code === "S" || /^[0-9.]+S$/.test(code) || (!aru && (code === "L" || code === "SP" || /^[0-9.]+L$/.test(code)))) leave += 1;
 
         if (r.is_holiday) holH += h;
         if (h > 9) otH += h - 9;
@@ -120,7 +136,7 @@ const AttendanceMonthly = () => {
       out.set(e.meta.employee_id, { hours, dWorked, leave, holH, otH });
     }
     return out;
-  }, [employees]);
+  }, [employees,aru]);
 
 
   const handleExportExcel = async () => {
@@ -132,7 +148,7 @@ const AttendanceMonthly = () => {
     out.push([
       "Department", "Employee",
       ...days.map(d => String(d)),
-      "Days", "Hours", "Leave", "Hol H", "OT H",
+      "Days", "Hours", aru?"Sick":"Leave", "Hol H", aru?"Over 9h/day":"OT H",
     ]);
     for (const u of UNITS) {
       const list = grouped[u.key] || [];
@@ -161,6 +177,8 @@ const AttendanceMonthly = () => {
     );
   };
 
+  if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
+  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} preview={previewMonth===site+monthStr} clipboard={roles.includes("super_admin")&&copied?.site===site&&copied?.owner===user?.id?copied:null} copy={v=>setCopied(v&&user?{...v,site,owner:user.id}:null)} stay={s=>stay(s?site+s:"")} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit}/>;
   return (
     <PageShell>
       <PageHeader
@@ -168,6 +186,7 @@ const AttendanceMonthly = () => {
         title="Monthly Attendance"
         subtitle="All employees × days of month — hours, holidays, totals"
       >
+        {ready&&<Button size="sm" onClick={()=>showSheet(false)}>← Attendance summary</Button>}
         <div className="flex items-center gap-1">
           <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>
             <ChevronLeft className="w-4 h-4" />
@@ -181,14 +200,16 @@ const AttendanceMonthly = () => {
           <Download className="w-4 h-4 mr-1" /> Export to Excel
         </Button>
         {canEdit && (
-          <AttendanceImportDialog
+          <AttendanceImportDialog key={site+monthStr+unitFilter} exactOnly={aru}
             people={employees.map((e) => ({ id: e.meta.employee_id, name: e.meta.full_name }))}
             month={monthStr.slice(0, 7)}
             label="Import from Excel"
             disabled={employees.length === 0}
-            onApply={async (rows) => {
+            onApply={async (input) => {
+              const problem=aru?checkSheetImport(rows,input):null;
+              if(problem)throw new Error(problem);
               const deptById = new Map(employees.map((e) => [e.meta.employee_id, e.meta.department]));
-              for (const r of rows) {
+              for (const r of input) {
                 await setCode.mutateAsync({
                   employee_id: r.id,
                   date: r.date,
@@ -227,7 +248,7 @@ const AttendanceMonthly = () => {
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : employees.length === 0 ? (
-          <div className="text-sm text-muted-foreground p-4">No employees — open Staff Master and click Reimport.</div>
+          <div className="text-sm text-muted-foreground p-4">No employees match this unit.</div>
         ) : (
           <div className="overflow-auto border border-border rounded-md bg-card">
             <table className="text-[11px] font-mono w-full border-collapse">
@@ -255,9 +276,9 @@ const AttendanceMonthly = () => {
                   })}
                    <th className="px-2 py-1 text-right border-l-2 border-border bg-muted">Days</th>
                    <th className="px-2 py-1 text-right bg-muted">Hours</th>
-                   <th className="px-2 py-1 text-right bg-muted">Leave</th>
+                   <th className="px-2 py-1 text-right bg-muted">{aru?"Sick":"Leave"}</th>
                    <th className="px-2 py-1 text-right bg-muted">Hol H</th>
-                   <th className="px-2 py-1 text-right bg-muted">OT H</th>
+                   <th className="px-2 py-1 text-right bg-muted">{aru?"Over 9h/day":"OT H"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -333,7 +354,7 @@ const AttendanceMonthly = () => {
                               key={d}
                               className={`text-center border-l border-border px-0.5 py-0.5 ${cellBg}`}
                               onClick={canEdit ? () => {
-                                const v = prompt(`Hours OR code (A/S/SP/L, or 8S / 4L) for ${displayName(e)} on ${d} ${MONTHS[cursor.getMonth()]} (current ${display}):`, h ? String(h) : code || "");
+                                if(!aru){const v = prompt(`Hours OR code (A/S/SP/L, or 8S / 4L) for ${displayName(e)} on ${d} ${MONTHS[cursor.getMonth()]} (current ${display}):`, h ? String(h) : code || "");
                                 if (v === null) return;
                                 const trimmed = v.trim().toUpperCase();
                                 const dateStr = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -346,7 +367,11 @@ const AttendanceMonthly = () => {
                                 if (Number.isFinite(n) && n >= 0 && n <= 24) {
                                   setHours.mutate({ employee_id: e.meta.employee_id, date: dateStr, hours: n });
                                 }
+                              return;}
+                                if(cell)setEditCell({cell,value:cell.manual_hours!=null?String(cell.manual_hours):code});
                               } : undefined}
+                              tabIndex={aru&&canEdit?0:undefined}
+                              onKeyDown={e=>{if(aru&&canEdit&&cell&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setEditCell({cell,value:cell.manual_hours!=null?String(cell.manual_hours):code})}}}
                               role={canEdit ? "button" : undefined}
                               style={canEdit ? { cursor: "pointer" } : undefined}
                             >
@@ -374,6 +399,24 @@ const AttendanceMonthly = () => {
         )}
       </PageSection>
 
+      {aru&&editCell&&canEdit&&<Dialog open onOpenChange={()=>setEditCell(null)}><DialogContent>
+        <DialogHeader><DialogTitle>Timesheet · {editCell.cell.full_name} · {editCell.cell.d}</DialogTitle></DialogHeader>
+        <p className="text-sm">Pay input only. Correct actual check-in times under Staff Check-in, Corrections.</p>
+        <form className="space-y-3" onSubmit={async ev=>{
+         ev.preventDefault();const c=editCell.cell,v=editCell.value.trim().toUpperCase();
+         if(!rows.includes(c))return;
+         const base={employee_id:c.employee_id,date:c.d};
+         try{
+          if(/^\d+(?:\.\d+)?$/.test(v)&&Number(v)<=24)await setHours.mutateAsync({...base,hours:Number(v)});
+          else if(c.manual_hours==null&&/^(?:A|SP|(?:\d+(?:\.\d+)?)?[SL])?$/.test(v)&&!(parseFloat(v)>24))await setCode.mutateAsync({...base,department:c.department,value:v});
+          else return;
+          setEditCell(null);
+         }catch{/* mutation displays the failure */}
+        }}>
+         <label>{editCell.cell.manual_hours!=null?"Manual hours (0–24)":"Hours (0–24) or code A, S, SP, L, 8S, 4L"}
+          <Input aria-label="Timesheet entry" autoFocus value={editCell.value} onChange={e=>setEditCell({...editCell,value:e.target.value})}/></label>
+         <Button disabled={!rows.includes(editCell.cell)||setCode.isPending||setHours.isPending||!validSheet(editCell.value,editCell.cell.manual_hours!=null)}>Save timesheet</Button>
+        </form></DialogContent></Dialog>}
       {holidayOpen && (
         <HolidayDialog
           monthCursor={cursor}

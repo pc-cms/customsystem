@@ -615,7 +615,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
       return true;
     }
     return allowedModules.has(mk);
-  });
+  }).map(item=>activeCasino?.code==="ARU"&&item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
 
   const nativeManager = roles.includes("manager" as AppRole);
 

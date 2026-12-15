@@ -54,6 +54,8 @@ export default function HrAdvances() {
     return m;
   }, [employees]);
 
+  const aru=activeCasino?.code==="ARU";
+  const paid = advances.filter(a=>a.paid_out).reduce((s,a)=>s+Number(a.amount||0),0);
   const total = advances.reduce((s, a) => s + Number(a.amount || 0), 0);
   const monthLabel = `${MONTHS[month - 1]} ${year}`;
 
@@ -115,7 +117,7 @@ export default function HrAdvances() {
   return (
     <PageShell>
       <PageHeader icon={HandCoins} title="Salary Advances"
-        subtitle="Deducted from net pay when the payroll month is refreshed.">
+        subtitle={aru?"Paid out: "+fmt(paid)+" · Pending: "+fmt(total-paid)+" · Validate payroll before approval":"Deducted from net pay when the payroll month is refreshed."}>
         <MonthCarousel year={year} month={month} onChange={setYM} />
         <Button size="sm" variant="outline" onClick={print}>
           <Printer className="w-4 h-4 mr-1" /> Print Sheet
@@ -148,7 +150,7 @@ export default function HrAdvances() {
                 <DTCell>{fmtDate(a.advance_date)}</DTCell>
                 <DTCell numeric className="font-semibold">{fmt(Number(a.amount))}</DTCell>
                 <DTCell className="text-muted-foreground">{a.note || "·"}</DTCell>
-                <DTCell>{a.paid_out ? "Yes" : "·"}</DTCell>
+                <DTCell>{a.paid_out ? "Yes" : aru ? "Pending" : "·"}</DTCell>
                 <DTCell>
                   {canEdit && (
                     <div className="flex gap-1 justify-end">
