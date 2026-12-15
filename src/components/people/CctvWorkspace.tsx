@@ -1,0 +1,566 @@
+import { useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { Plus, Search, RefreshCw } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { useModuleWrite } from "@/hooks/use-module-permissions";
+import { SignedImage } from "@/components/SignedImage";
+import { peopleRpc } from "./people-api";
+import { usePeopleCommand } from "./use-people-command";
+import { CaseQueuePanel } from "./CaseQueuePanel";
+import { CctvEntry } from "./CctvEntry";
+import {
+  localNow,
+  areas,
+  business,
+  addDays,
+  canAct,
+  needsReview,
+  compare,
+  ref,
+  metrics,
+  summary,
+  type List,
+  type Report,
+  type Area,
+} from "./cctv-model";
+import "./cctv.css";
+
+const columns = {
+  id: "Report",
+  at: "Time · EAT",
+  place: "Table / area",
+  name: "Employee",
+  duty: "Role",
+  shift: "Shift",
+  kind: "Kind",
+  type: "Type",
+  managerName: "Manager",
+  state: "Review",
+};
+type Col = keyof typeof columns;
+function cell(r: Report, k: Col) {
+  return k === "place" ? r.place || areas[r.area] : r[k] || "";
+}
+function Analysis({ rows }: { rows: Report[] }) {
+  const [metric, set] = useState<(typeof metrics)[number]>("Incident type");
+  const [column, choose] = useState(1);
+  const [down, reverse] = useState(true);
+  const labels = [metric, "Total", "Observations", "Pending", "Case linked"];
+  const totals = summary(rows, metric).sort((a, b) => {
+    const key = (["title", "total", "observations", "pending", "linked"] as const)[column];
+    return compare(String(a[key]), String(b[key])) * (down ? -1 : 1) || compare(a.title, b.title);
+  });
+  return (
+    <>
+      <div className="ct-bar">
+        <label>
+          Group by{" "}
+          <select value={metric} onChange={(e) => set(e.target.value as typeof metric)}>
+            {metrics.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </label>
+        <span>Distinct reports per group · repeated observations are not findings</span>
+      </div>
+      <div className="ct-sort">
+        <select value={column} aria-label="Sort analysis" onChange={(e) => choose(+e.target.value)}>
+          {labels.map((label, i) => (
+            <option value={i} key={label}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => reverse(!down)}>{down ? "Descending" : "Ascending"}</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            {labels.map((n, i) => (
+              <th key={n} aria-sort={column !== i ? "none" : down ? "descending" : "ascending"}>
+                <button
+                  onClick={() => {
+                    choose(i);
+                    reverse(i === column ? !down : i !== 0);
+                  }}
+                >
+                  {n} {column === i ? (down ? "↓" : "↑") : "↕"}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {totals.map((t) => (
+            <tr key={t.key}>
+              {[t.title, t.total, t.observations, t.pending, t.linked].map((v, i) => (
+                <td key={i} data-label={labels[i]}>
+                  {v}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!totals.length && <p>No matching reports.</p>}
+    </>
+  );
+}
+function Catalogue({ site, list, refresh }: { site: string; list: List; refresh: () => Promise<void> }) {
+  const [area, pick] = useState<Area>("game"),
+    [label, change] = useState("");
+  const cmd = usePeopleCommand();
+  async function edit(action: string, id?: string) {
+    const done = await cmd.command(
+      "cms_cctv_write",
+      { p_casino: site, p_action: action, p_data: id ? { id } : { area, label: label.trim() } },
+      refresh,
+    );
+    if (done) change("");
+  }
+  return (
+    <>
+      <form
+        className="ct-bar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void edit("Add type");
+        }}
+      >
+        <select aria-label="Catalogue area" value={area} onChange={(e) => pick(e.target.value as Area)}>
+          {Object.entries(areas).map(([id, n]) => (
+            <option value={id} key={id}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="New type"
+          placeholder="New type"
+          required
+          minLength={2}
+          maxLength={70}
+          value={label}
+          onChange={(e) => change(e.target.value)}
+        />
+        <button disabled={cmd.busy} className="ct-main">
+          Add type
+        </button>
+      </form>
+      {cmd.error && <p role="alert">{cmd.error}</p>}
+      <p>Archive a type to stop new use. Earlier reports keep their original label.</p>
+      {list.types
+        .filter((t) => t.area === area)
+        .map((t) => (
+          <div className="ct-bar ct-line" key={t.id}>
+            <strong>{t.label}</strong>
+            <button disabled={cmd.busy} onClick={() => edit(t.active ? "Archive" : "Restore", t.id)}>
+              {t.active ? "Archive" : "Restore"}
+            </button>
+          </div>
+        ))}
+    </>
+  );
+}
+function Review({
+  r,
+  site,
+  canWrite,
+  close,
+  refresh,
+}: {
+  r: Report;
+  site: string;
+  canWrite: boolean;
+  close: () => void;
+  refresh: () => Promise<void>;
+}) {
+  const cmd = usePeopleCommand(),
+    [reason, write] = useState(""),
+    [link, setLink] = useState(false);
+  const actions = canAct(r)
+    ? ["No violation", "Clarification requested", "Coaching"]
+    : r.author && r.state === "Clarification requested"
+      ? ["Clarified"]
+      : [];
+  async function submit(action: string) {
+    const done = await cmd.command(
+      "cms_cctv_write",
+      {
+        p_casino: site,
+        p_action: action,
+        p_data: { id: r.id, employee: r.employee, version: r.version, reason },
+      },
+      refresh,
+    );
+    if (done) close();
+  }
+  return (
+    <section className="ct-review">
+      <div className="ct-bar">
+        <button onClick={close}>← Reports</button>
+        <strong>
+          {ref(r.id)} · {r.name} · {r.duty}
+        </strong>
+        <span>{r.state}</span>
+      </div>
+      <p>
+        {r.at.replace("T", " ").slice(0, 16)} EAT · {r.place || areas[r.area]} · {r.type} ·{" "}
+        {r.managerName || "No manager"}
+      </p>
+      <p className="whitespace-pre-wrap">{r.facts}</p>
+      {r.photo && (
+        <SignedImage className="max-h-64" alt="Incident evidence" bucket="incident-photos" src={r.photo} />
+      )}
+      {r.history?.map((h, i) => (
+        <p key={i}>
+          {new Date(h.at).toLocaleString("en-GB", { timeZone: "Africa/Dar_es_Salaam" })} EAT · {h.action}{" "}
+          {h.reason}
+        </p>
+      ))}
+      {r.matter && (
+        <Link
+          className="text-primary underline"
+          to={"/people/cases?employee=" + r.employee + "&matter=" + r.matter}
+        >
+          Open linked case →
+        </Link>
+      )}
+      {canWrite && actions.length > 0 && (
+        <>
+          <label>
+            Reason / clarification
+            <textarea
+              className="block w-full"
+              rows={2}
+              maxLength={2000}
+              value={reason}
+              onChange={(e) => write(e.target.value)}
+            />
+          </label>
+          <div className="ct-bar">
+            {actions.map((a) => (
+              <button key={a} disabled={!reason.trim() || cmd.busy} onClick={() => submit(a)}>
+                {a === "Clarification requested"
+                  ? "Request clarification"
+                  : a === "Clarified"
+                    ? "Send clarification"
+                    : a === "No violation"
+                      ? "Close · No violation"
+                      : a}
+              </button>
+            ))}
+            {canAct(r) && (
+              <button disabled={cmd.busy} onClick={() => setLink(true)}>
+                Open disciplinary case…
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {cmd.error && <p role="alert">{cmd.error}</p>}
+      {link && (
+        <CaseQueuePanel
+          key={r.id + r.employee}
+          casinoId={site}
+          embedded
+          canRead
+          incidents={[
+            {
+              id: r.id,
+              incident_date: r.at.slice(0, 10),
+              incident_time: r.at.slice(11, 16),
+              incident: r.facts ?? "",
+            },
+          ]}
+          selection={{ id: r.id, employee: r.employee, manager: r.manager }}
+          onLinked={() => {
+            setLink(false);
+            void refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNode }) {
+  const { roles, user } = useAuth(),
+    admin = roles.includes("super_admin"),
+    canWrite = useModuleWrite("incidents"),
+    client = useQueryClient();
+  const [at, setAt] = useState(localNow),
+    [end, through] = useState(() => business(localNow()));
+  const [days, range] = useState(30),
+    [area, pick] = useState<Area | "all">("all"),
+    [view, show] = useState("Reports"),
+    [search, find] = useState("");
+  const [id, select] = useState(""),
+    [order, sort] = useState<Col>("at"),
+    [desc, reverse] = useState(true);
+  const [success, saved] = useState(""),
+    [status, filter] = useState(""),
+    [creating, start] = useState(false);
+  const query = ["hr-cctv", site, user?.id, roles];
+  const options = useQuery({
+    queryKey: [...query, "options", at],
+    queryFn: () => peopleRpc<List>("cms_cctv_options", { p_casino: site, p_at: at }),
+    gcTime: 0,
+    retry: false,
+    enabled: !!at,
+    placeholderData: (prev) => prev,
+    staleTime: 30000,
+  });
+  const records = useQuery({
+    queryKey: [...query, "feed", days, end],
+    enabled: !!options.data && !!end && view !== "Journal",
+    queryFn: () =>
+      peopleRpc<Report[]>("cms_cctv_feed", {
+        p_casino: site,
+        p_from: addDays(end, 1 - days),
+        p_until: addDays(end, 1),
+      }),
+    retry: false,
+    gcTime: 0,
+    refetchInterval: 60000,
+  });
+  async function refresh() {
+    await client.invalidateQueries({ queryKey: ["hr-cctv", site] });
+    await client.invalidateQueries({ queryKey: ["incidents", site] });
+  }
+  if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
+  if (!options.data) return <>{legacy}</>;
+  const rows = records.data ?? [];
+  const visible = rows
+    .filter(
+      (r) =>
+        (area === "all" || area === r.area) &&
+        (!status || r.state === status) &&
+        (view !== "Queue" || (needsReview(r) && (admin || r.mine || r.author))) &&
+        [r.name, r.type, r.department, r.place, r.duty, r.shift, r.id, r.managerName, ref(r.id)]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    )
+    .sort((a, b) => {
+      const x = cell(a, order),
+        y = cell(b, order);
+      return (
+        (!x || !y ? Number(!x) - Number(!y) : compare(x, y) * (desc ? -1 : 1)) ||
+        compare(a.id + a.employee, b.id + b.employee)
+      );
+    });
+  const selected = rows.find((r) => r.id + r.employee === id);
+  const reset = () => {
+    pick("all");
+    find("");
+    filter("");
+    select("");
+  };
+  const menu = ["Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
+  const count = rows.filter((r) => needsReview(r) && (admin || r.mine || r.author)).length;
+  return (
+    <>
+      <section className="ct-work">
+        <div className="ct-bar">
+          <h1>CCTV Reports</h1>
+          {!creating && (
+            <>
+              {menu.map((v) => (
+                <button
+                  key={v}
+                  aria-pressed={view === v}
+                  onClick={() => {
+                    show(v);
+                    select("");
+                    saved("");
+                  }}
+                >
+                  {v === "Queue"
+                    ? "Queue · " + count
+                    : v === "Journal"
+                      ? "All records"
+                      : v === "Reports"
+                        ? "Staff reports"
+                        : v}
+                </button>
+              ))}
+              <button aria-label="Refresh CCTV" onClick={refresh}>
+                <RefreshCw size={15} />
+              </button>
+              {canWrite && (
+                <button
+                  className="ct-main"
+                  onClick={() => {
+                    setAt(localNow());
+                    start(true);
+                    saved("");
+                  }}
+                >
+                  <Plus size={16} />
+                  New report
+                </button>
+              )}
+            </>
+          )}
+        </div>
+        {options.isError && (
+          <p role="alert">
+            Staff options unavailable. <button onClick={() => options.refetch()}>Try again</button>
+          </p>
+        )}
+        {success && <p role="status">{success}</p>}
+        {creating ? (
+          <CctvEntry
+            site={site}
+            list={options.data}
+            at={at}
+            setAt={(v) => {
+              if (v) setAt(v);
+            }}
+            initial={area === "all" ? "game" : area}
+            loading={!at || options.isFetching || options.isError}
+            close={() => start(false)}
+            done={(key) => {
+              saved("Saved " + ref(key) + " · Original in All records");
+              start(false);
+              reset();
+              show("Reports");
+              through(business(at));
+              void refresh();
+            }}
+          />
+        ) : view === "Types" && admin ? (
+          <Catalogue site={site} list={options.data} refresh={refresh} />
+        ) : view === "Journal" ? null : selected ? (
+          <Review
+            r={selected}
+            site={site}
+            key={id}
+            canWrite={canWrite}
+            refresh={refresh}
+            close={() => select("")}
+          />
+        ) : (
+          <>
+            <div className="ct-bar">
+              <label className="ct-search">
+                <Search size={16} />
+                <input
+                  placeholder="Search employee, table or report"
+                  aria-label="Search CCTV"
+                  value={search}
+                  onChange={(e) => find(e.target.value)}
+                />
+              </label>
+              {(["all", "game", "floor", "other"] as const).map((v) => (
+                <button key={v} aria-pressed={area === v} onClick={() => pick(v)}>
+                  {v === "all" ? "All" : areas[v]}
+                </button>
+              ))}
+              <select aria-label="Review status" value={status} onChange={(e) => filter(e.target.value)}>
+                <option value="">All statuses</option>
+                {[...new Set(rows.map((r) => r.state))].sort().map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+              <select aria-label="Period" value={days} onChange={(e) => range(Number(e.target.value))}>
+                {[1, 7, 30, 90].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "One day" : n + " days"}
+                  </option>
+                ))}
+              </select>
+              <label>
+                Through{" "}
+                <input
+                  type="date"
+                  value={end}
+                  onChange={(e) => {
+                    if (e.target.value) through(e.target.value);
+                  }}
+                />
+              </label>
+              {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
+            </div>
+            <p>
+              Operations day starts at 11:00 EAT · {new Set(visible.map((r) => r.id)).size} staff reports ·{" "}
+              {visible.length} participants · All records includes earlier entries.
+            </p>
+            {records.isError ? (
+              <p role="alert">Could not load reviews. Refresh or use All records.</p>
+            ) : records.isLoading ? (
+              <p>Loading reports…</p>
+            ) : view === "Analytics" ? (
+              <Analysis rows={visible} />
+            ) : !visible.length ? (
+              <p>No matching reports.</p>
+            ) : (
+              <>
+                <div className="ct-sort">
+                  <select aria-label="Sort reports" value={order} onChange={(e) => sort(e.target.value as Col)}>
+                    {Object.entries(columns).map(([k, n]) => (
+                      <option key={k} value={k}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                  <button onClick={() => reverse(!desc)}>{desc ? "Descending" : "Ascending"}</button>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      {(Object.keys(columns) as Col[]).map((k) => (
+                        <th key={k} aria-sort={k !== order ? "none" : desc ? "descending" : "ascending"}>
+                          <button
+                            onClick={() => {
+                              sort(k);
+                              reverse(k === order ? !desc : false);
+                            }}
+                          >
+                            {columns[k]} {order === k ? (desc ? "↓" : "↑") : "↕"}
+                          </button>
+                        </th>
+                      ))}
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((r) => (
+                      <tr key={r.id + r.employee}>
+                        {(Object.keys(columns) as Col[]).map((k) => (
+                          <td key={k} data-label={columns[k]}>
+                            {k === "at" ? (
+                              <time dateTime={r.at + "+03:00"}>{r.at.slice(0, 16).replace("T", " ")}</time>
+                            ) : k === "id" ? (
+                              ref(r.id)
+                            ) : k === "state" ? (
+                              <span className={needsReview(r) ? "ct-pending" : "ct-status"}>{r.state}</span>
+                            ) : (
+                              cell(r, k) || "—"
+                            )}
+                          </td>
+                        ))}
+                        <td data-label="Action">
+                          <button className="ct-open" onClick={() => select(r.id + r.employee)}>
+                            {canWrite && r.author && r.state === "Clarification requested"
+                              ? "Reply"
+                              : canAct(r) && canWrite
+                                ? "Review"
+                                : "View"}{" "}
+                            →
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </>
+        )}
+      </section>
+      {!creating && view === "Journal" && legacy}
+    </>
+  );
+}

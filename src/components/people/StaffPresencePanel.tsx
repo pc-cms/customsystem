@@ -1,3 +1,7 @@
+import {StaffView} from "../hr/staff-view";
+import {useCasino} from "@/lib/casino-context";
+import {staffUiAtSite} from "../hr/aruDirectory";
+import {useContext} from "react";
 import {useEffect,useRef,useState} from "react";
 import {RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -15,8 +19,12 @@ import {StaffCardScan,StaffCheckInProfile} from "./StaffActionDialogs";
 import {STAFF_ACTIONS,staffDeskDevice,staffDepartment,staffRows,staffClock,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffPlan,type StaffProposal} from "./staff-desk";
 
 export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{casinoId:string;standalone?:boolean;actual?:boolean}){
+ const view=useContext(StaffView),{activeCasino}=useCasino();
+ const route=staffUiAtSite(activeCasino,casinoId)?view:null;
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
- const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[tab,setTab]=useState(()=>{const page=standalone?new URLSearchParams(location.search).get("view"):null;return page==="rota"||canManage&&(page==="confirmations"||page==="cards")?page:"desk"}),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;requested?:StaffPlan;cardEntry?:string}|null>(null);
+ const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[localTab,setLocalTab]=useState<string>(()=>{const page=standalone?new URLSearchParams(location.search).get("view"):null;return page==="rota"||canManage&&(page==="confirmations"||page==="cards")?page:"desk"}),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;requested?:StaffPlan;cardEntry?:string}|null>(null);
+ const tab=route?(["rota","confirmations"].includes(route.view)||canManage&&route.view==="cards"?route.view:"desk"):localTab;
+ const setTab=(v:string)=>route?route.change(v):setLocalTab(v);
  const [numbers,updateNumbers]=useState<Record<string,string>>({});
  useEffect(()=>{
   let live=true;
@@ -57,8 +65,8 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
   <Tabs value={tab} onValueChange={v=>{setTab(v);setSelected(null);setNotice("");}}>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2">
-    <Heading className="text-lg font-semibold tracking-tight shrink-0">Staff check-in</Heading>
-    <TabsList className="flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Today</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
+    <Heading className={route&&tab!=="rota"?"sr-only":"text-lg font-semibold tracking-tight shrink-0"}>{standalone&&tab==="rota"?"Today’s rota":"Staff check-in"}</Heading>
+    <TabsList className="flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">{route?"Check-in / out":"Today"}</TabsTrigger>{!route&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>}{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
     <div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-[11px] font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{displayDay(board.date)} · {staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
