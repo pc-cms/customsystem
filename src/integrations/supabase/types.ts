@@ -15161,6 +15161,18 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_hr_leave: {
+        Args: { p_action: string; p_casino: string; p_data: Json; p_id: string }
+        Returns: string
+      }
+      cms_hr_month: {
+        Args: { p_casino: string; p_month: string }
+        Returns: Json
+      }
+      cms_hr_number: {
+        Args: { p_casino: string; p_employee?: string; p_number?: string }
+        Returns: Json
+      }
       cms_matter_refer: {
         Args: {
           p_casino: string
@@ -15193,6 +15205,11 @@ export type Database = {
           p_source: string
           p_written_months: number
         }
+        Returns: Json
+      }
+      cms_staff_actual_desk: { Args: { p_casino: string }; Returns: Json }
+      cms_staff_actual_month: {
+        Args: { p_casino: string; p_month: string }
         Returns: Json
       }
       cms_staff_board: { Args: { p_casino: string }; Returns: Json }

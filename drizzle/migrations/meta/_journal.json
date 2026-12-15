@@ -526,6 +526,13 @@
       "when": 1797283200000,
       "tag": "0074_hr_month",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797355209506,
+      "tag": "0075_apply_pending_staff_hours_and_hr_month",
+      "breakpoints": true
     }
   ]
 }
