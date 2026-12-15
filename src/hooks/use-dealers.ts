@@ -137,7 +137,7 @@ export const useDealers = () => {
         .eq("department", "Pit")
         .order("full_name");
       if (error) throw error;
-      const raw = data ?? [];
+      const raw = (data ?? []).filter(e=>!(e as {moved_out_at?:string}).moved_out_at);
       return disambiguateNames(raw.map(mapEmployeeToDealer), raw);
     },
     enabled: isReady,
@@ -168,7 +168,7 @@ export const useTipsParticipants = () => {
         .eq("tips_participant", true)
         .order("full_name");
       if (error) throw error;
-      const raw = data ?? [];
+      const raw = (data ?? []).filter(e=>!(e as {moved_out_at?:string}).moved_out_at);
       return disambiguateNames(raw.map(mapEmployeeToDealer), raw);
     },
     enabled: isReady,

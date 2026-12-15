@@ -1,0 +1,604 @@
+import { useState, useEffect, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft, Search, UserPlus, Mail, RefreshCw, FileDown, ChevronRight } from "lucide-react";
+import { peopleRpc } from "../people/people-api";
+import "./candidates.css";
+const stages = [
+  "New",
+  "Reviewed",
+  "First Response",
+  "Interview Invited",
+  "Interview Scheduled",
+  "Waiting List",
+  "Not Suitable",
+  "Internship Started",
+];
+const titles = [
+  "Casino Dealer",
+  "Slot Attendant",
+  "Floor Supervisor",
+  "Bartender",
+  "Waiter/Waitress",
+  "Security Officer",
+  "Housekeeping Staff",
+];
+const labels = {
+  name: "Full name",
+  phone: "Phone",
+  email: "Email",
+  whatsapp: "WhatsApp",
+  city: "City",
+  education: "Education",
+  experience_years: "Experience (years)",
+  employers: "Employers",
+  languages: "Languages",
+  summary: "Summary",
+};
+type Fields = Record<string, string>;
+type Job = { stage: string; position: string };
+type Source = Job & {
+  id: string;
+  source: string;
+  received: string;
+  observed: Fields;
+  interview?: string;
+  reply: string;
+  docs: { id: string; kind: string }[];
+};
+type Person = { id: string; full_name: string; department: string; position: string };
+type Row = {
+  id: string;
+  employee_id: string | null;
+  ref: number;
+  hrm_number?: number;
+  legacy_sender?: boolean;
+  name: string;
+  email: string;
+  phone: string;
+  first: string;
+  last: string;
+  review: boolean;
+  sources: number;
+  jobs: Job[];
+};
+type Board = {
+  write: boolean;
+  rows: Row[];
+  connected: boolean;
+  failed: boolean;
+  mailbox: string;
+  last: string;
+  since: string;
+};
+type Detail = Row & {
+  revision: number;
+  fields: Fields;
+  applications: Source[];
+  history: { at: string; action: string; note: string; stage: string; possible?: string[] }[];
+};
+const eat = (v: string) =>
+  v
+    ? new Date(v).toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Africa/Dar_es_Salaam",
+      })
+    : "—";
+export function Candidates({
+  site,
+  employees,
+  canEdit,
+}: {
+  site: string;
+  employees: Person[];
+  canEdit: boolean;
+}) {
+  const [url, go] = useSearchParams(),
+    id = url.get("candidate") || "";
+  const [board, set] = useState<Board>(),
+    [detail, show] = useState<Detail>(),
+    [busy, wait] = useState(false),
+    [error, warn] = useState("");
+  const [search, find] = useState(""),
+    [position, pick] = useState(""),
+    [stage, filter] = useState(""),
+    [only, review] = useState(false);
+  const [sort, order] = useState("Last contact"),
+    [desc, reverse] = useState(true),
+    [mail, settings] = useState(false);
+  const request = useRef(crypto.randomUUID()),
+    seq = useRef(0),
+    lock = useRef(false);
+  const rpc = <T,>(a: string, d: object = {}) =>
+    peopleRpc<T>("cms_candidates", { p_casino: site, p_action: a, p_data: d });
+  const open = (target = "") => go({ view: "candidates", ...(target ? { candidate: target } : {}) });
+  async function load() {
+    const n = ++seq.current;
+    warn("");
+    try {
+      const b = await rpc<Board>("List"),
+        p = id && id !== "new" ? await rpc<Detail>("Profile", { id }) : undefined;
+      if (n === seq.current) {
+        set(b);
+        show(p);
+      }
+    } catch {
+      if (n === seq.current) {
+        set(undefined);
+        show(undefined);
+        warn("Candidates unavailable. Check this location and your HR access.");
+      }
+    }
+  }
+  useEffect(() => {
+    show(undefined);
+    settings(false);
+    request.current = crypto.randomUUID();
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [id, site]);
+  const write = canEdit && board?.write;
+  async function act(action: string, extra: object = {}) {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    warn("");
+    try {
+      const res = await rpc<{ id: string; kind: string; data: string; size: number; ticket: string }>(
+        action,
+        {
+          id,
+          revision: detail?.revision,
+          ...extra,
+        },
+      );
+      if (action === "Connect") {
+        const u = new URL("/connect", import.meta.env.VITE_RECRUIT_ORIGIN);
+        if (u.protocol !== "https:") throw Error();
+        u.searchParams.set("ticket", res.ticket);
+        location.assign(u.toString());
+        return;
+      }
+      if (action === "Download") {
+        if (!Number.isInteger(res.size) || res.size < 1 || res.size > 33554432) throw Error();
+        const buffer = new Uint8Array(res.size);
+        for (let offset = 0; offset < res.size; offset += 393216) {
+          const part = offset === 0 ? res : await rpc<typeof res>("Download", { id, ...extra, offset });
+          const bytes = Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0));
+          if (
+            part.kind !== res.kind ||
+            part.size !== res.size ||
+            bytes.length !== Math.min(393216, res.size - offset)
+          )
+            throw Error();
+          buffer.set(bytes, offset);
+        }
+        const obj = URL.createObjectURL(new Blob([buffer], { type: "application/octet-stream" }));
+        const a = document.createElement("a");
+        a.href = obj;
+        a.download = "CV-" + detail?.ref + "." + res.kind;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(obj), 10000);
+        return;
+      }
+      if (action === "New") {
+        open(res.id);
+        return;
+      }
+      await load();
+    } catch {
+      warn("Could not save or open. Check the details and refresh before retrying.");
+    } finally {
+      wait(false);
+      lock.current = false;
+    }
+  }
+  const positions = [
+    ...new Set([...(board?.rows ?? []).flatMap((r) => r.jobs.map((j) => j.position)), ...titles]),
+  ].sort();
+  const columns = ["Candidate", "Position", "Stage", "Phone", "Last contact", "Applications"];
+  const match = (r: Row) =>
+    r.jobs.find((j) => (!position || j.position === position) && (!stage || j.stage === stage))!;
+  const key = (r: Row, col: string) =>
+    String(
+      [r.name, match(r).position, match(r).stage, r.phone, r.last, r.jobs.length][columns.indexOf(col)] || "",
+    );
+  const rows = (board?.rows || [])
+    .filter(
+      (r) =>
+        (!only || r.review) &&
+        r.jobs.some((j) => (!position || j.position === position) && (!stage || j.stage === stage)) &&
+        [r.name, r.phone, r.email, r.ref, r.hrm_number || "", ...r.jobs.map((j) => j.position)]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    )
+    .sort((a, b) => {
+      const x = key(a, sort),
+        y = key(b, sort);
+      return (
+        (!x || !y
+          ? Number(!x) - Number(!y)
+          : x.localeCompare(y, "en", { numeric: true }) * (desc ? -1 : 1)) || a.ref - b.ref
+      );
+    });
+  const p = detail?.id === id ? detail : undefined;
+  const fields = (names: string[]) =>
+    names.map((k) => (
+      <label key={k}>
+        {labels[k as keyof typeof labels]}
+        <input
+          defaultValue={p?.fields[k] || ""}
+          name={k}
+          required={k === "name"}
+          maxLength={6000}
+          type={k === "email" ? "email" : "text"}
+        />
+      </label>
+    ));
+  const candidate = p || id === "new";
+  return (
+    <section className="recruit">
+      <div className="rc-line">
+        {id && (
+          <button disabled={busy} onClick={() => open()}>
+            <ArrowLeft />
+            All candidates
+          </button>
+        )}
+        <h1>{id === "new" ? "New candidate" : p ? p.fields.name || "Verify candidate" : "Candidates"}</h1>
+        {!id && board && (
+          <>
+            <span>
+              {rows.length} of {board.rows.length}
+            </span>
+            <button className="rc-push" onClick={() => settings(!mail)}>
+              <Mail />
+              {board.failed ? "Check sync" : board.connected ? "Inbox connected" : "City inbox"}
+            </button>
+            {write && (
+              <button className="rc-primary" onClick={() => open("new")}>
+                <UserPlus />
+                Add candidate
+              </button>
+            )}
+          </>
+        )}
+        <button aria-label="Refresh candidates" disabled={busy} onClick={load}>
+          <RefreshCw />
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!error && !board && <p>Loading…</p>}
+      {mail && board && (
+        <section className="rc-line rc-section">
+          <b>{board.mailbox}</b>
+          <span>
+            Read only · Since {eat(board.since)} EAT · Last completed {eat(board.last)} EAT
+          </span>
+          {board.failed && <b>Sync interrupted</b>}
+          {write &&
+            (import.meta.env.VITE_RECRUIT_ORIGIN ? (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (!board.connected || confirm("Stop importing from this mailbox?"))
+                    void act(board.connected ? "Disconnect" : "Connect");
+                }}
+              >
+                {board.connected ? "Disconnect" : "Connect Gmail"}
+              </button>
+            ) : (
+              <span>Connection pending server setup</span>
+            ))}
+        </section>
+      )}
+      <datalist id="rc-options">
+        {positions.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </datalist>
+      {board && !id && (
+        <>
+          <div className="rc-line">
+            <label className="rc-find">
+              <Search />
+              <input
+                aria-label="Find candidate"
+                placeholder="Search name, phone, position…"
+                value={search}
+                onChange={(e) => find(e.target.value)}
+              />
+            </label>
+            <select aria-label="Position" value={position} onChange={(e) => pick(e.target.value)}>
+              <option value="">All positions</option>
+              {positions.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <select aria-label="Stage" value={stage} onChange={(e) => filter(e.target.value)}>
+              <option value="">All stages</option>
+              {stages.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <button aria-pressed={only} onClick={() => review(!only)}>
+              Needs review · {board.rows.filter((r) => r.review).length}
+            </button>
+            {(only || search || stage || position) && (
+              <button
+                onClick={() => {
+                  review(false);
+                  find("");
+                  pick("");
+                  filter("");
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div className="rc-sort">
+            <select aria-label="Sort candidates" value={sort} onChange={(e) => order(e.target.value)}>
+              {columns.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+            <button onClick={() => reverse(!desc)}>{desc ? "Descending" : "Ascending"}</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                {columns.map((c) => (
+                  <th key={c} aria-sort={sort !== c ? "none" : desc ? "descending" : "ascending"}>
+                    <button
+                      onClick={() => {
+                        order(c);
+                        reverse(sort === c ? !desc : false);
+                      }}
+                    >
+                      {c} {sort !== c ? "↕" : desc ? "↓" : "↑"}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const job = match(r);
+                return (
+                  <tr key={r.id}>
+                    <td>
+                      <button className="rc-name" onClick={() => open(r.id)}>
+                        {r.name || "Unverified"} · #{r.ref}
+                        {r.hrm_number && <small> · HRM #{r.hrm_number}</small>}
+                        <ChevronRight />
+                      </button>
+                      {r.review && <em>Review</em>}
+                      {r.employee_id && <small>Staff linked</small>}
+                    </td>
+                    <td>
+                      {job.position}
+                      {r.jobs.length > 1 ? " +" + (r.jobs.length - 1) : ""}
+                    </td>
+                    <td>
+                      <b className="rc-tag" data-stage={job.stage}>
+                        {job.stage}
+                      </b>
+                    </td>
+                    <td>{r.phone || "—"}</td>
+                    <td>{eat(r.last)} EAT</td>
+                    <td>
+                      {r.jobs.length} {r.jobs.length === 1 ? "application" : "applications"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!rows.length && <p>No candidates match this view.</p>}
+        </>
+      )}
+      {candidate && board && (
+        <div className="rc-grid" key={id}>
+          <div className="rc-section">
+            <h2>Contact & experience</h2>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const obj = Object.fromEntries(new FormData(e.currentTarget));
+                const { vacancy, ...fields } = obj;
+                void act(p ? "Verify" : "New", {
+                  fields,
+                  positions: vacancy ? [vacancy] : [],
+                  key: request.current,
+                });
+              }}
+            >
+              {p?.hrm_number && (
+                <small>
+                  Arusha HRM #{p.hrm_number}
+                  {p.legacy_sender && " · Original email came from sender. Verify contact."}
+                </small>
+              )}
+              <fieldset className="rc-fields" disabled={!write || busy}>
+                {fields(["name", "phone", "email", "city"])}
+                {p && (
+                  <details className="rc-more">
+                    <summary>Experience & other details</summary>
+                    <div className="rc-fields">
+                      {fields([
+                        "whatsapp",
+                        "education",
+                        "experience_years",
+                        "employers",
+                        "languages",
+                        "summary",
+                      ])}
+                    </div>
+                  </details>
+                )}
+                {!p && (
+                  <label>
+                    Position
+                    <input name="vacancy" required list="rc-options" maxLength={100} />
+                  </label>
+                )}
+                {write && <button className="rc-primary">{p ? "Save & verify" : "Create profile"}</button>}
+              </fieldset>
+            </form>
+            {p && (
+              <>
+                <h2>Staff Master</h2>
+                {p.employee_id ? (
+                  <div className="rc-line">
+                    <Link to={"/staff/master?profile=" + p.employee_id}>Open employee →</Link>
+                    {write && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          if (confirm("Remove this link? Both records will be kept.")) void act("Unlink");
+                        }}
+                      >
+                        Unlink
+                      </button>
+                    )}
+                  </div>
+                ) : p.review ? (
+                  <p>Verify the details before linking an employee.</p>
+                ) : (
+                  write && (
+                    <>
+                      <form
+                        className="rc-line"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const employee = String(new FormData(e.currentTarget).get("employee"));
+                          if (
+                            confirm(
+                              "Link to " +
+                                employees.find((x) => x.id === employee)?.full_name +
+                                " in Staff Master?",
+                            )
+                          )
+                            void act("Link", { employee });
+                        }}
+                      >
+                        <select aria-label="Local employee" name="employee" required>
+                          <option value="">Select existing employee</option>
+                          {employees.map((e) => (
+                            <option key={e.id} value={e.id}>
+                              {e.full_name} · {e.department} · {e.position}
+                            </option>
+                          ))}
+                        </select>
+                        <button disabled={busy}>Link employee</button>
+                      </form>
+                      <Link to="/staff/master?view=sheet&focus=new">Open new employee form →</Link>
+                    </>
+                  )
+                )}
+              </>
+            )}
+          </div>
+          {p && (
+            <section>
+              <h2>Applications · {p.applications.length}</h2>
+              {p.applications.map((j) => (
+                <article className="rc-section" key={j.id}>
+                  <small>
+                    {j.source} · {eat(j.received)} EAT
+                  </small>
+                  <form
+                    className="rc-line"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void act("Application", {
+                        application: j.id,
+                        ...Object.fromEntries(new FormData(e.currentTarget)),
+                      });
+                    }}
+                  >
+                    <input
+                      aria-label="Applied position"
+                      name="position"
+                      required
+                      list="rc-options"
+                      defaultValue={j.position}
+                      disabled={!write}
+                      maxLength={100}
+                    />
+                    <select
+                      aria-label="Application stage"
+                      name="stage"
+                      defaultValue={j.stage}
+                      disabled={!write}
+                    >
+                      {stages.map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                    {write && <button disabled={busy}>Save stage</button>}
+                  </form>
+                  {j.interview && <p>Interview · {eat(j.interview)} EAT</p>}
+                  {j.reply && <p>Sender · {j.reply}</p>}
+                  <div className="rc-line">
+                    {j.docs.map((d, i) => (
+                      <button key={d.id} disabled={busy} onClick={() => act("Download", { doc: d.id })}>
+                        <FileDown />
+                        CV {i + 1} · {d.kind}
+                      </button>
+                    ))}
+                    <details>
+                      <summary>Original fields</summary>
+                      {Object.entries(j.observed).map(([k, v]) => (
+                        <p key={k}>
+                          {k} · {v}
+                        </p>
+                      ))}
+                    </details>
+                  </div>
+                </article>
+              ))}
+              <h2>Notes & history</h2>
+              {write && (
+                <form
+                  key={p.revision}
+                  className="rc-line"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void act("Note", { note: new FormData(e.currentTarget).get("note") });
+                  }}
+                >
+                  <input
+                    name="note"
+                    aria-label="Note"
+                    required
+                    maxLength={2000}
+                    placeholder="Interview or follow-up note"
+                  />
+                  <button disabled={busy}>Add note</button>
+                </form>
+              )}
+              {p.history.map((e, i) => (
+                <p key={i}>
+                  <small>{eat(e.at)} EAT</small> · {e.action} {e.note || e.stage}
+                  {e.possible?.map((k) => (
+                    <button key={k} onClick={() => open(k)}>
+                      Compare possible duplicate →
+                    </button>
+                  ))}
+                </p>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
