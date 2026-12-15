@@ -1,3 +1,4 @@
+import {PersonLabel, usePeopleList} from "@/components/hr/PeopleList";
 /**
  * Staff Loans & Advances — ledger of money lent to employees.
  * The monthly installment is pulled into the payroll period on Refresh
@@ -30,6 +31,7 @@ export default function StaffLoansPage() {
   const canEdit = roles.some(r => ["super_admin", "hr", "finance_manager", "manager"].includes(r));
 
   const { data: employees = [] } = useEmployees();
+  const photos=useMemo(()=>new Map(employees.map(p=>[p.id,p.photo_url])),[employees]);
   const { data: loans = [], isLoading } = useStaffLoans();
   const save = useSaveStaffLoan();
   const del = useDeleteStaffLoan();
@@ -43,6 +45,13 @@ export default function StaffLoansPage() {
     return m;
   }, [employees]);
 
+  const remainingOf=(l:StaffLoan)=>Math.max(l.principal-(l.repaid??0),0);
+  const statusOf=(l:StaffLoan)=>remainingOf(l)===0?"settled":l.status;
+  const list=usePeopleList(loans,[
+    ["Employee",l=>empName.get(l.employee_id)],["Type",l=>l.kind],["Start",l=>l.start_year*12+l.start_month],
+    ["Principal",l=>Number(l.principal)],["Installment",l=>Number(l.monthly_installment)],["Repaid",l=>Number(l.repaid??0)],
+    ["Remaining",remainingOf],["Status",statusOf]
+  ],[["All types",l=>l.kind],["All statuses",statusOf]]);
   const openNew = () => {
     setDraft({
       kind: "loan", principal: 0, monthly_installment: 0,
@@ -64,32 +73,25 @@ export default function StaffLoansPage() {
         {canEdit && <Button size="sm" onClick={openNew}><Plus className="w-4 h-4 mr-1" /> Add Loan</Button>}
       </PageHeader>
 
+      {list.controls("Search staff or loan")}
       <PageSection card={false}>
         <DataTable>
           <DTHead>
             <DTRow>
-              <DTHeader>Employee</DTHeader>
-              <DTHeader>Type</DTHeader>
-              <DTHeader>Start</DTHeader>
-              <DTHeader align="right">Principal</DTHeader>
-              <DTHeader align="right">Installment</DTHeader>
-              <DTHeader align="right">Repaid</DTHeader>
-              <DTHeader align="right">Remaining</DTHeader>
-              <DTHeader>Status</DTHeader>
-              <DTHeader />
+              {list.headers}<DTHeader>Action</DTHeader>
             </DTRow>
           </DTHead>
           <DTBody>
             {isLoading && <DTRow><DTCell colSpan={9} className="py-6 text-center text-muted-foreground">Loading…</DTCell></DTRow>}
-            {!isLoading && loans.length === 0 && (
-              <DTRow><DTCell colSpan={9} className="py-8 text-center text-muted-foreground">No loans recorded</DTCell></DTRow>
+            {!isLoading && list.rows.length === 0 && (
+              <DTRow><DTCell colSpan={9} className="py-8 text-center text-muted-foreground">{loans.length?"No matching loans":"No loans recorded"}</DTCell></DTRow>
             )}
-            {loans.map(l => {
+            {list.rows.map(l => {
               const repaid = l.repaid ?? 0;
               const remaining = Math.max(l.principal - repaid, 0);
               return (
                 <DTRow key={l.id}>
-                  <DTCell className="font-medium">{empName.get(l.employee_id) ?? "—"}</DTCell>
+                  <DTCell className="font-medium"><PersonLabel id={l.employee_id} name={empName.get(l.employee_id)||"—"} photo={photos.get(l.employee_id)}/></DTCell>
                   <DTCell className="capitalize">{l.kind}</DTCell>
                   <DTCell>{MONTHS[l.start_month - 1]} {l.start_year}</DTCell>
                   <DTCell numeric>{fmt(l.principal)}</DTCell>
@@ -100,10 +102,10 @@ export default function StaffLoansPage() {
                   <DTCell>
                     {canEdit && (
                       <div className="flex gap-1 justify-end">
-                        <Button size="sm" variant="ghost" onClick={() => { setDraft(l); setOpen(true); }}>
+                        <Button size="sm" variant="ghost" aria-label="Edit loan" onClick={() => { setDraft(l); setOpen(true); }}>
                           <Save className="w-3.5 h-3.5" />
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => del.mutate(l.id)}>
+                        <Button size="sm" variant="ghost" aria-label="Delete loan" onClick={() => del.mutate(l.id)}>
                           <Trash2 className="w-3.5 h-3.5 text-destructive" />
                         </Button>
                       </div>

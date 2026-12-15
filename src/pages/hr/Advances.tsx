@@ -1,3 +1,4 @@
+import {PersonLabel, usePeopleList} from "@/components/hr/PeopleList";
 /**
  * HR Advances — monthly salary-advance sheet.
  *
@@ -35,6 +36,7 @@ export default function HrAdvances() {
 
   const { year, month, setYM } = useMonthFromUrl();
   const { data: employees = [] } = useEmployees();
+  const photos=useMemo(()=>new Map(employees.map(p=>[p.id,p.photo_url])),[employees]);
   const { data: advances = [], isLoading } = useStaffAdvances(year, month);
   const save = useSaveStaffAdvance();
   const del = useDeleteStaffAdvance();
@@ -55,6 +57,10 @@ export default function HrAdvances() {
   }, [employees]);
 
   const aru=activeCasino?.code==="ARU";
+  const list=usePeopleList(advances,[
+    ["Employee",a=>empName.get(a.employee_id)],["Department",a=>empDept.get(a.employee_id)],
+    ["Date",a=>a.advance_date],["Amount",a=>Number(a.amount)],["Note",a=>a.note],["Paid out",a=>a.paid_out?"Yes":"No"]
+  ],[["All departments",a=>empDept.get(a.employee_id)||""],["All payments",a=>a.paid_out?"Paid out":"Not paid out"]]);
   const paid = advances.filter(a=>a.paid_out).reduce((s,a)=>s+Number(a.amount||0),0);
   const total = advances.reduce((s, a) => s + Number(a.amount || 0), 0);
   const monthLabel = `${MONTHS[month - 1]} ${year}`;
@@ -125,39 +131,34 @@ export default function HrAdvances() {
         {canEdit && <Button size="sm" onClick={openNew}><Plus className="w-4 h-4 mr-1" /> Add Advance</Button>}
       </PageHeader>
 
+      {list.controls("Search staff or note")}
       <PageSection card={false}>
         <DataTable>
           <DTHead>
             <DTRow>
-              <DTHeader>Employee</DTHeader>
-              <DTHeader>Department</DTHeader>
-              <DTHeader>Date</DTHeader>
-              <DTHeader align="right">Amount</DTHeader>
-              <DTHeader>Note</DTHeader>
-              <DTHeader>Paid Out</DTHeader>
-              <DTHeader />
+              {list.headers}<DTHeader>Action</DTHeader>
             </DTRow>
           </DTHead>
           <DTBody>
             {isLoading && <DTRow><DTCell colSpan={7} className="py-6 text-center text-muted-foreground">Loading…</DTCell></DTRow>}
-            {!isLoading && advances.length === 0 && (
-              <DTRow><DTCell colSpan={7} className="py-8 text-center text-muted-foreground">No advances for {monthLabel}</DTCell></DTRow>
+            {!isLoading && list.rows.length === 0 && (
+              <DTRow><DTCell colSpan={7} className="py-8 text-center text-muted-foreground">{advances.length?"No matching advances":"No advances for "+monthLabel}</DTCell></DTRow>
             )}
-            {advances.map(a => (
+            {list.rows.map(a => (
               <DTRow key={a.id}>
-                <DTCell className="font-medium">{empName.get(a.employee_id) ?? "—"}</DTCell>
+                <DTCell className="font-medium"><PersonLabel id={a.employee_id} name={empName.get(a.employee_id)||"—"} photo={photos.get(a.employee_id)}/></DTCell>
                 <DTCell className="text-muted-foreground">{empDept.get(a.employee_id) || "·"}</DTCell>
                 <DTCell>{fmtDate(a.advance_date)}</DTCell>
                 <DTCell numeric className="font-semibold">{fmt(Number(a.amount))}</DTCell>
                 <DTCell className="text-muted-foreground">{a.note || "·"}</DTCell>
-                <DTCell>{a.paid_out ? "Yes" : aru ? "Pending" : "·"}</DTCell>
+                <DTCell><span className={a.paid_out?"text-emerald-500":"text-amber-500"}>{a.paid_out?"Yes":"No"}</span></DTCell>
                 <DTCell>
                   {canEdit && (
                     <div className="flex gap-1 justify-end">
-                      <Button size="sm" variant="ghost" onClick={() => { setDraft(a); setOpen(true); }}>
+                      <Button size="sm" variant="ghost" aria-label="Edit advance" onClick={() => { setDraft(a); setOpen(true); }}>
                         <Pencil className="w-3.5 h-3.5" />
                       </Button>
-                      <Button size="sm" variant="ghost" onClick={() => del.mutate(a.id)}>
+                      <Button size="sm" variant="ghost" aria-label="Delete advance" onClick={() => del.mutate(a.id)}>
                         <Trash2 className="w-3.5 h-3.5 text-destructive" />
                       </Button>
                     </div>

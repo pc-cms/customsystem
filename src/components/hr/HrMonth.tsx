@@ -1,4 +1,6 @@
-import {useState} from "react";
+import {createPortal} from "react-dom";
+import {PersonLabel} from "./PeopleList";
+import {useLayoutEffect, useState} from "react";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -23,6 +25,8 @@ const modes=["Summary","Plan","Actual","Difference","Leave","Rota preview"];
 type Props={preview?:boolean;clipboard?:Clipboard;copy?:(v:Clipboard)=>void;stay?:(s:string)=>void;casino:string;month:string;rows:MonthlyAttendanceRow[];setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean};
 export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,timesheet,canEdit}:Props){
  const {roles,user}=useAuth();
+ const [host,setHost]=useState<HTMLElement|null>(null);
+ useLayoutEffect(()=>{setHost(document.getElementById("monthly-navigation"));});
  const [day,focusDay]=useState("");
  const view=new URLSearchParams(location.search).get("view");
  const [sortDay,daySort]=useState("");
@@ -65,8 +69,10 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
   const log=[["Employee","Shift date","Action","Time EAT","Source","Corrected"],...visible.flatMap(r=>r.days.flatMap(d=>d.shifts.flatMap(s=>s.events.map(e=>[r.name,d.source.d,STAFF_ACTIONS[e.kind],e.time?eat(e.time):"Unknown",attendanceSource(e.method),e.corrected?"Yes":"No"]))))];
   void downloadXlsx("Attendance-"+month.slice(0,7)+".xlsx",[{name:"Summary",rows:summary},{name:"Days",rows:details},{name:"Events",rows:log}]);
  }
+ const navigation=<>{modes.filter(m=>m!=="Rota preview"||admin).map(m=><Button key={m} size="sm" aria-current={mode===m?"page":undefined} aria-pressed={mode===m} variant={mode===m?"secondary":"ghost"} onClick={()=>{select("");focusDay("");if(m!=="Rota preview"){stay?.("");copy?.(null)}daySort("");setMode(m)}}>{m}</Button>)}</>;
  return <PageShell>
-  <div className="flex items-center gap-1.5 flex-wrap border-b pb-2">
+  {host ? createPortal(navigation,host) : <nav className="flex flex-wrap gap-1">{navigation}</nav>}
+  <div className="people-controls">
    <h1 className="sr-only">Monthly attendance</h1>
    <input type="month" aria-label="Attendance month" className="h-9 w-44 border rounded px-1 bg-background" value={month.slice(0,7)} onChange={e=>{if(e.target.value){stay?.(mode==="Rota preview"?e.target.value+"-01":"");setMonth(e.target.value+"-01")}}}/>
    <Button size="sm" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}>↻</Button>
@@ -77,7 +83,7 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
   {notice&&<p role="status">{notice}</p>}
   {error?<p role="alert">Attendance could not be loaded. Retry or open the existing timesheet.</p>:!data?<p role="status">Loading attendance…</p>:person?
   <section className="space-y-2">
-   <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← Back</Button><h2 className="font-semibold">{person.name} · {person.department}</h2>
+   <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← All employees</Button><h2 className="font-semibold">{person.name} · {person.department}</h2>
    {canEdit&&<Button size="sm" onClick={()=>void correct(person.id)}>Missing check-in</Button>}</div>
    {day&&<Button size="sm" variant="outline" onClick={()=>focusDay("")}>All days</Button>}
    {person.days.filter(d=>day?d.source.d===day:d.slots.length||d.shifts.length||d.leave||d.code||d.source.manual_hours!=null||d.source.effective_hours>0).map(d=>
@@ -95,9 +101,9 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
      </div>)}
     </div>)}
   </section>:<>
-   <nav className="flex gap-1 flex-wrap my-1 [&>button]:px-2 [&>button]:text-xs">{modes.filter(m=>m!=="Rota preview"||admin).map(m=><Button key={m} size="sm" aria-pressed={mode===m} variant={mode===m?"secondary":"ghost"} onClick={()=>{if(m!=="Rota preview"){stay?.("");copy?.(null)}daySort("");setMode(m)}}>{m}</Button>)}</nav>
+
    {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:mode==="Rota preview"&&admin?<RotaPreview clipboard={clipboard||null} copy={copy!} site={casino} month={month} people={all} days={days}/>:<>
-    <div className="flex items-center gap-2 flex-wrap mb-2">
+    <div className="people-controls">
      <Input className="h-9 w-44 sm:w-60" placeholder="Search staff" aria-label="Search staff" value={search} onChange={e=>find(e.target.value)}/>
      <select aria-label="Department" className="h-9 border rounded px-2 bg-background" value={dept} onChange={e=>department(e.target.value)}><option value="">All departments</option>{[...new Set(all.map(r=>r.department))].sort().map(d=><option key={d}>{d}</option>)}</select>
      <Button variant={issues?"secondary":"outline"} size="sm" aria-pressed={issues} onClick={()=>filterIssues(!issues)}>Needs review · {all.filter(r=>r.check).length}</Button>
@@ -110,7 +116,7 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
        <button onClick={()=>{daySort("");sort(k);reverse(!sortDay&&order===k&&!desc)}}>{columns[k]} {!sortDay&&order===k?desc?"↓":"↑":"↕"}</button>
       </th>)}{grid&&days.map(d=><th key={d} className={cell} aria-sort={sortDay===d?desc?"descending":"ascending":"none"}><button onClick={()=>{daySort(d);reverse(sortDay===d&&!desc)}}>{d.slice(-2)} {sortDay===d?desc?"↓":"↑":"↕"}</button></th>)}</tr></thead>
       <tbody>{visible.map(r=><tr key={r.id} className="border-t hover:bg-muted/50">
-       <td className={cell+" sticky left-0 bg-background whitespace-normal min-w-28 max-w-48"}><button className="font-medium text-left break-words hover:underline" onClick={()=>select(r.id)}>{r.name}</button></td>
+       <td className={cell+" sticky left-0 bg-background whitespace-normal min-w-40 max-w-52"}><button className="flex items-center gap-2 font-medium text-left break-words hover:underline" onClick={()=>select(r.id)}><PersonLabel id={r.id} name={r.name} photo={r.days[0]?.source.photo_url}/></button></td>
        <td className={cell+" hidden sm:table-cell"}>{r.department}</td>{grid?days.map(date=>{const d=r.days.find(x=>x.source.d===date);return !d?<td key={date}>—</td>:<td key={d.source.d} className={cell}>
         <button onClick={()=>{focusDay(d.source.d);select(r.id)}} aria-label={r.name+" "+d.source.d} title={d.source.d+" · "+d.label}>{mode==="Plan"?d.slots.length?duration(d.plan):d.leave?.kind||"—":mode==="Actual"?d.actual!=null?duration(d.actual):d.label||"—":duration(d.diff)}</button>
        </td>}):keys.slice(2).map(k=><td className={cell} key={k}><button className={k==="check"&&r.check?"text-amber-500 font-semibold":k==="diff"&&r.diff?r.diff<0?"text-amber-500":"text-emerald-500":""} onClick={()=>select(r.id)}>{format(k,r[k])}</button></td>)}</tr>)}</tbody>

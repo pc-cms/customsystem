@@ -228,7 +228,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
           </div>
           <div className="ir-column">
             {(Object.keys(columns) as Column[]).map((k) => (
-              <button key={k} onClick={() => order(k)}>
+              <button key={k} aria-pressed={col===k} title={"Sort by "+columns[k]} onClick={() => order(k)}>
                 {columns[k]} {col === k ? (desc ? "↓" : "↑") : "↕"}
               </button>
             ))}

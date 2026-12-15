@@ -1,3 +1,4 @@
+import {PersonLabel, usePeopleList} from "@/components/hr/PeopleList";
 import {useQuery} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
 import {useMonthlyAttendance} from "@/hooks/use-attendance-monthly";
@@ -90,8 +91,8 @@ const PayrollPeriodPage = () => {
     <PageShell>
       <PageHeader
         icon={Wallet}
-        title={`Payroll — ${periodLabel}`}
-        subtitle={`Status: ${PERIOD_STATUS_LABEL[period.status]}`}
+        title={periodLabel}
+
       >
         <StatusBadge status={period.status} />
         {!isLocked && !isPaid && (isHR || isFinance) && (
@@ -105,7 +106,7 @@ const PayrollPeriodPage = () => {
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={() => nav("/payroll")}>
-          <ArrowLeft className="w-4 h-4 mr-1" /> Back
+          <ArrowLeft className="w-4 h-4 mr-1" /> Periods
         </Button>
       </PageHeader>
 
@@ -271,6 +272,7 @@ const NUMERIC_INPUT_FIELDS = [
 const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; canEdit: boolean; period: any }) => {
   const update = useUpdatePayrollEntry();
   const { data: employees = [] } = useEmployees();
+  const photos=useMemo(()=>new Map(employees.map(p=>[p.id,p.photo_url])),[employees]);
   const statIds = useStatutoryNumbers();
   const [draft, setDraft] = useState<Record<string, Partial<PayrollEntry>>>({});
   const [dept, setDept] = useState<string>("__all__");
@@ -294,6 +296,13 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
     dept === "__all__" ? entries : entries.filter(e => (empDeptMap.get(e.employee_id) || "") === dept),
     [entries, dept, empDeptMap]);
 
+  const list=usePeopleList(filtered,[
+    ["Employee",e=>e.snapshot_full_name],["TIN",e=>statIds.get(e.employee_id)?.tax_id],
+    ["NSSF No",e=>statIds.get(e.employee_id)?.nssf_number],["Basic",e=>Number(e.snapshot_basic_salary)],
+    ...[...READONLY_FIELDS,...NUMERIC_INPUT_FIELDS].map(([k,label]):[string,(e:PayrollEntry)=>number]=>[label,e=>Number(e[k as keyof PayrollEntry]??0)]),
+    ["Gross",e=>Number(e.gross_salary)],["PAYE",e=>Number(e.paye)],["NSSF",e=>Number(e.nssf_employee)],
+    ["GEPF",e=>Number(e.gepf_employee)],["NET",e=>Number(e.net_salary)]
+  ]);
   const totals = useMemo(() => filtered.reduce((a, e) => ({
     basic: a.basic + e.snapshot_basic_salary,
     gross: a.gross + e.gross_salary,
@@ -319,8 +328,8 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground uppercase tracking-wider">Department</span>
+      <div className="flex flex-wrap items-center gap-2">
+        {list.controls("Search payroll entries",false)}
         <Select value={dept} onValueChange={setDept}>
           <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -330,7 +339,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
             ))}
           </SelectContent>
         </Select>
-        <span className="text-xs text-muted-foreground ml-auto">{filtered.length} employees</span>
+        <span className="text-xs text-muted-foreground ml-auto">{list.rows.length} of {filtered.length} employees · Totals exclude search filters</span>
       </div>
 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
@@ -342,27 +351,16 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
       <DataTable>
         <DTHead>
           <DTRow>
-            <DTHeader>Employee</DTHeader>
-            <DTHeader>TIN</DTHeader>
-            <DTHeader>NSSF No</DTHeader>
-            <DTHeader align="right">Basic</DTHeader>
-            {READONLY_FIELDS.map(([k, l]) => <DTHeader key={k} align="right">{l}</DTHeader>)}
-            {NUMERIC_INPUT_FIELDS.map(([k, l]) => <DTHeader key={k} align="right">{l}</DTHeader>)}
-            <DTHeader align="right">Gross</DTHeader>
-            <DTHeader align="right">PAYE</DTHeader>
-            <DTHeader align="right">NSSF</DTHeader>
-            <DTHeader align="right">GEPF</DTHeader>
-            <DTHeader align="right">NET</DTHeader>
-            <DTHeader />
+            {list.headers}<DTHeader>Slip</DTHeader>
           </DTRow>
         </DTHead>
         <DTBody>
-          {filtered.length === 0 && (
-            <DTRow><DTCell colSpan={colCount} className="text-center text-muted-foreground py-8">No employees in this period</DTCell></DTRow>
+          {list.rows.length === 0 && (
+            <DTRow><DTCell colSpan={colCount} className="text-center text-muted-foreground py-8">{filtered.length?"No matching employees":"No employees in this period"}</DTCell></DTRow>
           )}
-          {filtered.map(e => (
+          {list.rows.map(e => (
             <DTRow key={e.id}>
-              <DTCell className="font-medium">{e.snapshot_full_name}</DTCell>
+              <DTCell className="font-medium"><PersonLabel id={e.employee_id} name={e.snapshot_full_name} photo={photos.get(e.employee_id)}/></DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.tax_id || "·"}</DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.nssf_number || "·"}</DTCell>
               <DTCell numeric>{fmt(e.snapshot_basic_salary)}</DTCell>

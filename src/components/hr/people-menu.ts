@@ -15,9 +15,9 @@ const cases = "/people/cases", issues = "/hr/warnings", month = "/attendance/mon
 
 export function sectionOf(path: string): Block | undefined {
   if (path === month) return "Monthly Attendance";
-  if (path === "/incidents" || path === cases) return "Incidents";
+  if (path === "/incidents" || path === cases || path === issues) return "Incidents";
   if (path === "/hr/advances" || path === "/payroll" || path.startsWith("/payroll/")) return "Payroll";
-  if ([master, notes, desk, issues, "/staff/employees"].includes(path) ||
+  if ([master, notes, desk, "/staff/employees"].includes(path) ||
     /^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(path)) return "Staff";
 }
 
@@ -35,7 +35,6 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add(notes, hr ? "Team notes" : "Employee List", Users, !admin && (office || has("shift_manager","surveillance")));
   add(desk, "Check-in", LogIn, has("manager","hr","reception"));
   add(desk+"?view=rota", "Rota", CalendarDays, has("manager","hr","reception"));
-  add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");
   add(month, "Monthly Attendance", Clock3, office);
@@ -48,6 +47,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
   add(cases, "Cases", Briefcase, has("manager","hr"));
   add(cases+"?view=reports", "Warnings & reports", BarChart3, has("manager","hr"));
+  add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
   const departments: {name:string; rows:string[]}[] = [];
   for (const name of ["Live","Floor","Security","Office","Management"]) {
     const unit = name.toLowerCase();
@@ -67,7 +67,7 @@ export function usePeopleMenu() {
     const key = moduleKeyForRoute(path);
     return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key));
   });
-  return {...menu, site:activeCasino?.name, enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
+  return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }
 
 // Only collapse destinations which can still be reached from the section.

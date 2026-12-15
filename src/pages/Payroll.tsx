@@ -1,3 +1,4 @@
+import {usePeopleList} from "@/components/hr/PeopleList";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Wallet, Plus, Copy } from "lucide-react";
@@ -16,7 +17,7 @@ import { fmtDateTime } from "@/lib/format-date";
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 const statusBadge = (s: PayrollPeriod["status"]) => {
-  const cls = s === "locked" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+  const cls = s === "paid" || s === "locked" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
             : s === "hr_approved" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
             : "bg-muted text-muted-foreground";
   return <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${cls}`}>{s.replace("_"," ")}</span>;
@@ -27,6 +28,10 @@ const Payroll = () => {
   const { roles } = useAuth();
   const canCreate = roles.some(r => ["hr","finance_manager","super_admin"].includes(r));
   const { data: periods = [], isLoading } = usePayrollPeriods();
+  const list=usePeopleList(periods,[
+    ["Period",p=>p.year*12+p.month],["Status",p=>p.status.replace(/_/g," ")],
+    ["HR approved",p=>p.hr_approved_at],["Manager approved",p=>p.manager_approved_at],["Locked",p=>p.locked_at]
+  ],[["All years",p=>String(p.year)],["All statuses",p=>p.status.replace(/_/g," ")]],true,p=>[MONTHS[p.month-1],p.year,p.status.replace(/_/g," ")].join(" "));
   const create = useCreatePayrollPeriod();
   const duplicate = useDuplicatePayrollPeriod();
   const [newOpen, setNewOpen] = useState(false);
@@ -56,30 +61,26 @@ const Payroll = () => {
         )}
       </PageHeader>
 
+      {list.controls("Search period or status")}
       <PageSection card={false}>
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : (
-          <DataTable>
+          <DataTable className="people-periods">
             <DTHead><DTRow>
-              <DTHeader>Period</DTHeader>
-              <DTHeader>Status</DTHeader>
-              <DTHeader>HR Approved</DTHeader>
-              <DTHeader>Manager Approved</DTHeader>
-              <DTHeader>Locked</DTHeader>
-              <DTHeader></DTHeader>
+              {list.headers}<DTHeader>Action</DTHeader>
             </DTRow></DTHead>
             <DTBody>
-              {periods.length === 0 && (
-                <DTRow><DTCell colSpan={6} className="text-center text-muted-foreground py-8">No payroll periods yet</DTCell></DTRow>
+              {list.rows.length === 0 && (
+                <DTRow><DTCell colSpan={6} className="text-center text-muted-foreground py-8">{periods.length?"No matching periods":"No payroll periods yet"}</DTCell></DTRow>
               )}
-              {periods.map(p => (
+              {list.rows.map(p => (
                 <DTRow key={p.id} className="cursor-pointer" onClick={() => nav(`/payroll/${p.id}`)}>
-                  <DTCell className="font-medium">{MONTHS[p.month-1]} {p.year}</DTCell>
+                  <DTCell className="font-medium"><button className="hover:underline text-primary whitespace-nowrap" onClick={e=>{e.stopPropagation();nav(`/payroll/${p.id}`)}}>{MONTHS[p.month-1]} {p.year} →</button></DTCell>
                   <DTCell>{statusBadge(p.status)}</DTCell>
-                  <DTCell className="text-xs text-muted-foreground">{p.hr_approved_at ? fmtDateTime(p.hr_approved_at) : "·"}</DTCell>
-                  <DTCell className="text-xs text-muted-foreground">{p.manager_approved_at ? fmtDateTime(p.manager_approved_at) : "·"}</DTCell>
-                  <DTCell className="text-xs text-muted-foreground">{p.locked_at ? fmtDateTime(p.locked_at) : "·"}</DTCell>
+                  <DTCell className="text-xs text-muted-foreground">{p.hr_approved_at ? fmtDateTime(p.hr_approved_at) : "—"}</DTCell>
+                  <DTCell className="text-xs text-muted-foreground">{p.manager_approved_at ? fmtDateTime(p.manager_approved_at) : "—"}</DTCell>
+                  <DTCell className="text-xs text-muted-foreground">{p.locked_at ? fmtDateTime(p.locked_at) : "—"}</DTCell>
                   <DTCell>
                     {canCreate && (
                       <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setDupSource(p.id); }}>
