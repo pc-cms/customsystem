@@ -1,3 +1,4 @@
+import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {caseLinkTarget} from "../hr/profile-model";
 import {useCasino} from "@/lib/casino-context";
 import {useEffect,useState} from "react";
@@ -28,22 +29,23 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casi
  const {roles,user}=useAuth();
  const actorId=user?.id;
  const {activeCasino}=useCasino();
+ const profileLinks=staffUiAtSite(activeCasino,casinoId);
  const aru=activeCasino?.id===casinoId && activeCasino.code==="ARU";
  const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]),[loading,setLoading]=useState(true);
  const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
  const cmd=usePeopleCommand(),setError=cmd.setError;
  const refresh=async()=>{if(canRead)setCases(await peopleRpc("cms_case_inbox_v2",{p_casino:casinoId}));};
  useEffect(()=>{let live=true;Promise.all([peopleRpc<LinkOptions>("cms_case_link_options",{p_casino:casinoId}),canRead?peopleRpc<MatterSummary[]>("cms_case_inbox_v2",{p_casino:casinoId}):Promise.resolve([])]).then(([o,c])=>{if(live){setOptions(o);setCases(c);
- if(aru && !embedded && canRead){
+ if(profileLinks && !embedded && canRead){
    const target=caseLinkTarget(c,location.search);
    if(target)setSelected(target);
  }
- setManager(o.managers.some(p=>p.id===actorId)?actorId!:o.managers.length===1?o.managers[0].id:"");setHr(o.hr.length===1?o.hr[0].id:"");setLoading(false);}}).catch(e=>{if(live){setError(e.message);setLoading(false);}});return()=>{live=false;};},[casinoId,canRead,setError,actorId,aru,embedded]);
+ setManager(o.managers.some(p=>p.id===actorId)?actorId!:o.managers.length===1?o.managers[0].id:"");setHr(o.hr.length===1?o.hr[0].id:"");setLoading(false);}}).catch(e=>{if(live){setError(e.message);setLoading(false);}});return()=>{live=false;};},[casinoId,canRead,setError,actorId,profileLinks,embedded]);
  function chooseIncident(id:string){
   setIncident(id);const source=incidents.find(i=>i.id===id),matches=source?.employees?options.employees.filter(e=>e.label.split(" · ")[0].trim().toLocaleLowerCase()===source.employees!.trim().toLocaleLowerCase()):[];
   setEmployee(matches.length===1?matches[0].id:"");setRelated("");
  }
- const [subject,setSubject]=useState(()=>embedded||!aru?"":new URLSearchParams(location.search).get("employee")||"");
+ const [subject,setSubject]=useState(()=>embedded||!profileLinks?"":new URLSearchParams(location.search).get("employee")||"");
  const term=query.trim().toLocaleLowerCase();
  const visible=cases.filter(c=>{const completed=["closed","cancelled"].includes(c.state);const inView=filter==="all"||(filter==="closed"?completed:filter==="hold"?c.referred:!completed&&!c.referred);return (subject?c.employee_id===subject:inView)&&(c.full_name+" "+c.department).toLocaleLowerCase().includes(term);});
  const form=<form className="grid gap-3 sm:grid-cols-2" onSubmit={async e=>{e.preventDefault();const r=await cmd.command("cms_case_open_v2",{p_casino:casinoId,p_incident:incident,p_employee:employee,p_manager:manager,p_hr:hr,p_matter:related||null,p_unrelated_rationale:reason||null});if(r){setLinkOpen(false);try{await refresh();}catch{cmd.setError("Linked. Refresh the case queue to see the updated record.");}}}}>

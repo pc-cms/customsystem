@@ -1,3 +1,4 @@
+import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import { useEffect, useState } from "react";
 import { useCasino } from "@/lib/casino-context";
 import { StaffPresencePanel as PreviousStaffDesk } from "./legacy773/StaffPresencePanel";
@@ -11,7 +12,7 @@ export function ReceptionStaffFeature({ unavailable, standalone = false }: { una
   const { casinoId, user, roles } = useAuth();
   const { activeCasino } = useCasino();
   // Presentation only. The existing server still checks role and location for each operation.
-  const Desk = activeCasino?.id === casinoId && activeCasino?.code === "ARU" ? StaffPresencePanel : PreviousStaffDesk;
+  const Desk = staffUiAtSite(activeCasino,casinoId) ? StaffPresencePanel : PreviousStaffDesk;
   if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !roles.some(r => ["reception","manager","hr","super_admin"].includes(r))) return unavailable ?? null;
   return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable} pilot={<StaffPresencePanel actual casinoId={casinoId} standalone={standalone} />}><Desk casinoId={casinoId} standalone={standalone} /></Enabled>;
 }
