@@ -67,8 +67,8 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
  }
  return <PageShell>
   <div className="flex items-center gap-1.5 flex-wrap border-b pb-2">
-   <h1 className="text-base font-semibold mr-auto">Monthly attendance</h1>
-   <input type="month" aria-label="Attendance month" className="h-9 w-32 border rounded px-1 bg-background" value={month.slice(0,7)} onChange={e=>{if(e.target.value){stay?.(mode==="Rota preview"?e.target.value+"-01":"");setMonth(e.target.value+"-01")}}}/>
+   <h1 className="sr-only">Monthly attendance</h1>
+   <input type="month" aria-label="Attendance month" className="h-9 w-44 border rounded px-1 bg-background" value={month.slice(0,7)} onChange={e=>{if(e.target.value){stay?.(mode==="Rota preview"?e.target.value+"-01":"");setMonth(e.target.value+"-01")}}}/>
    <Button size="sm" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}>↻</Button>
    <Button size="sm" variant="outline" onClick={timesheet}>Timesheet & holidays</Button>
    {!person&&mode!=="Leave"&&mode!=="Rota preview"&&<Button size="sm" disabled={!visible.length} onClick={exportMonth}>Export Excel</Button>}

@@ -51,6 +51,8 @@ beforeEach(() => {
 afterEach(cleanup);
 it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
   mount();
+  expect((await screen.findByRole("button",{name:"All records"})).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", {name:"Staff reports"}))
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
