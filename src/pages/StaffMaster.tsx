@@ -1,3 +1,7 @@
+import {isArushaDirectoryEnabled} from "@/components/hr/aruDirectory";
+import { Directory } from "@/components/hr/Directory";
+import {useSearchParams,Link} from "react-router-dom";
+import {useEffect} from "react";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { useMemo, useRef, useState, useCallback } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -259,8 +263,9 @@ function SortHeaderTh({
 }
 
 const StaffMaster = () => {
-  const { roles } = useAuth();
-  const { activeCasinoId } = useCasino();
+  const { roles,casinoId,user } = useAuth();
+  const { activeCasinoId, activeCasino } = useCasino();
+  const aruDirectory = isArushaDirectoryEnabled(activeCasino,activeCasinoId,casinoId,roles,user?.id);
   const qc = useQueryClient();
   const canEdit = useModuleWrite("staff_master");
   const { data: employees = [], isLoading } = useEmployees();
@@ -423,10 +428,20 @@ const StaffMaster = () => {
     }
   };
 
+  const [params]=useSearchParams();
+  const focus=params.get("focus");
+  useEffect(()=>{
+    if(!aruDirectory||isLoading||!focus||params.get("view")!=="sheet")return;
+    if(focus==="new")focusNewEmployeeRow();
+    else document.getElementById("employee-"+focus)?.scrollIntoView({block:"center"});
+  },[aruDirectory,focus,params,isLoading,focusNewEmployeeRow]);
+  if(aruDirectory&&!isLoading&&activeCasinoId&&params.get("view")!=="sheet")
+    return <Directory key={activeCasinoId+user?.id} employees={employees} site={activeCasinoId} canEdit={canEdit} photo={e=><PhotoBadge employee={e} canEdit={canEdit}/>}/>;
   // ===== Render =====
   return (
     <PageShell>
-      <PageHeader icon={UserCheck} title="Staff Master" subtitle="Universal directory of all casino personnel">
+      <PageHeader icon={UserCheck} title="Staff Master" subtitle={aruDirectory?"All fields":"Universal directory of all casino personnel"}>
+        {aruDirectory&&<Button asChild size="sm" variant="outline"><Link to={focus&&focus!=="new"?"/staff/master?profile="+focus:"/staff/master"}>← Back</Link></Button>}
         {canEdit && (
           <>
             <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={handlePickFile} />
@@ -614,7 +629,7 @@ const EmployeeRow = ({ e, idx, canEdit, deleting, onPatch, onPatchName, onPatchP
   const td = "h-9 align-middle border-b border-r border-border/40 whitespace-nowrap";
 
   return (
-    <tr className="hover:bg-muted/30 group">
+    <tr id={"employee-"+e.id} className="hover:bg-muted/30 group">
       <td className={`${td} sticky left-0 z-10 ${ROW_BG} group-hover:bg-muted`} style={{ minWidth: STICKY.photo.w, width: STICKY.photo.w }}>
         <PhotoBadge employee={e} canEdit={canEdit} />
       </td>
