@@ -114,7 +114,7 @@ const NAV_ITEMS: NavItem[] = [
 
   // HR — Personnel admin (legacy /dealers and /staff/employees superseded by Staff Master)
   { to: "/hr/advances", icon: HandCoins, label: "Advances", roles: ["super_admin", "hr", "finance_manager", "manager"], section: "HR" },
-  { to: "/hr/warnings", icon: AlertTriangle, label: "Attendance issues", roles: ["super_admin", "hr", "manager", "finance_manager"], section: "HR" },
+  { to: "/hr/warnings", icon: AlertTriangle, label: "Warnings", roles: ["super_admin", "hr", "manager", "finance_manager"], section: "HR" },
   { to: "/staff/master", icon: UserCheck, label: "Staff Master", roles: ["super_admin", "hr", "finance_manager", "manager", "shift_manager"], section: "HR" },
   { to: "/payroll", icon: Wallet, label: "Payroll", roles: ["super_admin", "hr", "finance_manager"], section: "HR" },
   { to: "/payroll/dashboard", icon: Wallet, label: "Payroll · Dashboard", roles: ["super_admin", "hr", "finance_manager"], section: "HR" },
@@ -615,7 +615,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
       return true;
     }
     return allowedModules.has(mk);
-  });
+  }).map(item=>activeCasino?.code==="ARU"&&item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
 
   const nativeManager = roles.includes("manager" as AppRole);
 

@@ -34,10 +34,10 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const roster=employees.filter(e=>e.casino_id===site);
  const selected=roster.find(p=>p.id===params.get("profile"));
- const numbers=useQuery({queryKey:["hr-numbers",site,user?.id],queryFn:()=>peopleRpc<Record<string,string>>("cms_hr_number",{p_casino:site}),retry:false,enabled:operator});
- const ready=useQuery({queryKey:["hr-enabled",site,roles],enabled:operator,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
+ const ready=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:operator,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
  const pilot=ready.data?.staff_actual===true;
- const overview=useQuery({queryKey:["hr-overview",site,user?.id,pilot,today],enabled:operator&&!selected&&!ready.isLoading,retry:false,refetchInterval:60000,queryFn:async()=>{
+ const numbers=useQuery({queryKey:["hr-numbers",site,user?.id],queryFn:()=>peopleRpc<Record<string,string>>("cms_hr_number",{p_casino:site}),retry:false,enabled:operator&&pilot});
+ const overview=useQuery({queryKey:["hr-overview",site,user?.id,roles,pilot,today],enabled:operator&&!selected&&!ready.isLoading,retry:false,refetchInterval:60000,queryFn:async()=>{
   const [desk,requests,cases,month]=await Promise.allSettled([
    peopleRpc<StaffBoard>(pilot?"cms_staff_actual_desk":"cms_staff_checkin_desk",{p_casino:site}),
    peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:site,p_session:null}),
@@ -50,12 +50,12 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    return {...s,plan_key:s.plan_key??(linked?.employee_id===s.employee_id?linked.plan_snapshot?.plan_key:null)};
   });
   const matched=new Map(attended?.filter(s=>s.plan_key).map(s=>[s.plan_key,s]));
-  const due=board?.plans.filter(p=>p.plan_date===board.date&&p.starts_at&&Date.parse(p.starts_at)<=Date.parse(board.observed_at));
+  const due=board?.attendance?board.plans.filter(p=>p.plan_date===board.date&&p.starts_at&&Date.parse(p.starts_at)<=Date.parse(board.observed_at)):undefined;
   const uncertain=new Set(attended?.filter(s=>!s.plan_key).map(s=>s.employee_id));
   return {inside:new Set(board?.presence.filter(s=>s.state==="inside").map(s=>s.employee_id)),
    expected:new Set(due?.filter(p=>!matched.has(p.plan_key)&&!uncertain.has(p.employee_id)).map(p=>p.employee_id)),
    late:new Set(due?.filter(p=>Date.parse(matched.get(p.plan_key)?.check_in_at||"")>Date.parse(p.starts_at!)).map(p=>p.employee_id)),
-   open:new Set(board?.presence.filter(s=>s.review_required).map(s=>s.employee_id)),loaded:!!board,
+   open:new Set(board?.presence.filter(s=>s.review_required).map(s=>s.employee_id)),loaded:!!board,matchedAvailable:!!board?.attendance,
    leave:month.status==="fulfilled"&&month.value?month.value.leave.filter(l=>["Request","Manager approved"].includes(l.log.at(-1)?.action||"")).length:null,
    review:requests.status==="fulfilled"?requests.value.proposals.filter(p=>!p.review).length:null,
    cases:cases.status==="fulfilled"?cases.value.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length:null};
@@ -110,7 +110,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
   {import.meta.env.VITE_HIKVISION_STAGING==="true"&&roles.includes("super_admin")&&<TerminalStatus site={site}/>} 
   <div className="flex gap-x-5 gap-y-2 flex-wrap text-sm mb-4">
    <b>Active {roster.filter(e=>e.payroll_status==="active").length}</b>
-   {operator&&<>{([["inside","In"],["expected","Due without matched check-in"],["late","Late"],["open","Check open shifts"]] as const).map(([k,title])=><button key={k} className={subset===k?"text-primary underline":""} disabled={!stats?.loaded} aria-pressed={subset===k} onClick={()=>pickSet(subset===k?"":k)}>{title} {stats?.loaded?stats[k].size:"—"}</button>)}
+   {operator&&<>{([["inside","In"],["expected","Due without matched check-in"],["late","Late"],["open","Check open shifts"]] as const).map(([k,title])=><button key={k} className={subset===k?"text-primary underline":""} disabled={!stats?.loaded||((k==="expected"||k==="late")&&!stats.matchedAvailable)} aria-pressed={subset===k} onClick={()=>pickSet(subset===k?"":k)}>{title} {stats?.loaded&&((k!=="expected"&&k!=="late")||stats.matchedAvailable)?stats[k].size:"—"}</button>)}
     <Link to="/people/staff?view=confirmations">Corrections {value(stats?.review)}</Link>{pilot&&<Link to="/attendance/monthly?view=leave">Leave pending {value(stats?.leave)}</Link>}<Link to="/people/cases">Open cases {value(stats?.cases)}</Link></>}
    {(hr||roles.includes("finance_manager"))&&<PayReadiness site={site}/>}
    <button title="Based on Staff Master Renew / Pass Date. Verify the expiry date on the licence." aria-pressed={subset==="license"} onClick={()=>pickSet(subset==="license"?"":"license")}>Licence review · missing or Renew ≤ 30 days · {roster.filter(missingLicense).length}</button>
@@ -123,10 +123,10 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    {canEdit&&<Button size="sm" asChild><Link to="/staff/master?view=sheet&focus=new">Add employee</Link></Button>}
   </div>
   <div className="overflow-x-auto"><table className="text-sm w-full text-left"><thead className="text-xs bg-muted"><tr>
-   {(Object.keys(columns) as Key[]).map(k=><th key={k} className="p-2" aria-sort={sort===k?reverse?"descending":"ascending":"none"}><button onClick={()=>{flip(k===sort&&!reverse);order(k)}}>{columns[k]} {sort===k?reverse?"↓":"↑":"↕"}</button></th>)}
+   {(Object.keys(columns) as Key[]).filter(k=>k!=="no"||pilot).map(k=><th key={k} className="p-2" aria-sort={sort===k?reverse?"descending":"ascending":"none"}><button onClick={()=>{flip(k===sort&&!reverse);order(k)}}>{columns[k]} {sort===k?reverse?"↓":"↑":"↕"}</button></th>)}
   </tr></thead><tbody>{visible.map(e=><tr key={e.id} className="border-b hover:bg-muted/40">
    <td className="p-1 sticky left-0 bg-background"><div className="flex gap-2 items-center">{photo(e)}<Link className="font-medium hover:underline" to={"/staff/master?profile="+e.id}>{e.full_name}</Link></div></td>
-   <td>{n(e)||"—"}</td><td>{e.department}</td><td>{e.position}</td><td>{e.payroll_status}</td><td className={expiring(e)?"text-amber-500":""}>{value(e.contract_end)}</td>
+   {pilot&&<td>{n(e)||"—"}</td>}<td>{e.department}</td><td>{e.position}</td><td>{e.payroll_status}</td><td className={expiring(e)?"text-amber-500":""}>{value(e.contract_end)}</td>
   </tr>)}</tbody></table></div>
  </PageShell>
 }

@@ -11,7 +11,7 @@ docker(["exec",name,"createdb","-U","postgres",db]);
 const psql=s=>docker(["exec","-i",name,"psql","-X","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],s);
 const read=file=>fs.readFileSync(file,'utf8');
 const fixture=name=>read('tests/sql/payroll_guide/'+name+'.sql');
-const migration=name=>"BEGIN;\n"+read('drizzle/migrations/'+name+'.sql')+"\nCOMMIT;\n";
+const migration=name=>"BEGIN;\n"+read((name.startsWith('0075_')?'staging/payroll/':'drizzle/migrations/')+name+'.sql')+"\nCOMMIT;\n";
 const patch=migration('0075_payroll_reconciliation');
 psql([fixture('stubs'),migration('0058_payroll_formula_guide'),fixture('test'),fixture('hr-paid'),patch,patch,fixture('hr-check')].join('\n'));
 console.log("Payroll guide, double install, paid-only, reversals, loan cap, paid lock passed");

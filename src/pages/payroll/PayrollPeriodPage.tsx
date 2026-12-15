@@ -53,7 +53,8 @@ const fmt = (n: number) => new Intl.NumberFormat("en-US").format(n).replace(/,/g
 const PayrollPeriodPage = () => {
   const nav = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { roles } = useAuth();
+  const { roles,casinoId:assignedSite } = useAuth();
+  const { activeCasino }=useCasino();
   const isHR = roles.includes("hr") || roles.includes("super_admin");
   const isFinance = roles.includes("finance_manager") || roles.includes("super_admin");
   const isSuper = roles.includes("super_admin");
@@ -82,6 +83,7 @@ const PayrollPeriodPage = () => {
   const isLocked = period.status === "locked";
   const isPaid = period.status === "paid";
   const canEdit = isDraft && isHR;
+  const validate=activeCasino?.code==="ARU" && period.casino_id===activeCasino.id && assignedSite===period.casino_id && (isHR||isFinance);
   const periodLabel = `${MONTHS[period.month - 1]} ${period.year}`;
 
   return (
@@ -110,7 +112,7 @@ const PayrollPeriodPage = () => {
       <Tabs defaultValue="entries">
         <TabsList>
           <TabsTrigger value="entries">Employee Payroll</TabsTrigger>
-          <TabsTrigger value="checklist">Validate payroll</TabsTrigger>
+          <TabsTrigger value="checklist">{validate?"Validate payroll":"Checklist"}</TabsTrigger>
           <TabsTrigger value="taxes">Taxes</TabsTrigger>
           <TabsTrigger value="slips">Salary Slips</TabsTrigger>
           <TabsTrigger value="audit">Audit Log</TabsTrigger>
@@ -127,7 +129,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="checklist">
-          <ChecklistPanel periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} />
+          {validate?<ChecklistPanel key={period.id} periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} />:<LegacyChecklist periodId={period.id}/>}
         </TabsContent>
 
         <TabsContent value="taxes">
@@ -139,7 +141,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="audit">
-          <AuditPanel periodId={period.id} />
+          <AuditPanel periodId={period.id} validate={validate} />
         </TabsContent>
       </Tabs>
 
@@ -462,11 +464,12 @@ const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;
     if(rules.error||payments.error)throw Error("Payroll verification unavailable");
     return {settings:rules.data,payments:payments.data||[]};
   }});
-  const actual=useQuery({queryKey:["pay-check-actual",site,first,user?.id,roles],enabled:site===activeCasinoId&&roles.some(r=>["hr","super_admin","manager"].includes(r)),retry:false,queryFn:()=>peopleRpc<Session[]>("cms_staff_actual_month",{p_casino:site,p_month:first})});
+  const capability=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:site===activeCasinoId&&roles.some(r=>["hr","super_admin"].includes(r)),retry:false,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site})});
+  const actual=useQuery({queryKey:["pay-check-actual",site,first,user?.id,roles],enabled:capability.data?.staff_actual===true&&site===activeCasinoId&&roles.some(r=>["hr","super_admin","manager"].includes(r)),retry:false,queryFn:()=>peopleRpc<Session[]>("cms_staff_actual_month",{p_casino:site,p_month:first})});
   const required=[checklist,advances,bank,staff,loans,sheet,source];
   const isLoading=required.some(q=>q.isLoading);
   const busy=required.some(q=>q.isFetching)||actual.isFetching;
-  function recheck(){for(const q of required)void q.refetch();if(roles.some(r=>["hr","super_admin","manager"].includes(r)))void actual.refetch()}
+  function recheck(){for(const q of required)void q.refetch();if(capability.data?.staff_actual===true)void actual.refetch()}
   if(isLoading)return <p>Loading payroll sources…</p>;
   if(!entries.length)return <p>Load payroll entries before validation.</p>;
   if(site!==activeCasinoId||entries.some(e=>e.casino_id!==site||e.period_id!==periodId))return <p role="alert">Check the period and location.</p>;
@@ -488,15 +491,22 @@ const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;
   for(const b of bank.data||[]){
     if(!entries.some(e=>e.employee_id===b.employee_id))rows.push({entry_id:b.id,employee_id:b.employee_id,full_name:b.name,severity:"error",issue:"Bank export has no matching payroll entry"});
   }
+  return <ReviewTable rows={rows} isLoading={isLoading} busy={busy} first={first} recheck={recheck} hasActual={!!actual.data&&!actual.isError}/>;
+};
+const LegacyChecklist = ({ periodId }: { periodId: string }) => {
+  const { data: rows = [], isLoading } = usePayrollChecklist(periodId);
+  return <ReviewTable rows={rows} isLoading={isLoading}/>;
+};
+function ReviewTable({rows,isLoading,busy,first,recheck,hasActual}:{rows:NonNullable<ReturnType<typeof usePayrollChecklist>["data"]>;isLoading:boolean;busy?:boolean;first?:string;recheck?:()=>void;hasActual?:boolean}){
   const errors = rows.filter(r => r.severity === "error");
   const warnings = rows.filter(r => r.severity === "warning");
 
   return (
     <PageSection card={false}>
       <div className="flex gap-3 mb-3">
-        <Button disabled={busy} onClick={recheck}>Recheck</Button>
+        {recheck&&<><Button disabled={busy} onClick={recheck}>Recheck</Button>
         <Button variant="outline" disabled={busy} onClick={()=>void downloadXlsx("Payroll-check-"+first+".xlsx",[{name:"Exceptions",rows:[["Employee","Severity","Check"],...rows.map(r=>[r.full_name,r.severity,r.issue])]}])}>Export checks</Button>
-        <div className="text-xs max-w-xs">Read-only comparison with current sources. Bonus periods may differ. {actual.data&&!actual.isError?"Actual shift intervals include breaks.":"Actual shifts unavailable. Verify separately."}</div>
+        <div className="text-xs max-w-xs">Read-only comparison with current sources. Bonus periods may differ. {hasActual?"Actual shift intervals include breaks.":"Actual shifts unavailable. Verify separately."}</div></>}
         <div className="rounded-md border border-border bg-card px-4 py-2">
           <div className="text-xs uppercase tracking-wider text-muted-foreground">Errors</div>
           <div className={`text-2xl font-bold font-mono ${errors.length ? "text-destructive" : "text-emerald-600"}`}>{errors.length}</div>
@@ -576,13 +586,13 @@ const ACTION_LABELS: Record<string, string> = {
   rebuilt: "Rebuilt from scratch",
 };
 
-const AuditPanel = ({ periodId }: { periodId: string }) => {
+const AuditPanel = ({ periodId,validate }: { periodId: string;validate:boolean }) => {
   const { data: log = [], isLoading } = usePayrollAuditLog(periodId);
   return (
     <PageSection card={false}>
       <div className="flex items-center gap-2 mb-3 text-sm text-muted-foreground">
         <History className="w-4 h-4" /> Approvals, reverts and unlocks
-        <Button size="sm" variant="outline" disabled={!log.length} onClick={()=>void downloadXlsx("Payroll-history.xlsx",[{name:"Changes",rows:[["Time UTC","Action"],...log.map(r=>[r.created_at,r.action])]}])}>Export changes</Button>
+        {validate&&<Button size="sm" variant="outline" disabled={!log.length} onClick={()=>void downloadXlsx("Payroll-history.xlsx",[{name:"Changes",rows:[["Time UTC","Action"],...log.map(r=>[r.created_at,r.action])]}])}>Export changes</Button>}
       </div>
       {isLoading ? (
         <div className="text-sm text-muted-foreground p-4">Loading audit log…</div>

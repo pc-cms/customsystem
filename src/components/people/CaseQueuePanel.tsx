@@ -1,3 +1,4 @@
+import {useCasino} from "@/lib/casino-context";
 import {useEffect,useState} from "react";
 import {Search,ClipboardList,Plus,ChevronRight,ArrowLeft} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -19,12 +20,14 @@ const nextSteps:Record<string,string>={
 function CaseAction({item}:{item:MatterSummary&{action_due_at?:string|null}}){
  if(item.referred||!nextSteps[item.state])return null;
  const due=item.action_due_at;
- return <p className="text-xs mt-1">{nextSteps[item.state]} · <span className={due&&Date.parse(due)<Date.now()?"text-amber-500":""}>{due?"Due "+eat(due):"No deadline recorded"}</span></p>;
+ return <p className="text-xs mt-1">{nextSteps[item.state]} · <span className={due&&Date.parse(due)<Date.now()?"text-amber-500":""}>{due?"Due "+eat(due):"Check deadline in case"}</span></p>;
 }
 type Incident={id:string;incident_date:string;incident_time:string;incident?:string;employees?:string};
 export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean}){
  const {roles,user}=useAuth();
  const actorId=user?.id;
+ const {activeCasino}=useCasino();
+ const aru=activeCasino?.id===casinoId && activeCasino.code==="ARU";
  const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]),[loading,setLoading]=useState(true);
  const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
  const cmd=usePeopleCommand(),setError=cmd.setError;
@@ -34,7 +37,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casi
   setIncident(id);const source=incidents.find(i=>i.id===id),matches=source?.employees?options.employees.filter(e=>e.label.split(" · ")[0].trim().toLocaleLowerCase()===source.employees!.trim().toLocaleLowerCase()):[];
   setEmployee(matches.length===1?matches[0].id:"");setRelated("");
  }
- const [subject,setSubject]=useState(()=>embedded?"":new URLSearchParams(location.search).get("employee")||"");
+ const [subject,setSubject]=useState(()=>embedded||!aru?"":new URLSearchParams(location.search).get("employee")||"");
  const term=query.trim().toLocaleLowerCase();
  const visible=cases.filter(c=>{const completed=["closed","cancelled"].includes(c.state);const inView=filter==="all"||(filter==="closed"?completed:filter==="hold"?c.referred:!completed&&!c.referred);return (subject?c.employee_id===subject:inView)&&(c.full_name+" "+c.department).toLocaleLowerCase().includes(term);});
  const form=<form className="grid gap-3 sm:grid-cols-2" onSubmit={async e=>{e.preventDefault();const r=await cmd.command("cms_case_open_v2",{p_casino:casinoId,p_incident:incident,p_employee:employee,p_manager:manager,p_hr:hr,p_matter:related||null,p_unrelated_rationale:reason||null});if(r){setLinkOpen(false);try{await refresh();}catch{cmd.setError("Linked. Refresh the case queue to see the updated record.");}}}}>
@@ -50,15 +53,15 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false}:{casi
    <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">Case inbox</TabsTrigger><TabsTrigger value="reports">Warnings & reports</TabsTrigger>{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>
    <TabsContent value="cases" className="space-y-4">{subject&&<Button variant="outline" onClick={()=>setSubject("")}>Show all employees</Button>}
     {selected?<><Button variant="outline" size="sm" onClick={()=>setSelected("")}><ArrowLeft className="w-4 h-4 mr-2"/>Back to case inbox</Button><CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/></>:<>
-     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>{setSubject("");setFilter(String(key))}} className={"cms-panel p-2 text-left "+(filter===key?"ring-1 ring-primary":"")}><p className="text-2xl font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
+     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>{setSubject("");setFilter(String(key))}} className={(aru?"cms-panel p-2 text-left ":"cms-panel p-4 text-left ")+(filter===key?"ring-1 ring-primary":"")}><p className="text-2xl font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
      <div className="relative"><Search className="absolute left-3 top-4 w-4 h-4 text-muted-foreground"/><Input aria-label="Search disciplinary cases" className="pl-10 h-12" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Find employee or department…"/></div>
      {loading&&<p className="text-sm text-muted-foreground">Loading case inbox…</p>}
      {!loading&&!visible.length&&<div className="cms-panel p-8 text-center text-muted-foreground"><ClipboardList className="w-8 h-8 mx-auto mb-2"/><p>No cases in this view.</p><p className="text-xs mt-1">CCTV and managers link an existing incident from the Incidents journal.</p></div>}
-     <div className="space-y-2">{visible.map(c=><button key={c.id} className="cms-panel px-3 py-2 w-full flex gap-3 items-center text-left hover:bg-muted/40" onClick={()=>setSelected(c.id)}><div className="flex-1 min-w-0"><p className="font-semibold break-words">{c.full_name}</p><p className="text-xs text-muted-foreground mt-1">{c.department+" · "+c.incident_ids.length+" incident(s) · opened "+eat(c.created_at)}</p><CaseAction item={c}/></div><Badge variant={c.referred?"destructive":"secondary"}>{c.referred?"CMA / Court hold":HUMAN_STATES[c.state]}</Badge><ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground"/></button>)}</div>
+     <div className="space-y-2">{visible.map(c=><button key={c.id} className={(aru?"px-3 py-2":"p-4")+" cms-panel w-full flex gap-3 items-center text-left hover:bg-muted/40"} onClick={()=>setSelected(c.id)}><div className="flex-1 min-w-0"><p className="font-semibold break-words">{c.full_name}</p><p className="text-xs text-muted-foreground mt-1">{c.department+" · "+c.incident_ids.length+" incident(s) · opened "+eat(c.created_at)}</p>{aru&&<CaseAction item={c}/>}</div><Badge variant={c.referred?"destructive":"secondary"}>{c.referred?"CMA / Court hold":HUMAN_STATES[c.state]}</Badge><ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground"/></button>)}</div>
     </>}
    </TabsContent>
    <TabsContent value="reports"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Warnings and monthly measures</h2><MonthlyDashboard casinoId={casinoId} employees={options.employees}/></div></TabsContent>
-   <TabsContent value="policy"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Approved HR policy</h2><PolicyPanel casinoId={casinoId} canReview={roles.some(r=>["hr","super_admin"].includes(r))}/></div></TabsContent>
+   <TabsContent value="policy"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Approved HR policy</h2><PolicyPanel key={casinoId} aru={aru} casinoId={casinoId} canReview={roles.some(r=>["hr","super_admin"].includes(r))}/></div></TabsContent>
   </Tabs>}
   <Dialog open={linkOpen} onOpenChange={setLinkOpen}><DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>Link an existing incident</DialogTitle><DialogDescription>Employee, manager and HR are selected from the current CMS location. The source incident is not duplicated.</DialogDescription></DialogHeader>{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{form}</DialogContent></Dialog>
  </section>;

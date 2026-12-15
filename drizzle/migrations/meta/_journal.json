@@ -526,13 +526,6 @@
       "when": 1797283200000,
       "tag": "0074_hr_month",
       "breakpoints": true
-    },
-    {
-      "idx": 75,
-      "version": "7",
-      "when": 1797283201000,
-      "tag": "0075_payroll_reconciliation",
-      "breakpoints": true
     }
   ]
 }
