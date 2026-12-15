@@ -1,5 +1,6 @@
+import {AssignmentHistory} from "./StaffMobility";
 import {CctvHistory} from "../people/CctvHistory";
-import {useState, type ReactNode} from "react";
+import {useEffect,useState, type ReactNode} from "react";
 import {Link} from "react-router-dom";
 import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil} from "lucide-react";
 import type {Employee} from "@/hooks/use-payroll";
@@ -65,6 +66,16 @@ function NumberForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}
 }
 type Props={numberValue?:string;canAssign?:boolean;reloadNumbers?:()=>Promise<void>;person:Employee;actor:string;rights:Access;live?:LiveProfile;photo:ReactNode;canEdit:boolean;back:()=>void};
 
+function ApplicationLink({site,employee}:{site:string;employee:string}){
+ const [id,set]=useState<string|null>(null);
+ useEffect(()=>{
+ let live=true;
+ peopleRpc<{id?:string}>("cms_candidates",{p_casino:site,p_action:"Staff",p_data:{employee}})
+ .then(x=>{if(live)set(x?.id||null)}).catch(()=>{if(live)set(null)});
+ return ()=>{live=false};
+ },[site,employee]);
+ return id?<Button asChild size="compact" variant="outline"><Link to={"/staff/master?view=candidates&candidate="+id}>Candidate profile</Link></Button>:null
+}
 export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,actor,rights:r,live,photo,canEdit,back}:Props){
  const today=todayEAT();
  const [selected,show]=useState<Tab>("Overview");
@@ -265,6 +276,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
 
  return <div className={"ep "+(tab==="Overview"?"ep-overview":"")}>
   <div className="ep-top"><Button variant="outline" size="compact" onClick={back}>← Employees</Button>
+    {import.meta.env.VITE_CANDIDATES==="true"&&<ApplicationLink key={actor+id} site={p.casino_id} employee={id}/>}
     <span>Staff Master · {showDate(today)} · EAT</span>
     {canEdit&&<Button asChild className="hr-primary" size="compact"><Link to={"/staff/master?view=sheet&focus="+id}><Pencil/>Edit employee</Link></Button>}
   </div>
@@ -273,6 +285,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
     <div className="ep-state"><b className="ep-tag" data-ink={p.payroll_status==="active"?"good":"warn"}>{label(p.payroll_status||"unknown")}</b>
     {r.live&&<b data-ink={presence?.state==="inside"&&!presence.review_required?"good":presence?"warn":""}>{liveText}</b>}</div>
   </div>
+  {import.meta.env.VITE_STAFF_MOBILITY==="true"&&<AssignmentHistory key={actor+p.id+p.casino_id} site={p.casino_id} employee={p.id}/>}
   <div className="ep-actions">
    <nav aria-label="Employee sections">{choices.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>navigate(t)}>{t}</button>)}</nav>
    <select aria-label="Profile section" value={tab} onChange={e=>navigate(e.target.value as Tab)}>{choices.map(t=><option key={t}>{t}</option>)}</select>

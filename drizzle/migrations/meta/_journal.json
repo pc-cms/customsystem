@@ -547,6 +547,20 @@
       "when": 1797365679407,
       "tag": "0077_apply_pending_staff_cctv",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797368400000,
+      "tag": "0078_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797372000000,
+      "tag": "0079_staff_mobility",
+      "breakpoints": true
     }
   ]
 }

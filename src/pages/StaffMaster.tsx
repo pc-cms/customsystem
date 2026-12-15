@@ -1,3 +1,5 @@
+import { FormerEmployees } from "@/components/hr/StaffMobility";
+import { Candidates } from "@/components/hr/Candidates";
 import {isStaffDirectoryEnabled} from "@/components/hr/aruDirectory";
 import { Directory } from "@/components/hr/Directory";
 import {useSearchParams,Link} from "react-router-dom";
@@ -268,7 +270,8 @@ const StaffMaster = () => {
   const staffDirectory = isStaffDirectoryEnabled(activeCasino,activeCasinoId,casinoId,roles,user?.id);
   const qc = useQueryClient();
   const canEdit = useModuleWrite("staff_master");
-  const { data: employees = [], isLoading } = useEmployees();
+  const { data: assignments = [], isLoading } = useEmployees();
+  const employees = useMemo(() => assignments.filter(e=>!(e as Employee & {moved_out_at?:string}).moved_out_at),[assignments]);
   const patch = usePatchEmployee();
   const upsert = useUpsertEmployee();
   const del = useDeleteEmployee();
@@ -435,6 +438,10 @@ const StaffMaster = () => {
     if(focus==="new")focusNewEmployeeRow();
     else document.getElementById("employee-"+focus)?.scrollIntoView({block:"center"});
   },[staffDirectory,focus,params,isLoading,focusNewEmployeeRow]);
+  if(staffDirectory&&activeCasinoId&&params.get("view")==="former"&&import.meta.env.VITE_STAFF_MOBILITY==="true")
+    return <FormerEmployees key={activeCasinoId+user?.id} site={activeCasinoId}/>;
+  if(staffDirectory&&activeCasinoId&&params.get("view")==="candidates"&&import.meta.env.VITE_CANDIDATES==="true")
+    return <Candidates key={activeCasinoId+user?.id} site={activeCasinoId} employees={employees} canEdit={canEdit}/>;
   if(staffDirectory&&!isLoading&&activeCasinoId&&params.get("view")!=="sheet")
     return <Directory key={activeCasinoId+user?.id} employees={employees} site={activeCasinoId} canEdit={canEdit} photo={e=><PhotoBadge employee={e} canEdit={canEdit}/>}/>;
   // ===== Render =====

@@ -1,0 +1,241 @@
+.recruit {
+  font-size: 13px;
+  color: hsl(var(--foreground));
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.recruit * {
+  min-width: 0;
+}
+.recruit h1 {
+  font-size: 21px;
+  font-weight: 650;
+}
+.recruit h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 10px 0;
+}
+.recruit :is(span, small) {
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+.recruit svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.rc-line,
+.rc-find,
+.recruit button,
+.rc-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.recruit :is(input, select, button),
+.rc-find {
+  font: inherit;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  max-width: 100%;
+  background: hsl(var(--background));
+}
+.recruit :is(button:hover, button[aria-pressed="true"]),
+.recruit a,
+.recruit .rc-name {
+  color: hsl(var(--primary));
+}
+.recruit .rc-primary,
+.recruit .rc-primary:hover {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 650;
+  justify-content: center;
+}
+.recruit button:disabled {
+  opacity: 0.5;
+}
+.rc-push {
+  margin-left: auto;
+}
+.rc-find,
+.rc-line input {
+  flex: 1 1 185px;
+}
+.rc-find {
+  flex-wrap: nowrap;
+  padding-block: 0;
+}
+.recruit .rc-find input {
+  border: none;
+  min-height: 34px;
+  flex: 1;
+}
+.recruit table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.recruit th {
+  background: hsl(var(--card));
+  color: hsl(var(--muted-foreground));
+}
+.recruit :is(td, th) {
+  padding: 4px 9px;
+  border-bottom: 1px solid hsl(var(--border) / 0.65);
+  overflow-wrap: anywhere;
+}
+.recruit table button {
+  background: none;
+  border: none;
+  min-height: 30px;
+  padding: 0;
+  display: inline-flex;
+  font-weight: 600;
+  text-align: left;
+}
+.recruit tr:hover td {
+  background: hsl(var(--muted) / 0.26);
+}
+.recruit :is(em, .rc-tag) {
+  border-radius: 4px;
+  font-weight: 500;
+  line-height: 1.6;
+  padding: 3px 7px;
+  background: #163047;
+  color: #a7d6ff;
+  font-size: 12px;
+}
+.recruit em,
+.rc-tag[data-stage="Waiting List"] {
+  margin-left: 5px;
+  color: #f6c16d;
+  background: #432f19;
+  font-style: normal;
+}
+.rc-tag[data-stage^="Interview"],
+.rc-tag[data-stage="Internship Started"] {
+  color: #8ee6cb;
+  background: #124138;
+}
+.rc-tag[data-stage="Not Suitable"] {
+  color: #e1bbbb;
+  background: #392329;
+}
+.rc-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+.rc-section {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 9px;
+}
+.rc-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.rc-fields label {
+  display: grid;
+  gap: 4px;
+}
+.recruit p,
+.recruit article .rc-line {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.recruit summary {
+  cursor: pointer;
+}
+.recruit [role="alert"] {
+  color: #ffab99;
+}
+.rc-sort {
+  display: none;
+}
+@media (max-width: 940px) {
+  .rc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recruit thead {
+    display: none;
+  }
+  .recruit tbody,
+  .recruit table {
+    display: block;
+  }
+  .recruit tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    border-bottom: 1px solid hsl(var(--border));
+    padding-block: 8px;
+  }
+  .recruit td:first-child {
+    grid-column: 1/-1;
+  }
+  .recruit td {
+    border: none;
+  }
+  .rc-sort {
+    display: flex;
+  }
+  .recruit :is(button, select, input),
+  .recruit table button {
+    min-height: 42px;
+  }
+  .rc-find {
+    flex-basis: 100%;
+  }
+  .recruit .rc-push {
+    margin: 0;
+  }
+  .rc-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.recruit .rc-find input {
+  border: 0;
+  outline: none;
+  padding: 3px;
+}
+.recruit .rc-find:focus-within {
+  outline: 2px solid hsl(var(--primary));
+}
+.rc-more {
+  grid-column: 1/-1;
+}
+.rc-more summary {
+  color: hsl(var(--primary));
+  padding: 7px 0;
+}
+.recruit td em {
+  color: #f6c16d;
+  background: #432f19;
+}
+@media (max-width: 940px) {
+  .rc-grid > section {
+    grid-row: 1;
+  }
+  .rc-grid > section:only-child {
+    grid-row: auto;
+  }
+  .rc-grid:has(> section) > .rc-section {
+    grid-row: 2;
+  }
+  .rc-grid input,
+  .rc-grid button {
+    max-width: 100%;
+  }
+}

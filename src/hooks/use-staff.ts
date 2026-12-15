@@ -213,7 +213,7 @@ export const useStaffMembers = () => {
         .order("department")
         .order("full_name");
       if (error) throw error;
-      const raw = data ?? [];
+      const raw = (data ?? []).filter(e=>!(e as {moved_out_at?:string}).moved_out_at);
       return normalizeEmployeesToStaff(raw);
     },
     enabled: !!casinoId,
