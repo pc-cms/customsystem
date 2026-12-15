@@ -753,7 +753,7 @@ const App = () => (
           shouldDehydrateQuery: (q) => {
             const key = q.queryKey[0];
             if (typeof key === "string" && [
-              "hr-profile", "hr-overview",
+              "hr-profile", "hr-overview", "hr-month", "hr-enabled", "hr-numbers",
               "chip-snapshots", "chip-snapshots-full", "table-tracker",
               "breaklist", "casino-visits-live", "casino_visits",
               "client_sessions", "transactions", "effective-business-date",
