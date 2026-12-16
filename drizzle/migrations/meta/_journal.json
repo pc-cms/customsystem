@@ -610,6 +610,13 @@
       "when": 1797451814617,
       "tag": "0086_apply_pending_0084_0085",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797455379280,
+      "tag": "0087_aru_snapshot",
+      "breakpoints": true
     }
   ]
 }

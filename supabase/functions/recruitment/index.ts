@@ -1,3 +1,4 @@
+import { receiver } from "./receiver.mjs";
 import { entry } from "./gateway.mjs";
 const env = (name: string) => Deno.env.get(name) ?? "";
 const base = env("SUPABASE_URL").replace(/\/$/, "");
@@ -31,8 +32,38 @@ try {
     call,
   });
 } catch { /* Disabled by default. Do not log private configuration. */ }
-Deno.serve((req: Request) =>
-  handle
+
+let intake: ((req: Request) => Promise<Response>) | undefined;
+const write = async (data: object) => {
+  const response = await fetch(base + "/rest/v1/rpc/cms_aru_snapshot", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: svc,
+      Authorization: "Bearer " + svc,
+    },
+    body: JSON.stringify(data),
+    redirect: "error",
+    signal: AbortSignal.timeout(110000),
+  });
+  if (!response.ok) throw Error("Import unavailable");
+  return await response.json();
+};
+try {
+  if (svc && env("RECRUIT_ARU_PUBLIC_KEY") && env("RECRUIT_ARU_UNTIL")) {
+    intake = receiver(
+      env("RECRUIT_ARU_PUBLIC_KEY"),
+      env("RECRUIT_ARU_UNTIL"),
+      write,
+    );
+  }
+} catch { /* Never log keys. Unconfigured and expired imports stay closed. */ }
+Deno.serve((req: Request) => {
+  const snapshot = new URL(req.url).pathname.includes("/recruitment/snapshot/");
+  if (snapshot) {
+    return intake ? intake(req) : new Response(null, { status: 404 });
+  }
+  return handle
     ? handle(req)
-    : new Response("Recruitment inbox not ready", { status: 503 })
-);
+    : new Response("Recruitment inbox not ready", { status: 503 });
+});
