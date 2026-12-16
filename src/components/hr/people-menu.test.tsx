@@ -88,3 +88,16 @@ it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
   const menu=peopleMenu(["hr"],p=>["/people/cases","/hr/warnings","/staff/master"].includes(p));
   expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["Cases","Warnings & reports","Attendance issues"]);
 });
+
+it("keeps manager inbox controls independent of HR records",()=>{
+  vi.stubEnv("VITE_CANDIDATES","true");
+  try {
+    const staff=(roles:string[],access=true)=>peopleMenu(roles,()=>access).tabs.Staff.map(t=>t.label);
+    expect(staff(["manager"])).toContain("HR inbox");
+    expect(staff(["manager"])).not.toContain("Candidates");
+    expect(staff(["manager"],false)).not.toContain("HR inbox");
+    expect(staff(["reception"])).not.toContain("HR inbox");
+    expect(staff(["hr"])).toContain("Candidates");
+    expect(staff(["hr","manager"])).not.toContain("HR inbox");
+  } finally { vi.unstubAllEnvs(); }
+});

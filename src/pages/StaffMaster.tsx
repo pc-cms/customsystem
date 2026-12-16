@@ -1,5 +1,5 @@
 import { FormerEmployees } from "@/components/hr/StaffMobility";
-import { Candidates } from "@/components/hr/Candidates";
+import { Candidates, CityInbox } from "@/components/hr/Candidates";
 import {isStaffDirectoryEnabled} from "@/components/hr/aruDirectory";
 import { Directory } from "@/components/hr/Directory";
 import {useSearchParams,Link} from "react-router-dom";
@@ -265,13 +265,25 @@ function SortHeaderTh({
 }
 
 const StaffMaster = () => {
+  const [query] = useSearchParams();
+  const {casinoId,user,roles} = useAuth();
+  const {activeCasinoId,activeCasino} = useCasino();
+  if (query.get("view")==="inbox" && import.meta.env.VITE_CANDIDATES==="true") {
+    if (!user || !activeCasinoId || activeCasinoId!==casinoId || !roles.includes("manager"))
+      return <Link to="/staff/master">Return to Staff Master</Link>;
+    return <CityInbox key={activeCasinoId+user.id} site={activeCasinoId} city={activeCasino?.name ?? ""}/>;
+  }
+  return <StaffRecords key={String(activeCasinoId)+user?.id}/>;
+};
+
+const StaffRecords = () => {
   const { roles,casinoId,user } = useAuth();
   const { activeCasinoId, activeCasino } = useCasino();
   const staffDirectory = isStaffDirectoryEnabled(activeCasino,activeCasinoId,casinoId,roles,user?.id);
   const qc = useQueryClient();
   const canEdit = useModuleWrite("staff_master");
   const { data: assignments = [], isLoading } = useEmployees();
-  const employees = useMemo(() => assignments.filter(e=>!(e as Employee & {moved_out_at?:string}).moved_out_at),[assignments]);
+  const employees = useMemo(() => assignments.filter(e=>e.casino_id===activeCasinoId && !(e as Employee & {moved_out_at?:string}).moved_out_at),[assignments,activeCasinoId]);
   const patch = usePatchEmployee();
   const upsert = useUpsertEmployee();
   const del = useDeleteEmployee();
