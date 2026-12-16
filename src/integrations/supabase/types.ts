@@ -16169,6 +16169,14 @@ export type Database = {
       is_mgmt_network_editor: { Args: { _uid: string }; Returns: boolean }
       is_promo_chip: { Args: { p_chip_color_id: string }; Returns: boolean }
       is_super_admin: { Args: { _uid: string }; Returns: boolean }
+      jp_studio_redeem: {
+        Args: { p_action: string; p_site: string; p_ticket: string }
+        Returns: boolean
+      }
+      jp_studio_ticket: {
+        Args: { action: string; site: string }
+        Returns: Json
+      }
       kyc_decide: {
         Args: { p_approve: boolean; p_notes?: string; p_review_id: string }
         Returns: Json

@@ -575,6 +575,13 @@
       "when": 1797423432333,
       "tag": "0081_table_check_hourly_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797444200132,
+      "tag": "0082_jackpot_studio_cms_sso",
+      "breakpoints": true
     }
   ]
 }
