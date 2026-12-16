@@ -1,3 +1,4 @@
+import {urlFor} from "./media-url.mjs";
 import {fonts,badgeError} from './design.mjs';
 const namespaces = { ace: 'ace.raw.v1', collector: 'collector.normalized.v1' };
 const fail = text => { throw Object.assign(new Error(text), { status: 400 }); };
@@ -17,10 +18,7 @@ function validateCampaign(item) {
   if(!num(s.every,10,86400)||(s.mode==='interval'&&item.duration>=s.every)||!Array.isArray(s.slots)||!s.slots.length||s.slots.length>1440||s.slots.some(t=>!clock(t)))fail('Invalid ad interval or times');
 }
 export function safeMedia(url) {
-  if (!str(url, 2000)) return false;
-  if(/^\/assets\/[a-z0-9-]+\.svg$/.test(url))return true;
-  if (url === '' || /^\/media\/[a-f0-9-]+\.[a-z0-9]+$/.test(url)) return true;
-  try { const u = new URL(url); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password; } catch { return false; }
+  return str(url, 2000) && (url === "" || Boolean(urlFor(url)));
 }
 export function validateProject(p, sources) {
   if (!p || p.schemaVersion !== 1 || !num(p.revision, 0, 1e12) || !str(p.name) || !Array.isArray(p.screens) || p.screens.length === 0 || !Array.isArray(p.presets)) fail('Invalid project');
