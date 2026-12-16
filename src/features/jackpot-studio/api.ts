@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { jackpotTvPath } from "@/lib/jackpot-tv-path";
 import type { Draft, Feed, Release, Screen } from "./types";
 
 type StudioRpc = {
@@ -37,5 +38,5 @@ export async function uploadMedia(site: string, file: File) {
 }
 
 export function playerPath(row: Draft) {
-  return "/jackpot-tv/" + row.player_key + "/" + row.slug;
+  return jackpotTvPath(row.player_key, row.slug);
 }

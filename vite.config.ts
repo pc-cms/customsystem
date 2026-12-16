@@ -56,7 +56,9 @@ export default defineConfig(({ mode }) => ({
         // НЕ skipWaiting: новая версия применяется только по кнопке.
         skipWaiting: false,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/~oauth/, /^\/\.lovable\//, /^\/api/],
+        // Older releases already exclude /api from the cached app shell.
+        navigateFallbackDenylist: [/^\/~oauth/, /^\/\.lovable\//, /^\/api/, /^\/jackpot-tv(?:\/|$)/],
+        importScripts: ["/jackpot-tv-sw.js"],
         // Cache JS/CSS/images aggressively (hashed filenames are safe)
         globPatterns: ["**/*.{js,css,html,png,svg,ico,webp,woff,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
@@ -66,7 +68,7 @@ export default defineConfig(({ mode }) => ({
             // slow network still gets a chance at fresh HTML before falling
             // back to cache (short timeouts were silently serving stale HTML
             // and keeping computers on old versions).
-            urlPattern: ({ request }) => request.mode === "navigate",
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !/^(?:\/api)?\/jackpot-tv(?:\/|$)/.test(url.pathname),
             handler: "NetworkFirst",
             options: {
               cacheName: "html",

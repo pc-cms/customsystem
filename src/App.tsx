@@ -19,6 +19,7 @@ import { useBusinessDayWatcher } from "@/hooks/use-business-day-watcher";
 import { useIdleWeekMonthPrefetch } from "@/hooks/use-idle-prefetch";
 import { useRequestMetricsCollector } from "@/hooks/use-request-metrics";
 import { initSyncEngine } from "@/lib/sync-engine";
+import { isJackpotTvPath, JACKPOT_TV_ROUTE, LEGACY_JACKPOT_TV_ROUTE } from "@/lib/jackpot-tv-path";
 import { clearSelectedPlayer } from "@/hooks/use-selected-player";
 import Login from "@/pages/Login";
 // CONTROL ROOM LAB (super_admin preview) — isolated presentation layer.
@@ -642,6 +643,7 @@ const safeNextPath = (): string | null => {
 
 const AppRoutes = () => {
   const { user, loading, roles } = useAuth();
+  const location = useLocation();
   const detectedSlug = getSlugFromHostname();
 
   // Root domain → landing page (no auth required)
@@ -683,13 +685,26 @@ const AppRoutes = () => {
     );
   }
 
+  if (isJackpotTvPath(location.pathname)) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path={JACKPOT_TV_ROUTE} element={<ErrorBoundary><JackpotTV /></ErrorBoundary>} />
+          <Route path={LEGACY_JACKPOT_TV_ROUTE} element={
+            <Navigate to={{ pathname: "/api" + location.pathname, search: location.search, hash: location.hash }} replace />
+          } />
+          <Route path="*" element={<main className="fixed inset-0 grid place-items-center bg-black text-white/60">Screen unavailable</main>} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
   if (loading) return <FullScreenLoader label="Restoring session..." />;
   const defaultRoute = user ? getDefaultRoute(roles) : "/";
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/lucky" element={<LuckyPage />} />
-        <Route path="/jackpot-tv/:player/:slug" element={<ErrorBoundary><JackpotTV /></ErrorBoundary>} />
         <Route path="/pos/login" element={<PosLogin />} />
         <Route element={<ClubLayout />}>
           <Route path="/club" element={<Navigate to="/club/login" replace />} />
