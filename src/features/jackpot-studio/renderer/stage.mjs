@@ -8,15 +8,20 @@ export const money = value => {
 export const bindingKey = b => b ? JSON.stringify([b.sourceId, b.namespace, String(b.jackpotId)]) : '';
 export function screenDataHealth(screen, feeds, now = Date.now()) {
   const layers=screen?.layers.filter(l=>l.type==='odometer'&&!l.hidden)??[];
-  return {
-    demo: layers.some(l=>feeds.sources.some(s=>s.id===l.binding?.sourceId && s.namespace===l.binding.namespace&&s.adapter==='demo')),
-    bad: layers.some(l=>{
-      const source=feeds.sources.find(s=>s.id===l.binding?.sourceId && s.namespace===l.binding.namespace);
-      const record=source?.records.find(r=>r.key===bindingKey(l.binding));
-      return !source || source.status!=='connected' || !record || Boolean(record.problem)
-        || now-record.updatedAt>source.staleMs || (l.guardZero&&record.amount==='0');
-    })
-  };
+  const issues = [];
+  let demo = false;
+  for (const layer of layers) {
+    const source = feeds.sources.find(s => s.id === layer.binding?.sourceId && s.namespace === layer.binding.namespace);
+    const record = source?.records.find(r => r.key === bindingKey(layer.binding));
+    demo ||= source?.adapter === 'demo';
+    const reason = !layer.binding ? 'unassigned'
+      : !source || source.status !== 'connected' ? 'offline'
+      : !record ? 'missing'
+      : record.problem || (now - record.updatedAt > source.staleMs ? 'stale'
+        : layer.guardZero && record.amount === '0' ? 'zero' : null);
+    if (reason) issues.push({ id: layer.id, name: layer.title || layer.name, reason });
+  }
+  return { demo, bad: issues.length > 0, issues };
 }
 const labels = { stale: 'Данные устарели', offline: 'Нет связи', missing: 'Нет записи', invalid: 'Некорректная сумма',
   'invalid-time': 'Нет корректного времени', 'out-of-order': 'Старая запись', zero: 'Ноль требует проверки', disabled: 'Источник выключен' };

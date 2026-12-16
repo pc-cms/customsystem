@@ -136,6 +136,13 @@ try {
   await page.goto(origin);
   await page.getByRole("link",{name:"Jackpot Studio"}).click().catch(async error => { console.log((await page.locator("body").innerText()).slice(0,200)); throw error; });
   await page.getByRole("heading",{name:"Jackpot Studio",exact:true}).waitFor();
+  const screenName = page.getByLabel("Screen name", { exact: true });
+  assert.equal(await screenName.evaluate(field => field.tagName), "TEXTAREA");
+  await screenName.fill("TEST 05 · Arusha + Mwanza · Independent · Full HD · Premier · Local display");
+  assert(await screenName.evaluate(field => field.scrollHeight <= field.clientHeight + 1));
+  assert.equal(await page.getByRole("button", { name: "Upload file", exact: true }).count(), 1);
+  const canvas = await page.locator(".jp-canvas").first().boundingBox();
+  assert(canvas && Math.abs(canvas.width / canvas.height - 16 / 9) < 0.025);
   await page.getByLabel("Screen name",{exact:true}).fill("Arusha Jackpot QA");
   await page.getByRole("button",{name:"Preview",exact:true}).click();
   await page.getByRole("dialog",{name:"Screen preview"}).locator(".odometer-number[aria-label$=\",99\"]").waitFor();
