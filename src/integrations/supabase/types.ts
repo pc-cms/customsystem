@@ -16169,6 +16169,51 @@ export type Database = {
       is_mgmt_network_editor: { Args: { _uid: string }; Returns: boolean }
       is_promo_chip: { Args: { p_chip_color_id: string }; Returns: boolean }
       is_super_admin: { Args: { _uid: string }; Returns: boolean }
+      jp_native_archive: {
+        Args: { expected: number; screen_id: string; site: string }
+        Returns: Json
+      }
+      jp_native_feed: { Args: { site: string }; Returns: Json }
+      jp_native_ingest: {
+        Args: {
+          payload: Json
+          site: string
+          source_id: string
+          source_namespace: string
+        }
+        Returns: undefined
+      }
+      jp_native_ingest_registered: {
+        Args: {
+          digest: string
+          location: string
+          payload: Json
+          source: string
+          source_namespace: string
+        }
+        Returns: boolean
+      }
+      jp_native_list: { Args: { site: string }; Returns: Json }
+      jp_native_player: {
+        Args: { player: string; slug: string }
+        Returns: Json
+      }
+      jp_native_player_seen: {
+        Args: { player: string; revision: number; slug: string }
+        Returns: undefined
+      }
+      jp_native_publish: {
+        Args: { expected: number; screen_id: string; site: string }
+        Returns: Json
+      }
+      jp_native_save: {
+        Args: { expected: number; scene: Json; site: string }
+        Returns: Json
+      }
+      jp_native_versions: {
+        Args: { screen_id: string; site: string }
+        Returns: Json
+      }
       jp_studio_redeem: {
         Args: { p_action: string; p_site: string; p_ticket: string }
         Returns: boolean
