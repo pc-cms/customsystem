@@ -239,3 +239,21 @@
     max-width: 100%;
   }
 }
+
+.rc-mail-info {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  flex: 1 1 260px;
+}
+.rc-mail-info [role="alert"] {
+  color: hsl(var(--primary));
+}
+.recruit .rc-push[aria-expanded="true"] {
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary));
+}
+
+.recruit.rc-city { max-width: 36rem; justify-items:start; }
+.rc-city button { min-height:42px; }
+.rc-city [role=alert] { color:hsl(var(--primary)); }
