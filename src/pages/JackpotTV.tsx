@@ -12,7 +12,7 @@ export default function JackpotTV() {
   const [release, setRelease] = useState<Release | null>(null);
   const [feed, setFeed] = useState<Feed>(emptyFeed);
   const [online, setOnline] = useState(false);
-  const broadcasts = useBroadcasts(release?.screen);
+  const { grants: broadcasts, pending: broadcastsPending } = useBroadcasts(release?.screen);
   const [message, setMessage] = useState("Loading screen…");
   const [audioAllowed, setAudioAllowed] = useState(false);
 
@@ -50,7 +50,7 @@ export default function JackpotTV() {
     };
   }, []);
 
-  const revision = release?.revision;
+  const revision = broadcastsPending ? undefined : release?.revision;
   useEffect(() => {
     if (!player || !slug || !revision || !online) return;
     const ping = () => { void studioRpc("jp_native_player_seen", { player, slug, revision }).catch(() => undefined); };
@@ -59,7 +59,7 @@ export default function JackpotTV() {
     return () => { cancelAnimationFrame(frame); clearInterval(interval); };
   }, [player, slug, revision, online]);
 
-  const music = urlFor(release?.screen.music.url);
+  const music = broadcastsPending ? null : urlFor(release?.screen.music.url);
   const volume = release?.screen.music.volume ?? 0.3;
   useEffect(() => {
     if (!music || !audioAllowed) return;
@@ -71,8 +71,8 @@ export default function JackpotTV() {
   }, [music, volume, audioAllowed]);
 
   return <main className="fixed inset-0 bg-black text-white">
-    {release
+    {release && !broadcastsPending
       ? <Canvas key={player} screen={broadcastScreen(release.screen, broadcasts)} feed={displayFeed(feed, broadcasts)} online={online} playing clean />
-      : <p role="status" className="grid size-full place-items-center text-white/60">{message}</p>}
+      : <p role="status" className="grid size-full place-items-center text-white/60">{broadcastsPending ? "Loading jackpots…" : message}</p>}
   </main>;
 }

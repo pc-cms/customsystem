@@ -88,6 +88,8 @@ const typedFeed = (binding={sourceId:src.id,namespace:src.namespace,jackpotId:"1
   key: JSON.stringify([binding.sourceId, binding.namespace, binding.jackpotId]), amount: long, name: "Premier", jackpotId: binding.jackpotId,
   currency: "TZS", updatedAt: Date.now(), problem: null, lastGood: long, lastNonZero: long,
 }]}] });
+let foreignFeedGate;
+let releaseForeignFeed;
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   const pause = async (type, content, status=200) => { response.writeHead(status,{"Content-Type":type});response.end(content); };
@@ -115,6 +117,7 @@ const server = createServer(async (request, response) => {
     }
     case "jp_native_player": {
       const row=[...rows,mwz].find(row=>row.player_key===args.player&&row.slug===args.slug);
+      if (row === mwz && foreignFeedGate) await foreignFeedGate;
       value=row?{release:{revision:row.published_revision,screen:published.get(row.player_key)},feed:typedFeed(row===mwz?foreignBinding:undefined)}:null;break;
     }
     default: value=[];
@@ -170,7 +173,11 @@ try {
     console.log("PASS clean TV and long amount",width,height,count);
   }
   await page.setViewportSize({width:1600,height:900});
+  foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
   await page.goto(origin + "/jackpot-tv/" + main.player_key + "/" + main.slug);
+  await page.getByText("Loading jackpots…", { exact: true }).waitFor();
+  assert.equal(await page.locator(".odometer-number").count(), 0);
+  releaseForeignFeed();
   await page.locator('.odometer-number[aria-label$=",99"]').nth(1).waitFor();
   assert.equal(await page.locator('.odometer-number[aria-label$=",99"]').count(),2);
   assert.equal(await page.locator("iframe").count(),0);
@@ -178,6 +185,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log("PASS CMS page, draft, preview, publish, monitor, clean TV");
 } finally {
+  releaseForeignFeed?.();
   await browser.close();
   server.close();
 }
