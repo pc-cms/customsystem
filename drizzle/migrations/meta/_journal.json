@@ -582,6 +582,13 @@
       "when": 1797444200132,
       "tag": "0082_jackpot_studio_cms_sso",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797446000000,
+      "tag": "0083_native_jackpot_studio",
+      "breakpoints": true
     }
   ]
 }

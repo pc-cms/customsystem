@@ -1,0 +1,75 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { studioRpc } from "@/features/jackpot-studio/api";
+import { Canvas } from "@/features/jackpot-studio/Canvas";
+import { urlFor } from "@/features/jackpot-studio/renderer/media-url.mjs";
+import { emptyFeed, type Feed, type Release } from "@/features/jackpot-studio/types";
+
+export default function JackpotTV() {
+  const { player, slug } = useParams();
+  const [release, setRelease] = useState<Release | null>(null);
+  const [feed, setFeed] = useState<Feed>(emptyFeed);
+  const [online, setOnline] = useState(false);
+  const [message, setMessage] = useState("Loading screen…");
+  const [audioAllowed, setAudioAllowed] = useState(false);
+
+  useEffect(() => {
+    if (!player || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(player) || !slug || !/^[a-z0-9-]{1,64}$/.test(slug)) {
+      setMessage("Screen unavailable");
+      return;
+    }
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    (async function poll() {
+      try {
+        const data = await studioRpc("jp_native_player", { player, slug });
+        if (!active) return;
+        if (!data) { setRelease(null); setMessage("Screen unavailable"); return; }
+        setRelease(previous => previous?.revision === data.release.revision ? previous : data.release);
+        setFeed(data.feed);
+        setOnline(true);
+      } catch {
+        if (active) { setOnline(false); setMessage("Connecting to screen…"); }
+      } finally {
+        if (active) timer = setTimeout(poll, 3000);
+      }
+    })();
+    return () => { active = false; clearTimeout(timer); };
+  }, [player, slug]);
+
+  useEffect(() => {
+    const allowAudio = () => setAudioAllowed(true);
+    window.addEventListener("keydown", allowAudio, { once: true });
+    window.addEventListener("pointerdown", allowAudio, { once: true });
+    return () => {
+      window.removeEventListener("keydown", allowAudio);
+      window.removeEventListener("pointerdown", allowAudio);
+    };
+  }, []);
+
+  const revision = release?.revision;
+  useEffect(() => {
+    if (!player || !slug || !revision || !online) return;
+    const ping = () => { void studioRpc("jp_native_player_seen", { player, slug, revision }).catch(() => undefined); };
+    const frame = requestAnimationFrame(ping);
+    const interval = setInterval(ping, 15000);
+    return () => { cancelAnimationFrame(frame); clearInterval(interval); };
+  }, [player, slug, revision, online]);
+
+  const music = urlFor(release?.screen.music.url);
+  const volume = release?.screen.music.volume ?? 0.3;
+  useEffect(() => {
+    if (!music || !audioAllowed) return;
+    const audio = new Audio(music);
+    audio.loop = true;
+    audio.volume = volume;
+    void audio.play().catch(() => setAudioAllowed(false));
+    return () => audio.pause();
+  }, [music, volume, audioAllowed]);
+
+  return <main className="fixed inset-0 bg-black text-white">
+    {release
+      ? <Canvas key={player} screen={release.screen} feed={feed} online={online} playing clean />
+      : <p role="status" className="grid size-full place-items-center text-white/60">{message}</p>}
+  </main>;
+}

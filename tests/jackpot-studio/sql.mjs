@@ -1,0 +1,97 @@
+// Isolated database fixture. Run with a PGlite installation as the first argument.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+const require = createRequire(resolve(process.argv[2], "package.json"));
+const { PGlite } = require("@electric-sql/pglite");
+const db = new PGlite();
+const aru = "00000000-0000-4000-8000-000000000001";
+const mwz = "00000000-0000-4000-8000-000000000002";
+const user = "00000000-0000-4000-8000-000000000003";
+const sess = "00000000-0000-4000-8000-000000000004";
+const id = "00000000-0000-4000-8000-000000000005";
+await db.exec(
+  "create role anon; create role authenticated; create role service_role; " +
+  "create schema auth; create schema storage; " +
+  "create table public.casinos(id uuid primary key); " +
+  "create table public.profiles(user_id uuid, casino_id uuid, disabled_at timestamptz); " +
+  "create table public.user_roles(user_id uuid, role text); " +
+  "create table auth.sessions(id uuid,user_id uuid,not_after timestamptz); " +
+  "create table public.permissions(can_view boolean, can_write boolean); " +
+  "create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int,allowed_mime_types text[]); " +
+  "create table storage.objects(bucket_id text,name text); alter table storage.objects enable row level security; " +
+  "grant insert on storage.objects to authenticated; grant usage on schema storage to authenticated; " +
+  "create function storage.foldername(path text) returns text[] language sql as $$ select string_to_array(path,'/') $$; " +
+  "create function auth.uid() returns uuid language sql as $$ select '" + user + "'::uuid $$; " +
+  "create function auth.jwt() returns jsonb language sql as $$ select jsonb_build_object('session_id','" + sess + "') $$; " +
+  "create function public.effective_module_perms(uuid) returns table(module_key text,can_view boolean,can_write boolean) " +
+  "language sql as $$ select 'finance_review',p.can_view,p.can_write from public.permissions p $$; " +
+  "insert into public.casinos values('" + aru + "'),('" + mwz + "'); " +
+  "insert into public.profiles values('" + user + "','" + aru + "',null); " +
+  "insert into auth.sessions values('" + sess + "','" + user + "',null); " +
+  "insert into public.user_roles values('" + user + "','finance_manager'); " +
+  "insert into public.permissions values(true,true);"
+);
+await db.exec(await readFile(new URL("../../drizzle/migrations/0083_native_jackpot_studio.sql", import.meta.url), "utf8"));
+const as = (role, sql, args = []) => db.transaction(async trx => {
+  await trx.exec("set local role " + role);
+  return (await trx.query(sql, args)).rows[0]?.result;
+});
+const rpc = (name, args, role = "authenticated") =>
+  as(role, "select public." + name + "(" + args.map((_, i) => "$" + (i + 1)).join(",") + ") as result", args);
+const draft = { id, name: "Arusha 1920", width: 1920, height: 1080, background: {}, ads: {}, music: {}, winner: {}, layers: [
+  { type: "odometer", hidden: false, binding: { sourceId: "aru", namespace: "collector.normalized.v1", jackpotId: "1066" } },
+] };
+await assert.rejects(rpc("jp_native_list", [aru], "anon"), { code: "42501" });
+await assert.rejects(rpc("jp_native_list", [mwz]), { code: "42501" });
+await assert.rejects(as("authenticated", "select * from jackpot_studio.screens"), { code: "42501" });
+assert.deepEqual(await rpc("jp_native_list", [aru]), { screens: [], writable: true });
+const row = await rpc("jp_native_save", [aru, 0, draft]);
+const player = (...args) => rpc("jp_native_player", args.length ? args : [row.player_key, row.slug], "anon");
+assert.equal(row.slug, "arusha-1920");
+assert.equal(await player(), null);
+const published = await rpc("jp_native_publish", [aru, id, 1]);
+assert.equal(published.published_revision, 1);
+assert.deepEqual(await rpc("jp_native_publish", [aru, id, 1]), published);
+const change = await rpc("jp_native_save", [aru, 1, { ...draft, name: "Changed name" }]);
+assert.equal(change.slug, row.slug);
+assert.equal((await player()).release.screen.name, "Arusha 1920");
+assert.equal(await player(row.player_key, "wrong-slug"), null);
+await rpc("jp_native_player_seen", [row.player_key,"wrong-slug",1],"anon");
+assert.equal((await rpc("jp_native_list",[aru])).screens[0].last_player_seen,null);
+await rpc("jp_native_player_seen", [row.player_key,row.slug,1],"anon");
+assert.ok((await rpc("jp_native_list",[aru])).screens[0].last_player_seen);
+await assert.rejects(rpc("jp_native_save", [aru, 1, draft]), { code: "40001" });
+await assert.rejects(rpc("jp_native_archive", [aru, id, 2]), { code: "40001" });
+assert.equal((await rpc("jp_native_versions", [aru, id])).length, 1);
+const long = "90071992547409919999";
+const payload = { sequence: 10, records: [{ jackpotId: "1066", amount: long }, { jackpotId: "7", amount: "500" }], wins: [] };
+await assert.rejects(rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", payload]), { code: "42501" });
+await rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", payload], "service_role");
+await rpc("jp_native_ingest", [aru, "aru", "ace.raw.v1", payload], "service_role");
+await rpc("jp_native_ingest", [mwz, "aru", "collector.normalized.v1", payload], "service_role");
+await rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", { ...payload, records: [], sequence: 9 }], "service_role");
+const sources = (await player()).feed.sources;
+assert.equal(sources.length, 1);
+assert.equal(sources[0].namespace, "collector.normalized.v1");
+assert.deepEqual(sources[0].records, [{ jackpotId: "1066", amount: long }]);
+assert.equal((await rpc("jp_native_feed", [aru])).sources.length, 2);
+const fresh = {...payload, sequence: 11, records: [{jackpotId:"1066",amount:long,updatedAt:66,lastGood:long,lastNonZero:long}]};
+const stale = {...fresh, sequence: 12, records: [{jackpotId:"1066",amount:"0",updatedAt:65,lastGood:"0",lastNonZero:null}]};
+await rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", fresh], "service_role");
+await rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", stale], "service_role");
+const preserved = (await player()).feed.sources[0].records[0];
+assert.equal(preserved.lastGood,long);
+assert.equal(preserved.problem,"out-of-order");
+await as("authenticated", "insert into storage.objects values('jackpot-studio-media',$1)", [aru + "/image"]);
+await assert.rejects(as("authenticated", "insert into storage.objects values('jackpot-studio-media',$1)", [mwz + "/image"]), { code: "42501" });
+await db.exec("update public.permissions set can_write=false");
+assert.equal((await rpc("jp_native_list", [aru])).writable, false);
+await assert.rejects(rpc("jp_native_publish", [aru, id, 2]), { code: "42501" });
+await db.exec("update public.user_roles set role='super_admin'");
+assert.equal((await rpc("jp_native_list", [aru])).writable, true);
+await db.exec("update auth.sessions set not_after=now()-interval '1 second'");
+await assert.rejects(rpc("jp_native_list", [aru]), { code: "42501" });
+console.log("PASS CMS session, role, scope, compare-and-save, immutable TV snapshot, stable URL, filtered feed and media isolation");
+await db.close();
