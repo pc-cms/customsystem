@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { PageSection } from "@/components/layout/PageShell";
 import { validBroadcast } from "./broadcast";
 import { arrange, badgeError, fonts, palette } from "./renderer/design.mjs";
@@ -9,7 +10,7 @@ import { adFromPreset, adPresets, framePresets, motionFromPreset, motionPresets 
 import type { Ad, Feed, Layer, Screen } from "./types";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="grid gap-1 text-xs font-medium text-muted-foreground">{label}{children}</label>;
+  return <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">{label}{children}</label>;
 }
 function Text({ label, value, change }: { label: string; value: string; change: (value: string) => void }) {
   return <Field label={label}><Input value={value} maxLength={2000} onChange={e => change(e.target.value)} /></Field>;
@@ -41,10 +42,12 @@ function Color({ label, value, change }: { label: string; value: string; change:
 function Media({ label, url, change, upload }: {
   label: string; url: string; change: (value: string) => void; upload: (file: File) => Promise<string>;
 }) {
-  return <div className="space-y-1">
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="space-y-2">
     <Text label={label} value={url} change={change} />
-    <Field label="Upload media"><Input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
-      onChange={async e => { const file = e.target.files?.[0]; if (!file) return; e.target.value = ""; const uploaded = await upload(file); if (uploaded) change(uploaded); }} /></Field>
+    <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>Upload file</Button>
+    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
+      onChange={async e => { const file = e.target.files?.[0]; if (!file) return; e.target.value = ""; const uploaded = await upload(file); if (uploaded) change(uploaded); }} />
   </div>;
 }
 
@@ -60,7 +63,10 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
     const background = (patch: Partial<Screen["background"]>) => change({ background: { ...screen.background, ...patch } });
     return <div className="space-y-4">
       <PageSection title="Screen" bodyClassName="space-y-3">
-        <Text label="Screen name" value={screen.name} change={name => change({ name })} />
+        <Field label="Screen name">
+          <Textarea aria-label="Screen name" rows={2} maxLength={120} className="max-h-40 min-h-14 resize-y [field-sizing:content]" value={screen.name}
+            onChange={event => change({ name: event.target.value.replace(/[\r\n]+/g, " ") })} />
+        </Field>
         <Choice label="Resolution preset" value={[
           "1920x1080", "1080x1920", "2000x500", "2500x500",
         ].includes(screen.width + "x" + screen.height) ? screen.width + "x" + screen.height : ""}

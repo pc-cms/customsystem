@@ -19,6 +19,18 @@ import { screenDataHealth } from "./renderer/stage.mjs";
 import { importScreens, validateScreen } from "./screen";
 import { emptyFeed, type Draft, type Layer, type Release, type Screen } from "./types";
 
+const jackpotWarnings: Record<string, string> = {
+  unassigned: "Choose a jackpot source",
+  offline: "Source unavailable",
+  missing: "Jackpot record missing",
+  stale: "Source data is out of date",
+  invalid: "Invalid amount received",
+  "invalid-time": "Source timestamp is invalid",
+  "out-of-order": "Source sent an older record",
+  zero: "Zero amount needs review",
+  disabled: "Source disabled",
+};
+
 type Panel = "preview" | "publish" | "monitor" | "versions" | "advertising" | "archive";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Jackpot Studio request failed.";
 const layerChoices: [Layer["type"], string][] = [
@@ -50,9 +62,11 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = Boolean(screen && JSON.stringify(saved?.draft) !== JSON.stringify(screen));
   const layer = screen?.layers.find(item => item.id === selected);
-  const { grants: tvGrants } = useBroadcasts(screen);
+  const { grants: tvGrants, pending: tvPending } = useBroadcasts(screen);
   const shownScreen = screen ? broadcastScreen(screen, tvGrants) : null;
   const shownFeed = displayFeed(feed, tvGrants);
+  const health = screenDataHealth(shownScreen, shownFeed, shownFeed.now || Date.now());
+  const aspect = screen ? screen.width / screen.height : 16 / 9;
 
   function loadScreen(row: Draft | null, draft: Screen | null = row?.draft ?? null) {
     setActionError("");
@@ -235,13 +249,15 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         <PageSection title="Screens" bodyClassName="space-y-2 p-2" titleRight={writable && <Button size="icon" variant="ghost"
           aria-label="Add screen" disabled={busy} onClick={() => open(null, newScreen("Untitled screen"))}><Plus className="size-4" /></Button>}>
           {!rows.length && !screen && <p className="p-2 text-sm text-muted-foreground">No saved screens.</p>}
-          {rows.map(row => <Button key={row.draft.id} variant="ghost" aria-pressed={screen?.id === row.draft.id}
-            className={cn("h-auto w-full justify-start whitespace-normal p-2 text-left", screen?.id === row.draft.id && "bg-primary/10 text-primary")}
-            disabled={busy} onClick={() => { if (screen?.id !== row.draft.id) open(row); }}>
-            <span><span className="block break-words">{row.draft.name}</span>
-              <small className="block text-muted-foreground">{row.draft.width} × {row.draft.height} · {row.draft.layers.filter(l => l.type === "odometer").length} JP</small></span>
-          </Button>)}
-          {screen && !saved && <p className="rounded-md bg-primary/10 p-2 text-sm text-primary">{screen.name || "Untitled screen"}</p>}
+          <div className="max-h-[min(42dvh,25rem)] space-y-1 overflow-y-auto overscroll-contain pr-1">
+            {rows.map(row => <Button key={row.draft.id} variant="ghost" aria-pressed={screen?.id === row.draft.id}
+              className={cn("h-auto w-full justify-start whitespace-normal p-2 text-left", screen?.id === row.draft.id && "bg-primary/10 text-primary")}
+              disabled={busy} onClick={() => { if (screen?.id !== row.draft.id) open(row); }}>
+              <span className="min-w-0"><span className="block break-words">{row.draft.name}</span>
+                <small className="block text-muted-foreground">{row.draft.width} × {row.draft.height} · {row.draft.layers.filter(l => l.type === "odometer").length} JP</small></span>
+            </Button>)}
+            {screen && !saved && <p className="rounded-md bg-primary/10 p-2 text-sm text-primary">{screen.name || "Untitled screen"}</p>}
+          </div>
           {screen && writable && <Button variant="ghost" size="sm" disabled={busy} onClick={() => open(null, {
             ...structuredClone(screen), id: crypto.randomUUID(), name: (screen.name.slice(0, 112) + " copy"),
           })}><Copy className="mr-1 size-4" /> Duplicate</Button>}
@@ -295,9 +311,14 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
               setVersions(await studioRpc("jp_native_versions", { site, screen_id: screen.id })); setPanel("versions");
             })}>Versions</Button>}
           </div>
-          <div className="h-[clamp(17rem,55vh,48rem)] overflow-hidden rounded-md border">
-            <Canvas screen={shownScreen!} feed={shownFeed} online={online} selected={selected} onSelect={setSelected}
-              onDrag={writable ? drag : undefined} playing={playing} time={time} grid={grid} />
+          <div className="grid place-items-center rounded-md border bg-muted/40 p-2">
+            <div className="w-full overflow-hidden border border-border" style={{
+              aspectRatio: aspect,
+              maxWidth: `min(100%, ${aspect * 55}dvh, ${aspect * 48}rem)`,
+            }}>
+              <Canvas screen={shownScreen!} feed={shownFeed} online={online} selected={selected} onSelect={setSelected}
+                onDrag={writable ? drag : undefined} playing={playing} time={time} grid={grid} />
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => { setPlaying(!playing); }}> {playing ? "Pause" : "Play motion"} </Button>
@@ -308,11 +329,18 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
               className="w-16" value={screen.duration} min={1} max={3600} disabled={!writable || busy}
               onChange={e => { const n = e.target.valueAsNumber; if (n >= 1 && n <= 3600) edit({ duration: n }); }} /></label>
           </div>
-          {screenDataHealth(shownScreen, shownFeed).bad && <Alert><AlertDescription>Check disconnected or unassigned jackpot sources.</AlertDescription></Alert>}
+          {tvPending ? <p role="status" className="text-sm text-muted-foreground">Loading shared jackpot data…</p>
+            : health.bad && <Alert><AlertDescription>
+              <ul className="space-y-1">
+                {health.issues.map(issue => <li key={issue.id}>
+                  <strong>{issue.name}</strong> · {jackpotWarnings[issue.reason] ?? "Data unavailable"}
+                </li>)}
+              </ul>
+            </AlertDescription></Alert>}
         </> : <div className="grid min-h-72 place-items-center text-sm text-muted-foreground">Select a saved screen or add one.</div>}
       </PageSection>
 
-      {screen && <aside className="xl:max-h-[78vh] xl:overflow-auto">
+      {screen && <aside className="min-w-0 xl:max-h-[78dvh] xl:overflow-auto xl:pr-1">
         <fieldset disabled={!writable || busy} className="min-w-0">
           <Inspector screen={screen} layer={layer} feed={feed} change={edit} changeLayer={patch => changeLayer(selected, patch)} upload={upload} />
         </fieldset>
