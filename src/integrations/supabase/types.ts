@@ -15250,6 +15250,7 @@ export type Database = {
         Args: { p_action: string; p_casino: string }
         Returns: Json
       }
+      cms_recruit_tick: { Args: { token: string }; Returns: boolean }
       cms_recruit_worker: {
         Args: { p_action: string; p_data: Json }
         Returns: Json
