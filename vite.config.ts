@@ -58,7 +58,7 @@ export default defineConfig(({ mode }) => ({
         navigateFallback: "/index.html",
         // Older releases already exclude /api from the cached app shell.
         navigateFallbackDenylist: [/^\/~oauth/, /^\/\.lovable\//, /^\/api/, /^\/jackpot-tv(?:\/|$)/],
-        importScripts: ["/jackpot-tv-sw.js"],
+        importScripts: [`/jackpot-tv-sw.js?v=${pkg.version}`],
         // Cache JS/CSS/images aggressively (hashed filenames are safe)
         globPatterns: ["**/*.{js,css,html,png,svg,ico,webp,woff,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
