@@ -64,7 +64,7 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
     return <div className="space-y-4">
       <PageSection title="Screen" bodyClassName="space-y-3">
         <Field label="Screen name">
-          <Textarea rows={2} maxLength={120} className="max-h-40 min-h-14 resize-y [field-sizing:content]" value={screen.name}
+          <Textarea aria-label="Screen name" rows={2} maxLength={120} className="max-h-40 min-h-14 resize-y [field-sizing:content]" value={screen.name}
             onChange={event => change({ name: event.target.value.replace(/[\r\n]+/g, " ") })} />
         </Field>
         <Choice label="Resolution preset" value={[
