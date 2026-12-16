@@ -61,3 +61,7 @@ verify_jwt = false
 # hapa-pos-adapter: server-to-server; validates own Bearer + X-Hapa-Installation in code/RPC.
 [functions.hapa-pos-adapter]
 verify_jwt = false
+
+# jp-studio-feed: validates its own scoped x-jp-ingest-key header (hash lookup in RPC).
+[functions.jp-studio-feed]
+verify_jwt = false
