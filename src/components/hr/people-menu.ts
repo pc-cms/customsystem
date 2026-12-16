@@ -1,4 +1,4 @@
-import { Users, UserPlus, UserMinus, LogIn, CalendarDays, AlertTriangle, Clock3,
+import { Mail, Users, UserPlus, UserMinus, LogIn, CalendarDays, AlertTriangle, Clock3,
   Video, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
@@ -36,6 +36,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add(desk, "Check-in", LogIn, has("manager","hr","reception"));
   add(desk+"?view=rota", "Rota", CalendarDays, has("manager","hr","reception"));
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
+  add(master+"?view=inbox", "HR inbox", Mail, roles.includes("manager") && !hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");
   add(month, "Monthly Attendance", Clock3, office);
   add("/payroll", "Periods", Wallet, office);

@@ -64,6 +64,7 @@ type Row = {
 type Board = {
   write: boolean;
   rows: Row[];
+  pending?: boolean;
   connected: boolean;
   failed: boolean;
   mailbox: string;
@@ -87,6 +88,70 @@ const eat = (v: string) =>
         timeZone: "Africa/Dar_es_Salaam",
       })
     : "—";
+// A site can proxy /recruitment/ to its worker or use an explicit HTTPS service.
+function inboxEndpoint(path: "ready" | "connect") {
+  const url = new URL(import.meta.env.VITE_RECRUIT_ORIGIN || "/recruitment/", location.origin);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+    throw Error("Invalid inbox configuration");
+  url.pathname = url.pathname.replace(/\/?$/, "/") + path;
+  return url;
+}
+
+async function ensureReady(site:string) {
+  const response = await fetch(inboxEndpoint("ready"), {
+    method: "POST", body: site, credentials: "omit", cache: "no-store",
+    redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok || (await response.json()).ready !== true) throw Error();
+}
+function openGoogle(ticket:string) {
+  const u = inboxEndpoint("connect");
+  if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error();
+  u.searchParams.set("ticket", ticket);
+  location.assign(u.toString());
+}
+
+type InboxStatus = {connected:boolean; failed:boolean; last:string|null; pending:boolean};
+export function CityInbox({site,city}:{site:string;city:string}) {
+  const [status,setStatus] = useState<InboxStatus>();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const alive = useRef(false);
+  const rpc = <T,>(action:string) => peopleRpc<T>("cms_recruit_inbox",{p_casino:site,p_action:action});
+  async function run(action:"Status"|"Connect"|"Disconnect") {
+    if (busy) return;
+    if (action==="Disconnect" && !confirm("Stop future imports for this casino? Existing candidates and CVs will be kept.")) return;
+    setBusy(true); setError("");
+    try {
+      if (action==="Connect") {
+        await ensureReady(site);
+        if (!alive.current) return;
+        const res = await rpc<{ticket:string}>("Connect");
+        if (alive.current) openGoogle(res.ticket);
+      } else {
+        if (action==="Disconnect") await rpc("Disconnect");
+        setStatus(await rpc<InboxStatus>("Status"));
+      }
+    } catch {
+      if (action==="Status") setStatus(undefined);
+      setError(action==="Connect" ? "Gmail setup is pending for this casino. Check the service and try again." : "Inbox unavailable. Check your city and Staff Master access.");
+    } finally { setBusy(false); }
+  }
+  useEffect(()=>{ alive.current=true; void run("Status"); return ()=>{alive.current=false;}; },[site]);
+  return <section className="recruit rc-city" aria-label="Recruitment inbox" aria-busy={busy}>
+    <h1>{city} · HR inbox</h1>
+    {status && <>
+      <strong role="status">{status.pending ? "Waiting for the Arusha transfer" : status.failed ? "Sync interrupted" : status.connected ? "Gmail connected" : "Gmail disconnected"}</strong>
+      <p>Only use the dedicated {city} HR account. Applications stay in {city}. Google access is read-only.</p>
+      {status.last && <span>Last successful sync · {new Date(status.last).toLocaleString("en-GB",{timeZone:"Africa/Dar_es_Salaam"})} EAT</span>}
+      {!status.pending && <button className={status.connected?"":"rc-primary"} disabled={busy}
+        onClick={()=>void run(status.connected?"Disconnect":"Connect")}><Mail/>{status.connected?"Disconnect Gmail":"Connect Gmail"}</button>}
+    </>}
+    {error && <p role="alert">{error}</p>}
+    <button disabled={busy} onClick={()=>void run("Status")}><RefreshCw/>Check again</button>
+  </section>;
+}
+
 export function Candidates({
   site,
   employees,
@@ -145,6 +210,7 @@ export function Candidates({
   useEffect(() => {
     show(undefined);
     settings(false);
+    setMailError(false);
     request.current = crypto.randomUUID();
     void load();
     return () => {
@@ -152,12 +218,24 @@ export function Candidates({
     };
   }, [id, site]);
   const write = canEdit && board?.write;
+  const [mailError, setMailError] = useState(false);
   async function act(action: string, extra: object = {}) {
     if (lock.current) return;
     lock.current = true;
     wait(true);
     warn("");
     try {
+      if (action === "Connect") {
+        if (!write || board?.connected) return;
+        setMailError(false);
+        // Creating a ticket rotates credentials. Never do that against an unavailable worker.
+        try {
+          await ensureReady(site);
+        } catch {
+          setMailError(true);
+          return;
+        }
+      }
       const res = await rpc<{ id: string; kind: string; data: string; size: number; ticket: string }>(
         action,
         {
@@ -167,10 +245,7 @@ export function Candidates({
         },
       );
       if (action === "Connect") {
-        const u = new URL("/connect", import.meta.env.VITE_RECRUIT_ORIGIN);
-        if (u.protocol !== "https:") throw Error();
-        u.searchParams.set("ticket", res.ticket);
-        location.assign(u.toString());
+        openGoogle(res.ticket);
         return;
       }
       if (action === "Download") {
@@ -279,9 +354,10 @@ export function Candidates({
             <span>
               {rows.length} of {board.rows.length}
             </span>
-            <button className="rc-push" onClick={() => settings(!mail)}>
+            <button className="rc-push" aria-expanded={mail} aria-controls="candidate-inbox"
+              onClick={() => { settings(!mail); setMailError(false); }}>
               <Mail />
-              {board.failed ? "Check sync" : board.connected ? "Inbox connected" : "City inbox"}
+              {board.pending ? "HR inbox" : board.failed ? "Check sync" : board.connected ? "Gmail connected" : write ? "Connect Gmail" : "City inbox"}
             </button>
             {write && (
               <button className="rc-primary" onClick={() => open("new")}>
@@ -297,27 +373,27 @@ export function Candidates({
       </div>
       {error && <p role="alert">{error}</p>}
       {!error && !board && <p>Loading…</p>}
-      {mail && board && (
-        <section className="rc-line rc-section">
-          <b>{board.mailbox}</b>
-          <span>
-            Read only · Since {eat(board.since)} EAT · Last completed {eat(board.last)} EAT
-          </span>
-          {board.failed && <b>Sync interrupted</b>}
-          {write &&
-            (import.meta.env.VITE_RECRUIT_ORIGIN ? (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  if (!board.connected || confirm("Stop importing from this mailbox?"))
-                    void act(board.connected ? "Disconnect" : "Connect");
-                }}
-              >
-                {board.connected ? "Disconnect" : "Connect Gmail"}
-              </button>
-            ) : (
-              <span>Connection pending server setup</span>
-            ))}
+      {!id && board && mail && (
+        <section id="candidate-inbox" aria-label="Recruitment inbox">
+            <div className="rc-line rc-section">
+              <div className="rc-mail-info">
+                <strong>{board.mailbox}</strong>
+                <span>Read-only · Applications since {eat(board.since)} EAT</span>
+                {board.connected && <span role="status">{board.failed ? "Sync interrupted" : board.last
+                  ? "Last completed " + eat(board.last) + " EAT" : "Waiting for first sync"}</span>}
+                {!board.connected && !write && <span>Ask a location HR editor to connect this inbox.</span>}
+                {mailError && <span role="alert">Gmail setup is pending for this location. You can still add candidates manually.</span>}
+              </div>
+              {board.pending ? <span>Gmail starts after the Arusha transfer.</span> : write && (board.connected ? (
+                <button disabled={busy} onClick={() => {
+                  if (confirm("Stop future imports? Existing candidates and CVs will be kept.")) void act("Disconnect");
+                }}>Disconnect Gmail</button>
+              ) : (
+                <button className="rc-primary" disabled={busy} onClick={() => void act("Connect")}>
+                  {busy ? "Checking…" : "Continue with Google"}
+                </button>
+              ))}
+            </div>
         </section>
       )}
       <datalist id="rc-options">

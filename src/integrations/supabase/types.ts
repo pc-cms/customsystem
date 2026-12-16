@@ -15236,6 +15236,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_recruit_inbox: {
+        Args: { p_action: string; p_casino: string }
+        Returns: Json
+      }
       cms_recruit_worker: {
         Args: { p_action: string; p_data: Json }
         Returns: Json
@@ -15327,6 +15331,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_site_permitted: { Args: { c: string }; Returns: boolean }
       compute_cage_slots_balance: {
         Args: { p_shift_id: string }
         Returns: Json
