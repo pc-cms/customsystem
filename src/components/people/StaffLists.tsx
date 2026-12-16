@@ -112,13 +112,14 @@ export function CheckInList({board,rows,open,scan}:Props & {scan:()=>void}){
      </tr>;
     })}</tbody>
    </table>
-   {!visible.length&&<p className="p-4 text-center text-sm text-muted-foreground">No matches. Search by name for an unscheduled check-in.</p>}
+   {!visible.length&&<p role="status" className="p-4 text-center text-sm text-muted-foreground">{query||shift||marks||department||status ? "No staff match these filters." : "No shifts or attendance yet today."} Search by name for an unscheduled check-in.</p>}
   </div>
  </TabsContent>;
 }
 
 export function RotaList({board,rows,open}:Props){
  const [query,setQuery]=useState(""),[department,setDepartment]=useState(""),[period,setPeriod]=useState("");
+ const [code,setCode]=useState(""),[presence,setPresence]=useState("");
  const [order,setOrder]=useState("az"),[startDate,setStartDate]=useState("");
  const sort=useTableOrder<"name"|"shift"|"start"|"status"|"position"|"department">({department:"Department",name:"Staff",position:"Position",shift:"Shift",start:"Planned hours",status:"Current staff status"},"start");
  const GroupArrow=order==="za"?ArrowDown:ArrowUp;
@@ -128,17 +129,24 @@ export function RotaList({board,rows,open}:Props){
  const staff=new Map(rows.map(row=>[row.person.id,row]));
  const plans=board.plans.filter(p=>
   (!day||p.plan_date===day) && (!department||p.department===department) &&
+  (!code||p.shift_code===code) && (!presence||staff.get(p.employee_id)?.status===presence) &&
   (!period||shiftPeriod(p,board.observed_at)===period) &&
   (p.full_name+" "+p.department+" "+p.shift_code+" "+(staff.get(p.employee_id)?.person.position||"")).toLowerCase().includes(term));
  return <TabsContent value="rota" className="mt-2 space-y-2">
   <StaffToolbar query={query} setQuery={setQuery} department={department} setDepartment={setDepartment}
-   departments={board.plans.map(p=>p.department)} extraFilters={!!(period||day)} resetExtra={()=>{setPeriod("");setStartDate("");}}>
+   departments={board.plans.map(p=>p.department)} extraFilters={!!(period||day||code||presence)} resetExtra={()=>{setCode("");setPresence("");setPeriod("");setStartDate("");}}>
    <select aria-label="Group or sort rota" value={order} onChange={e=>{if(sort.key==="department")sort.reset();setOrder(e.target.value);}}>
     <option value="az">Department A–Z</option><option value="za">Department Z–A</option>
     <option value="flat">All together</option>
    </select>
+   <select aria-label="Rota shift code" value={code} onChange={e=>setCode(e.target.value)}>
+    <option value="">All shift codes</option><Options values={choices([...board.plans.map(p=>p.shift_code),code])}/>
+   </select>
+   <select aria-label="Filter current staff status" value={presence} onChange={e=>setPresence(e.target.value)}>
+    <option value="">All statuses</option>{statusKeys.map(k=><option key={k} value={k}>{STAFF_STATUS[k].label}</option>)}
+   </select>
    <select aria-label="Shift period" value={period} onChange={e=>setPeriod(e.target.value)}>
-    <option value="">All shifts</option><option value="now">Scheduled now</option><option value="upcoming">Next shifts</option>
+    <option value="">All periods</option><option value="now">Scheduled now</option><option value="upcoming">Next shifts</option>
     <option value="earlier">Earlier</option><option value="unknown">Hours missing</option>
    </select>
    {sort.mobile("Sort rota rows",order==="flat"?undefined:"department")}
@@ -159,7 +167,7 @@ export function RotaList({board,rows,open}:Props){
       {sort.heading("name","px-2")}
       {sort.heading("position","hidden lg:table-cell w-[15%]")}
       {sort.heading("shift","w-[14%] sm:w-[11%] lg:w-[8%]")}
-      {sort.heading("start","w-[26%] sm:w-[24%] lg:w-[23%]")}
+      {sort.heading("start","w-[26%] sm:w-[24%] lg:w-[23%]","Planned")}
       {sort.heading("status","w-[25%] sm:w-[21%] lg:w-[16%]","Now")}
      </tr>
     </thead>
@@ -186,7 +194,7 @@ export function RotaList({board,rows,open}:Props){
      })}
     </tbody>)}
    </table>
-   {!plans.length&&<p className="p-4 text-center text-sm text-muted-foreground">No scheduled shifts in this view.</p>}
+   {!plans.length&&<p role="status" className="p-4 text-center text-sm text-muted-foreground">{board.plans.length?"No scheduled shifts match these filters.":"No shifts scheduled for this day."}</p>}
   </div>
  </TabsContent>;
 }

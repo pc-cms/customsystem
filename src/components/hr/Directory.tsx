@@ -28,6 +28,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const scope=site+":"+user?.id;
  useListPosition(scope,params.has("profile"));
  const [query,find]=useStaffMemory(scope,"query",""),[dept,pick]=useStaffMemory(scope,"dept",""),[due,showDue]=useStaffMemory(scope,"due",false);
+ const [employment,setEmployment]=useStaffMemory(scope,"employment","");
  const [subset,pickSet]=useStaffMemory(scope,"subset","");
  const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
  const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager");
@@ -69,15 +70,15 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const missingLicense=(e:Employee)=>e.payroll_status==="active"&&((!!e.license_type&&!e.license_available)||!!e.license_pass_date&&e.license_pass_date<=until);
  const stats=overview.isError?undefined:overview.data;
  const selectedSet=subset==="inside"?stats?.inside:subset==="open"?stats?.open:subset==="expected"?stats?.expected:subset==="late"?stats?.late:null;
- const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===e.department)&&(!due||expiring(e))&&
+ const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!employment||e.payroll_status===employment)&&(!dept||dept===e.department)&&(!due||expiring(e))&&
  [e.full_name,e.position,e.department,numberMap?.[e.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
   const x=get(a,sort),y=get(b,sort);
   return !x||!y?Number(!x)-Number(!y):(reverse?-1:1)*x.localeCompare(y,undefined,{numeric:true})||a.full_name.localeCompare(b.full_name);
  });
 
  const [filtersOpen, toggleFilters] = useState(false);
- const filtered = Boolean(dept || query || due || subset);
- const reset = () => { pick(""); find(""); showDue(false); pickSet(""); };
+ const filtered = Boolean(employment || dept || query || due || subset);
+ const reset = () => { setEmployment(""); pick(""); find(""); showDue(false); pickSet(""); };
  const nav=<div className="hr-links">
     <Link to="/staff/master?view=sheet"><Table2/>All fields</Link>
     {roles.includes("super_admin")&&<Link to="/staff/playlist"><Users/>Team notes</Link>}
@@ -96,7 +97,11 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    const contract = key === "contracts";
    const pressed = contract ? due : subset === key;
    return <button key={key} title={hint} aria-pressed={pressed} disabled={count==null}
-     onClick={()=>contract ? showDue(!due) : pickSet(pressed?"":key)}>
+     onClick={()=>{
+       if (!pressed && (contract || key==="active" || key==="license")) setEmployment("");
+       if (contract) showDue(!due);
+       else pickSet(pressed?"":key);
+     }}>
      {pressed ? <Check/> : icon}
      {title} <b data-tone={count ? tone : ""}>{count ?? "—"}</b>
    </button>;
@@ -129,6 +134,17 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
      <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
        <option value="">All departments</option>
        {[...new Set(roster.map(e=>e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
+     </select>
+     <select aria-label="Employment status" className={field} value={employment} onChange={e=>{
+       const next=e.target.value;
+       if(next&&next!=="active"){
+         if(subset==="active"||subset==="license") pickSet("");
+         showDue(false);
+       }
+       setEmployment(next);
+     }}>
+       <option value="">All statuses</option>
+       {[...new Set(roster.map(e=>e.payroll_status).filter(Boolean))].sort().map(s=><option key={s} value={s}>{label(s)}</option>)}
      </select>
      {filtered && <Button variant="ghost" size="compact" onClick={reset}><X/>Reset</Button>}
      <span role="status" className="ml-auto text-sm text-muted-foreground">{visible.length} of {roster.length} employees</span>

@@ -45,12 +45,20 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
   useLayoutEffect(() => {
     const bar = strip.current;
     if (!bar) return;
-    const el = bar.querySelector<HTMLElement>("[aria-current]");
-    if (!el) bar.scrollLeft=0;
-    else if (el.offsetLeft < bar.scrollLeft) bar.scrollLeft = el.offsetLeft;
-    else if (el.offsetLeft + el.offsetWidth > bar.scrollLeft + bar.clientWidth)
-      bar.scrollLeft = el.offsetLeft + el.offsetWidth - bar.clientWidth;
-  }, [active, links.length, showDepts]);
+    const reveal = () => {
+      const el = bar.querySelector<HTMLElement>("[aria-current]");
+      if (!el) bar.scrollLeft=0;
+      else if (el.offsetLeft < bar.scrollLeft) bar.scrollLeft = el.offsetLeft;
+      else if (el.offsetLeft + el.offsetWidth > bar.scrollLeft + bar.clientWidth)
+        bar.scrollLeft = el.offsetLeft + el.offsetWidth - bar.clientWidth;
+    };
+    reveal();
+    if (block !== "Monthly Attendance" || typeof MutationObserver === "undefined") return;
+    // The month view mounts its tabs through a portal after the header renders.
+    const observer = new MutationObserver(reveal);
+    observer.observe(bar,{childList:true,subtree:true,attributes:true,attributeFilter:["aria-current"]});
+    return ()=>observer.disconnect();
+  }, [active, links.length, showDepts, block]);
   if (!enabled || (!links.length && !showDepts)) return null;
   return (
     <div className="staff-shell no-print" data-section={block}>
@@ -60,7 +68,7 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
         {target?<ArrowLeft size={17}/>:<Symbol size={17}/>}
       </button>
       <strong>{block}</strong>
-      {block==="Monthly Attendance" ? <nav aria-label="Monthly Attendance navigation" id="monthly-navigation"/> : (
+      {block==="Monthly Attendance" ? <nav ref={strip} aria-label="Monthly Attendance navigation" id="monthly-navigation"/> : (
         <nav key={block} ref={strip} aria-label={block+" navigation"}>
           {links.map(({to,label,icon:Icon})=>(
             <Link key={to} to={to} aria-current={active===to?"page":undefined}>

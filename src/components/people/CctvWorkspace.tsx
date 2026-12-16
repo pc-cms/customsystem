@@ -210,7 +210,9 @@ function Review({
         {r.at.replace("T", " ").slice(0, 16)} EAT · {r.place || areas[r.area]} · {r.type} ·{" "}
         {r.managerName || "No manager"}
       </p>
+      <h2 className="font-semibold">Reported observation</h2>
       <p className="whitespace-pre-wrap">{r.facts}</p>
+      <p className="text-muted-foreground">A report records an observation. Any finding requires separate review.</p>
       {r.photo && (
         <SignedImage className="max-h-64" alt="Incident evidence" bucket="incident-photos" src={r.photo} />
       )}
@@ -300,6 +302,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [order, sort] = useState<Col>("at"),
     [desc, reverse] = useState(true);
   const [success, saved] = useState(""),
+    [department, setDepartment] = useState(""),
+    [shift, setShift] = useState(""),
     [status, filter] = useState(""),
     [creating, start] = useState(false);
   const query = ["hr-cctv", site, user?.id, roles];
@@ -337,6 +341,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
       (r) =>
         (area === "all" || area === r.area) &&
         (!status || r.state === status) &&
+        (!department || r.department === department) &&
+        (!shift || r.shift === shift) &&
         (view !== "Queue" || (needsReview(r) && (admin || r.mine || r.author))) &&
         [r.name, r.type, r.department, r.place, r.duty, r.shift, r.id, r.managerName, ref(r.id)]
           .join(" ")
@@ -352,7 +358,12 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
       );
     });
   const selected = rows.find((r) => r.id + r.employee === id);
+  const optionsFor = (field: "department" | "shift" | "state", current: string) =>
+    [...new Set([current, ...rows.map(r => r[field])].filter((v): v is string => !!v))].sort(compare);
+  const filtered = area !== "all" || !!(search || status || shift || department);
   const reset = () => {
+    setDepartment("");
+    setShift("");
     pick("all");
     find("");
     filter("");
@@ -459,9 +470,17 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   {v === "all" ? "All" : areas[v]}
                 </button>
               ))}
+              <select aria-label="Report department" value={department} onChange={e=>setDepartment(e.target.value)}>
+                <option value="">All departments</option>
+                {optionsFor("department", department).map(v=><option key={v}>{v}</option>)}
+              </select>
+              <select aria-label="Report shift" value={shift} onChange={e=>setShift(e.target.value)}>
+                <option value="">All shifts</option>
+                {optionsFor("shift", shift).map(v=><option key={v}>{v}</option>)}
+              </select>
               <select aria-label="Review status" value={status} onChange={(e) => filter(e.target.value)}>
                 <option value="">All statuses</option>
-                {[...new Set(rows.map((r) => r.state))].sort().map((v) => (
+                {optionsFor("state", status).map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -482,7 +501,9 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   }}
                 />
               </label>
-              {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
+              {(filtered || days !== 30 || end !== business(localNow())) && (
+                <button onClick={()=>{ reset(); range(30); through(business(localNow())); }}>Reset filters</button>
+              )}
             </div>
             <p>
               Operations day starts at 11:00 EAT · {new Set(visible.map((r) => r.id)).size} staff reports ·{" "}
@@ -495,7 +516,9 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             ) : view === "Analytics" ? (
               <Analysis rows={visible} />
             ) : !visible.length ? (
-              <p>No matching reports.</p>
+              <p role="status">{filtered ? "No matching reports." : view === "Queue"
+                ? "No reports awaiting your review for this period."
+                : "No staff reports for this period. Check All records for earlier reports."}</p>
             ) : (
               <>
                 <div className="ct-sort">

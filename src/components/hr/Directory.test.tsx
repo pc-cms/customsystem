@@ -40,3 +40,20 @@ it("distinguishes contract dates and preserves the filtered list when returning 
   expect(screen.getByText("5 of 5 employees")).toBeTruthy();
   client.clear();
 });
+
+it("combines status with department and clears conflicting active-only shortcuts",()=>{
+  const employees=["active","inactive","inactive"].map((payroll_status,i)=>({
+    id:String(i),full_name:"Example "+i,casino_id:"scope",department:i===2?"Pit":"Floor",payroll_status
+  })) as Employee[];
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>
+    <Directory site="scope" employees={employees} canEdit={false} photo={()=>null}/>
+  </QueryClientProvider></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button",{name:/Active/}));
+  fireEvent.change(screen.getByLabelText("Employment status"),{target:{value:"inactive"}});
+  fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Floor"}});
+  expect(screen.getByText("Example 1")).toBeTruthy();
+  expect(screen.queryByText("Example 0")).toBeNull();
+  expect(screen.queryByText("Example 2")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:/Reset/}));
+  expect(screen.getAllByText(/^Example /)).toHaveLength(3);
+});

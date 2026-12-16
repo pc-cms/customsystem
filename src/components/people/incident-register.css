@@ -1,4 +1,6 @@
+.ir-mobile-order { display: none; }
 .ir-list {
+  container-type: inline-size;
   min-width: 0;
   font-size: 13px;
   display: grid;
@@ -90,7 +92,7 @@
   cursor: pointer;
   padding: 8px 0;
 }
-@media (max-width: 850px) {
+@container (max-width: 850px) {
   .ir-column {
     grid-template-columns: 1fr 1fr;
     font-size: 12px;
@@ -106,11 +108,7 @@
   .ir-column span:last-child {
     grid-column: 1/-1;
   }
-  .ir-list > .ir-column {
-    display: flex;
-    overflow: auto;
-    white-space: nowrap;
-  }
+
   .ir-list :is(button, label, select) {
     min-height: 40px;
   }
@@ -152,21 +150,16 @@
 .ir-list > * {
   min-width: 0;
 }
-@media (max-width: 850px) {
+@container (max-width: 850px) {
   .ir-list .ir-column,
   .ir-list .ir-item button.ir-column {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 8px 0;
   }
-  .ir-list > .ir-column {
-    display: flex;
-    max-width: 100%;
-    min-width: 0;
-    overflow-x: auto;
-  }
-  .ir-list > .ir-column button {
-    flex: none;
-  }
+  .ir-list > .ir-column { display: none; }
+  .ir-mobile-order { display: flex; gap: 8px; }
+  .ir-mobile-order select { flex: 1; min-width: 0; }
+  .ir-mobile-order button { border: 1px solid hsl(var(--border)); }
   .ir-list .ir-foot span {
     overflow-wrap: anywhere;
   }
