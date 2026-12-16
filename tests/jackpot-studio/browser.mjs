@@ -5,6 +5,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
+import { framePresets, adFromPreset } from "../../src/features/jackpot-studio/renderer/presets.mjs";
 import { newLayer, newScreen } from "../../src/features/jackpot-studio/renderer/model.mjs";
 
 const root = resolve(".");
@@ -54,10 +55,11 @@ const src = { id: "arusha-collector", namespace: "collector.normalized.v1", name
 const make = (width, height, count) => {
   const s = newScreen("Test " + width + " × " + height + " · " + count);
   Object.assign(s, { width, height });
+  s.ads.items.push(adFromPreset("welcome"));
   s.layers = Array.from({length:count}, (_, i) => {
     const layer = newLayer("odometer", i);
     const vertical = width < height;
-    return { ...layer, name: "Grand " + (i + 1), title: "Premier Grand", x: vertical ? 40 : 35 + i * width / count,
+    return { ...layer, ...structuredClone(framePresets[0].style), name: "Grand " + (i + 1), title: "Premier Grand", x: vertical ? 40 : 35 + i * width / count,
       y: vertical ? 80 + i * height / count : height * .25,
       width: vertical ? width - 80 : width / count - 70, height: vertical ? height / count - 80 : height * .5,
       binding: { sourceId: src.id, namespace: src.namespace, jackpotId: "1066" }, guardZero: true };
