@@ -15108,6 +15108,16 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_aru_snapshot: {
+        Args: {
+          b: string
+          content: string
+          fid: number
+          op: string
+          part: number
+        }
+        Returns: Json
+      }
       cms_candidates: {
         Args: { p_action: string; p_casino: string; p_data?: Json }
         Returns: Json
