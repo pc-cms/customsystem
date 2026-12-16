@@ -686,13 +686,12 @@ const AppRoutes = () => {
   }
 
   if (isJackpotTvPath(location.pathname)) {
+    const player = <ErrorBoundary><JackpotTV /></ErrorBoundary>;
     return (
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          <Route path={JACKPOT_TV_ROUTE} element={<ErrorBoundary><JackpotTV /></ErrorBoundary>} />
-          <Route path={LEGACY_JACKPOT_TV_ROUTE} element={
-            <Navigate to={{ pathname: "/api" + location.pathname, search: location.search, hash: location.hash }} replace />
-          } />
+          <Route path={JACKPOT_TV_ROUTE} element={player} />
+          <Route path={LEGACY_JACKPOT_TV_ROUTE} element={player} />
           <Route path="*" element={<main className="fixed inset-0 grid place-items-center bg-black text-white/60">Screen unavailable</main>} />
         </Routes>
       </Suspense>

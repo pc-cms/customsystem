@@ -35,8 +35,9 @@ const result = await build({
       'import {BrowserRouter,Routes,Route,Link} from "react-router-dom";',
       'import {StudioEditor} from "./src/features/jackpot-studio/Editor";',
       'import JackpotTV from "./src/pages/JackpotTV";',
+      'import {JACKPOT_TV_ROUTE,LEGACY_JACKPOT_TV_ROUTE} from "./src/lib/jackpot-tv-path";',
       'const home=<div style={{display:"grid",gridTemplateColumns:"13rem minmax(0,1fr)",minHeight:"100vh"}}><aside className="border-r bg-sidebar p-4"><strong>PREMIER · ARUSHA</strong><div className="mt-8 text-primary">ANALYTICS</div><Link to="/jackpot-studio">Jackpot Studio</Link></aside><section className="min-w-0 p-4"><Routes><Route path="/" element={<p>Analytics</p>}/><Route path="/jackpot-studio" element={<StudioEditor site="qa" casino="Arusha QA"/>}/></Routes><Toaster/></section></div>;',
-      'createRoot(document.getElementById("app")).render(<BrowserRouter><Routes><Route path="/api/jackpot-tv/:player/:slug" element={<JackpotTV/>}/><Route path="*" element={home}/></Routes></BrowserRouter>);',
+      'createRoot(document.getElementById("app")).render(<BrowserRouter><Routes><Route path={JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path={LEGACY_JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path="*" element={home}/></Routes></BrowserRouter>);',
     ].join("\n"),
     resolveDir: root,
     loader: "tsx",
@@ -169,7 +170,7 @@ try {
     console.log("PASS clean TV and long amount",width,height,count);
   }
   await page.setViewportSize({width:1600,height:900});
-  await page.goto(origin + "/api/jackpot-tv/" + main.player_key + "/" + main.slug);
+  await page.goto(origin + "/jackpot-tv/" + main.player_key + "/" + main.slug);
   await page.locator('.odometer-number[aria-label$=",99"]').nth(1).waitFor();
   assert.equal(await page.locator('.odometer-number[aria-label$=",99"]').count(),2);
   assert.equal(await page.locator("iframe").count(),0);
