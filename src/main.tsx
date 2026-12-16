@@ -3,6 +3,7 @@ import { installNumericArrowNav } from "@/lib/numeric-nav";
 import App from "./App.tsx";
 import "./index.css";
 import { setupPWA } from "./lib/pwa-register";
+import { isJackpotTvPath } from "./lib/jackpot-tv-path";
 import { installChunkRecovery } from "./lib/chunk-recovery";
 import { initAuthLeaderElection } from "./lib/auth-leader";
 import { installAuthThrottle } from "./lib/auth-throttle";
@@ -53,8 +54,7 @@ Promise.race([runtimeReady, bootDeadline])
   .finally(() => {
     installNumericArrowNav();
     createRoot(document.getElementById("root")!).render(<App />);
-    // Register PWA service worker (no-op in editor preview / iframe / dev)
-    setupPWA();
+    if (!isJackpotTvPath(window.location.pathname)) setupPWA();
   });
 
 
