@@ -65,3 +65,8 @@ verify_jwt = false
 # jp-studio-feed: validates its own scoped x-jp-ingest-key header (hash lookup in RPC).
 [functions.jp-studio-feed]
 verify_jwt = false
+
+# Google returns without a CMS JWT. Begin/Finish require a live, site-bound CMS ticket,
+# a valid operator, a PKCE proof and an exact match with the city's mailbox.
+[functions.recruitment]
+verify_jwt = false
