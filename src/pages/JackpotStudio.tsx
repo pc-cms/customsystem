@@ -1,80 +1,99 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { isLocalMode } from "@/lib/runtime-config";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
-import { useSearchParams } from "react-router-dom";
 
 type Bridge = HTMLIFrameElement & {
   studioRequest?: (path: string, init: RequestInit) => Promise<Response>;
 };
 
-export default function JackpotStudio() {
-  const { roles, casinoId, primaryCasinoId, session, user } = useAuth();
-  const { activeCasino } = useCasino();
-  const permissions = useMyModulePermissions();
-  const [params] = useSearchParams();
-  const preview = params.get("preview");
-  const allowed = !!user && !!casinoId && !!session?.access_token && casinoId === primaryCasinoId && activeCasino?.id === casinoId &&
-    (roles.includes("super_admin") || (roles.includes("finance_manager") && !permissions.isError && permissions.data?.has("finance_review") === true));
-  const credential = useRef<string | undefined>(undefined);
-  credential.current = allowed ? session?.access_token : undefined;
-  const prefix = "/api/node/jackpots/" + casinoId;
-  const attach = useCallback((frame: Bridge | null) => {
-    if (!frame) return;
-    frame.studioRequest = async (path, init) => {
-      if (!frame.isConnected || !credential.current ||
-          !/^\/api\/(project|session|links|sources|feeds|monitor|validate|restore|publish|media|versions\/[a-zA-Z0-9_-]+)$/.test(path))
+function StudioFrame({casino,token,origin}:{casino:string,token:string,origin:string}) {
+  const local = isLocalMode();
+  const preview = local ? new URLSearchParams(window.location.search).get("preview") : null;
+  const prefix = "/api/node/jackpots/" + casino;
+  const current = useRef(token);
+  current.current = token;
+  const port = useRef<MessagePort | null>(null);
+  const [status, setStatus] = useState(local ? "ready" : "loading");
+  useEffect(() => {
+    if (status!=="loading") return;
+    const timer = setTimeout(() => setStatus(s => s === "loading" ? "offline" : s), 25000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  useEffect(() => () => {
+    port.current?.close(); port.current = null;
+  }, []);
+  function attach(frame:Bridge|null) {
+    if (!frame || !local) return;
+    frame.studioRequest = (path, init) => {
+      if (!frame.isConnected || !/^\/api\/(project|session|links|sources|feeds|monitor|validate|restore|publish|media|versions\/[a-zA-Z0-9_-]+)$/.test(path))
         throw new Error("CMS access denied");
       const headers = new Headers(init.headers);
-      headers.set("Authorization", "Bearer " + credential.current);
+      headers.set("Authorization", "Bearer " + current.current);
       return fetch(prefix + path, {method:init.method, body:init.body, signal:init.signal, headers,
         redirect:"error", mode:"same-origin", cache:"no-store"});
     };
-  }, [prefix]);
-  const local = isLocalMode();
-  const [checked, setChecked] = useState<{prefix:string, ready:boolean} | null>(null);
-  useEffect(() => {
-    if (!local || !allowed) return;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    let disposed = false;
-    fetch(prefix + "/healthz", {cache:"no-store", mode:"same-origin", redirect:"error", signal:controller.signal})
-      .then(async r => r.ok && r.headers.get("content-type")?.includes("application/json") && (await r.json()).status === "ok")
-      .catch(() => false)
-      .then(ready => { if (!disposed) setChecked({prefix, ready:!!ready}); })
-      .finally(() => clearTimeout(timeout));
-    return () => { disposed = true; clearTimeout(timeout); controller.abort(); };
-  }, [local, allowed, prefix]);
-  if (!allowed) return <p role="alert">Jackpot Studio is available to the super admin and finance manager of their own casino.</p>;
-  if (local && checked?.prefix !== prefix) return <p role="status">Connecting to Jackpot Studio…</p>;
-  // Never send a CMS credential to a different origin. The standalone Studio
-  // keeps its own sign-in until this site's same-origin module is provisioned.
-  if (!local || !checked?.ready) {
-    const site = activeCasino?.slug?.toLowerCase();
-    const aru = site === "arusha" || activeCasino?.code === "ARU";
-    const mwz = site === "mwanza" || activeCasino?.code === "MWZ";
-    if (!aru && !mwz) return <p role="status">No verified TV screens for this casino yet.</p>;
-    const origin = "https://aru-cms.tailc36ad9.ts.net";
-    const screens = aru ? ["1920x1080-1","1920x1080-3","1080x1920-5","2000x500-1","2500x500-3"] : ["1920x1080-3"];
-    return <section className="mx-auto max-w-3xl space-y-5 p-6">
-      <h1 className="text-2xl font-semibold">Jackpot Studio · {aru ? "Arusha" : "Mwanza"}</h1>
-      <p className="text-sm text-muted-foreground">Connect to Tailscale to open a TV screen. Editing in the standalone Studio requires a separate sign-in.</p>
-      {aru && <a href={origin + "/"} target="_blank" rel="noopener noreferrer" className="inline-block rounded-md bg-primary px-4 py-2 text-primary-foreground">Open editor</a>}
-      <h2 className="font-semibold">TV screens</h2>
-      <ul className="divide-y rounded-md border">{screens.map(key => {
-        const [size, count] = key.split("-");
-        return <li key={key}><a className="flex flex-wrap items-center justify-between gap-2 p-4 hover:bg-muted" target="_blank" rel="noopener noreferrer"
-          href={origin + "/player/tv-" + (aru ? "arusha-" : "mwanza-") + key}>
-          <span className="font-mono">{size.replace("x"," × ")}</span>
-          <span>{count} {count === "1" ? "jackpot" : "jackpots"} ↗</span>
-        </a></li>;
-      })}</ul>
-    </section>;
   }
-  if (preview && !/^[a-zA-Z0-9_-]{1,80}$/.test(preview)) return <p role="alert">РќРµРёР·РІРµСЃС‚РЅС‹Р№ СЌРєСЂР°РЅ</p>;
-  return <iframe key={prefix + user?.id} ref={attach} title="Jackpot Studio"
-    src={prefix + (preview ? "/preview/" + preview : "/")}
-    allow="fullscreen; autoplay; clipboard-write" referrerPolicy="no-referrer"
-    style={{ display:"block", width:"100%", height:"calc(100dvh - 5rem)", minHeight:620, border:0 }} />;
+  function connect(frame: HTMLIFrameElement) {
+    if (local || !frame.contentWindow) return;
+    port.current?.close();
+    const {port1, port2} = new MessageChannel();
+    port.current = port1;
+    port1.onmessage = async ({data}) => {
+      if (!frame.isConnected || port.current !== port1) return;
+      if (data.ready) { setStatus("ready"); return; }
+      if (data.error) { setStatus("denied"); return; }
+      const {id,action} = data;
+      if (typeof id !== "string" || !["read","project","media","publish","restore","validate"].includes(action)) return;
+      try {
+        // Only the existing CMS auth server gets the CMS token. The private
+        // frame receives a bounded Studio grant, never the original session.
+        const response = await fetch(import.meta.env.VITE_SUPABASE_URL + "/rest/v1/rpc/jp_studio_ticket", {
+          method:"POST", cache:"no-store", credentials:"omit", redirect:"error", signal:AbortSignal.timeout(9500),
+          headers:{Authorization:"Bearer " + current.current, apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, "Content-Type":"application/json"},
+          body:JSON.stringify({site:casino,action})
+        });
+        if (!frame.isConnected || port.current !== port1) return;
+        if (!response.ok) {
+          setStatus([401,403].includes(response.status) ? "denied" : "offline");
+          return;
+        }
+        const {ticket} = await response.json();
+        if (frame.isConnected && port.current === port1) port1.postMessage({id,ticket,apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY});
+      } catch { if (frame.isConnected && port.current === port1) setStatus("offline"); }
+    };
+    frame.contentWindow.postMessage("studio:connect",origin,[port2]);
+  }
+  if (status==="offline" || status==="denied") return <div role="alert" className="m-6 space-y-4">
+    <p>{status==="denied" ? "Access denied. Check your CMS session, casino and permissions." : "Studio unavailable. Check your Tailscale connection and retry."}</p>
+    <button className="rounded-md border px-4 py-2" onClick={()=>setStatus(local ? "ready" : "loading")}>Retry</button>
+  </div>;
+  return <section aria-label="Jackpot Studio" className="min-w-0">
+    {status==="loading" && <p role="status" className="p-3">Connecting to Jackpot Studio…</p>}
+    <iframe title="Jackpot Studio" ref={attach} onLoad={e=>connect(e.currentTarget)}
+      src={local ? prefix + (preview && /^[a-zA-Z0-9_-]{1,80}$/.test(preview) ? "/preview/"+preview : "/") : origin + "/cms-frame"} referrerPolicy="no-referrer"
+      allow="fullscreen; autoplay; clipboard-write" sandbox="allow-same-origin allow-scripts allow-downloads allow-modals"
+      style={{display:"block",width:"100%",height:"calc(100dvh - 5rem)",minHeight:620,border:0}} />
+  </section>;
+}
+
+export default function JackpotStudio() {
+  const {roles,casinoId,primaryCasinoId,session,user} = useAuth();
+  const {activeCasino} = useCasino();
+  const permissions = useMyModulePermissions();
+
+  const allowed = !!user && !!casinoId && !!session?.access_token && casinoId === primaryCasinoId &&
+    activeCasino?.id === casinoId && (roles.includes("super_admin") ||
+    (roles.includes("finance_manager") && !permissions.isError && permissions.data?.has("finance_review") === true));
+  if (!allowed) return <p role="alert">Jackpot Studio is available to authorized staff in their own casino.</p>;
+  const aru=activeCasino.code==="ARU" || activeCasino.slug?.toLowerCase()==="arusha";
+  const mwz=activeCasino.code==="MWZ" || activeCasino.slug?.toLowerCase()==="mwanza";
+  const origin=aru ? (import.meta.env.VITE_JP_STUDIO_ARUSHA || "https://aru-cms.tailc36ad9.ts.net") :
+    mwz ? import.meta.env.VITE_JP_STUDIO_MWANZA : undefined;
+  if (!isLocalMode() && !origin) return <section className="p-6">
+    <p role="status">Editor unavailable for this casino.</p>
+    {mwz && <a href="https://aru-cms.tailc36ad9.ts.net/player/tv-mwanza-1920x1080-3" rel="noopener noreferrer" target="_blank">TV · Mwanza · 1920 × 1080</a>}
+  </section>;
+  return <StudioFrame key={casinoId+user.id} casino={casinoId} token={session.access_token} origin={origin || ""} />;
 }
