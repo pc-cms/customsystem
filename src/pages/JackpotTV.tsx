@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { studioRpc } from "@/features/jackpot-studio/api";
+import { broadcastScreen, displayFeed } from "@/features/jackpot-studio/broadcast";
+import { useBroadcasts } from "@/features/jackpot-studio/use-broadcasts";
 import { Canvas } from "@/features/jackpot-studio/Canvas";
 import { urlFor } from "@/features/jackpot-studio/renderer/media-url.mjs";
 import { emptyFeed, type Feed, type Release } from "@/features/jackpot-studio/types";
@@ -10,6 +12,7 @@ export default function JackpotTV() {
   const [release, setRelease] = useState<Release | null>(null);
   const [feed, setFeed] = useState<Feed>(emptyFeed);
   const [online, setOnline] = useState(false);
+  const broadcasts = useBroadcasts(release?.screen);
   const [message, setMessage] = useState("Loading screen…");
   const [audioAllowed, setAudioAllowed] = useState(false);
 
@@ -69,7 +72,7 @@ export default function JackpotTV() {
 
   return <main className="fixed inset-0 bg-black text-white">
     {release
-      ? <Canvas key={player} screen={release.screen} feed={feed} online={online} playing clean />
+      ? <Canvas key={player} screen={broadcastScreen(release.screen, broadcasts)} feed={displayFeed(feed, broadcasts)} online={online} playing clean />
       : <p role="status" className="grid size-full place-items-center text-white/60">{message}</p>}
   </main>;
 }

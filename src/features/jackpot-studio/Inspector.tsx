@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageSection } from "@/components/layout/PageShell";
+import { validBroadcast } from "./broadcast";
 import { arrange, badgeError, fonts, palette } from "./renderer/design.mjs";
 import { newAd } from "./renderer/model.mjs";
 import { adFromPreset, adPresets, framePresets, motionFromPreset, motionPresets } from "./renderer/presets.mjs";
@@ -93,8 +94,9 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
   }
 
   const binding = layer.binding;
+  const broadcast = !binding && validBroadcast(layer.broadcast) ? layer.broadcast : null;
   const sourceKey = (id: string, namespace: string) => JSON.stringify([id, namespace]);
-  const target = binding ? sourceKey(binding.sourceId, binding.namespace) : "";
+  const target = broadcast ? "shared-tv" : binding ? sourceKey(binding.sourceId, binding.namespace) : "";
   const source = feed.sources.find(value => sourceKey(value.id, value.namespace) === target);
   const move = (patch: Partial<Layer["motion"]>) => changeLayer({ motion: { ...layer.motion, ...patch } });
   const badge = (patch: Partial<Layer["badges"]>) => changeLayer({ badges: { ...layer.badges, ...patch } });
@@ -104,18 +106,20 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
       {layer.type === "odometer" && <>
         <Choice label="Data source" value={target} options={[
           ["", "Choose source"],
-          ...(target && !source ? [[target, binding!.sourceId + " · unavailable"] as [string, string]] : []),
+          ...(broadcast ? [["shared-tv", broadcast.label + " · published TV"] as [string, string]] : []),
+          ...(target && !source && !broadcast ? [[target, binding!.sourceId + " · unavailable"] as [string, string]] : []),
           ...feed.sources.map(item => [sourceKey(item.id, item.namespace), item.name + " · " + item.namespace] as [string, string]),
         ]} change={value => {
+          if (value === "shared-tv") return;
           const choice = feed.sources.find(item => sourceKey(item.id, item.namespace) === value);
-          changeLayer({ binding: choice ? { sourceId: choice.id, namespace: choice.namespace, jackpotId: "" } : null });
+          changeLayer({ broadcast: null, binding: choice ? { sourceId: choice.id, namespace: choice.namespace, jackpotId: "" } : null });
         }} />
-        <Choice label="Jackpot" value={binding?.jackpotId || ""} options={[
+        {broadcast ? <p className="text-xs text-muted-foreground">Shared TV jackpot {broadcast.binding.jackpotId}. Available for display. The source casino controls its publication.</p> : <Choice label="Jackpot" value={binding?.jackpotId || ""} options={[
           ["", "Choose jackpot"],
           ...(binding?.jackpotId && !source?.records.some(record => record.jackpotId === binding.jackpotId)
             ? [[binding.jackpotId, binding.jackpotId + " · unavailable"] as [string, string]] : []),
           ...(source?.records.map(record => [record.jackpotId, record.name + " · " + record.jackpotId] as [string, string]) ?? []),
-        ]} change={jackpotId => { if (binding) changeLayer({ binding: { ...binding, jackpotId } }); }} />
+        ]} change={jackpotId => { if (binding) changeLayer({ binding: { ...binding, jackpotId } }); }} /> }
         <Text label="Display title" value={layer.title} change={title => changeLayer({ title })} />
         <Toggle label="Protect against zero" value={layer.guardZero} change={guardZero => changeLayer({ guardZero })} />
         <Choice label="When data is unavailable" value={layer.fallback} options={[
