@@ -157,6 +157,7 @@ const LotterySalesReport = lazy(() => import("@/pages/reports/LotterySalesReport
 const BlanksPage = lazy(() => import("@/pages/reports/BlanksPage"));
 const GraphicsPage = lazy(() => import("@/pages/reports/GraphicsPage"));
 const JackpotStudio = lazy(() => import("@/pages/JackpotStudio"));
+const JackpotTV = lazy(() => import("@/pages/JackpotTV"));
 const AceAnalytics = lazy(() => import("@/pages/analytics/AceAnalytics"));
 const AceControl = lazy(() => import("@/pages/analytics/AceControl"));
 
@@ -688,6 +689,7 @@ const AppRoutes = () => {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/lucky" element={<LuckyPage />} />
+        <Route path="/jackpot-tv/:player/:slug" element={<ErrorBoundary><JackpotTV /></ErrorBoundary>} />
         <Route path="/pos/login" element={<PosLogin />} />
         <Route element={<ClubLayout />}>
           <Route path="/club" element={<Navigate to="/club/login" replace />} />

@@ -1,0 +1,51 @@
+.jp-canvas .stage { position:absolute;left:50%;top:50%;overflow:hidden;transform-origin:center;background:#0a1420;color:white;isolation:isolate;touch-action:none }
+.jp-canvas .stage-background, .jp-canvas .stage-layers, .jp-canvas .stage-ad { position:absolute;inset:0 }
+.jp-canvas .stage-background { z-index:0 }
+.jp-canvas .stage-background>* { width:100%;height:100%;border:0;pointer-events:none }
+.jp-canvas .stage-layers { z-index:2 }
+.jp-canvas .stage-object { position:absolute;touch-action:none;user-select:none;outline:none }
+.jp-canvas .stage-object.selected:after { content:'';position:absolute;inset:-6px;border:2px solid #8ce8cb;pointer-events:none }
+.jp-canvas .stage-object.selected .resize-handle { display:block }
+.jp-canvas .stage-object.locked { cursor:default }
+.jp-canvas .object-motion, .jp-canvas .object-content { width:100%;height:100%;position:relative }
+.jp-canvas .object-content { display:flex;flex-direction:column;justify-content:center;padding:26px 32px;overflow:hidden;line-height:1.15 }
+.jp-canvas .object-content>img, .jp-canvas .object-content>video, .jp-canvas .object-content>iframe { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0;pointer-events:none }
+.jp-canvas .resize-handle { display:none;position:absolute;right:-12px;bottom:-12px;width:18px;height:18px;background:#8ce8cb;border:2px solid #0a1420;cursor:nwse-resize;z-index:20 }
+.jp-canvas .odometer-title { font-size:25px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.jp-canvas .odometer-number { font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;letter-spacing:-2px;font-weight:600;display:flex;align-items:center;min-height:1.15em }
+.jp-canvas .odometer-currency { position:absolute;right:28px;top:28px;font-size:20px;color:#c1cbd7 }
+.jp-canvas .odometer-status { font:14px "Segoe UI",sans-serif;letter-spacing:.5px;margin-top:20px;color:#91adab }
+.jp-canvas .odometer-status[data-state=warning] { color:#f4c17c }
+.jp-canvas .odometer-status[data-state=demo] { color:#b9b0ff }
+.jp-canvas .digit-reel { display:inline-block;height:1.15em;overflow:hidden }
+.jp-canvas .digit-strip { display:flex;flex-direction:column;height:2.3em }
+.jp-canvas .digit-strip>span { display:block;height:1.15em;line-height:1.15em }
+.jp-canvas .ticker-content { white-space:nowrap;width:max-content;animation:jackpot-ticker 18s linear infinite }
+.jp-canvas .stage-ad { background:#080d14;z-index:1 }
+.jp-canvas .stage-ad>* { width:100%;height:100%;object-fit:contain }
+.jp-canvas .stage-winner { position:absolute;z-index:8;inset:8%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#102126f5;border:4px solid #8ce8cb;box-shadow:0 0 100px #000a;border-radius:30px;font-size:36px;gap:24px;text-align:center }
+.jp-canvas .stage-winner strong { font-size:64px }
+.jp-canvas .win-label { font-size:30px;letter-spacing:10px;color:#8ce8cb }
+.jp-canvas .win-amount { font-size:110px;font-weight:650 }
+.jp-canvas .stage [hidden] { display:none!important }
+@keyframes jackpot-ticker { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+.jp-canvas .odometer-frame { position:absolute;inset:0;width:100%;height:100%;pointer-events:none }
+.jp-canvas .is-odometer { padding:calc(9 * var(--u)) calc(27 * var(--u)) }
+.jp-canvas .is-odometer .odometer-title { font-size:calc(25 * var(--u));letter-spacing:.06em;margin:0 15% calc(9 * var(--u)) 0 }
+.jp-canvas .is-odometer .odometer-number { letter-spacing:-.018em }
+.jp-canvas .is-odometer .odometer-status { margin-top:calc(9 * var(--u));font-size:calc(15 * var(--u));letter-spacing:.015em }
+.jp-canvas .is-odometer .odometer-currency { font-size:calc(19 * var(--u));top:calc(25 * var(--u));right:calc(26 * var(--u)) }
+.jp-canvas .odometer-chips { display:flex;gap:.6em;align-items:center;font:700 17px/1.2 system-ui,sans-serif;white-space:nowrap;letter-spacing:.015em }
+.jp-canvas .odometer-chips:not(:empty) { margin-top:.55em }
+.jp-canvas .odometer-chips span { padding:.23em .62em;border:1px solid currentColor;border-radius:2em }
+.jp-canvas .odometer-chips .temperature { color:#091324;background:var(--heat);border-color:var(--heat);letter-spacing:.065em }
+.jp-canvas .object-motion[data-heat]:not([data-heat=""]):is([data-effect=outline],[data-effect=glow])::after { content:"";position:absolute;inset:0;pointer-events:none;border:4px solid var(--heat);border-radius:var(--corner,16px);z-index:4 }
+.jp-canvas .object-motion[data-heat]:not([data-heat=""])[data-effect=glow]::after { box-shadow:0 0 30px var(--heat),inset 0 0 22px var(--heat) }
+
+.jp-canvas { --accent: hsl(var(--primary)); }
+.jp-canvas[data-clean] .odometer-status[data-state=live] { display:none; }
+.jp-canvas[data-grid] .stage:after { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; background-size:80px 80px; background-image:linear-gradient(to right,#88abc01c 1px,transparent 1px),linear-gradient(to bottom,#88abc01c 1px,transparent 1px); }
+
+.jp-canvas [data-heat=COLD] { --heat:#79d4ff; }
+.jp-canvas [data-heat=WARM] { --heat:#ffcf60; }
+.jp-canvas [data-heat=HOT] { --heat:#ff846e; }
