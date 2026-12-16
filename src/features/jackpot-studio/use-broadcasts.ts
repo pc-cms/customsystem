@@ -4,7 +4,8 @@ import { projectBroadcast, subscriptions, type BroadcastData } from "./broadcast
 import type { PublishedBroadcast, Screen } from "./types";
 
 export function useBroadcasts(screen: Screen | null | undefined) {
-  const key = JSON.stringify(subscriptions(screen));
+  const subscriptionsForScreen = subscriptions(screen);
+  const key = JSON.stringify(subscriptionsForScreen);
   const [current, setCurrent] = useState<{ key: string; grants: BroadcastData[] }>({ key: "", grants: [] });
 
   useEffect(() => {
@@ -29,5 +30,8 @@ export function useBroadcasts(screen: Screen | null | undefined) {
     return () => { active = false; clearTimeout(timer); };
   }, [key]);
 
-  return current.key === key ? current.grants : [];
+  return {
+    grants: current.key === key ? current.grants : [],
+    pending: subscriptionsForScreen.length > 0 && current.key !== key,
+  };
 }

@@ -50,7 +50,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = Boolean(screen && JSON.stringify(saved?.draft) !== JSON.stringify(screen));
   const layer = screen?.layers.find(item => item.id === selected);
-  const tvGrants = useBroadcasts(screen);
+  const { grants: tvGrants } = useBroadcasts(screen);
   const shownScreen = screen ? broadcastScreen(screen, tvGrants) : null;
   const shownFeed = displayFeed(feed, tvGrants);
 
