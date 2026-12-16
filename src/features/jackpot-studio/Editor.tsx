@@ -32,6 +32,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [versions, setVersions] = useState<Release[]>([]);
   const [feed, setFeed] = useState(emptyFeed);
@@ -49,6 +50,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const layer = screen?.layers.find(item => item.id === selected);
 
   function loadScreen(row: Draft | null, draft: Screen | null = row?.draft ?? null) {
+    setActionError("");
     setSaved(row);
     setScreen(draft);
     setSelected(null);
@@ -161,8 +163,9 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
+    setActionError("");
     try { await action(); }
-    catch (reason) { toast.error(errorMessage(reason)); }
+    catch (reason) { const message = errorMessage(reason); setActionError(message); toast.error(message); }
     finally { setBusy(false); }
   }
 
@@ -220,6 +223,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         <Button size="sm" disabled={busy || !writable} onClick={() => setPanel("publish")}>Publish</Button>
       </>}
     </PageHeader>
+    {actionError && !panel && <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>}
 
     <div className="grid gap-4 xl:grid-cols-[13rem_minmax(0,1fr)_19rem]">
       <div className="space-y-4">
@@ -317,6 +321,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
             versions: "Published versions", monitor: "Jackpot monitoring", archive: "Archive draft" }[panel ?? "preview"]}</DialogTitle>
           <DialogDescription>{panel === "monitor" ? casino : screen?.name}</DialogDescription>
         </DialogHeader>
+        {actionError && <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>}
         {panel === "preview" && screen && <div className="h-[68vh]"><Canvas screen={screen} feed={feed} online={online} playing clean /></div>}
         {panel === "advertising" && screen && <fieldset disabled={!writable || busy}><Advertising screen={screen} change={edit} upload={upload} /></fieldset>}
         {panel === "monitor" && <div className="space-y-2">
