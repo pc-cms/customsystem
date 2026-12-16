@@ -1,0 +1,57 @@
+SET test.uid = '00000000-0000-0000-0000-0000000000aa';
+SET test.allowed_casino = '00000000-0000-0000-0000-000000000001';
+
+INSERT INTO public.chip_snapshots VALUES
+  ('00000000-0000-0000-0000-000000000001', '2026-12-01', 'table', '2026-12-01 18:05:00+00'),
+  ('00000000-0000-0000-0000-000000000001', '2026-12-01', 'table', '2026-12-01 19:55:00+00'),
+  ('00000000-0000-0000-0000-000000000001', '2026-12-01', 'table', '2026-12-02 02:10:00+00');
+INSERT INTO public.table_tracker VALUES
+  ('00000000-0000-0000-0000-000000000001', '2026-12-01', '22:00', '2026-12-01 19:15:00+00');
+
+-- 21:05 EAT: P2, P3, P4 and archived-only P5 are active. P1 exits exactly at the cutoff.
+INSERT INTO public.casino_visits VALUES
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', '2026-12-01', '2026-12-01 17:00:00+00', '2026-12-01 18:05:00+00'),
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000102', '2026-12-01', '2026-12-01 17:30:00+00', '2026-12-01 19:00:00+00'),
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000103', '2026-12-01', '2026-12-01 18:00:00+00', NULL),
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000104', '2026-12-01', '2026-12-01 17:00:00+00', NULL),
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000106', '2026-12-01', '2026-12-01 18:10:00+00', NULL),
+  ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000107', '2026-12-01', '2026-12-01 17:00:00+00', NULL);
+INSERT INTO public.casino_visits_archive VALUES
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000104', '2026-12-01', '2026-12-01 17:00:00+00', NULL),
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000105', '2026-12-01', '2026-12-01 16:00:00+00', '2026-12-01 20:00:00+00');
+
+INSERT INTO public.cage_transfers VALUES
+  ('00000000-0000-0000-0000-000000000001', 'fill', 1000, '2026-12-01 17:00:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'fill', 2000, '2026-12-01 18:05:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'fill', 4000, '2026-12-01 18:06:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'fill', 8000, '2026-12-01 03:30:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'fill', 16000, '2026-12-02 03:30:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'credit', 500, '2026-12-01 17:00:00+00'),
+  ('00000000-0000-0000-0000-000000000001', 'credit', 1000, '2026-12-01 18:06:00+00'),
+  ('00000000-0000-0000-0000-000000000002', 'fill', 99999, '2026-12-01 17:00:00+00');
+
+SELECT t.ok((SELECT head_count = 4 AND fill = 3000 AND credit = 500 AND has_check FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01') WHERE time_slot = '21:00'), '21:00 snapshot cutoff, exact checkout, distinct players and inclusive transfers');
+SELECT t.ok((SELECT head_count = 4 AND fill = 7000 AND credit = 1500 AND has_check FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01') WHERE time_slot = '22:00'), '22:00 manual tracker fallback and later transfers');
+SELECT t.ok((SELECT head_count = 4 AND fill = 7000 AND credit = 1500 AND has_check FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01') WHERE time_slot = '23:00'), '23:00 early check rounds to the next hour');
+SELECT t.ok((SELECT head_count = 3 AND fill = 7000 AND credit = 1500 AND has_check FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01') WHERE time_slot = '06:00'), 'Final uses the closing check, excludes players who already left and excludes later cash records');
+SELECT t.ok((SELECT head_count IS NULL AND fill IS NULL AND credit IS NULL AND cutoff_at IS NULL AND NOT has_check FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01') WHERE time_slot = '19:00'), 'A past slot without a check stays empty');
+SELECT t.ok((SELECT count(*) = 13 FROM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01')), 'All hourly slots from live start through Final are returned');
+
+DO $$ BEGIN
+  BEGIN
+    PERFORM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000002', '2026-12-01');
+    RAISE EXCEPTION 'FAILED: foreign casino access was allowed';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'FAILED:%' THEN RAISE; END IF;
+  END;
+END $$;
+
+SET test.uid = '';
+DO $$ BEGIN
+  BEGIN
+    PERFORM public.table_check_hourly_metrics('00000000-0000-0000-0000-000000000001', '2026-12-01');
+    RAISE EXCEPTION 'FAILED: anonymous access was allowed';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM LIKE 'FAILED:%' THEN RAISE; END IF;
+  END;
+END $$;

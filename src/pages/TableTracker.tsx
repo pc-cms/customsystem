@@ -25,6 +25,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Target, Lock, Hash, Coins } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { ChipCountPanel } from "@/components/tables/ChipCountPanel";
+import { TableCheckSummaryRows } from "@/components/tables/TableCheckSummaryRows";
+import { useTableCheckHourlyMetrics } from "@/hooks/use-table-check-hourly-metrics";
 import { trackerSlots } from "@/lib/live-hours";
 import { useLiveStart } from "@/hooks/use-live-start";
 import LiveStartControl from "@/components/pit/LiveStartControl";
@@ -52,6 +54,7 @@ const TableTracker = ({ embedded = false }: TableTrackerProps) => {
   const { isManager, casinoId } = useAuth();
   const { data: tables = [] } = useGamingTables();
   const { data: trackerData = [] } = useTableTracker(date);
+  const { data: hourlyMetrics = [] } = useTableCheckHourlyMetrics(date);
   const { startHour: liveStartHour } = useLiveStart(date);
   const SLOTS = useMemo(() => trackerSlots(liveStartHour), [liveStartHour]);
   
@@ -344,6 +347,13 @@ const TableTracker = ({ embedded = false }: TableTrackerProps) => {
                     );
                   })}
                 </tr>
+
+                <TableCheckSummaryRows
+                  slots={SLOTS}
+                  currentSlot={currentSlot}
+                  isToday={isToday}
+                  metrics={hourlyMetrics}
+                />
 
                 <tr className="border-t-2 border-primary/30 bg-muted/30">
                   <td className="px-3 py-2 text-xs font-bold text-card-foreground uppercase sticky left-0 bg-card z-10">

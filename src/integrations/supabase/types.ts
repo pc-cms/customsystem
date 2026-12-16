@@ -16930,6 +16930,17 @@ export type Database = {
         Args: { p_casino_id: string; p_confirm_slug: string }
         Returns: Json
       }
+      table_check_hourly_metrics: {
+        Args: { _business_date: string; _casino_id: string }
+        Returns: {
+          credit: number
+          cutoff_at: string
+          fill: number
+          has_check: boolean
+          head_count: number
+          time_slot: string
+        }[]
+      }
       undo_player_merge: { Args: { _merge_id: string }; Returns: undefined }
       update_user_roles: {
         Args: {

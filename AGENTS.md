@@ -3,6 +3,7 @@
 - Shift codes are per casino + department + unit (shift_codes.unit = sub-department key: dealers/pit_bosses, cashier/bartender/cleaner/hostess/reception, security, hr/it); unit rows win over legacy unit=NULL rows — each sub-department configures its own hours independently.
 - Use the shared shift color resolver for rota cells, legends and code totals; it preserves familiar colors and gives custom codes stable themed accents.
 - Table/float admin lives at /settings/tables-float (module tables_float); table float changes and chip moves (RPC move_table_chips) are DB-guarded to closed tables because baseline drives table results.
+- Table Check hourly Head Count/Fill/Credit use the read-only RPC table_check_hourly_metrics at each check cutoff; keep them presentation-only so table results, totals and financial history never change.
 - Break List game assignments use TABLE_ROLES with existing dealer/inspector enum values for card games; avoid new role enums so assignments remain compatible with database validation.
 - Numbered Club Poker tables use stored CP/Pi plus table_id, displayed as CPn/CPni through currency helpers; keep legacy Club roles unchanged to preserve historical assignments.
 - Filter expense print sources at callers using expense-print-source, never inside ExpensesDayReport, so Office printing and existing approval/snapshot contracts remain independent.

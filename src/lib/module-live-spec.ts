@@ -79,7 +79,10 @@ export const MODULE_LIVE_SPEC: Partial<Record<ModuleKey, LiveTableSpec[]>> = {
     { table: "table_day_drop_cache", queryKeyPrefixes: ["tables-drop-cache-today", "tables-drop-split"] },
   ],
   table_tracker: [
-    { table: "table_tracker", queryKeyPrefixes: ["table-tracker"] },
+    { table: "table_tracker", queryKeyPrefixes: ["table-tracker", "table-check-hourly-metrics"] },
+    { table: "chip_snapshots", queryKeyPrefixes: ["table-check-hourly-metrics"] },
+    { table: "casino_visits", queryKeyPrefixes: ["table-check-hourly-metrics"] },
+    { table: "cage_transfers", queryKeyPrefixes: ["table-check-hourly-metrics"] },
   ],
   table_results: [
     { table: "table_daily_results", queryKeyPrefixes: ["table-daily-results", "shift-tables-result"] },
