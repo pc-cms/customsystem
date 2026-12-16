@@ -72,9 +72,19 @@ const rows = cases.map(([w,h,n]) => {
   return { draft, slug: "screen-" + w + "-" + h + "-" + n, player_key: crypto.randomUUID(), revision: 1, published_revision: 1,
     updated_at: new Date().toISOString() };
 });
-const published = new Map(rows.map(row => [row.player_key, row.draft]));
-const typedFeed = () => ({ now: Date.now(), wins: [], sources: [{...src, records:[{
-  key: JSON.stringify([src.id, src.namespace, "1066"]), amount: long, name: "Premier", jackpotId: "1066",
+const foreignBinding = { sourceId:"studio-mwanza-ace", namespace:"ace.raw.v1", jackpotId:"12" };
+const contribution = make(1920,1080,1);
+contribution.layers[0].binding = foreignBinding;
+const mwz = {draft:contribution, slug:"shared-tv-jackpot-12", player_key:crypto.randomUUID(), revision:1, published_revision:1};
+const mixed = make(1920,1080,2);
+mixed.name = "Mixed broadcast test";
+mixed.layers[1].binding = null;
+mixed.layers[1].broadcast = { player:mwz.player_key, slug:mwz.slug, label:"Mwanza shared jackpot", binding:foreignBinding };
+const main = {draft:mixed, slug:"mixed-screen", player_key:crypto.randomUUID(), revision:1, published_revision:1};
+rows.push(main);
+const published = new Map([...rows,mwz].map(row => [row.player_key, row.draft]));
+const typedFeed = (binding={sourceId:src.id,namespace:src.namespace,jackpotId:"1066"}) => ({ now: Date.now(), wins: [], sources: [{...src, id:binding.sourceId, namespace:binding.namespace, records:[{
+  key: JSON.stringify([binding.sourceId, binding.namespace, binding.jackpotId]), amount: long, name: "Premier", jackpotId: binding.jackpotId,
   currency: "TZS", updatedAt: Date.now(), problem: null, lastGood: long, lastNonZero: long,
 }]}] });
 const server = createServer(async (request, response) => {
@@ -103,8 +113,8 @@ const server = createServer(async (request, response) => {
       row.published_revision=args.expected;published.set(row.player_key,row.draft);value=row;break;
     }
     case "jp_native_player": {
-      const row=rows.find(row=>row.player_key===args.player&&row.slug===args.slug);
-      value=row?{release:{revision:row.published_revision,screen:published.get(row.player_key)},feed:typedFeed()}:null;break;
+      const row=[...rows,mwz].find(row=>row.player_key===args.player&&row.slug===args.slug);
+      value=row?{release:{revision:row.published_revision,screen:published.get(row.player_key)},feed:typedFeed(row===mwz?foreignBinding:undefined)}:null;break;
     }
     default: value=[];
   }
@@ -158,6 +168,12 @@ try {
     assert.equal(await page.locator(".odometer-status:visible").count(),0);
     console.log("PASS clean TV and long amount",width,height,count);
   }
+  await page.setViewportSize({width:1600,height:900});
+  await page.goto(origin + "/jackpot-tv/" + main.player_key + "/" + main.slug);
+  await page.locator('.odometer-number[aria-label$=",99"]').nth(1).waitFor();
+  assert.equal(await page.locator('.odometer-number[aria-label$=",99"]').count(),2);
+  assert.equal(await page.locator("iframe").count(),0);
+  console.log("PASS mixed TV renders only its local jackpot and the single shared Mwanza projection");
   assert.deepEqual(errors,[]);
   console.log("PASS CMS page, draft, preview, publish, monitor, clean TV");
 } finally {

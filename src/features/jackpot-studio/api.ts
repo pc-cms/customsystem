@@ -13,12 +13,15 @@ type StudioRpc = {
 };
 
 // Migration-owned function signatures until CMS regenerates its full Database type.
+type RpcReply = { data: unknown; error: { message: string } | null };
+type RpcRequest = PromiseLike<RpcReply> & { abortSignal: (signal: AbortSignal) => PromiseLike<RpcReply> };
 const call = supabase.rpc.bind(supabase) as unknown as (
   name: keyof StudioRpc, args: object,
-) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+) => RpcRequest;
 
-export async function studioRpc<K extends keyof StudioRpc>(name: K, args: StudioRpc[K]["args"]) {
-  const { data, error } = await call(name, args);
+export async function studioRpc<K extends keyof StudioRpc>(name: K, args: StudioRpc[K]["args"], signal?: AbortSignal) {
+  const request = call(name, args);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error(error.message);
   return data as StudioRpc[K]["result"];
 }

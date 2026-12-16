@@ -1,4 +1,5 @@
 export type Binding = { sourceId: string; namespace: string; jackpotId: string };
+export type PublishedBroadcast = { player: string; slug: string; label: string; binding: Binding };
 export type Point = { t: number; x: number; y: number; scale: number; rotation: number; opacity: number };
 export type Schedule = {
   mode: "interval" | "slots"; every: number; slots: string[]; days: number[];
@@ -13,7 +14,7 @@ export type Ad = {
 export type Layer = {
   id: string; type: "odometer" | "text" | "ticker" | "clock" | "media"; name: string;
   title: string; text: string; x: number; y: number; width: number; height: number;
-  opacity: number; rotation: number; hidden: boolean; locked: boolean; binding: Binding | null;
+  opacity: number; rotation: number; hidden: boolean; locked: boolean; binding: Binding | null; broadcast?: PublishedBroadcast | null;
   color: string; accent: string; fill: string; border: number; radius: number; fontSize: number;
   font: string; titleFont: string; numberAnimation: string; animationMs: number;
   fallback: string; replacement: string; guardZero: boolean;

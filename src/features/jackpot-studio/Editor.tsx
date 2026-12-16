@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { playerPath, studioRpc, uploadMedia } from "./api";
 import { Canvas } from "./Canvas";
+import { broadcastIdentity, broadcastScreen, displayFeed, validBroadcast } from "./broadcast";
+import { useBroadcasts } from "./use-broadcasts";
 import { Advertising, Inspector } from "./Inspector";
 import { newLayer, newScreen } from "./renderer/model.mjs";
 import { screenDataHealth } from "./renderer/stage.mjs";
@@ -48,6 +50,9 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = Boolean(screen && JSON.stringify(saved?.draft) !== JSON.stringify(screen));
   const layer = screen?.layers.find(item => item.id === selected);
+  const tvGrants = useBroadcasts(screen);
+  const shownScreen = screen ? broadcastScreen(screen, tvGrants) : null;
+  const shownFeed = displayFeed(feed, tvGrants);
 
   function loadScreen(row: Draft | null, draft: Screen | null = row?.draft ?? null) {
     setActionError("");
@@ -291,7 +296,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
             })}>Versions</Button>}
           </div>
           <div className="h-[clamp(17rem,55vh,48rem)] overflow-hidden rounded-md border">
-            <Canvas screen={screen} feed={feed} online={online} selected={selected} onSelect={setSelected}
+            <Canvas screen={shownScreen!} feed={shownFeed} online={online} selected={selected} onSelect={setSelected}
               onDrag={writable ? drag : undefined} playing={playing} time={time} grid={grid} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -303,7 +308,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
               className="w-16" value={screen.duration} min={1} max={3600} disabled={!writable || busy}
               onChange={e => { const n = e.target.valueAsNumber; if (n >= 1 && n <= 3600) edit({ duration: n }); }} /></label>
           </div>
-          {screenDataHealth(screen, feed).bad && <Alert><AlertDescription>Check disconnected or unassigned jackpot sources.</AlertDescription></Alert>}
+          {screenDataHealth(shownScreen, shownFeed).bad && <Alert><AlertDescription>Check disconnected or unassigned jackpot sources.</AlertDescription></Alert>}
         </> : <div className="grid min-h-72 place-items-center text-sm text-muted-foreground">Select a saved screen or add one.</div>}
       </PageSection>
 
@@ -322,13 +327,23 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
           <DialogDescription>{panel === "monitor" ? casino : screen?.name}</DialogDescription>
         </DialogHeader>
         {actionError && <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>}
-        {panel === "preview" && screen && <div className="h-[68vh]"><Canvas screen={screen} feed={feed} online={online} playing clean /></div>}
+        {panel === "preview" && screen && <div className="h-[68vh]"><Canvas screen={shownScreen!} feed={shownFeed} online={online} playing clean /></div>}
         {panel === "advertising" && screen && <fieldset disabled={!writable || busy}><Advertising screen={screen} change={edit} upload={upload} /></fieldset>}
         {panel === "monitor" && <div className="space-y-2">
           {!feed.sources.length && <p role="status">No live jackpot source has been connected for this casino.</p>}
-          {feed.sources.map(source => <div className="flex flex-wrap justify-between gap-2 rounded-md border p-3 text-sm" key={source.id + source.namespace}>
-            <strong>{source.name}</strong><span>{online ? source.status : "offline"} · {source.records.length} records</span>
-          </div>)}
+          {shownFeed.sources.map(source => {
+            const records = source.records.filter(record => record.updatedAt > 0);
+            const connected = online && source.status === "connected";
+            const fresh = connected ? records.filter(record => !record.problem &&
+              shownFeed.now - record.updatedAt <= source.staleMs).length : 0;
+            const latest = records.reduce((time, record) => Math.max(time, record.updatedAt), 0);
+            const age = latest ? Math.max(0, Math.round((shownFeed.now - latest) / 1000)) : null;
+            return <div className="flex flex-wrap justify-between gap-2 rounded-md border p-3 text-sm" key={source.id + source.namespace}>
+              <strong>{source.name}</strong>
+              <span>{connected ? "Feed connected" : "Feed offline"} · {fresh}/{source.records.length} fresh
+                {age !== null && " · latest source update " + age + " s ago"}</span>
+            </div>;
+          })}
           <h3 className="text-sm font-semibold">Published screens</h3>
           {monitorRows.filter(r => r.published_revision).map(row => <div key={row.draft.id} className="flex justify-between gap-2 rounded-md border p-3 text-sm">
             <a href={playerPath(row)} target="_blank" rel="noreferrer">{row.draft.name}</a><span>Version {row.published_revision} · {row.last_player_seen ? "Last seen " + new Date(row.last_player_seen).toLocaleTimeString() : "No TV heartbeat"}</span>
@@ -348,11 +363,13 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
           <Button disabled={busy || !writable} onClick={() => run(async () => {
             const unavailable = screen?.layers.find(item => {
               if (item.type !== "odometer" || item.hidden) return false;
+              if (validBroadcast(item.broadcast) && !item.binding)
+                return !tvGrants.some(grant => broadcastIdentity(grant.ref) === broadcastIdentity(item.broadcast!));
               const binding = item.binding;
               return !binding || !feed.sources.some(source => source.id === binding.sourceId &&
                 source.namespace === binding.namespace && source.records.some(record => record.jackpotId === binding.jackpotId));
             });
-            if (unavailable) throw new Error("Choose a jackpot source for this casino for " + unavailable.name + " before publishing.");
+            if (unavailable) throw new Error("Select a jackpot for " + unavailable.name + " or check its shared TV publication before publishing.");
             const row = await save();
             const published = await studioRpc("jp_native_publish", { site, expected: row.revision, screen_id: row.draft.id });
             accept(published); setPanel(null); toast.success("Screen published");
