@@ -88,9 +88,13 @@ const eat = (v: string) =>
         timeZone: "Africa/Dar_es_Salaam",
       })
     : "—";
-// A site can proxy /recruitment/ to its worker or use an explicit HTTPS service.
+// Keep explicit proxies and self-hosted installations. Only city CMS uses the cloud gateway.
 function inboxEndpoint(path: "ready" | "connect") {
-  const url = new URL(import.meta.env.VITE_RECRUIT_ORIGIN || "/recruitment/", location.origin);
+  const base = import.meta.env.VITE_SUPABASE_URL;
+  const cloud = /^https:\/\/[a-z0-9-]+\.casinosystem\.app$/.test(location.origin)
+    && /^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(base || "");
+  const fallback = cloud ? new URL("/functions/v1/recruitment/", base).href : "/recruitment/";
+  const url = new URL(import.meta.env.VITE_RECRUIT_ORIGIN || fallback, location.origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
     throw Error("Invalid inbox configuration");
   url.pathname = url.pathname.replace(/\/?$/, "/") + path;
