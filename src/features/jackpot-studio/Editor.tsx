@@ -65,7 +65,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
       if (!active) return;
       setRows(data.screens);
       setWritable(data.writable);
-      loadScreen(data.screens[0] ?? null);
+      loadScreen(data.screens.find(row => row.published_revision) ?? data.screens[0] ?? null);
     }).catch(reason => { if (active) setError(errorMessage(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -341,6 +341,13 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         {panel === "publish" && <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Save the draft and update the screen at its permanent TV link.</p>
           <Button disabled={busy || !writable} onClick={() => run(async () => {
+            const unavailable = screen?.layers.find(item => {
+              if (item.type !== "odometer" || item.hidden) return false;
+              const binding = item.binding;
+              return !binding || !feed.sources.some(source => source.id === binding.sourceId &&
+                source.namespace === binding.namespace && source.records.some(record => record.jackpotId === binding.jackpotId));
+            });
+            if (unavailable) throw new Error("Choose a jackpot source for this casino for " + unavailable.name + " before publishing.");
             const row = await save();
             const published = await studioRpc("jp_native_publish", { site, expected: row.revision, screen_id: row.draft.id });
             accept(published); setPanel(null); toast.success("Screen published");

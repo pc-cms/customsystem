@@ -1,7 +1,8 @@
 // Isolated database fixture. Run with a PGlite installation as the first argument.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { createRequire, stripTypeScriptTypes } from "node:module";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 const require = createRequire(resolve(process.argv[2], "package.json"));
 const { PGlite } = require("@electric-sql/pglite");
@@ -33,7 +34,7 @@ await db.exec(
   "insert into public.user_roles values('" + user + "','finance_manager'); " +
   "insert into public.permissions values(true,true);"
 );
-await db.exec(await readFile(new URL("../../drizzle/migrations/0083_native_jackpot_studio.sql", import.meta.url), "utf8"));
+await db.exec(await readFile(new URL("../../drizzle/migrations/0083_jackpot_studio_native.sql", import.meta.url), "utf8"));
 const as = (role, sql, args = []) => db.transaction(async trx => {
   await trx.exec("set local role " + role);
   return (await trx.query(sql, args)).rows[0]?.result;
@@ -66,6 +67,40 @@ await assert.rejects(rpc("jp_native_save", [aru, 1, draft]), { code: "40001" });
 await assert.rejects(rpc("jp_native_archive", [aru, id, 2]), { code: "40001" });
 assert.equal((await rpc("jp_native_versions", [aru, id])).length, 1);
 const long = "90071992547409919999";
+const digest = "a".repeat(64);
+await db.query("insert into jackpot_studio.ingest_sources values('arusha','registered','collector.normalized.v1',$1,$2,true)",[aru,digest]);
+const bulletin = {sequence:1,records:[],wins:[]};
+const deliver = (location, source, namespace, hash, role="service_role") =>
+  rpc("jp_native_ingest_registered",[location,source,namespace,hash,bulletin],role);
+assert.equal(await deliver("arusha","registered","collector.normalized.v1","b".repeat(64)),false);
+assert.equal(await deliver("mwanza","registered","collector.normalized.v1",digest),false);
+assert.equal(await deliver("arusha","registered","ace.raw.v1",digest),false);
+await assert.rejects(deliver("arusha","registered","collector.normalized.v1",digest,"authenticated"),{code:"42501"});
+assert.equal(await deliver("arusha","registered","collector.normalized.v1",digest),true);
+await db.exec("delete from jackpot_studio.live_sources where id='registered'");
+const key = "synthetic-jackpot-test-key-123";
+const keyHash = createHash("sha256").update(key).digest("hex");
+await db.query("update jackpot_studio.ingest_sources set key_sha256=$1",[keyHash]);
+const code = (await readFile(new URL("../../supabase/functions/jp-studio-feed/index.ts", import.meta.url),"utf8")).replace(/^[^\n]+\n/,"");
+let receive;
+const stub = () => ({rpc:async (name,args) => {
+  assert.equal(name,"jp_native_ingest_registered");
+  assert.deepEqual(Object.keys(args).sort(),["digest","location","payload","source","source_namespace"]);
+  const data=await rpc(name,[args.location,args.source,args.source_namespace,args.digest,args.payload],"service_role");
+  return {data,error:null};
+}});
+new Function("Deno","createClient",stripTypeScriptTypes(code))({env:{get:()=>""},serve:fn=>{receive=fn}},stub);
+const edgeCall=(presented,source="registered") => receive(new Request("https://synthetic.invalid",{
+  method:"POST",headers:{"x-jp-ingest-key":presented},
+  body:JSON.stringify({sequence:Date.now(),location_code:"arusha",source_id:source,namespace:"collector.normalized.v1",
+    name:"Arusha",currency:"TZS",records:[{jackpotId:"1066",name:"Premier",amount:long,updatedAt:Date.now()}],wins:[]})
+}));
+assert.equal((await edgeCall("wrong-synthetic-key-123")).status,401);
+assert.equal((await edgeCall(key,"wrong-source")).status,401);
+assert.equal((await edgeCall(key)).status,200);
+assert.equal((await rpc("jp_native_feed",[aru])).sources[0].records[0].amount,long);
+await db.exec("delete from jackpot_studio.live_sources where id='registered'");
+console.log("PASS edge authentication and exact ingest RPC contract");
 const payload = { sequence: 10, records: [{ jackpotId: "1066", amount: long }, { jackpotId: "7", amount: "500" }], wins: [] };
 await assert.rejects(rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", payload]), { code: "42501" });
 await rpc("jp_native_ingest", [aru, "aru", "collector.normalized.v1", payload], "service_role");

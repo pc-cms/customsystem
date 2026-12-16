@@ -1,18 +1,22 @@
 """Read one existing jackpot feed and forward a normalized snapshot to CMS.
 
 Optional job. Run from the existing collector on the casino network. It uses
-the collector's location and ingest key from its environment. No listener.
+a Jackpot Studio ingest key from its environment. No listener.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
+import socket
 import ssl
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from time import monotonic, sleep
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
@@ -81,21 +85,67 @@ def normalize_wins(rows):
     return wins
 
 
-def publish(args):
+def read_snapshot(args):
     feed = urlsplit(args.feed)
+    if feed.username or feed.password or feed.query or feed.fragment or not feed.hostname:
+        raise ValueError("Expected a fixed feed URL without credentials or query")
+    if args.adapter == "ace" and (feed.scheme != "https" or feed.path != "/jpdata/one"):
+        raise ValueError("Raw ACE feed requires HTTPS and /jpdata/one")
+    if args.adapter == "collector" and feed.path != "/api/jackpots":
+        raise ValueError("Collector feed requires /api/jackpots")
+    if feed.scheme == "http" and (args.adapter != "collector" or feed.hostname not in ("localhost", "127.0.0.1", "::1")):
+        raise ValueError("Plain HTTP is allowed only for a collector on loopback")
+    if feed.scheme not in ("http", "https"):
+        raise ValueError("Invalid feed transport")
+    if args.tls_name or args.tls_pin:
+        if not args.ca or not args.tls_name or not re.fullmatch("[a-f0-9]{64}", args.tls_pin or "") or feed.scheme != "https":
+            raise ValueError("Pinned HTTPS requires a CA, certificate name and certificate digest")
+        context = ssl.create_default_context(cafile=args.ca)
+        context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+
+        class PinnedConnection(http.client.HTTPSConnection):
+            def connect(self):
+                raw = socket.create_connection((self.host, self.port), timeout=self.timeout)
+                try:
+                    self.sock = context.wrap_socket(raw, server_hostname=args.tls_name)
+                    if hashlib.sha256(self.sock.getpeercert(binary_form=True)).hexdigest() != args.tls_pin:
+                        raise ssl.SSLError("ACE certificate digest mismatch")
+                except Exception:
+                    raw.close()
+                    if self.sock is not None:
+                        self.sock.close()
+                    raise
+
+        connection = PinnedConnection(feed.hostname, port=feed.port, timeout=5)
+        try:
+            connection.request("GET", feed.path, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+            response = connection.getresponse()
+            if response.status != 200:
+                raise RuntimeError(f"Feed HTTP {response.status}")
+            data = response.read(1_000_001)
+        finally:
+            connection.close()
+    else:
+        context = ssl.create_default_context(cafile=args.ca) if args.ca else ssl.create_default_context()
+        reader = build_opener(RefuseRedirect(), HTTPSHandler(context=context))
+        with reader.open(Request(args.feed, headers={"Accept": "application/json", "Cache-Control": "no-cache"}), timeout=5) as response:
+            data = response.read(1_000_001)
+    if len(data) > 1_000_000:
+        raise ValueError("Feed exceeds maximum response size")
+    return json.loads(data, parse_float=Decimal)
+
+
+def publish(args):
+    data = read_snapshot(args)
+    records, wins = normalize(data, args.adapter)
+    if args.check_only:
+        fresh = sum(r["updatedAt"] >= int(datetime.now().timestamp()*1000)-15000 for r in records)
+        print(f"{args.source}: {len(records)} records, {fresh} fresh")
+        return
     api = urlsplit(args.destination)
     if (api.scheme != "https" or not api.hostname or api.username or api.password
             or not api.path.endswith("/functions/v1/jp-studio-feed")):
         raise ValueError("CMS destination requires a trusted HTTPS ingest URL")
-    if feed.username or feed.password or feed.scheme not in ("http", "https"):
-        raise ValueError("Expected a read-only HTTPS ACE or local HTTP collector feed")
-    if feed.scheme == "http" and (args.adapter != "collector" or feed.hostname not in ("localhost", "127.0.0.1", "::1")):
-        raise ValueError("Plain HTTP is allowed only for a collector on loopback")
-    context = ssl.create_default_context(cafile=args.ca) if args.ca else ssl.create_default_context()
-    reader = build_opener(RefuseRedirect(), HTTPSHandler(context=context))
-    with reader.open(Request(args.feed, headers={"Accept": "application/json", "Cache-Control": "no-cache"}), timeout=5) as response:
-        data = json.loads(response.read(1_000_000), parse_float=Decimal)
-    records, wins = normalize(data, args.adapter)
     raw = args.adapter == "ace"
     snapshot = {
         "namespace": "ace.raw.v1" if raw else "collector.normalized.v1",
@@ -105,7 +155,7 @@ def publish(args):
         "sequence": int(datetime.now().timestamp() * 1000),
     }
     writer = build_opener(RefuseRedirect())
-    headers = {"Content-Type": "application/json", "x-ace-key": os.environ["ACE_INGEST_KEY"]}
+    headers = {"Content-Type": "application/json", "x-jp-ingest-key": Path(args.key_file).read_text(encoding="ascii").strip() if args.key_file else os.environ["JP_STUDIO_INGEST_KEY"]}
     with writer.open(Request(args.destination, json.dumps(snapshot).encode(), headers=headers, method="POST"), timeout=5) as response:
         result = json.load(response)
     if result.get("ok") is not True:
@@ -116,10 +166,30 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--adapter", required=True, choices=("ace", "collector"))
     parser.add_argument("--feed", required=True)
-    parser.add_argument("--destination", required=True)
+    parser.add_argument("--destination")
     parser.add_argument("--ca")
+    parser.add_argument("--tls-name")
+    parser.add_argument("--tls-pin")
+    parser.add_argument("--key-file")
+    parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--seconds", type=int, default=0)
     parser.add_argument("--location", required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--currency", default="TZS")
-    publish(parser.parse_args())
+    args = parser.parse_args()
+    if not args.check_only and not args.destination:
+        parser.error("--destination is required when sending")
+    if args.seconds < 0 or args.seconds > 65:
+        parser.error("--seconds must be between 0 and 65")
+    until = monotonic() + args.seconds
+    while True:
+        try:
+            publish(args)
+        except Exception as error:
+            if not args.seconds:
+                raise
+            print(f"{args.source}: {type(error).__name__}: {error}", flush=True)
+        if monotonic() >= until:
+            break
+        sleep(5)
