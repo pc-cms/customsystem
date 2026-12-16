@@ -10,11 +10,12 @@ const legacy = "/jackpot-tv/84614404-9d33-4cf2-8bcb-780992a6bb52/test-05";
 const canonical = "/api" + legacy;
 const updateScript = await readFile("dist/sw.js", "utf8");
 const workerFiles = new Set([
-  ...Array.from(updateScript.matchAll(/url:"([^"]+)"/g), match => match[1]),
-  ...Array.from(updateScript.matchAll(/"\.\/(workbox-[\w-]+)"/g), match => match[1] + ".js"),
+  ...Array.from(updateScript.matchAll(/"?url"?\s*:\s*"([^"]+)"/g), match => match[1]),
+  ...Array.from(updateScript.matchAll(/["']\.\/(workbox-[\w-]+)["']/g), match => match[1] + ".js"),
   "jackpot-tv-sw.js",
 ]);
 assert(updateScript.includes("/jackpot-tv-sw.js"), "Build CMS with the TV migration worker enabled");
+assert(workerFiles.has("index.html"), "The built worker has an app-shell precache manifest");
 
 const boot = `<script>
   navigator.serviceWorker.register('/sw.js').then(reg => {
