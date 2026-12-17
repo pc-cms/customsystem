@@ -3,6 +3,7 @@ import { useSessionState } from "@/hooks/use-session-state";
 import { CardSkeleton, TableSkeleton } from "@/components/LoadingSkeletons";
 import { useSearchParams } from "react-router-dom";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
+import { ScheduleFilters, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
 import { ScheduleDepartmentLinks, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
@@ -723,8 +724,10 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
   }, [dealers, rolesAtMonth]);
 
   const [rotaSort, setRotaSort] = useSessionState<"category" | "name">("pitRotaSort", "category");
-  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && !d.is_pit_boss), rotaSort);
-  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && d.is_pit_boss), rotaSort);
+  const dealerRoster = dealersForMonth.filter(d => d.is_active && !d.is_pit_boss);
+  const bossRoster = dealersForMonth.filter(d => d.is_active && d.is_pit_boss);
+  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, rotaSort);
+  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, rotaSort);
 
   const currentBusinessDay = currentBusinessDayInMonth(month, businessToday);
   const todayDay = currentBusinessDay ?? -1;
@@ -951,7 +954,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
       <div className="print-title hidden">{`Live Game Rota — ${month}`}</div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks mode="rota" />
-        <PitUnitTabs value={pitUnit} onChange={setPitUnit} compact />
+        <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
       </div>
       <div className="cms-panel overflow-x-auto print-target">
       <table className="w-full min-w-max border-collapse table-fixed">
@@ -1059,8 +1062,10 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
   } };
 
   const [attSort, setAttSort] = useSessionState<"category" | "name">("pitAttSort", "category");
-  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && !d.is_pit_boss), attSort);
-  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && d.is_pit_boss), attSort);
+  const dealerRoster = dealers.filter(d => d.is_active && !d.is_pit_boss);
+  const bossRoster = dealers.filter(d => d.is_active && d.is_pit_boss);
+  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, attSort);
+  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, attSort);
   const [source, setSource] = useState<AttendanceSource>("all");
   const sources = useAttendanceSources(month, source);
   const sourceKey = (id: string, day: number) => attendanceDayKey(id, attendanceDate(month, day));
@@ -1328,7 +1333,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
       <div className="print-title hidden">{`Live Game Attendance — ${month}`}</div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks />
-        <PitUnitTabs value={pitUnit} onChange={setPitUnit} compact />
+        <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
         <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
@@ -1409,24 +1414,19 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
 export default Pit;
 
 type PitUnitView = "all" | "dealers" | "pit_bosses";
-const PIT_UNIT_OPTIONS: { key: PitUnitView; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "dealers", label: "Dealers" },
-  { key: "pit_bosses", label: "Pit Bosses" },
-];
-function PitUnitTabs({ value, onChange, compact = false }: { value: PitUnitView; onChange: (v: PitUnitView) => void; compact?: boolean }) {
+function PitUnitTabs({ value, onChange, dealers, pitBosses }: {
+  value: PitUnitView;
+  onChange: (value: PitUnitView) => void;
+  dealers: number;
+  pitBosses: number;
+}) {
   return (
-    <div className={cn("flex gap-1 no-print", !compact && "mb-2")}>
-      {PIT_UNIT_OPTIONS.map(o => (
-        <button
-          key={o.key}
-          type="button"
-          onClick={() => onChange(o.key)}
-          className={`px-3 py-1 rounded text-xs font-medium border transition-colors ${value === o.key ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground border-border hover:bg-muted"}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <ScheduleFilters<PitUnitView> label="Live Game units" value={value} onChange={onChange}
+      options={[
+        { key: "all", label: "All", count: dealers + pitBosses },
+        { key: "dealers", label: "Dealers", count: dealers, dot: scheduleUnitDots.dealers },
+        { key: "pit_bosses", label: "Pit Bosses", count: pitBosses, dot: scheduleUnitDots.pit_bosses },
+      ]}
+    />
   );
 }

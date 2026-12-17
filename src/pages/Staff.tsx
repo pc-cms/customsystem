@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
+import { ScheduleFilters, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
 import { ScheduleDepartmentLinks, printAttendance, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource, type DeviceAttendanceDay } from "@/lib/attendance-sources";
@@ -69,20 +70,6 @@ const DEPT_BORDER_COLORS: Record<string, string> = {
   driver: "border-teal-500/50",
   reception: "border-rose-500/50",
   manager: "border-indigo-500/50",
-};
-
-const DEPT_DOT_COLORS: Record<string, string> = {
-  manager: "bg-indigo-400",
-  security: "bg-red-400",
-  cashier: "bg-blue-400",
-  bartender: "bg-amber-400",
-  hostess: "bg-pink-400",
-  waiter: "bg-cyan-400",
-  cleaner: "bg-emerald-400",
-  it: "bg-violet-400",
-  hr: "bg-orange-400",
-  driver: "bg-teal-400",
-  reception: "bg-rose-400",
 };
 
 const DEPT_ROW_COLORS: Record<string, string> = {
@@ -459,7 +446,7 @@ const EmployeeList = () => {
                   </td>
                   <td className="px-4 py-2">
                     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${DEPT_BADGE_COLORS[s.department] || ""}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[s.department] || "bg-muted-foreground"}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${scheduleUnitDots[s.department] || "bg-muted-foreground"}`} />
                       {DEPARTMENT_LABELS[s.department as StaffDepartment]}
                     </span>
                   </td>
@@ -533,6 +520,29 @@ const EmployeeList = () => {
   );
 };
 
+
+function StaffUnitFilters({ departments, grouped, value, onChange }: {
+  departments: readonly StaffDepartment[];
+  grouped: Record<string, readonly unknown[]>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const units = departments.map(key => ({
+    key,
+    label: DEPARTMENT_LABELS[key],
+    count: grouped[key]?.length ?? 0,
+    dot: scheduleUnitDots[key],
+  }));
+  return (
+    <ScheduleFilters<string> label="Staff units" value={value}
+      onChange={key => onChange(key === value ? "all" : key)}
+      options={[
+        { key: "all", label: "All", count: units.reduce((sum, unit) => sum + unit.count, 0) },
+        ...units.filter(unit => unit.count > 0),
+      ]}
+    />
+  );
+}
 
 // =================== STAFF ROTA GRID ===================
 const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = false, filterDept, setFilterDept }: {
@@ -780,32 +790,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
     <>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks mode="rota" />
-        {showFilter && <div role="group" aria-label="Units" className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => setFilterDept("all")}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${filterDept === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
-          >
-            All
-          </button>
-          {deptList.map(d => {
-            const count = (grouped[d] || []).length;
-            if (count === 0) return null;
-            return (
-              <button
-                key={d}
-                onClick={() => setFilterDept(filterDept === d ? "all" : d)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium border transition-colors ${
-                  filterDept === d
-                    ? DEPT_BADGE_COLORS[d]
-                    : "bg-muted text-muted-foreground border-transparent hover:bg-muted/80"
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[d]}`} />
-                {DEPARTMENT_LABELS[d]} ({count})
-              </button>
-            );
-          })}
-        </div>}
+        {showFilter && <StaffUnitFilters departments={deptList} grouped={grouped} value={filterDept} onChange={setFilterDept} />}
       </div>
 
       {/* Render each department as a separate table for clean page breaks */}
@@ -934,7 +919,7 @@ const DepartmentBlock = ({
     <tr>
       <td colSpan={days.length + 1 + summaryShifts.length} className="px-0 py-0 sticky left-0">
         <div className={`flex items-center gap-2 px-3 py-1 border-b-2 ${DEPT_BORDER_COLORS[dept] || "border-muted"}`}>
-          <span className={`w-2 h-2 rounded-full ${DEPT_DOT_COLORS[dept] || "bg-muted-foreground"}`} />
+          <span className={`w-2 h-2 rounded-full ${scheduleUnitDots[dept] || "bg-muted-foreground"}`} />
           <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-card-foreground">{DEPARTMENT_LABELS[dept as StaffDepartment]}</span>
           <span className="text-[10px] font-mono text-muted-foreground">({members.length})</span>
         </div>
@@ -1149,7 +1134,6 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
     return groups;
   }, [activeStaff, groupDepts]);
 
-  const availableDepts = groupDepts.filter(d => (grouped[d] || []).length > 0);
   const visibleStaff = activeStaff.filter(person => visibleDepts.includes(person.department as StaffDepartment)
     && days.some(day => matchesSource(person.id, day)));
 
@@ -1169,30 +1153,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
       </>} />
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks />
-        <button
-          onClick={() => setFilterDept("all")}
-          className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${filterDept === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
-        >
-          All
-        </button>
-        {availableDepts.map(d => {
-          const count = (grouped[d] || []).length;
-          if (count === 0) return null;
-          return (
-            <button
-              key={d}
-              onClick={() => setFilterDept(filterDept === d ? "all" : d)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium border transition-colors ${
-                filterDept === d
-                  ? DEPT_BADGE_COLORS[d]
-                  : "bg-muted text-muted-foreground border-transparent hover:bg-muted/80"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[d]}`} />
-              {DEPARTMENT_LABELS[d]} ({count})
-            </button>
-          );
-        })}
+        <StaffUnitFilters departments={groupDepts} grouped={grouped} value={filterDept} onChange={setFilterDept} />
         <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
@@ -1301,7 +1262,7 @@ const AttendanceDepartmentBlock = ({
     <tr>
       <td colSpan={days.length + 5} className="px-0 py-0 sticky left-0">
         <div className={`flex items-center gap-2 px-3 py-1 border-b-2 ${DEPT_BORDER_COLORS[dept] || "border-muted"}`}>
-          <span className={`w-2 h-2 rounded-full ${DEPT_DOT_COLORS[dept] || "bg-muted-foreground"}`} />
+          <span className={`w-2 h-2 rounded-full ${scheduleUnitDots[dept] || "bg-muted-foreground"}`} />
           <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-card-foreground">{DEPARTMENT_LABELS[dept as StaffDepartment]}</span>
           <span className="text-[10px] font-mono text-muted-foreground">({members.length})</span>
         </div>
