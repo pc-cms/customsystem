@@ -4,8 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PageSection } from "@/components/layout/PageShell";
 import { validBroadcast } from "./broadcast";
-import { arrange, badgeError, fonts, palette } from "./renderer/design.mjs";
-import { newAd } from "./renderer/model.mjs";
+import { arrange, badgeError, emptyBadges, fonts, palette } from "./renderer/design.mjs";
+import { newAd, newFrame } from "./renderer/model.mjs";
 import { adFromPreset, adPresets, framePresets, motionFromPreset, motionPresets } from "./renderer/presets.mjs";
 import type { Ad, Feed, Layer, Screen } from "./types";
 
@@ -118,7 +118,9 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
   const target = broadcast ? "shared-tv" : binding ? sourceKey(binding.sourceId, binding.namespace) : "";
   const source = feed.sources.find(value => sourceKey(value.id, value.namespace) === target);
   const move = (patch: Partial<Layer["motion"]>) => changeLayer({ motion: { ...layer.motion, ...patch } });
-  const badge = (patch: Partial<Layer["badges"]>) => changeLayer({ badges: { ...layer.badges, ...patch } });
+  const badges = layer.badges ?? emptyBadges();
+  const frame = layer.frame ?? newFrame();
+  const badge = (patch: Partial<Layer["badges"]>) => changeLayer({ badges: { ...badges, ...patch } });
   return <div className="space-y-4">
     <PageSection title="Layer" bodyClassName="space-y-3">
       <Text label="Layer name" value={layer.name} change={name => changeLayer({ name })} />
@@ -162,7 +164,7 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
     </PageSection>
     <PageSection title="Appearance" bodyClassName="space-y-3">
       <Choice label={layer.type === "odometer" ? "Number font" : "Font"} value={layer.font} options={fontOptions} change={font => changeLayer({ font })} />
-      {layer.type === "odometer" && <Choice label="Title font" value={layer.titleFont} options={fontOptions} change={titleFont => changeLayer({ titleFont })} />}
+      {layer.type === "odometer" && <Choice label="Title font" value={layer.titleFont ?? layer.font} options={fontOptions} change={titleFont => changeLayer({ titleFont })} />}
       <NumberField label="Font size" value={layer.fontSize} min={10} max={800} change={fontSize => changeLayer({ fontSize })} />
       <Color label="Text color" value={layer.color} change={color => changeLayer({ color })} />
       <Color label="Frame color" value={layer.accent} change={accent => changeLayer({ accent })} />
@@ -174,15 +176,15 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
       {layer.type === "odometer" && <>
         <Choice label="Frame preset" value="" options={[["", "Choose a preset"], ...framePresets.map(p => [p.id, p.name] as [string, string])]}
           change={id => { const preset = framePresets.find(p => p.id === id); if (preset) changeLayer(structuredClone(preset.style)); }} />
-        <Media label="Custom frame URL" url={layer.frame.url} upload={upload} change={url => changeLayer({ frame: { ...layer.frame, url } })} />
-        <Toggle label="Draw frame above numbers" value={layer.frame.above} change={above => changeLayer({ frame: { ...layer.frame, above } })} />
+        <Media label="Custom frame URL" url={frame.url} upload={upload} change={url => changeLayer({ frame: { ...frame, url } })} />
+        <Toggle label="Draw frame above numbers" value={frame.above} change={above => changeLayer({ frame: { ...frame, above } })} />
         <Choice label="Digit animation" value={layer.numberAnimation} options={choices("none", "roll", "smooth")} change={numberAnimation => changeLayer({ numberAnimation })} />
         <NumberField label="Digit animation, ms" value={layer.animationMs} min={0} max={10000} step={50} change={animationMs => changeLayer({ animationMs })} />
         <div className="grid grid-cols-2 gap-2">
-          {(["min", "max", "warm", "hot"] as const).map(k => <Text key={k} label={k.toUpperCase()} value={layer.badges[k]} change={v => badge({ [k]: v })} />)}
+          {(["min", "max", "warm", "hot"] as const).map(k => <Text key={k} label={k.toUpperCase()} value={badges[k]} change={v => badge({ [k]: v })} />)}
         </div>
-        <Choice label="Temperature effect" value={layer.badges.effect} options={choices("badge", "outline", "glow")} change={effect => badge({ effect })} />
-        {badgeError(layer.badges) && <p role="alert" className="text-sm text-destructive">{badgeError(layer.badges)}</p>}
+        <Choice label="Temperature effect" value={badges.effect} options={choices("badge", "outline", "glow")} change={effect => badge({ effect })} />
+        {badgeError(badges) && <p role="alert" className="text-sm text-destructive">{badgeError(badges)}</p>}
       </>}
     </PageSection>
     <PageSection title="Object motion" bodyClassName="space-y-3">
