@@ -1,5 +1,21 @@
 // Topic hints for human review. Never used as a finding, assignment or payroll input.
 export const cutoff = "2026-12-15T19:24:19.165553Z";
+// Last observed legacy source in Arusha before structured reports. No rolling import.
+export const archiveEnd = (aru: boolean) => aru ? "2026-12-16T19:20:48.766366Z" : cutoff;
+
+type Mention = {dealer_name?: string | null; inspector_name?: string | null; employees?: string | null};
+const normalizePerson = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+export function staffMentions(row: Mention, staff: {id: string; label: string}[]) {
+  return [["Dealer", row.dealer_name], ["Inspector", row.inspector_name], ["Staff", row.employees]]
+    .flatMap(([duty,value]) => {
+      if (!value?.trim()) return [];
+      const name = value.trim();
+      const target = normalizePerson(name);
+      const exact = target.includes(" ") && !/[,;&/]/.test(target)
+        ? staff.filter(s => normalizePerson(s.label.split(" · ")[0]) === target) : [];
+      return [{duty, name, match:exact.length === 1 ? exact[0] : undefined}];
+    });
+}
 export const rules = [
   [
     "T01",

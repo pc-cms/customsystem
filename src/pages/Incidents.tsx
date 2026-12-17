@@ -6,7 +6,7 @@ import {useCasino} from "@/lib/casino-context";
 import { DisciplinaryCasesFeature } from "@/components/people/PeopleFeatures";
 /**
  * Incidents — CCTV/Manager violation journal.
- * Inline row entry (no modal): draft row at the top of the table, save in place.
+ * Arusha uses New report for Staff Master IDs. The standalone journal retains legacy entry.
  * Roles: super_admin, manager, surveillance can post; pit/finance read-only.
  *
  * Columns:
@@ -20,15 +20,15 @@ import { DisciplinaryCasesFeature } from "@/components/people/PeopleFeatures";
 import { useMemo, useRef, useState } from "react";
 import { NumberInput } from "@/components/ui/number-input";
 import { useSessionState } from "@/hooks/use-session-state";
-import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Camera, Check, ChevronLeft, ChevronRight, ImageIcon, Loader2, RotateCcw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Camera, Check, ChevronLeft, ChevronRight, ImageIcon, Loader2, RotateCcw, Search, X } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { DateRangePresets, type DatePreset, presetRange } from "@/components/ui/date-range-presets";
+import "@/components/people/cctv.css";
+import { shiftRange, type DatePreset, presetRange } from "@/components/ui/date-range-presets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIncidents, useCreateIncident, useUpdateIncidentFollowup, type IncidentInput, type Incident } from "@/hooks/use-incidents";
 import { usePitRota, useDealers } from "@/hooks/use-dealers";
 import { useStaffMembers } from "@/hooks/use-staff";
@@ -103,17 +103,18 @@ const COLS = {
 const Incidents = () => {
   const {roles,user,casinoId}=useAuth();
   const {activeCasino}=useCasino();
-  const original=<IncidentJournal key={activeCasino?.code === "ARU" ? JSON.stringify([casinoId,user?.id,roles]) : undefined}/>;
+  const original=(embedded=false)=><IncidentJournal embedded={embedded} key={activeCasino?.code === "ARU" ? JSON.stringify([casinoId,user?.id,roles]) : undefined}/>;
   return user&&casinoId&&staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))
-    ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original}/>
-    : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original}</>;
+    ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original(true)} fallback={original(activeCasino?.code === "ARU")}/>
+    : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original()}</>;
 };
-const IncidentJournal = () => {
+const IncidentJournal = ({embedded}: {embedded: boolean}) => {
   const { roles, casinoId, user } = useAuth();
   const { activeCasino } = useCasino();
   const [pending, setPending] = useState<DraftPhoto>();
   const routing = useReportOptions(casinoId || "");
   const privateOnly = activeCasino?.code === "ARU" && (routing.isError || routing.isLoading || !!routing.data?.shared);
+  const compact = embedded && activeCasino?.code === "ARU";
   const canPost = roles.some((r) => ["super_admin", "manager", "surveillance"].includes(r));
   // Managers / Shift Managers / Super Admin / Surveillance see the full history by default.
   // Operational roles (pit etc.) default to the current business day.
@@ -231,6 +232,7 @@ const IncidentJournal = () => {
     | "inspector_name"
     | "employees"
     | "violation_type"
+    | "incident" | "outcome" | "people" | "place" | "photo_url"
     | "points";
   const [sortKey, setSortKey] = useSessionState<SortKey>("sortKey", "datetime");
   const [sortDir, setSortDir] = useSessionState<"asc" | "desc">("sortDir", "desc");
@@ -254,8 +256,14 @@ const IncidentJournal = () => {
       if (sortKey === "points") {
         return ((a.points || 0) - (b.points || 0)) * dir;
       }
-      const av = (a[sortKey] || "").toString().toLowerCase();
-      const bv = (b[sortKey] || "").toString().toLowerCase();
+      const value = (row: Incident) => {
+        if(sortKey==="people") return [row.dealer_name,row.inspector_name,row.employees].filter(Boolean).join(" ");
+        if(sortKey==="place") return row.table_name || row.department || "";
+        if(sortKey==="photo_url") return row.photo_url ? "1" : "0";
+        return String(row[sortKey] || "");
+      };
+      const av = value(a).toLowerCase();
+      const bv = value(b).toLowerCase();
       return av < bv ? -dir : av > bv ? dir : 0;
     });
     return arr;
@@ -344,51 +352,64 @@ const IncidentJournal = () => {
   };
 
 
+  const from = datePreset === "day" ? form.incident_date : rangeFrom;
+  const to = datePreset === "day" ? form.incident_date : rangeTo;
+  const changePeriod = (preset: DatePreset, range: {from: string; to: string}) => {
+    setDatePreset(preset);
+    if (preset === "day") setF("incident_date", range.from);
+    else { setRangeFrom(range.from); setRangeTo(range.to); }
+  };
+  const shift = (delta: -1 | 1) => changePeriod(datePreset, shiftRange(datePreset, from, to, delta));
+  const caption = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("en-GB", {
+    year: "numeric", month: datePreset === "year" ? undefined : "short",
+    day: datePreset === "year" || datePreset === "month" ? undefined : "numeric",
+  });
   return (
-    <PageShell>
-      <PageHeader
-        icon={AlertTriangle}
-        title="Incidents · All records"
-        subtitle={`Violation journal · ${filtered.length} entries · ${totalPts} pts`}
-        belowHeader={
-          <div className="flex items-center gap-2 flex-wrap w-full">
-            <DateRangePresets
-              preset={datePreset}
-              from={datePreset === "day" ? form.incident_date : rangeFrom}
-              to={datePreset === "day" ? form.incident_date : rangeTo}
-              onChange={({ preset, from: f, to: t }) => {
-                setDatePreset(preset);
-                if (preset === "day") {
-                  setF("incident_date", f);
-                } else {
-                  setRangeFrom(f);
-                  setRangeTo(t);
-                }
-              }}
-            />
-            {datePreset === "day" && form.incident_date !== todayDate() && (
-              <Button variant="outline" size="sm" className="h-9 text-xs" onClick={() => setF("incident_date", todayDate())}>
-                Today
-              </Button>
-            )}
-            <div className="relative ml-auto">
-              <Search className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-              <Input
-                placeholder="Search…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-8 w-56"
-              />
-            </div>
-          </div>
-        }
-      />
-
-
-      <DisciplinaryCasesFeature embedded incidents={incidents} />
-      <PageSection title="Journal" card={false}>
+    <PageShell className="space-y-2">
+      {!embedded && <h1 className="font-semibold">Incident journal</h1>}
+      <div className="ct-journal-tools">
+        <label className="ct-find">
+          <Search size={16} />
+          <input type="search" aria-label="Search journal" placeholder="Search report, staff or table"
+            value={search} onChange={e=>setSearch(e.target.value)} />
+        </label>
+        <div className="ct-dates" role="group" aria-label="Journal dates">
+          <select aria-label="Journal period" value={datePreset} onChange={e=>{
+            const preset=e.target.value as DatePreset;
+            changePeriod(preset, preset === "custom" ? {from,to} : presetRange(preset));
+          }}>
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+            <option value="year">Year</option>
+            <option value="custom">Custom</option>
+          </select>
+          <button aria-label="Previous period" onClick={()=>shift(-1)}><ChevronLeft size={16}/></button>
+          {datePreset!=="custom" && <strong aria-live="polite">{caption(from)}{datePreset==="week" && " – "+caption(to)}</strong>}
+          <button aria-label="Next period" onClick={()=>shift(1)}><ChevronRight size={16}/></button>
+          {datePreset === "day" && from !== todayDate() && <button onClick={()=>setF("incident_date",todayDate())}>Today</button>}
+        </div>
+        {datePreset === "custom" && <div className="ct-custom">
+          <input type="date" aria-label="From" value={from} max={to} onChange={e=>{if(e.target.value)setRangeFrom(e.target.value)}}/>
+          <input type="date" aria-label="To" value={to} min={from} onChange={e=>{if(e.target.value)setRangeTo(e.target.value)}}/>
+        </div>}
+        {compact && <div className="ct-journal-order">
+          <select aria-label="Sort journal" value={sortKey} onChange={e=>setSortKey(e.target.value as SortKey)}>
+            <option value="datetime">Date · EAT</option><option value="place">Area</option>
+            <option value="people">Staff</option><option value="incident">Report</option>
+            <option value="outcome">Outcome</option><option value="photo_url">Photo</option>
+          </select>
+          <button onClick={()=>toggleSort(sortKey)} aria-label={sortDir==="asc"?"Sort descending":"Sort ascending"}>
+            {sortDir==="asc"?<ArrowUp size={16}/>:<ArrowDown size={16}/>}
+          </button>
+        </div>}
+        <span className="ct-totals">{filtered.length} entries · {totalPts} pts</span>
+        <DisciplinaryCasesFeature embedded incidents={incidents} />
+      </div>
+      <PageSection card={false}>
         {/* Proxy horizontal scrollbar — always reachable at the top of the table */}
         <div
+          hidden={compact}
           ref={topBarRef}
           onScroll={() => syncFrom("top")}
           className="overflow-x-auto overflow-y-hidden rounded-t-md border border-b-0 border-border bg-card"
@@ -399,9 +420,20 @@ const IncidentJournal = () => {
           ref={scrollRef}
           onScroll={() => syncFrom("body")}
           onWheel={onWheelHoriz}
-          className="rounded-b-md border border-border overflow-auto bg-card h-[calc(100dvh-240px)] overscroll-contain"
+          className={compact ? "ct-journal-table" : "rounded-b-md border border-border overflow-auto bg-card max-h-[calc(100dvh-195px)]"}
         >
-          <table className="text-sm font-mono border-collapse" style={{ minWidth: "2250px" }}>
+          <table className={compact ? "ct-flat" : "text-sm font-mono border-collapse"} style={compact ? undefined : { minWidth:"2250px" }}>
+            {compact ? <thead>
+              <tr>
+                <SortableTh label="Date · EAT" sortKey="datetime" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+                <SortableTh label="Table / area" sortKey="place" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+                <SortableTh label="Staff mentioned" sortKey="people" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+                <SortableTh label="Report" sortKey="incident" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+                <SortableTh label="Outcome" sortKey="outcome" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+                <SortableTh label="Photo" sortKey="photo_url" current={sortKey} dir={sortDir} onClick={toggleSort}/>
+              </tr>
+            </thead> : <>
+
             <colgroup>
               <col style={{ width: COLS.date }} />
               <col style={{ width: COLS.time }} />
@@ -440,17 +472,17 @@ const IncidentJournal = () => {
                 {canPost && <th className={`px-3 py-2.5 text-center ${stickyHead}`}>Save</th>}
               </tr>
 
-            </thead>
+            </thead></>}
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={canPost ? 16 : 15} className="text-center py-8 text-muted-foreground">
+                  <td colSpan={compact ? 6 : canPost ? 16 : 15} className="text-center py-8 text-muted-foreground">
                     Loading…
                   </td>
                 </tr>
               ) : sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={canPost ? 16 : 15} className="text-center py-8 text-muted-foreground">
+                  <td colSpan={compact ? 6 : canPost ? 16 : 15} className="text-center py-8 text-muted-foreground">
                     {incidents.length === 0 ? "No incidents yet." : "No matches for the search."}
                   </td>
                 </tr>
@@ -459,6 +491,7 @@ const IncidentJournal = () => {
                   <IncidentRow
                     key={i.id}
                     incident={i}
+                    compact={compact}
                     canEdit={canPost}
                     privateOnly={privateOnly}
                     onView={(src, draft) => setViewPhoto({ src, draft })}
@@ -477,7 +510,7 @@ const IncidentJournal = () => {
               )}
 
               {/* Draft row — inline entry, always at the bottom */}
-              {canPost && !privateOnly && (
+              {canPost && !privateOnly && !compact && (
                 <tr className="border-t-2 border-primary bg-muted hover:bg-muted">
                   <td className={`px-1 py-1 ${stickyDate} ${stickyDivider}`}>
                     <Input
@@ -690,7 +723,8 @@ const IncidentJournal = () => {
       </PageSection>
 
       <Dialog open={!!viewPhoto} onOpenChange={(o) => !o && setViewPhoto(null)}>
-        <DialogContent className="max-w-5xl p-0 bg-background border-border overflow-hidden">
+        <DialogContent aria-describedby={undefined} className="max-w-5xl p-0 bg-background border-border overflow-hidden">
+          <DialogTitle className="sr-only">Incident photo</DialogTitle>
           {viewPhoto && (
             <JournalPhoto
               src={viewPhoto.src}
@@ -712,6 +746,7 @@ export default Incidents;
 // Other fields are read-only (DB trigger blocks any other change).
 // ─────────────────────────────────────────────────────────────────────────────
 interface IncidentRowProps {
+  compact: boolean;
   incident: Incident;
   canEdit: boolean;
   privateOnly: boolean;
@@ -730,6 +765,7 @@ interface IncidentRowProps {
 
 const IncidentRow = ({
   incident: i,
+  compact,
   canEdit,
   privateOnly,
   onView,
@@ -851,21 +887,37 @@ const IncidentRow = ({
     }
   };
 
+  const [expanded,setExpanded]=useState(false);
   const ro = (v: any) => v || "·";
 
   return (
-    <tr className="border-t border-border hover:bg-secondary">
-      <td className={`px-1 py-1 whitespace-nowrap ${stickyDate} ${stickyDivider}`}>
+    <>
+    {compact && <tr className="ct-summary" data-expanded={expanded}>
+      <td>{i.incident_date} <span>{i.incident_time?.slice(0,5)}</span></td>
+      <td>{i.table_name || i.department || "—"}</td>
+      <td>{[i.dealer_name,i.inspector_name,i.employees].filter(Boolean).join(" · ") || "—"}</td>
+      <td>
+        <button type="button" className="ct-expand" aria-expanded={expanded}
+          disabled={editing} onClick={()=>setExpanded(!expanded)}>
+          <ChevronRight size={15} aria-hidden="true"/>
+          <span>{i.incident || "View report"}</span>
+        </button>
+      </td>
+      <td data-empty={!i.outcome}>{i.outcome || "—"}</td>
+      <td>{i.photo_url && <button title="View photo" onClick={()=>onView(i.photo_url!)}><ImageIcon size={16}/></button>}</td>
+    </tr>}
+    {(!compact || expanded) && <tr className={compact ? "ct-detail" : "border-t border-border hover:bg-secondary"}>
+      <td data-field="Date" className={`px-1 py-1 whitespace-nowrap ${stickyDate} ${stickyDivider}`}>
         {editing ? (
           <Input type="date" value={draft.incident_date} onChange={(e) => setD("incident_date", e.target.value)} className={cellInput} />
         ) : i.incident_date}
       </td>
-      <td className={`px-1 py-1 whitespace-nowrap ${stickyTime} ${stickyDivider}`} style={stickyTimeLeft}>
+      <td data-field="Time · EAT" className={`px-1 py-1 whitespace-nowrap ${stickyTime} ${stickyDivider}`} style={stickyTimeLeft}>
         {editing ? (
           <Input type="time" value={draft.incident_time} onChange={(e) => setD("incident_time", e.target.value)} className={cellInput} />
         ) : i.incident_time?.slice(0, 5)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="CCTV" className="px-1 py-1">
         {editing ? (
           <>
             <Input list={`row-cctv-${i.id}`} value={draft.cctv_observer} onChange={(e) => setD("cctv_observer", e.target.value)} className={cellInput} />
@@ -873,7 +925,7 @@ const IncidentRow = ({
           </>
         ) : ro(i.cctv_observer)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Manager" className="px-1 py-1">
         {editing ? (
           <>
             <Input list={`row-mgr-${i.id}`} value={draft.manager} onChange={(e) => setD("manager", e.target.value)} className={cellInput} />
@@ -881,14 +933,14 @@ const IncidentRow = ({
           </>
         ) : ro(i.manager)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Department" className="px-1 py-1">
         {editing ? (
           <select value={draft.department || ""} onChange={(e) => setD("department", e.target.value)} className={`${cellInput} bg-background`}>
             {DEPARTMENTS.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         ) : ro(i.department)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Table" className="px-1 py-1">
         {editing ? (
           <>
             <Input list={`row-tab-${i.id}`} value={draft.table_name} onChange={(e) => setD("table_name", e.target.value)} className={cellInput} disabled={!isGameDraft} />
@@ -896,7 +948,7 @@ const IncidentRow = ({
           </>
         ) : ro(i.table_name)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Dealer" className="px-1 py-1">
         {editing ? (
           <>
             <Input list={`row-dl-${i.id}`} value={draft.dealer_name} onChange={(e) => setD("dealer_name", e.target.value)} className={cellInput} disabled={!isGameDraft} />
@@ -904,12 +956,12 @@ const IncidentRow = ({
           </>
         ) : ro(i.dealer_name)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Inspector" className="px-1 py-1">
         {editing ? (
           <Input list={`row-dl-${i.id}`} value={draft.inspector_name} onChange={(e) => setD("inspector_name", e.target.value)} className={cellInput} disabled={!isGameDraft} />
         ) : ro(i.inspector_name)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Staff" className="px-1 py-1">
         {editing ? (
           <>
             <Input list={`row-st-${i.id}`} value={draft.employees} onChange={(e) => setD("employees", e.target.value)} className={cellInput} disabled={isGameDraft} />
@@ -917,34 +969,34 @@ const IncidentRow = ({
           </>
         ) : ro(i.employees)}
       </td>
-      <td className="px-1 py-1">
+      <td data-field="Type" className="px-1 py-1">
         {editing ? (
           <select value={draft.violation_type || ""} onChange={(e) => setD("violation_type", e.target.value)} className={`${cellInput} bg-background`}>
             {VIOLATION_TYPES.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         ) : i.violation_type ? <Badge variant="outline" className="text-xs">{i.violation_type}</Badge> : "·"}
       </td>
-      <td className="px-1 py-1 whitespace-normal break-words">
+      <td data-field="Report" className="px-1 py-1 whitespace-normal break-words">
         {editing ? (
           <Input value={draft.incident} onChange={(e) => setD("incident", e.target.value)} className={cellInput} />
         ) : i.incident}
       </td>
-      <td className="px-1 py-1 whitespace-normal break-words">
+      <td data-field="Outcome" className="px-1 py-1 whitespace-normal break-words">
         {editing ? (
           <Input value={draft.outcome} onChange={(e) => setD("outcome", e.target.value)} className={cellInput} />
         ) : ro(i.outcome)}
       </td>
-      <td className="px-1 py-1 text-right font-semibold">
+      <td data-field="Points" className="px-1 py-1 text-right font-semibold">
         {editing ? (
           <NumberInput min={0} allowNegative={false} value={draft.points} onValueChange={(v) => setD("points", v ?? 0)} className={`${cellInput} text-right`} />
         ) : (i.points || 0)}
       </td>
-      <td className="px-1 py-1 whitespace-normal break-words text-muted-foreground">
+      <td data-field="Comments" className="px-1 py-1 whitespace-normal break-words text-muted-foreground">
         {editing ? (
           <Input value={draft.comments} onChange={(e) => setD("comments", e.target.value)} className={cellInput} />
         ) : ro(i.comments)}
       </td>
-      <td className="px-1 py-1 text-center">
+      <td data-field="Photo" className="px-1 py-1 text-center">
         {!privateOnly && <input ref={editFileRef} type="file" accept="image/*" className="hidden" onChange={handleEditPhoto} />}
         {editing && !privateOnly ? (
           draft.photo_url ? (
@@ -969,7 +1021,7 @@ const IncidentRow = ({
       </td>
 
       {canEdit && (
-        <td className="px-1 py-1">
+        <td data-field="Action" className="px-1 py-1">
           <div className="flex items-center justify-center gap-1">
             {editing ? (
               <>
@@ -988,7 +1040,8 @@ const IncidentRow = ({
           </div>
         </td>
       )}
-    </tr>
+    </tr>}
+    </>
   );
 };
 
@@ -1021,7 +1074,7 @@ function SortableTh<K extends string>({
   const justify =
     align === "right" ? "justify-end" : align === "center" ? "justify-center" : "justify-start";
   return (
-    <th className={`px-3 py-2.5 text-${align} ${className}`} style={style}>
+    <th aria-sort={active ? dir==="asc" ? "ascending" : "descending" : undefined} className={`px-3 py-2.5 text-${align} ${className}`} style={style}>
       <button
         type="button"
         onClick={() => onClick(sortKey)}

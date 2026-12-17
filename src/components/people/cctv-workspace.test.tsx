@@ -77,7 +77,7 @@ it("keeps the journal available without the site feature", async () => {
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
   mount();
-  await screen.findByText("Staff reports");
+  await screen.findByRole("button",{name:"Staff reports"});
   expect(screen.queryByText("New report")).toBeNull();
   expect(screen.queryByText("Types")).toBeNull();
 });
@@ -90,4 +90,18 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
   );
   expect(screen.getByRole("link", { name: "Rota" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in", "Rota"]);
+});
+
+it("restores the journal from its URL and keeps report tools separate",async()=>{
+ mount();
+ fireEvent.click(await screen.findByRole("button",{name:"Journal"}));
+ expect(screen.getByText("Original journal")).toBeTruthy();
+ expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
+ expect(screen.getByRole("button",{name:"All records"}).getAttribute("aria-pressed")).toBe("false");
+ fireEvent.click(screen.getByRole("button",{name:"New report"}));
+ expect(screen.queryByText("Original journal")).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
+ expect(screen.getByText("Original journal")).toBeTruthy();
+ fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
+ expect(screen.getByRole("button",{name:"Staff reports"}).getAttribute("aria-pressed")).toBe("true");
 });
