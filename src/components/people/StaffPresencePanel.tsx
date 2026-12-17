@@ -1,4 +1,5 @@
-import {StaffView} from "../hr/staff-view";
+import {createPortal} from "react-dom";
+import {StaffView,useStaffHeaderSlot} from "../hr/staff-view";
 import {useCasino} from "@/lib/casino-context";
 import {staffUiAtSite} from "../hr/aruDirectory";
 import {useContext} from "react";
@@ -59,15 +60,26 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  const rows=board&&context?staffRows(board,context.employees):[],selectedRow=selected?rows.find(r=>r.person.id===selected.id):undefined;
  const pending=context?.proposals.filter(p=>!p.review)||[];
  function open(row:StaffRow,requested?:StaffPlan){setSelected({id:row.person.id,action:primaryStaffAction(row.presence?.state),requested});setNotice("");}
+ const subview=useStaffHeaderSlot("staff-subview",!!route&&tab!=="rota");
+ const clockHost=useStaffHeaderSlot("staff-clock",!!route);
+ const clock=<div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-xs font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{clockHost ? <span>{displayDay(board.date)} &middot; </span> : displayDay(board.date)+" \u00b7 "}{staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>;
  const Heading=standalone?"h1":"h2";
  return <section aria-label="Staff roster and presence" className="space-y-2">
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
   <Tabs value={tab} onValueChange={v=>{setTab(v);setSelected(null);setNotice("");}}>
-   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2">
+   <div className={clockHost&&(subview||tab==="rota")?"contents":"flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2"}>
     <Heading className={route?"sr-only":"text-lg font-semibold tracking-tight shrink-0"}>{standalone&&tab==="rota"?"Today’s rota":"Staff check-in"}</Heading>
-    <TabsList className={route&&tab==="rota"?"hidden":"flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"}><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">{route?"Check-in / out":"Today"}</TabsTrigger>{!route&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>}{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
-    <div className="order-1 sm:order-none ml-auto flex items-center gap-2">{route&&tab==="rota"&&<span className="text-xs font-medium">Scheduled shifts</span>}{board&&<time className="text-[11px] font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{displayDay(board.date)} · {staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>
+    {subview ? createPortal(
+      <select aria-label="Check-in views" aria-current="page" value={tab} onChange={e=>{
+        setSelected(null); setNotice(""); setTab(e.target.value);
+      }}>
+        <option value="desk">Check-in</option>
+        {canManage&&<option value="cards">Staff cards</option>}
+        <option value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length?" ("+pending.length+")":""}</option>
+      </select>,subview
+    ) : <TabsList className={route&&tab==="rota"?"hidden":"flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"}><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">{route?"Check-in / out":"Today"}</TabsTrigger>{!route&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>}{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>}
+    {clockHost ? createPortal(clock,clockHost) : clock}
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
    {board&&context&&<>

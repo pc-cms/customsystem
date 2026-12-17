@@ -75,7 +75,7 @@ export const AppLayout = () => {
           <AppSidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
         </div>
       )}
-      <div className="flex-1 flex flex-col overflow-hidden relative">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
         <LicenseBanner />
         <OfflineBanner />
         <UnclosedDayBanner />
@@ -83,8 +83,8 @@ export const AppLayout = () => {
         <PWAUpdateNotification />
         {isMobile && <div className="no-print"><MobileHeader /></div>}
 
-        <StaffNavigation />
-        <main className="flex-1 overflow-y-auto">
+        <StaffNavigation mobile={isMobile} />
+        <main className="flex-1 min-h-0 overflow-y-auto">
           {isFullWidth ? (
             <div className="p-3 sm:p-4 animate-fade-in h-full">
               <V2Scope>

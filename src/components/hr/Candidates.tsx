@@ -345,7 +345,7 @@ export function Candidates({
   const candidate = p || id === "new";
   return (
     <section className="recruit">
-      <div className="rc-line">
+      <div className={!id && board ? "sr-only" : "rc-line"}>
         {id && (
           <button disabled={busy} onClick={() => open()}>
             <ArrowLeft />
@@ -353,27 +353,11 @@ export function Candidates({
           </button>
         )}
         <h1>{id === "new" ? "New candidate" : p ? p.fields.name || "Verify candidate" : "Candidates"}</h1>
-        {!id && board && (
-          <>
-            <span>
-              {rows.length} of {board.rows.length}
-            </span>
-            <button className="rc-push" aria-expanded={mail} aria-controls="candidate-inbox"
-              onClick={() => { settings(!mail); setMailError(false); }}>
-              <Mail />
-              {board.pending ? "HR inbox" : board.failed ? "Check sync" : board.connected ? "Gmail connected" : write ? "Connect Gmail" : "City inbox"}
-            </button>
-            {write && (
-              <button className="rc-primary" onClick={() => open("new")}>
-                <UserPlus />
-                Add candidate
-              </button>
-            )}
-          </>
-        )}
+        {(id || !board) && (
         <button aria-label="Refresh candidates" disabled={busy} onClick={load}>
           <RefreshCw />
         </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       {!error && !board && <p>Loading…</p>}
@@ -407,12 +391,12 @@ export function Candidates({
       </datalist>
       {board && !id && (
         <>
-          <div className="rc-line">
+          <div className="rc-line hr-toolbar">
             <label className="rc-find">
               <Search />
               <input
                 aria-label="Find candidate"
-                placeholder="Search name, phone, position…"
+                type="search" placeholder="Search name, phone or position"
                 value={search}
                 onChange={(e) => find(e.target.value)}
               />
@@ -444,6 +428,23 @@ export function Candidates({
                 Reset
               </button>
             )}
+            <span role="status" className="rc-push">
+              {rows.length} of {board.rows.length}
+            </span>
+            <button aria-expanded={mail} aria-controls="candidate-inbox"
+              onClick={() => { settings(!mail); setMailError(false); }}>
+              <Mail />
+              {board.pending ? "HR inbox" : board.failed ? "Check sync" : board.connected ? "Gmail connected" : write ? "Connect Gmail" : "City inbox"}
+            </button>
+            {write && (
+              <button className="rc-primary" onClick={() => open("new")}>
+                <UserPlus />
+                Add candidate
+              </button>
+            )}
+        <button aria-label="Refresh candidates" disabled={busy} onClick={load}>
+          <RefreshCw />
+        </button>
           </div>
           <div className="rc-sort">
             <select aria-label="Sort candidates" value={sort} onChange={(e) => order(e.target.value)}>

@@ -75,14 +75,19 @@ it("keeps fallback access and hides management and denied destinations",()=>{
   expect(groupPeople(items,peopleMenu(["reception"],()=>true),"/people/staff","HR")).toEqual(items);
 });
 
-it("returns to the previous screen and handles a direct deep link",()=>{
+async function returnFromMenu(name:string){
+  expect(screen.queryByRole("button",{name:/^Back to /})).toBeNull();
+  fireEvent.keyDown(screen.getByRole("button",{name:/HR sections/}),{key:"Enter"});
+  fireEvent.click(await screen.findByRole("menuitem",{name}));
+}
+it("returns from the section menu without a standalone back button",async()=>{
   open("/incidents");
   fireEvent.change(screen.getByLabelText("More incident tools"),{target:{value:"/hr/warnings"}});
   expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/hr/warnings");
-  fireEvent.click(screen.getByRole("button",{name:"Back to CCTV Reports"}));
+  await returnFromMenu("Back to CCTV Reports");
   expect(current()).toBe("CCTV Reports");
   cleanup();open("/payroll/settings");
-  fireEvent.click(screen.getByRole("button",{name:"Back to Periods"}));
+  await returnFromMenu("Back to Periods");
   expect(current()).toBe("Periods");
 });
 it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
@@ -101,4 +106,35 @@ it("keeps manager inbox controls independent of HR records",()=>{
     expect(staff(["hr"])).toContain("Candidates");
     expect(staff(["hr","manager"])).not.toContain("HR inbox");
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("keeps one header and a working return path across HR sections",async()=>{
+  open("/staff/master");
+  const shell=document.querySelector(".staff-shell");
+  expect(shell?.firstElementChild?.classList.contains("staff-section")).toBe(true);
+  fireEvent.keyDown(screen.getByRole("button",{name:/HR sections/}),{key:"Enter"});
+  fireEvent.click(await screen.findByRole("menuitem",{name:"Incidents"}));
+  expect(document.querySelector(".staff-shell")).toBe(shell);
+  expect(current()).toBe("CCTV Reports");
+  await returnFromMenu("Back to Employee List");
+  expect(current()).toBe("Employee List");
+});
+it("keeps the correct tab for a trailing slash",()=>{
+  open("/people/staff/?view=rota");
+  expect(current()).toBe("Rota");
+});
+it("returns a candidate deep link to the candidate list",async()=>{
+  vi.stubEnv("VITE_CANDIDATES","true");
+  try {
+    open("/staff/master?view=candidates&candidate=sample");
+    await returnFromMenu("Back to Candidates");
+    expect(current()).toBe("Candidates");
+  } finally {vi.unstubAllEnvs();}
+});
+it("offers the staff pages but no office shortcuts to reception on mobile",async()=>{
+  state.roles=["reception"];
+  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation mobile/></MemoryRouter>);
+  fireEvent.keyDown(screen.getByRole("button",{name:/HR sections/}),{key:"Enter"});
+  await screen.findByRole("menuitem",{name:"Rota"});
+  expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["Check-in","Rota"]);
 });
