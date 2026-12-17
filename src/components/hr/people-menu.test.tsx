@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router-dom";
 import { StaffNavigation } from "./StaffNavigation";
+import { ScheduleFilters, scheduleAction, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
+import { Button } from "@/components/ui/button";
 import { ScheduleDepartmentLinks, AttendanceSourceFilters, ScheduleToolbar } from "@/components/attendance/AttendanceToolbar";
 import { blocks, groupPeople, peopleMenu, sectionOf } from "./people-menu";
 
@@ -80,12 +82,38 @@ it("shows only permitted schedule destinations", () => {
   expect(screen.getByRole("link", { name: "Management" })).toBeVisible();
 });
 
-it.each(["Attendance", "Rota"] as const)("keeps the month and actions separate on %s", title => {
-  render(<ScheduleToolbar title={title} month={<span>December 2026</span>} actions={<><button>Import</button><button>Codes</button></>} />);
+it.each(["Attendance", "Rota"] as const)("keeps the month and compact actions separate on %s", title => {
+  render(<ScheduleToolbar title={title} month={<span>December 2026</span>} actions={<>
+    <Button {...scheduleAction("lock")}>Lock month</Button>
+    <Button {...scheduleAction("template")}>Template</Button>
+    <Button {...scheduleAction("import")}>Import</Button>
+    <Button {...scheduleAction("codes")}>Codes</Button>
+  </>} />);
   const actions = screen.getByRole("group", { name: title + " actions" });
   expect(screen.getByRole("heading", { name: title })).toBeVisible();
   expect(actions).not.toContainElement(screen.getByText("December 2026"));
-  expect(Array.from(actions.querySelectorAll("button"), button => button.textContent?.trim())).toEqual(["Print", "Import", "Codes"]);
+  const buttons = Array.from(actions.querySelectorAll("button"));
+  expect(buttons.map(button => button.textContent?.trim())).toEqual(["Print", "Lock month", "Template", "Import", "Codes"]);
+  buttons.forEach(button => expect(button).toHaveClass("h-8"));
+  expect(new Set(buttons.map(button => button.className)).size).toBe(5);
+});
+
+it.each([
+  ["Live Game units", "dealers", "Dealers", 17],
+  ["Staff units", "bartender", "Bar", 0],
+] as const)("uses the same accessible count and selection in %s", (group, key, label, count) => {
+  const choose = vi.fn();
+  const options = [{ key: "all", label: "All", count }, { key, label, count, dot: scheduleUnitDots[key] }];
+  const view = render(<ScheduleFilters<string> label={group} value="all" options={options} onChange={choose} />);
+  expect(screen.getByRole("group", { name: group })).toBeVisible();
+  const chip = screen.getByRole("button", { name: `${label} ${count}` });
+  expect(chip).toHaveClass("h-8");
+  expect(chip.querySelector("[aria-hidden=true]")).toHaveClass(scheduleUnitDots[key]);
+  expect(chip).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(chip);
+  expect(choose).toHaveBeenCalledWith(key);
+  view.rerender(<ScheduleFilters<string> label={group} value={key} options={options} onChange={choose} />);
+  expect(chip).toHaveAttribute("aria-pressed", "true");
 });
 
 it("shows independent Auto and Device filters and respects device availability", () => {

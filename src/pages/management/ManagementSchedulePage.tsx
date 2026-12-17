@@ -9,6 +9,7 @@ import VacationPlanner from "@/components/management/VacationPlanner";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import type { MgmtBlock } from "@/hooks/use-management-rota";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ScheduleFilters } from "@/components/schedule/ScheduleControls";
 import { AttendanceSourceFilters, ScheduleDepartmentLinks, ScheduleToolbar } from "@/components/attendance/AttendanceToolbar";
 import { ShiftCodesLegend } from "@/components/shifts/ShiftCodesLegend";
 import { Button } from "@/components/ui/button";
@@ -78,13 +79,8 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
 
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks mode={mode} />
-        <div role="group" aria-label="Management view" className="inline-flex rounded-md border border-border p-0.5">
-          {(["schedule", "vacations"] as const).map((v) => (
-            <Button key={v} size="xs" variant={view === v ? "secondary" : "ghost"} aria-pressed={view === v} onClick={() => setView(v)}>
-              {v === "schedule" ? "Schedule" : "Vacations"}
-            </Button>
-          ))}
-        </div>
+        <ScheduleFilters<"schedule" | "vacations"> label="Management view" value={view} onChange={setView}
+          options={[{ key: "schedule", label: "Schedule" }, { key: "vacations", label: "Vacations" }]} />
         {mode === "attendance" && view === "schedule" && (
           <AttendanceSourceFilters value={attendanceSource} deviceEnabled={false}
             deviceUnavailableReason="Device marks require Management profiles linked to Staff Master"

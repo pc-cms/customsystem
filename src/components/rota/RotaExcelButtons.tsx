@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import ExcelJS from "exceljs";
+import { scheduleAction } from "@/components/schedule/ScheduleControls";
 import { Button } from "@/components/ui/button";
 import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -194,9 +195,7 @@ export default function RotaExcelButtons({
   return (
     <>
       <Button
-        variant="outline"
-        size="sm"
-        className="gap-1 text-xs"
+        {...scheduleAction("template")}
         onClick={downloadTemplate}
         disabled={disabled || employees.length === 0}
         title="Download Excel template pre-filled with current rota"
@@ -204,9 +203,7 @@ export default function RotaExcelButtons({
         <Download className="w-3.5 h-3.5" /> Template
       </Button>
       <Button
-        variant="outline"
-        size="sm"
-        className="gap-1 text-xs"
+        {...scheduleAction("import")}
         onClick={() => fileRef.current?.click()}
         disabled={disabled}
         title="Import filled Excel template"

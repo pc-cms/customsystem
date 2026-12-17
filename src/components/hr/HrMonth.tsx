@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, RefreshCw, 
 import "./attendance-table.css";
 import {PersonLabel} from "./PeopleList";
 import {useMemo, useState, type ReactNode} from "react";
+import { ScheduleFilters } from "@/components/schedule/ScheduleControls";
 import { ScheduleDepartmentLinks, AttendanceLegend, AttendanceSourceFilters, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { attendanceDayKey, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
@@ -128,13 +129,12 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
    {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
   </div>
   {!person&&data&&!error&&mode!=="Leave"&&(
-    <div role="group" aria-label="Filter monthly table by department" className="no-print mb-2 flex flex-wrap gap-1">
-      {["", ...new Set(all.map(r=>r.department).filter(Boolean).sort())].map(name=>(
-        <Button key={name} size="xs" variant={dept===name?"secondary":"ghost"} aria-pressed={dept===name} onClick={()=>department(name)}>
-          {name || "All departments"}
-        </Button>
-      ))}
-    </div>
+    <ScheduleFilters<string> label="Filter monthly table by department" className="no-print mb-2"
+      value={dept} onChange={department} options={[
+        { key: "", label: "All departments", count: all.length },
+        ...Array.from(new Set(all.map(row => row.department).filter(Boolean))).sort()
+          .map(name => ({ key: name, label: name, count: all.filter(row => row.department === name).length })),
+      ]} />
   )}
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
   {notice&&<p role="status">{notice}</p>}
