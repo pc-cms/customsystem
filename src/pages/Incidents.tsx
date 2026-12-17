@@ -1,3 +1,4 @@
+import {EvidenceAccess} from "@/components/people/ReportInbox";
 import {CctvWorkspace} from "@/components/people/CctvWorkspace";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useCasino} from "@/lib/casino-context";
@@ -120,7 +121,7 @@ const Incidents = () => {
   const original=<IncidentJournal/>;
   return user&&casinoId&&staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))
     ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original}/>
-    : original;
+    : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original}</>;
 };
 const IncidentJournal = () => {
   const { roles } = useAuth();
