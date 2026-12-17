@@ -33,11 +33,12 @@ const columns = {
   fact: "Report",
 };
 type Column = keyof typeof columns;
-async function readSources(site: string, history: boolean, arusha: boolean) {
+async function readSources(site: string, history: boolean, arusha: boolean, december: boolean) {
   const result = new Map<string, Source>();
   const original = "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type";
   const fields = `${original},photo_url` as const;
-  for (let start = 0; ; start += 250) {
+  if (december && (!arusha || !history)) throw Error('Wrong review scope');
+  for (let start = 0; !december; start += 250) {
     const source = supabase.from("incidents");
     let q = (arusha ? source.select(fields) : source.select(original)).eq("casino_id", site);
     if (history) q = q.lte("created_at", cutoff);
@@ -52,23 +53,20 @@ async function readSources(site: string, history: boolean, arusha: boolean) {
     if (data.length < 250) break;
     if (result.size === before) throw Error("Page did not advance");
   }
-  let incomplete = false;
-  if (history && arusha) try {
+  if (december) {
     // Only fetch unlinked legacy sources. Use the same row policies as the Journal.
     const ids = await peopleRpc<string[]>("cms_report_archive_extras", { p_casino: site });
     for (let offset = 0; offset < ids.length; offset += 25) {
       const {data, error} = await supabase.from("incidents").select(fields)
-        .eq("casino_id", site).in("id", ids.slice(offset, offset + 25));
+        .eq("casino_id", site).gte("business_date", "2026-12-01").lt("business_date", "2027-01-01")
+        .in("id", ids.slice(offset, offset + 25));
       if (error || !data) throw Error("Past reports unavailable");
       for (const row of data) if (!result.has(row.id)) result.set(row.id, {...row, manualOnly: true});
     }
-  } catch {
-    // A rolling deployment must not hide the original journal.
-    incomplete = true;
   }
-  return { sources: [...result.values()], incomplete };
+  return { sources: [...result.values()] };
 }
-type Props = { site: string; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
+type Props = { site: string; december?: boolean; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
 export function HistoricalInbox(props: Props) {
   const { roles } = useAuth();
   const { data, isLoading } = useMyEffectivePerms();
@@ -87,7 +85,7 @@ export function HistoricalInbox(props: Props) {
   }
   return <IncidentRegister {...props} />;
 }
-export function IncidentRegister({ site, linked, review, disabled }: Props) {
+export function IncidentRegister({ site, linked, review, disabled, december = false }: Props) {
   const { user } = useAuth();
   const { activeCasino } = useCasino();
   const arusha = activeCasino?.code === "ARU" && activeCasino.id === site;
@@ -101,8 +99,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     [col, sort] = useState<Column>("at"),
     [desc, reverse] = useState(true);
   const { data, isError, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["incident-review", site, user?.id, history, arusha],
-    queryFn: () => readSources(site, history, arusha),
+    queryKey: ["incident-review", site, user?.id, history, arusha, december],
+    queryFn: () => readSources(site, history, arusha, december),
     enabled: !!site && !!user,
     gcTime: 0,
     retry: false,
@@ -198,7 +196,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               <option key={x}>{x}</option>
             ))}
         </select>
-        {history && (
+        {history && !december && (
           <select
             aria-label="Review status"
             value={status}
@@ -229,7 +227,6 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
           <RefreshCw size={14} />
         </button>
       </div>
-      {data?.incomplete && <p role="alert">Additional reports unavailable. Showing a partial archive. Reload to retry.</p>}
       {isError ? (
         <p role="alert">Reports unavailable. Check location access and reload.</p>
       ) : isLoading ? (
@@ -242,7 +239,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {history ? " · " + pending + " without a case link" : ""}
             </b>
             <span>
-              {history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
+              {december ? "December 2026 · Business date · Read only" : history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
               suggestions require review
             </span>
           </div>

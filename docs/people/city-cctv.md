@@ -6,30 +6,37 @@ Draft change based on 0091/0092. No site is enabled by this migration. Do not me
 
 * New report keeps the standing list. The name describes duty in the original record. It never authorizes a user, chooses a recipient or rewrites the rota. Each subject gets a single task visible immediately to eligible local managers. An open browser polls every 30 seconds. A successful action records the authenticated reviewer under a row lock and version check.
 * Use the incident's stored business_date. The deployed business_date_of convention keeps exactly 07:00:00 EAT on the previous day and advances at 07:00:01. Carry-over stays visible. HR has no queue deadline. A suspension follow-up is released at the recorded end without transferring the case or its private records. The case procedure and payroll are unchanged.
-* HR Inbox → Review past reports preserves the original journal and also reads later unstructured Arusha entries without a report, case or task. It merges by source ID after normal row checks. Supplemental rows display the original outcome and have no link action. No backfill, copying or reopening. Use the all-links filter to include linked records.
-* Arusha legacy images use authenticated Storage downloads. Other locations retain the existing signed image component. Previously issued signed links can outlive a policy change.
-* Both original SELECT policies stay in place. The new ARU grant requires a unique incident with an explicit ARU casino ID, a local authorized principal and a readable report under caller RLS. The restrictive guard passes through objects identified as another casino without granting access. A matching non-ARU UUID folder can retain the previous policy while awaiting a journal save. The restrictive filter preserves the prior permission for an active uploader reading their own new date-only journal draft after cutover. It never grants a read on its own. Historical orphans, mismatched object IDs and ambiguous links remain blocked. Nothing rewrites files.
-* The guard is installed on the shared bucket and is independent of the queue switch. A deployment must stop if a legitimate object at another casino is unresolved. Verify all paths and the upload-before-save flow first. The city mode trigger rejects configuration for a non-ARU casino.
+## Storage scope and release gates
 
-## Upload and replacement checks
+The shared HR Inbox shows only unlinked December 2026 sources from Arusha, using the stored business date. Report IDs are filtered again in the client query under incident RLS. This view is read only. Original journals, linked matters, reports outside December and normal live submission remain separate.
 
-The legacy journal first uploads a file under a date and millisecond key. Before the user saves the journal, the old client requests a signed preview. Checking only committed links misses this interval. The Arusha journal now shows the current operator's selected thumbnail locally. The other locations keep their former signing path. The database cutover timestamp is written only once. Never assign files from a filename, an uploader's home casino or a display name.
+1. Check the target and migration journal, exact SQL revision, transaction support, pre-existing policies, pending migrations and current feature flags. Confirm a recent tested recovery point for the shared database with the responsible owner. A local node export does not satisfy this check. Keep all media in place.
+2. Prepare 0093 through the tracked migration runner only. Do not change site configuration or publish the frontend here. Check both original policies against the baseline, zero new policies, zero binding rows, no attachment trigger and no active cutover. Verify the private switch is inaccessible to app roles. The migration still changes the report schema and RPCs. Verify existing workflows while the queue is off.
+3. Verify the release operator can manage policies as owner of storage.objects and manage the journal trigger. Use an approved isolated Auth and Storage service with synthetic roles before production activation. Check actual uploads, previews, downloads, old signed links, private HR files and other sites. Confirm no pending uploads span cutover. The existing INSERT rules require a site folder for ordinary uploaders. Never bypass the uploader policy.
+4. Review current December references by full key and object UUID against incident, business date and casino. No archive backfill. No previous versions or unlinked objects become bindings. Recheck existing role permissions and unresolved keys. Identified current objects outside December and other locations keep prior access. The enabled restrictive policy can deny unresolved keys in the shared bucket. Stop activation if any legitimate preview would be lost. Never infer location from a date, uploader, file name or shared host.
+5. Only the privileged database operator may call the private invoker function in a separate transaction. Confirm the same operator can undo it. Test with ROLLBACK first. The idempotent enable installs two policies, an incident trigger and current December pins, leaving shared routing off. Check the source, case, file, task and policy fingerprints and authorized access before committing. Abort on drift.
 
-The private binding records the object UUID, full key, Arusha casino and incident. Active and replaced references come from incidents and the audited old/new photo fields. An audit entry alone confers no new access. Confirm there are no conflicting or unrecognized URL encodings. Review unbound historical objects independently. The queue switch does not undo this filter.
+```sql
+BEGIN;
+SELECT people_private.set_aru_photo_guard((SELECT id FROM public.casinos WHERE code='ARU'),true);
+-- Inspect the new policies, trigger, bindings, role decisions and queue state here.
+ROLLBACK;
+```
 
-The laboratory replays both SELECT policies and the original INSERT policy. A manager cannot insert a bare date key under that policy. A site-prefixed upload and a super admin date-key upload exercise the permitted paths. The five new workflow actions use private report evidence. Test a real authorized CCTV account on a non-production Auth/Storage service before rollout. Verify both upload and signing, including a draft started before installation. Stop if isolation, restoration or access to any other casino cannot be demonstrated.
-
-## Before release
-
-1. Check the target revision, 0091 functions, migration slot, journal and deployment transaction support. Save the prior build and verified restore point, Storage policies and site settings. Snapshot aggregate counts and source identifiers privately. No raw media in logs.
-2. Verify private bucket, anonymous denial, object names including any encoded paths, missing/ambiguous references, actual RLS and role permissions across sites on an approved staging copy. Test allowed, denied, other casino, restricted-day, direct attachment access and staff switch. Wait for pre-existing signed URLs to expire before certifying isolation. Stop on regressions.
-3. Verify the original business day function and trigger, zero pre-existing routed tasks for the target, active CCTV and disciplinary gates, manager and independent HR write rights, and the approved catalog if configured. Never seed lab codes. The old manager resolver is independent of city mode.
-4. After approval, install 0093 transactionally with routing disabled. Verify privileges, prior HR archive plus supplements, counts and photo ACL. Deploy a compatible frontend with VITE_CCTV_REPORT_INBOX=true and existing people UI gates. Confirm both old and new frontend paths before activation. Only for the verified ARU casino ID set report_rules shared_city=true, manager_window=NULL, hr_window=NULL, require_suspension_file=true, enabled=true, preserving catalog. Do not change any other site.
-5. Read back the site configuration. Smoke /incidents and /people/cases?view=inbox with authorized sessions, using isolated subjects for any writes. Check manager handover, HR, proof and private documents. Reconcile unchanged history, other sites and prior workflows. No actual employee actions as tests.
+6. Following a successful dry run and release approval, repeat with a reviewed commit. Recheck readback under authorized sessions and verify the other locations. Use the compatible client with VITE_CCTV_REPORT_INBOX enabled only after those checks. Configure only the verified Arusha rule with shared_city=true, manager_window=NULL, hr_window=NULL, require_suspension_file=true and enabled=true, retaining the catalog. Confirm the original CCTV journal and HR review at /incidents and /people/cases?view=inbox. No synthetic writes to production.
 
 ## Stop or roll back
 
-Set only the affected report_rules.enabled to false, invalidate clients and confirm new routing has stopped. Retain tasks, cases, events and attachments. Coordinate outstanding work with HR before restoring a prior compatible build. Never set shared_city=false on active city tasks. Do not restore broad photo access. If storage checks fail, keep the bucket private and fail closed while correcting the specific policy. The routing switch does not reverse storage or archive code.
+For a queue-only issue, disable the shared Arusha rule. Keep the protected photos and all history. Never change the mode of live tasks. For an approved policy rollback, the same operator can restore the prior, potentially broader Storage rules in one transaction. This also disables shared delivery in Arusha. Reconcile outstanding tasks with HR. A security incident requires containment before restoring broader access. Signed URLs already issued can remain usable until expiry.
+
+```sql
+BEGIN;
+SELECT people_private.set_aru_photo_guard((SELECT id FROM public.casinos WHERE code='ARU'),false);
+-- Check prior policy fingerprints, no ARU trigger, disabled queue and unchanged records.
+COMMIT;
+```
+
+Rollback preserves bindings for the reviewed objects and keeps all cases and media. Neither operation calls a generation service. Ensure an authorized owner session is available for both operations. Never widen a user's privileges to enable the switch.
 
 ## Local verification
 
@@ -43,12 +50,6 @@ Run node node_modules/vite/bin/vite.js build --config tests/report-inbox/vite.ts
 
 * Finance: verify the existing can_finance capability, full incident history, local scope, incident row visibility and prior Storage policy together. The restrictive guard permits that combination. The new permissive policy never grants access from finance capability alone. Test missing capability, missing module access, missing Storage grant, hidden incident, another casino and private HR file denial.
 
-## Single-run migration plan (not executed)
+* The release test compares Storage policy signatures and visibility before prepare and after rollback. It checks both month boundaries, rejects a non-owner in both directions, blocks early queue activation and verifies that audit-only paths remain unbound. The synthetic HR browser fixture contains 19 December rows and 273 earlier rows.
 
-Reviewed path: `drizzle/migrations/0093_city_report_inbox.sql`. Git blob `9c736544dabc88476012a6f1a78101e1761ac410`, SHA-256 of the exact LF bytes `a9e6c12fbe79c1d07bb6cfc7f57fc01afb2447a58d30c9502acc66fdf665812f`. A run is conditional on explicit release authorization and successful preflight.
-
-1. Confirm isolated hosted role and Storage checks, verify the restore point and compare object bindings, legacy policy definitions and effective permissions with the reviewed baseline. Treat unresolved objects as unavailable. Stop if this would break another site's authorized access, including pending uploads. Confirm no earlier draft of 0093 is installed and that the queue is off. Check the active client uses the existing schema safely during deployment.
-2. After review, verify the synchronized revision contains exactly the approved changes. Check the file hash, the Drizzle journal and pending migration list. If 0093 has already been applied during synchronization, skip the agent run and inspect the database directly. Stop on drift or other pending SQL.
-3. Proposed single Lovable instruction: “Use the existing tracked migration runner only. Verify the exact 0093 file, SHA-256 and journal slot above. Apply only that pending migration transactionally to the confirmed CMS database. Do not edit or generate files, add migrations, change site settings or flags, publish, seed or modify records. If any other change, purchase or additional run is needed, stop. Return migration status and revision.” Supply the exact path and digest from this section. Track the returned message ID to completion without resending.
-4. Independently compare the migration ledger and function bodies, trigger, constraints, grants, both pre-existing policies and both ARU policies. Check that the agent produced no source diff. Recheck effective access, file bindings, HR document isolation, historical counts and other sites. Confirm no routing tasks were created and no site was enabled. Stop on any difference. Storage enforcement takes effect when SQL commits, regardless of the queue flag.
-5. Keep activation and publishing separate from the install-only run. Follow the release gates above only after the readback passes. On failure leave the queue off, preserve source and audit history and use the reviewed recovery plan. Never retry a paid run automatically.
+Reviewed migration for phase A only, with LF endings. Git blob `10b16557512ba5b450f7b3f99ffc87798b50b053`, SHA-256 `69fcc1c0e93744f96a38992296f50fbe1deabea4b05d7e38abb8b2409ebd13ee`.

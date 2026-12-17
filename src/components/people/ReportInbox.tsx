@@ -166,13 +166,13 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   </section>
 }
 
-export function HrReports({site,children}:{site:string;children:ReactNode}) {
+export function HrReports({site,children}:{site:string;children:(december:boolean)=>ReactNode}) {
   const access=useReportOptions(site);
   const [archive,set]=useState(false);
   if(access.isLoading)return <p role="status">Opening inbox…</p>;
   if(access.isError)return <p role="alert">HR Inbox unavailable. <button onClick={()=>void access.refetch()}>Retry</button></p>;
-  if(!access.data?.hr)return <>{children}</>;
-  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children}</>:
+  if(!access.data?.hr)return <>{children(false)}</>;
+  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children(!!access.data.shared)}</>:
     <ReportInbox site={site} box="hr" history={()=>set(true)}/>;
 }
 
