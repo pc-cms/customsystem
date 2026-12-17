@@ -34,7 +34,7 @@ export interface AttendanceHoliday {
   multiplier: number;
 }
 
-export const useMonthlyAttendance = (monthFirstDay: string) => {
+export const useMonthlyAttendance = (monthFirstDay: string, enabled = true) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
     queryKey: ["monthly_attendance", activeCasinoId, monthFirstDay],
@@ -53,7 +53,7 @@ export const useMonthlyAttendance = (monthFirstDay: string) => {
       }
       return out;
     },
-    enabled: !!activeCasinoId,
+    enabled: !!activeCasinoId && enabled,
   });
 };
 

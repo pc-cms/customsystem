@@ -6,8 +6,9 @@ import { sectionOf, usePeopleMenu } from "./people-menu";
 import "./staff-navigation.css";
 
 export function StaffNavigation({mobile=false}: {mobile?:boolean}) {
-  const block = sectionOf(useLocation().pathname);
-  return block ? <Header block={block} mobile={mobile} /> : null;
+  const { pathname } = useLocation();
+  const block = sectionOf(pathname);
+  return block && !pathname.startsWith("/attendance/") ? <Header block={block} mobile={mobile} /> : null;
 }
 
 function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<typeof sectionOf>>}) {

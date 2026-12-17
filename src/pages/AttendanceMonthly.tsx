@@ -10,9 +10,12 @@ import { useModuleWrite } from "@/hooks/use-module-permissions";
  * with their pay multiplier. Right-side columns aggregate totals.
  */
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
+import { useAttendanceSources } from "@/hooks/use-attendance-sources";
+import { attendanceDate, attendanceDayKey, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -76,6 +79,10 @@ const AttendanceMonthly = () => {
   const monthEligible=staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","super_admin","hr"].includes(r));
   const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:monthEligible&&!!site,gcTime:0,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
   const ready=monthEligible&&!!site&&!capable.isError&&capable.data?.staff_actual;
+  const [source, setSource] = useState<AttendanceSource>("all");
+  const sources = useAttendanceSources(monthStr, source);
+  const getDevice = (employeeId: string, day: number) =>
+    sources.deviceDays.get(attendanceDayKey(employeeId, attendanceDate(monthStr.slice(0, 7), day)));
 
   const [holidayOpen, setHolidayOpen] = useState(false);
 
@@ -92,8 +99,10 @@ const AttendanceMonthly = () => {
     return Array.from(map.values());
   }, [rows]);
   const employees = useMemo(
-    () => (unitFilter === "all" ? allEmployees : allEmployees.filter((e) => unitOf(e.meta) === unitFilter)),
-    [allEmployees, unitFilter],
+    () => allEmployees.filter(person => (unitFilter === "all" || unitOf(person.meta) === unitFilter)
+      && (source === "all" || Array.from(person.byDay, ([day, row]) =>
+        matchesAttendanceSource(source, getDevice(person.meta.employee_id, day), row)).some(Boolean))),
+    [allEmployees, unitFilter, source, sources.deviceDays, monthStr],
   );
 
   const grouped = useMemo(() => {
@@ -127,8 +136,10 @@ const AttendanceMonthly = () => {
     const out = new Map<string, { hours: number; dWorked: number; leave: number; holH: number; otH: number }>();
     for (const e of employees) {
       let hours = 0, dWorked = 0, leave = 0, holH = 0, otH = 0;
-      for (const [, r] of e.byDay) {
-        const h = r.effective_hours || 0;
+      for (const [day, r] of e.byDay) {
+        const device = getDevice(r.employee_id, day);
+        if (!matchesAttendanceSource(source, device, r)) continue;
+        const h = device ? (device.seconds ?? 0) / 3600 : r.effective_hours || 0;
         const code = (r.raw_value || "").toUpperCase();
         hours += h;
         if (h > 0) dWorked += 1;
@@ -140,7 +151,7 @@ const AttendanceMonthly = () => {
       out.set(e.meta.employee_id, { hours, dWorked, leave, holH, otH });
     }
     return out;
-  }, [employees,aru]);
+  }, [employees, aru, source, sources.deviceDays, monthStr]);
 
 
   const handleExportExcel = async () => {
@@ -165,7 +176,9 @@ const AttendanceMonthly = () => {
           displayName(e),
           ...days.map(d => {
             const r = e.byDay.get(d);
-            if (!r) return null;
+            const device = getDevice(e.meta.employee_id, d);
+            if (!r || !matchesAttendanceSource(source, device, r)) return null;
+            if (device) return device.seconds == null ? null : device.seconds / 3600;
             const code = (r.raw_value || "").toUpperCase();
             if (r.effective_hours > 0) return r.effective_hours;
             return code || null;
@@ -186,38 +199,27 @@ const AttendanceMonthly = () => {
       document.getElementById("profile-attendance-row")?.scrollIntoView?.({block:"center"});
     }
   },[profileEmployee,isLoading,ready,sheet,monthStr]);
-  if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
-  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit}/>;
-  return (
-    <PageShell>
-      <PageHeader
-        icon={CalendarDays}
-        title="Monthly Attendance"
-        subtitle="All employees × days of month — hours, holidays, totals"
-      >
-        {ready&&<Button size="sm" onClick={()=>showSheet(false)}>← Attendance summary</Button>}
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}>
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <div className="text-sm font-medium px-2 min-w-32 text-center">{MONTHS[cursor.getMonth()]} {cursor.getFullYear()}</div>
-          <Button variant="ghost" size="icon" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}>
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-        <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={employees.length === 0}>
-          <Download className="w-4 h-4 mr-1" /> Export to Excel
-        </Button>
-        {canEdit && (
-          <AttendanceImportDialog key={site+monthStr+unitFilter} exactOnly={aru}
-            people={employees.map((e) => ({ id: e.meta.employee_id, name: e.meta.full_name }))}
+  const monthControl = (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button variant="ghost" size="icon-xs" aria-label="Previous month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}><ChevronLeft /></Button>
+      <span className="min-w-24 text-center text-sm font-semibold">{MONTHS[cursor.getMonth()]} {cursor.getFullYear()}</span>
+      <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}><ChevronRight /></Button>
+    </div>
+  );
+  const importPeople = unitFilter === "all" || (ready && !sheet) ? allEmployees : allEmployees.filter(person => unitOf(person.meta) === unitFilter);
+  const importAction = canEdit ? (
+    <AttendanceImportDialog key={site+monthStr+unitFilter} exactOnly={aru}
+            people={importPeople.map(e => ({ id: e.meta.employee_id, name: e.meta.full_name }))}
             month={monthStr.slice(0, 7)}
-            label="Import from Excel"
-            disabled={employees.length === 0}
+            compact
+            disabled={importPeople.length === 0}
             onApply={async (input) => {
               const problem=aru?checkSheetImport(rows,input):null;
               if(problem)throw new Error(problem);
-              const deptById = new Map(employees.map((e) => [e.meta.employee_id, e.meta.department]));
+              if (input.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
+                throw new Error("Edit attendance from a device through Corrections.");
+              }
+              const deptById = new Map(importPeople.map(e => [e.meta.employee_id, e.meta.department]));
               for (const r of input) {
                 await setCode.mutateAsync({
                   employee_id: r.id,
@@ -228,17 +230,32 @@ const AttendanceMonthly = () => {
               }
             }}
           />
-        )}
+  ) : null;
+
+  if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
+  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
+  return (
+    <PageShell>
+      <AttendanceToolbar title="Monthly Attendance" month={monthControl} actions={<>
+        {importAction}
+        <ShiftCodesDialog short />
+      </>} />
+      <div className="no-print mb-2 flex flex-wrap items-center gap-2">
+        {ready && <Button variant="outline" size="xs" onClick={() => showSheet(false)}>Attendance summary</Button>}
+        <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={employees.length === 0}>
+          <Download className="w-4 h-4 mr-1" /> Excel
+        </Button>
         {canEdit && (
           <Button variant="outline" size="sm" onClick={() => setHolidayOpen(true)}>
             <Sparkles className="w-4 h-4 mr-1" /> Mark Holiday
           </Button>
         )}
-      </PageHeader>
+      </div>
 
       <PageSection card={false}>
         {!isLoading && allEmployees.length > 0 && (
-          <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+          <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+            <AttendanceDepartmentSelect />
             {[{ key: "all", label: "All" }, ...UNIT_FILTERS].map((u) => {
               const count = u.key === "all" ? allEmployees.length : allEmployees.filter((e) => unitOf(e.meta) === u.key).length;
               if (u.key !== "all" && count === 0) return null;
@@ -252,14 +269,18 @@ const AttendanceMonthly = () => {
                 </button>
               );
             })}
+            <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
           </div>
         )}
+        {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
+          empty={!isLoading && employees.length === 0} />}
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : employees.length === 0 ? (
           <div className="text-sm text-muted-foreground p-4">No employees match this unit.</div>
         ) : (
-          <div className="overflow-auto border border-border rounded-md bg-card">
+          <div className="overflow-auto border border-border rounded-md bg-card print-target">
+            <div className="print-title hidden">Monthly Attendance — {MONTHS[cursor.getMonth()]} {cursor.getFullYear()}</div>
             <table className="text-[11px] font-mono w-full border-collapse">
                <thead className="sticky top-0 bg-muted z-10">
                 <tr>
@@ -319,7 +340,10 @@ const AttendanceMonthly = () => {
                         </td>
                         {days.map(d => {
                           const cell = e.byDay.get(d);
+                          const device = getDevice(e.meta.employee_id, d);
                           const hol = holidayByDay.get(d);
+                          if (!matchesAttendanceSource(source, device, cell)) return <td key={d} className="text-center text-muted-foreground">·</td>;
+                          if (device) return <td key={d} className="text-center border-l border-border"><DeviceAttendanceCell day={device} /></td>;
                           const code = (cell?.raw_value || "").toUpperCase();
                           const h = cell?.effective_hours || 0;
                           const display =
@@ -363,7 +387,7 @@ const AttendanceMonthly = () => {
                             <td
                               key={d}
                               className={`text-center border-l border-border px-0.5 py-0.5 ${cellBg}`}
-                              onClick={canEdit ? () => {
+                              onClick={canEdit && source === "all" ? () => {
                                 if(!aru){const v = prompt(`Hours OR code (A/S/SP/L, or 8S / 4L) for ${displayName(e)} on ${d} ${MONTHS[cursor.getMonth()]} (current ${display}):`, h ? String(h) : code || "");
                                 if (v === null) return;
                                 const trimmed = v.trim().toUpperCase();
@@ -380,10 +404,10 @@ const AttendanceMonthly = () => {
                               return;}
                                 if(cell)setEditCell({cell,value:cell.manual_hours!=null?String(cell.manual_hours):code});
                               } : undefined}
-                              tabIndex={aru&&canEdit?0:undefined}
-                              onKeyDown={e=>{if(aru&&canEdit&&cell&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setEditCell({cell,value:cell.manual_hours!=null?String(cell.manual_hours):code})}}}
-                              role={canEdit ? "button" : undefined}
-                              style={canEdit ? { cursor: "pointer" } : undefined}
+                              tabIndex={aru&&canEdit&&source==="all"?0:undefined}
+                              onKeyDown={e=>{if(aru&&canEdit&&source==="all"&&cell&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setEditCell({cell,value:cell.manual_hours!=null?String(cell.manual_hours):code})}}}
+                              role={canEdit && source === "all" ? "button" : undefined}
+                              style={canEdit && source === "all" ? { cursor: "pointer" } : undefined}
                             >
                               {pillCls ? (
                                 <span className={pillCls}>{display}</span>
@@ -408,6 +432,7 @@ const AttendanceMonthly = () => {
           </div>
         )}
       </PageSection>
+      <AttendanceLegend><p className="text-xs text-muted-foreground">A Absent · S Sick · SP Suspended · L Late · IN Device check-in</p></AttendanceLegend>
 
       {aru&&editCell&&canEdit&&<Dialog open onOpenChange={()=>setEditCell(null)}><DialogContent>
         <DialogHeader><DialogTitle>Timesheet · {editCell.cell.full_name} · {editCell.cell.d}</DialogTitle></DialogHeader>

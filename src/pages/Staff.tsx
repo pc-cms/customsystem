@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { type ReactNode, useState, useMemo, useEffect, useRef } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import EmployeePhotoCell from "@/components/EmployeePhotoCell";
 import { useSearchParams } from "react-router-dom";
@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
+import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { useAttendanceSources } from "@/hooks/use-attendance-sources";
+import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource, type DeviceAttendanceDay } from "@/lib/attendance-sources";
 import { UserPlus, ChevronLeft, ChevronRight, ArrowUpDown, Printer, Building2, Lock } from "lucide-react";
 import { getBusinessDate } from "@/lib/business-day";
 import { cn } from "@/lib/utils";
@@ -210,33 +213,8 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
   const visibleCodes = [...visibleConfig.shifts, ...legendCodes.map(c => c.code.toUpperCase()).filter(k => !(visibleConfig.shifts as readonly string[]).includes(k))];
   const legendLabel = (s: string) => formatShiftCodeLegend(legendCodes.find(c => c.code.toUpperCase() === s)) ?? visibleConfig.shiftLabels[s] ?? s;
 
-  return (
-    <div>
-      <PageHeader
-        icon={Building2}
-        title={activeTab === "attendance" ? `${ROTA_GROUPS[attGroupKey].label} Attendance` : (TAB_TITLES[activeTab] || "Floor")}
-        subtitle="Floor Management"
-        centerSlot={
-          <div className="flex items-center gap-3 flex-wrap justify-center no-print">
-            {showMonthNav && (
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigateMonth(-1)}>
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-                <span className="text-sm font-semibold text-card-foreground min-w-[140px] text-center inline-flex items-center justify-center gap-1.5">
-                  {monthLabel}
-                  {isPast && !canEditRota && <Lock className="w-3 h-3 text-muted-foreground" />}
-                </span>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </div>
-            )}
-            {isRotaTab && lockScope && <RotaLockButton scope={lockScope} month={month} />}
-          </div>
-        }
-        belowHeader={(isRotaTab && rotaGroup) || activeTab === "attendance" ? (
-          <div className="flex items-center gap-1.5 flex-wrap py-0.5 no-print">
+  const shiftLegend = (
+    <div className="flex items-center gap-1.5 flex-wrap py-0.5 no-print">
             {visibleCodes.map((s: string) => (
               <span key={s} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${getShiftColor(s)}`}>
                 <span className="font-bold">{s}</span>
@@ -252,9 +230,44 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["S"]}`}>
                   <span className="font-bold">S</span><span className="opacity-80">Sick</span>
                 </span>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["SP"]}`}>
+                  <span className="font-bold">SP</span><span className="opacity-80">Suspend</span>
+                </span>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["L"]}`}>
+                  <span className="font-bold">L</span><span className="opacity-80">Late</span>
+                </span>
               </>
             )}
           </div>
+  );
+  const monthControl = (
+    <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon-xs" aria-label="Previous month" onClick={() => navigateMonth(-1)}>
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <span className="text-sm font-semibold text-card-foreground min-w-24 text-center inline-flex items-center justify-center gap-1.5">
+                  {monthLabel}
+                  {isPast && !canEditRota && <Lock className="w-3 h-3 text-muted-foreground" />}
+                </span>
+                <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+  );
+  return (
+    <div>
+      {activeTab !== "attendance" && <PageHeader
+        icon={Building2}
+        title={TAB_TITLES[activeTab] || "Floor"}
+        subtitle="Floor Management"
+        centerSlot={
+          <div className="flex items-center gap-3 flex-wrap justify-center no-print">
+            {showMonthNav && monthControl}
+            {isRotaTab && lockScope && <RotaLockButton scope={lockScope} month={month} />}
+          </div>
+        }
+        belowHeader={isRotaTab && rotaGroup ? (
+          shiftLegend
         ) : undefined}
       >
         {isRotaTab && rotaGroup && canManagePersonnel && (
@@ -273,8 +286,8 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
         <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={printRota}>
           <Printer className="w-3.5 h-3.5" /> Print
         </Button>
-        {(isRotaTab || activeTab === "attendance") && <ShiftCodesDialog defaultDept={(rotaGroupKey || attGroupKey) as any} />}
-      </PageHeader>
+        {isRotaTab && <ShiftCodesDialog defaultDept={(rotaGroupKey || attGroupKey) as ShiftDept} />}
+      </PageHeader>}
 
 
       {activeTab === "employee" && <EmployeeList />}
@@ -290,7 +303,8 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
           Management attendance is restricted to floor manager level and above.
         </div>
       )}
-      {activeTab === "attendance" && (attGroupKey !== "management" || canSeeManagementRota) && <StaffAttendanceGrid month={month} monthLabel={monthLabel} groupKey={attGroupKey} readOnly={(isPast && !canEditRota) || !canManagePersonnel} />}
+      {activeTab === "attendance" && (attGroupKey !== "management" || canSeeManagementRota) && <StaffAttendanceGrid month={month} monthLabel={monthLabel} groupKey={attGroupKey}
+        readOnly={(isPast && !canEditRota) || !canManagePersonnel} monthControl={monthControl} legend={shiftLegend} />}
     </div>
   );
 };
@@ -1002,7 +1016,9 @@ const DepartmentBlock = ({
 // =================== STAFF ATTENDANCE GRID ===================
 const NEW_SHIFT_GRID_FROM = "2026-08-01";
 
-const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly = false }: { month: string; monthLabel: string; groupKey?: RotaGroupKey; readOnly?: boolean }) => {
+const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly = false, monthControl, legend }: {
+  month: string; monthLabel: string; groupKey?: RotaGroupKey; readOnly?: boolean; monthControl: ReactNode; legend: ReactNode;
+}) => {
   const { activeCasino } = useCasino();
   const newShiftGrid = usesArushaShiftGrid(activeCasino);
   const unitAttHours = useUnitHoursMaps(activeCasino?.id, groupKey as ShiftDept);
@@ -1036,10 +1052,24 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
   const todayDay = today.getDate();
   const isCurrentMonth = today.getFullYear() === y && today.getMonth() + 1 === m;
 
-  const getValue = (staffId: string, day: number) => {
+  const [source, setSource] = useState<AttendanceSource>("all");
+  const sources = useAttendanceSources(month, source);
+  const sourceKey = (id: string, day: number) => attendanceDayKey(id, attendanceDate(month, day));
+  const getDevice = (id: string, day: number) => sources.deviceDays.get(sourceKey(id, day));
+  const matchesSource = (id: string, day: number) => matchesAttendanceSource(
+    source, getDevice(id, day), sources.autoDays.get(sourceKey(id, day)),
+  );
+
+  const getRecordedValue = (staffId: string, day: number) => {
     const dateStr = `${month}-${String(day).padStart(2, "0")}`;
     const entry = attendance.find((a: any) => a.staff_id === staffId && a.date === dateStr);
     return entry ? String(entry.value) : "";
+  };
+
+  const getValue = (staffId: string, day: number) => {
+    if (!matchesSource(staffId, day)) return "";
+    if (source === "auto") return String(sources.autoDays.get(sourceKey(staffId, day))!.auto_hours);
+    return displayedAttendanceValue(getRecordedValue(staffId, day), getDevice(staffId, day));
   };
 
   const staffCodeHours = (staffId: string) => {
@@ -1093,8 +1123,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
         const rotaShift = getRotaShift(s.id, day);
         if (!rotaShift) continue;
 
-        const current = getValue(s.id, day);
-        if (current !== "") continue;
+        if (getRecordedValue(s.id, day) !== "") continue;
 
         // From 01.08.2026 on the new grid hours follow the shift (MO 6 / D 9 / M 12 / N 9).
         // Everything before that keeps the historical flat 8h.
@@ -1144,12 +1173,26 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
     return groups;
   }, [activeStaff, groupDepts]);
 
-  // Departments that actually have members
   const availableDepts = groupDepts.filter(d => (grouped[d] || []).length > 0);
+  const visibleStaff = activeStaff.filter(person => visibleDepts.includes(person.department as StaffDepartment)
+    && days.some(day => matchesSource(person.id, day)));
 
   return (
     <>
-      <div className="flex items-center gap-1.5 mb-3 flex-wrap no-print">
+      <AttendanceToolbar title={`${group.label} Attendance`} month={monthControl} actions={<>
+        {!readOnly && <AttendanceImportDialog people={activeStaff.map(person => ({ id: person.id, name: person.name }))}
+          month={month} compact onApply={async rows => {
+            if (rows.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
+              throw new Error("Edit attendance from a device through Corrections.");
+            }
+            for (const row of rows) {
+              await setAttendanceRaw.mutateAsync({ staff_id: row.id, date: row.date, value: row.value });
+            }
+          }} />}
+        <ShiftCodesDialog defaultDept={groupKey as ShiftDept} short />
+      </>} />
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <AttendanceDepartmentSelect />
         <button
           onClick={() => setFilterDept("all")}
           className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${filterDept === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
@@ -1174,25 +1217,14 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
             </button>
           );
         })}
-        {!readOnly && (
-          <div className="ml-auto">
-            <AttendanceImportDialog
-              people={activeStaff.map((s: any) => ({ id: s.id, name: s.full_name || s.name }))}
-              month={month}
-              label="Import Attendance"
-              onApply={async (rows) => {
-                for (const r of rows) {
-                  await setAttendanceRaw.mutateAsync({ staff_id: r.id, date: r.date, value: r.value } as any);
-                }
-              }}
-            />
-          </div>
-        )}
+        <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
+      {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
+        empty={visibleStaff.length === 0} />}
        <div className="cms-panel overflow-x-auto print-target">
         {/* Print header for attendance */}
         <div className="hidden print-header">
-          <span className="print-header-title">Floor Attendance{filterDept !== "all" ? ` — ${DEPARTMENT_LABELS[filterDept as StaffDepartment]}` : ""}</span>
+          <span className="print-header-title">{group.label} Attendance{filterDept !== "all" ? ` — ${DEPARTMENT_LABELS[filterDept as StaffDepartment]}` : ""}</span>
           <span className="print-header-month">{monthLabel}</span>
           <div className="print-header-legend">
             <span style={{ background: "#fee2e2", color: "#b91c1c" }}>A = Absent</span>
@@ -1225,7 +1257,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
         </thead>
         <tbody>
           {visibleDepts.map(dept => {
-            const members = grouped[dept] || [];
+            const members = visibleStaff.filter(person => person.department === dept);
             if (members.length === 0) return null;
             return (
               <AttendanceDepartmentBlock
@@ -1239,6 +1271,9 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
                 isCurrentMonth={isCurrentMonth}
                 todayDay={todayDay}
                 getValue={getValue}
+                getDevice={getDevice}
+                matchesSource={matchesSource}
+                source={source}
                 getRotaShift={getRotaShift}
                 handleSave={handleSave}
                 getTotals={getTotals}
@@ -1249,8 +1284,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
           <tr className="border-t-2 border-border">
             <td className="px-1 py-1 text-[11px] font-mono font-bold text-primary sticky left-0 bg-card z-10">Σ Shifts</td>
             {days.map(day => {
-              const filtered = filterDept === "all" ? activeStaff : activeStaff.filter(s => s.department === filterDept);
-              const count = filtered.filter(s => {
+              const count = visibleStaff.filter(s => {
                 const v = getValue(s.id, day);
                 const n = Number(v);
                 return !isNaN(n) && n > 0;
@@ -1262,13 +1296,14 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
         </tbody>
         </table>
       </div>
+      <AttendanceLegend>{legend}</AttendanceLegend>
     </>
   );
 };
 
 const AttendanceDepartmentBlock = ({
   dept, members, days, month, y, m, isCurrentMonth, todayDay,
-  getValue, getRotaShift, handleSave, getTotals,
+  getValue, getDevice, matchesSource, source, getRotaShift, handleSave, getTotals,
 }: {
   dept: string;
   members: any[];
@@ -1279,6 +1314,9 @@ const AttendanceDepartmentBlock = ({
   isCurrentMonth: boolean;
   todayDay: number;
   getValue: (id: string, day: number) => string;
+  getDevice: (id: string, day: number) => DeviceAttendanceDay | undefined;
+  matchesSource: (id: string, day: number) => boolean;
+  source: AttendanceSource;
   getRotaShift: (id: string, day: number) => string | null;
   handleSave: (id: string, day: number, val: string) => void;
   getTotals: (id: string) => { shifts: number; hours: number; absent: number; sick: number };
@@ -1318,7 +1356,10 @@ const AttendanceDepartmentBlock = ({
               : isHoursLate ? `Late — worked ${parsed.hours}h` : undefined;
             return (
               <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? "bg-primary/25" : isWeekend ? "bg-muted/15" : ""}`}>
-                <CellPicker
+                {!matchesSource(staff.id, day) ? <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+                  : getDevice(staff.id, day) ? <DeviceAttendanceCell day={getDevice(staff.id, day)!} />
+                  : source === "auto" ? <span className="font-mono text-xs">{val}</span>
+                  : <CellPicker
                   value={val || null}
                   display={val || (isScheduled && isEmpty ? rotaShift! : "·")}
                   title={cellTitle}
@@ -1363,12 +1404,12 @@ const AttendanceDepartmentBlock = ({
                           ? `${UNIFIED_SHIFT_TINTS[rotaShift!] || "bg-muted/30 text-muted-foreground"}`
                           : "bg-transparent text-muted-foreground/40 hover:text-muted-foreground"
                   }`}
-                />
+                />}
               </td>
             );
           })}
           <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">{totals.shifts || ""}</span></td>
-          <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours || ""}</span></td>
+          <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
           <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">{totals.absent || ""}</span></td>
           <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">{totals.sick || ""}</span></td>
         </tr>

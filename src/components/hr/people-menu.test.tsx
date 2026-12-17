@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router-dom";
 import { StaffNavigation } from "./StaffNavigation";
+import { AttendanceDepartmentSelect, AttendanceSourceFilters } from "@/components/attendance/AttendanceToolbar";
 import { blocks, groupPeople, peopleMenu, sectionOf } from "./people-menu";
 
 const state = vi.hoisted(()=>({roles:["super_admin"], code:"ARU", site:"demo", denied:""}));
@@ -26,7 +27,7 @@ it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff a
   fireEvent.click(screen.getByText("Employee List"));
   expect(current()).toBe("Employee List");
 });
-it.each(["/rota/live","/attendance/floor","/people/staff?view=rota"])("leaves department navigation in the sidebar on %s",async path=>{
+it.each(["/rota/live","/people/staff?view=rota"])("leaves department navigation in the sidebar on %s",async path=>{
   for(const mobile of [false,true]){
     render(<MemoryRouter initialEntries={[path]}><StaffNavigation mobile={mobile}/></MemoryRouter>);
     expect(screen.queryByLabelText("Department rota and attendance")).toBeNull();
@@ -47,10 +48,32 @@ it("stays inside Payroll on period and advance details",()=>{
   fireEvent.click(screen.getByText("Advances"));
   expect(current()).toBe("Advances");
 });
-it("keeps the monthly controls on the sheet without duplicate tabs",()=>{
-  open("/attendance/monthly");
-  expect(screen.getByText("Monthly Attendance")).toBeTruthy();
-  expect(labels()).toEqual([]);
+it.each(["live", "floor", "security", "office", "management", "monthly"])(
+  "keeps attendance controls inside the page on %s", dept => {
+    const path = "/attendance/" + dept;
+    render(<MemoryRouter initialEntries={[path]}>
+      <StaffNavigation />
+      <AttendanceDepartmentSelect />
+    </MemoryRouter>);
+    expect(document.querySelector(".staff-shell")).toBeNull();
+    const select = screen.getByLabelText("Attendance department") as HTMLSelectElement;
+    expect(select.value).toBe(path);
+    expect(Array.from(select.options, option => option.text)).toEqual(["Live", "Floor", "Security", "Office", "Management", "Monthly"]);
+    fireEvent.change(select, { target: { value: "/attendance/live" } });
+    expect(select.value).toBe("/attendance/live");
+  },
+);
+
+it("shows independent Auto and Device filters and respects device availability", () => {
+  const choose = vi.fn();
+  const screenView = render(<AttendanceSourceFilters value="all" onChange={choose} deviceEnabled={false} />);
+  expect(screen.getByRole("button", { name: "Device" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Auto" }));
+  expect(choose).toHaveBeenCalledWith("auto");
+  screenView.rerender(<AttendanceSourceFilters value="auto" onChange={choose} deviceEnabled />);
+  expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "Device" }));
+  expect(choose).toHaveBeenCalledWith("device");
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
