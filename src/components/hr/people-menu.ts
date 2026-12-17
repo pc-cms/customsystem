@@ -43,7 +43,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/hr/advances", "Advances", HandCoins, office);
   add("/payroll/dashboard", "Dashboard", BarChart3, office);
   add("/payroll/loans", "Loans", BookOpen, office);
-  add("/payroll/bank-export", "Bank export", Landmark, office);
+  add("/payroll/bank-export", "Bank export", Landmark, has("hr","finance_manager"));
   add("/payroll/settings", "Settings", Settings, office);
   add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
   add(cases, "Cases", Briefcase, has("manager","hr"));

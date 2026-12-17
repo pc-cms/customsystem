@@ -71,8 +71,9 @@ export interface BankAccount {
 
 export const useEmployees = () => {
   const { activeCasinoId } = useCasino();
+  const {user,roles,casinoId}=useAuth();
   return useQuery({
-    queryKey: ["employees", activeCasinoId],
+    queryKey: ["employees", activeCasinoId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<Employee[]> => {
       let q = supabase.from("employees").select("*, employee_bank_accounts(*)").is("deleted_at", null).order("full_name");
       if (activeCasinoId) q = q.eq("casino_id", activeCasinoId);
@@ -479,16 +480,19 @@ export const useDeleteStaffLoan = () => {
 };
 
 
-export const usePayrollEntries = (periodId: string | undefined) =>
-  useQuery({
-    queryKey: ["payroll_entries", periodId],
+export const usePayrollEntries = (periodId: string | undefined) => {
+  const {user,roles,casinoId}=useAuth();
+  return useQuery({
+    queryKey: ["payroll_entries", periodId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<PayrollEntry[]> => {
-      const { data, error } = await supabase.from("payroll_entries").select("*").eq("period_id", periodId!).order("snapshot_full_name");
+      const { data, error } = await supabase.rpc("payroll_entries_for_period" as any, { _period: periodId! });
       if (error) throw error;
       return (data || []) as PayrollEntry[];
     },
     enabled: !!periodId,
   });
+
+};
 
 export const useUpdatePayrollEntry = () => {
   const qc = useQueryClient();
@@ -608,9 +612,10 @@ export interface BankExportRow {
   warning: "missing_account" | "negative_salary" | "zero_salary" | "duplicate_account" | null;
 }
 
-export const useBankExport = (periodId: string | undefined) =>
-  useQuery({
-    queryKey: ["payroll_bank_export", periodId],
+export const useBankExport = (periodId: string | undefined) => {
+  const {user,roles,casinoId}=useAuth();
+  return useQuery({
+    queryKey: ["payroll_bank_export", periodId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<BankExportRow[]> => {
       const { data, error } = await supabase
         .from("payroll_bank_export_v" as any).select("*")
@@ -620,6 +625,8 @@ export const useBankExport = (periodId: string | undefined) =>
     },
     enabled: !!periodId,
   });
+
+};
 
 // ============= SETTINGS =============
 export interface PayrollSettings {

@@ -1,3 +1,5 @@
+import {PayrollPlanReview} from "@/components/payroll/PayrollPlanReview";
+import {PayrollBankCell} from "@/components/payroll/PayrollBankCell";
 import {PersonLabel, usePeopleList} from "@/components/hr/PeopleList";
 import {useQuery} from "@tanstack/react-query";
 import {supabase} from "@/integrations/supabase/client";
@@ -84,7 +86,7 @@ const PayrollPeriodPage = () => {
   const isLocked = period.status === "locked";
   const isPaid = period.status === "paid";
   const canEdit = isDraft && isHR;
-  const validate=activeCasino?.code==="ARU" && period.casino_id===activeCasino.id && assignedSite===period.casino_id && (isHR||isFinance);
+  const validate=period.casino_id===activeCasino?.id && assignedSite===period.casino_id && (isHR||isFinance);
   const periodLabel = `${MONTHS[period.month - 1]} ${period.year}`;
 
   return (
@@ -95,7 +97,7 @@ const PayrollPeriodPage = () => {
 
       >
         <StatusBadge status={period.status} />
-        {!isLocked && !isPaid && (isHR || isFinance) && (
+        {isDraft && (isHR || isFinance) && (
           <Button size="sm" variant="outline" onClick={() => refresh.mutate(period.id)} disabled={refresh.isPending}>
             <RefreshCw className={`w-4 h-4 mr-1 ${refresh.isPending ? "animate-spin" : ""}`} /> Refresh
           </Button>
@@ -179,7 +181,7 @@ const PayrollPeriodPage = () => {
           {(isLocked || isPaid) && (
             <>
               <div className="w-full mt-2 text-xs text-muted-foreground uppercase tracking-wider">Exports</div>
-              <BankExportButton entries={entries} period={period} />
+              {assignedSite===period.casino_id && roles.some(r=>["hr","finance_manager"].includes(r)) && <BankExportButton entries={entries} period={period} />}
               <Button size="sm" variant="outline" onClick={() => exportSalarySlipsPrint(entries, period, statIds)}>
                 <Printer className="w-4 h-4 mr-1" /> Salary Slips PDF
               </Button>
@@ -250,6 +252,8 @@ const PayrollPeriodPage = () => {
 
 const READONLY_FIELDS = [
   ["worked_days", "Wkd Days"],
+  ["public_holiday_earned", "PH Earned"],
+  ["off_days_total", "Off-Day Earned"],
   ["worked_hours", "Wkd Hrs"],
   ["overtime_hours", "OT Hrs"],
   ["night_days", "Night Days"],
@@ -297,10 +301,11 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
     [entries, dept, empDeptMap]);
 
   const list=usePeopleList(filtered,[
-    ["Employee",e=>e.snapshot_full_name],["TIN",e=>statIds.get(e.employee_id)?.tax_id],
+    ["Employee",e=>e.snapshot_full_name],["Bank",e=>e.snapshot_account_number?.slice(-4)],["TIN",e=>statIds.get(e.employee_id)?.tax_id],
+    ["Department",e=>empDeptMap.get(e.employee_id)],
     ["NSSF No",e=>statIds.get(e.employee_id)?.nssf_number],["Basic",e=>Number(e.snapshot_basic_salary)],
     ...[...READONLY_FIELDS,...NUMERIC_INPUT_FIELDS].map(([k,label]):[string,(e:PayrollEntry)=>number]=>[label,e=>Number(e[k as keyof PayrollEntry]??0)]),
-    ["Gross",e=>Number(e.gross_salary)],["PAYE",e=>Number(e.paye)],["NSSF",e=>Number(e.nssf_employee)],
+    ["Gross",e=>Number(e.gross_salary)],["PAYE",e=>Number(e.paye)],["NSSF Employee",e=>Number(e.nssf_employee)],
     ["GEPF",e=>Number(e.gepf_employee)],["NET",e=>Number(e.net_salary)]
   ]);
   const totals = useMemo(() => filtered.reduce((a, e) => ({
@@ -310,10 +315,12 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
     nssf: a.nssf + e.nssf_employee,
     gepf: a.gepf + e.gepf_employee,
     net: a.net + e.net_salary,
+    holiday: a.holiday + e.public_holiday_earned,
+    off: a.off + e.off_days_total,
     nssf_er: a.nssf_er + e.nssf_employer,
     wcf: a.wcf + e.wcf_amount,
     sdl: a.sdl + e.sdl_amount,
-  }), { basic: 0, gross: 0, paye: 0, nssf: 0, gepf: 0, net: 0, nssf_er: 0, wcf: 0, sdl: 0 }), [filtered]);
+  }), { basic: 0, gross: 0, paye: 0, nssf: 0, gepf: 0, net: 0, holiday: 0, off: 0, nssf_er: 0, wcf: 0, sdl: 0 }), [filtered]);
 
   const onChange = (id: string, field: string, val: number) => {
     setDraft(d => ({ ...d, [id]: { ...d[id], [field]: val } }));
@@ -324,7 +331,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
     update.mutate({ id, [field]: val } as any);
   };
 
-  const colCount = 5 + READONLY_FIELDS.length + NUMERIC_INPUT_FIELDS.length + 5; // employee + basic + inputs + 4 calc + net + slip
+  const colCount = 7 + READONLY_FIELDS.length + NUMERIC_INPUT_FIELDS.length + 5; // employee + basic + inputs + 4 calc + net + slip
 
   return (
     <div className="space-y-3">
@@ -343,6 +350,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
       </div>
 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+        <span>PH Earned: configured daily rate × PH Worked × holiday multiplier. Confirm partial and overnight holiday hours before approval.</span>
         <span>NSSF employer <b className="font-mono text-foreground">{fmt(totals.nssf_er)}</b></span>
         <span>WCF <b className="font-mono text-foreground">{fmt(totals.wcf)}</b></span>
         <span>SDL <b className="font-mono text-foreground">{fmt(totals.sdl)}</b></span>
@@ -361,7 +369,9 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
           {list.rows.map(e => (
             <DTRow key={e.id}>
               <DTCell className="font-medium"><PersonLabel id={e.employee_id} name={e.snapshot_full_name} photo={photos.get(e.employee_id)}/></DTCell>
+              <DTCell><PayrollBankCell entry={e} editable={period.status==="draft"}/></DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.tax_id || "·"}</DTCell>
+              <DTCell>{empDeptMap.get(e.employee_id) || "—"}</DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.nssf_number || "·"}</DTCell>
               <DTCell numeric>{fmt(e.snapshot_basic_salary)}</DTCell>
               {READONLY_FIELDS.map(([k]) => (
@@ -399,8 +409,10 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
               <DTCell>TOTAL</DTCell>
               <DTCell />
               <DTCell />
+              <DTCell />
+              <DTCell />
               <DTCell numeric>{fmt(totals.basic)}</DTCell>
-              {READONLY_FIELDS.map(([k]) => <DTCell key={k} />)}
+              {READONLY_FIELDS.map(([k]) => <DTCell key={k} numeric>{k==="public_holiday_earned"?fmt(totals.holiday):k==="off_days_total"?fmt(totals.off):null}</DTCell>)}
               {NUMERIC_INPUT_FIELDS.map(([k]) => <DTCell key={k} />)}
               <DTCell numeric>{fmt(totals.gross)}</DTCell>
               <DTCell numeric>{fmt(totals.paye)}</DTCell>
@@ -419,13 +431,12 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
 const TaxesPanel = ({ entries }: { entries: PayrollEntry[] }) => {
   const { data: settings } = useLatestPayrollSettings();
   const pct = (v: number | null | undefined) => (v == null ? "" : ` ${Number(v)}%`);
-  const nssfMult = Number(settings?.nssf_employee_multiplier ?? 1);
   const tot = entries.reduce((a, e) => ({
     nssf_e: a.nssf_e + e.nssf_employee, nssf_er: a.nssf_er + e.nssf_employer,
     paye: a.paye + e.paye, sdl: a.sdl + e.sdl_amount, wcf: a.wcf + e.wcf_amount, gross: a.gross + e.gross_salary,
   }), { nssf_e: 0, nssf_er: 0, paye: 0, sdl: 0, wcf: 0, gross: 0 });
   const cards: [string, number, string][] = [
-    [`NSSF Employee${pct(settings?.nssf_employee_pct)}${settings && nssfMult !== 1 ? ` × ${nssfMult}` : ""}`, tot.nssf_e, "Deducted from employees"],
+    [`NSSF Employee${pct(settings?.nssf_employee_pct)}`, tot.nssf_e, "Deducted from employees"],
     [`NSSF Employer${pct(settings?.nssf_employer_pct)}`, tot.nssf_er, "Paid by company"],
     ["PAYE", tot.paye, "Income tax (TRA)"],
     [`SDL${pct(settings?.sdl_pct)}`, tot.sdl, "Skills Development Levy"],
@@ -456,7 +467,7 @@ const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;
   const {user,roles}=useAuth();
   const source=useQuery({queryKey:["pay-check",site,periodId,first,user?.id],enabled:site===activeCasinoId,retry:false,queryFn:async()=>{
     const [rules,payments]=await Promise.all([
-      supabase.from("payroll_settings").select("hours_per_month,working_days,overtime_enabled,prorata_enabled,night_hours_per_day").eq("casino_id",site).lte("effective_from",first).order("effective_from",{ascending:false}).limit(1).maybeSingle(),
+      supabase.from("payroll_settings").select("hours_per_month,working_days,overtime_enabled,prorata_enabled,night_hours_per_day,nssf_employee_pct,nssf_employer_pct,nssf_employee_multiplier").eq("casino_id",site).lte("effective_from",first).order("effective_from",{ascending:false}).limit(1).maybeSingle(),
       supabase.from("staff_loan_payments").select("loan_id,amount").eq("period_id",periodId)
     ]);
     if(rules.error||payments.error)throw Error("Payroll verification unavailable");
@@ -489,7 +500,7 @@ const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;
   for(const b of bank.data||[]){
     if(!entries.some(e=>e.employee_id===b.employee_id))rows.push({entry_id:b.id,employee_id:b.employee_id,full_name:b.name,severity:"error",issue:"Bank export has no matching payroll entry"});
   }
-  return <ReviewTable rows={rows} isLoading={isLoading} busy={busy} first={first} recheck={recheck} hasActual={!!actual.data&&!actual.isError}/>;
+  return <div className="space-y-6"><ReviewTable rows={rows} isLoading={isLoading} busy={busy} first={first} recheck={recheck} hasActual={!!actual.data&&!actual.isError}/><PayrollPlanReview site={site} month={first} sheet={sheet.data||[]}/></div>;
 };
 const LegacyChecklist = ({ periodId }: { periodId: string }) => {
   const { data: rows = [], isLoading } = usePayrollChecklist(periodId);
@@ -560,9 +571,10 @@ const SlipsPanel = ({ entries, period, periodLabel }: { entries: PayrollEntry[];
           <table className="w-full text-xs mt-3 font-mono">
             <tbody>
               <tr><td className="text-muted-foreground">Basic</td><td className="text-right">{fmt(e.snapshot_basic_salary)}</td></tr>
+              <tr><td className="text-muted-foreground">Public Holiday Earned ({e.public_holiday_worked} day(s), {e.hrs_worked_on_holiday} recorded h)</td><td className="text-right">{fmt(e.public_holiday_earned)}</td></tr>
               <tr><td className="text-muted-foreground">Gross</td><td className="text-right">{fmt(e.gross_salary)}</td></tr>
               <tr><td className="text-muted-foreground">PAYE</td><td className="text-right">({fmt(e.paye)})</td></tr>
-              <tr><td className="text-muted-foreground">NSSF</td><td className="text-right">({fmt(e.nssf_employee)})</td></tr>
+              <tr><td className="text-muted-foreground">NSSF Employee</td><td className="text-right">({fmt(e.nssf_employee)})</td></tr>
               <tr><td className="text-muted-foreground">GEPF</td><td className="text-right">({fmt(e.gepf_employee)})</td></tr>
               <tr><td className="font-semibold pt-1">NET</td><td className="text-right font-bold pt-1">{fmt(e.net_salary)}</td></tr>
             </tbody>

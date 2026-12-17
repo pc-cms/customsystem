@@ -28,6 +28,13 @@ export function payrollCheck({entry:e,person,month,bank,sheet,settings,payment,a
   if(b.warning||!b.account_number?.trim()||!b.bank_code?.trim())flag("Bank export · "+(b.warning||"missing banking fields"),"error");
   compare("Bank export amount",Number(e.net_salary),b.amount);
  }
+ if(settings?.nssf_employee_pct!=null){
+  const expected=Math.round(Number(e.gross_salary)*Number(settings.nssf_employee_pct)/100);
+  if(Math.abs(expected-Number(e.nssf_employee))>1)flag("NSSF employee share differs from configured rate; check legacy doubling", "error");
+  if(Number(settings.nssf_employee_pct)>10)flag("NSSF employee rate exceeds 10%", "error");
+ }
+ const expectedNet=Number(e.gross_salary)-[e.nssf_employee,e.gepf_employee,e.paye,e.cash_shortage,e.salary_advances,e.deductions_missing_days,e.gepf_loan,e.loan_installment].reduce((a,b)=>a+Number(b||0),0);
+ if(Math.abs(expectedNet-Number(e.net_salary))>2)flag("Net salary does not reconcile to employee deductions", "error");
  compare("Loan payments",payment,e.loan_installment);
  const days=sheet.filter(r=>r.employee_id===e.employee_id&&r.d>=month&&r.d<=end).sort((a,b)=>a.d.localeCompare(b.d));
  if(new Set(days.map(d=>d.d)).size!==count||days.length!==count){flag("Incomplete timesheet · check history scope");return rows}
