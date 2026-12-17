@@ -14,6 +14,7 @@ const master = "/staff/master", notes = "/staff/playlist", desk = "/people/staff
 const cases = "/people/cases", issues = "/hr/warnings", month = "/attendance/monthly";
 
 export function sectionOf(path: string): Block | undefined {
+  path = path.replace(/\/+$/, "");
   if (path === month) return "Monthly Attendance";
   if (path === "/incidents" || path === cases || path === issues) return "Incidents";
   if (path === "/hr/advances" || path === "/payroll" || path.startsWith("/payroll/")) return "Payroll";

@@ -28,3 +28,12 @@ export function useListPosition(scope: string, detail: boolean) {
     };
   }, [scope, detail]);
 }
+
+// Embedded Reception and CCTV panels keep their local controls outside the HR shell.
+export function useStaffHeaderSlot(id: "staff-clock" | "staff-subview", active: boolean) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setHost(active ? document.getElementById(id) : null);
+  });
+  return active ? host : null;
+}

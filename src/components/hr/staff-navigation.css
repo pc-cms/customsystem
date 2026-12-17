@@ -1,5 +1,6 @@
 .staff-shell {
   --tone: 41 87% 64%;
+  position:relative;z-index:35;isolation:isolate;
   display:flex; align-items:center; gap:10px;
   padding:0 16px; height:48px; flex:none;
   background:hsl(var(--card)); border-bottom:1px solid hsl(var(--border));
@@ -33,6 +34,69 @@
 .staff-shell nav :is(a,button,select):hover {background:hsl(var(--tone)/.14);color:hsl(var(--tone));}
 .staff-shell :focus-visible {outline:2px solid hsl(var(--tone));outline-offset:-3px;}
 .staff-shell ~ main {scrollbar-gutter:stable;}
+.staff-shell .staff-section {
+ display:inline-flex;align-items:center;justify-content:space-between;gap:6px;
+ min-height:36px;padding:0 9px;border-radius:6px;white-space:nowrap;
+}
+.staff-section svg {color:hsl(var(--tone));}
+.staff-section:is(:hover,[data-state=open]) {background:hsl(var(--tone)/.12);}
+.staff-shell .staff-tab,.staff-shell #staff-subview {display:flex;flex:none;height:100%;}
+.staff-shell .staff-tab:is([data-page="/people/staff"],[data-page="/people/cases"]) {width:128px;}
+.staff-shell .staff-tab > a,.staff-shell #staff-subview,.staff-shell #staff-subview select {width:100%;}
+.staff-shell .staff-tab:has(#staff-subview:not(:empty)) > a {display:none;}
+.staff-shell #staff-subview:empty,.staff-shell #staff-clock:empty {display:none;}
+.staff-shell #staff-clock {flex:none;white-space:nowrap;}
+.staff-shell nav select {field-sizing:content;min-width:0;max-width:205px;}
+.staff-shell nav {scrollbar-width:none;}
+.staff-shell > span {white-space:nowrap;}
+.staff-shell ~ main .hr-toolbar {
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;
+ margin-top:0;font-size:13px;
+}
+.staff-shell ~ main .hr-toolbar > :is(label,button,a,select) {min-height:36px;}
+.staff-shell ~ main .hr-toolbar > label:first-child {max-width:350px;flex:1 1 210px;min-width:0;}
+.staff-shell ~ main .hr-toolbar > select {width:auto;max-width:210px;}
+.staff-shell ~ main .hr-toolbar > label input {min-width:0;font-size:13px;}
+.staff-shell ~ main .hr-toolbar small {margin-left:auto;}
+.staff-shell ~ main .hr-toolbar + .hr-filters {margin-top:8px;}
+.hr-dir .hr-filters[data-open=false] {display:none;}
+.hr-dir .hr-tools [aria-expanded=true] {border-color:hsl(var(--primary));color:hsl(var(--primary));}
+.hr-dir .hr-tools > span {font-size:12px;}
+.staff-shell ~ main .hr-dir > h1.sr-only + .hr-toolbar {margin-top:0;}
+.staff-shell ~ main .rc-find input[aria-label="Find candidate"] {border:0!important;box-shadow:none!important;}
+@media(min-width:768px){.staff-shell #monthly-navigation > select {display:none;}}
+.staff-shell ~ main .hr-dir .hr-table {margin-top:10px;}
+.staff-shell ~ main [aria-label="Disciplinary case queue"] [role=tabpanel] {margin-top:0;}
+.staff-shell ~ main [aria-label="Staff roster and presence"] [role=tabpanel] {margin-top:0;}
+@media(max-width:767px) {
+ .no-print:has(>header[data-people-block]):has(+.staff-shell) {position:relative;z-index:36;height:0;}
+ .no-print:has(+.staff-shell) > header[data-people-block] {
+   position:absolute;left:3px;top:3px;width:40px;height:40px;padding:0;background:transparent;border:none;
+ }
+ .no-print:has(+.staff-shell) > header[data-people-block] > div {display:none;}
+ .no-print:has(>header[data-people-block]) + .staff-shell {padding-left:44px;}
+ .staff-shell .staff-tab:not(:has([aria-current])),.staff-shell nav:not(#monthly-navigation) > select:not([aria-current]) {display:none;}
+ .staff-shell nav:not(#monthly-navigation) > * {min-width:0;max-width:100%;}
+ .staff-shell .staff-section {gap:2px;padding:0 4px;}
+ .staff-shell .staff-section strong,.staff-shell > strong {font-size:13px;max-width:90px;white-space:normal;line-height:1.05;}
+ .staff-shell #staff-clock time {max-width:78px;white-space:normal;font-size:10px;line-height:1.2;text-align:right;}
+ .staff-shell #staff-clock > div {gap:1px;}
+ .staff-shell #monthly-navigation > button {display:none;}
+ .staff-shell #monthly-navigation > select {max-width:100%;}
+ .staff-shell ~ main .rc-line.hr-toolbar > button {padding-inline:7px;font-size:12px;}
+ .staff-shell ~ main .rc-line.hr-toolbar > .rc-push {margin-right:auto;}
+ @media(max-width:385px){
+   .staff-shell #staff-clock time {width:32px;}
+   .staff-shell #staff-clock time span {display:none;}
+   .staff-shell #staff-subview select {font-size:12px;padding-left:5px;}
+ }
+ .staff-shell ~ main .hr-toolbar > label:first-child {flex-basis:100%;max-width:none;}
+ .staff-shell ~ main .hr-toolbar > :is(label,button,a,select) {min-height:40px;}
+ .staff-shell ~ main .hr-toolbar > select {flex:1 1 115px;max-width:100%;min-width:0;}
+ .staff-shell ~ main .hr-toolbar > span {margin-left:0;}
+ .staff-shell ~ main .hr-toolbar .hr-primary {margin-left:auto;}
+}
+
 .staff-shell ~ main > div:first-child {max-width:none;margin-inline:0;padding:12px 16px;animation:none;}
 .staff-shell ~ main .cms-page-header {
   padding:0 0 9px;margin:0;border-color:hsl(var(--border));
@@ -45,13 +109,11 @@
 .staff-shell ~ main .cms-page-header-row > div > div {max-width:100%;min-width:0;flex-wrap:wrap;}
 .staff-shell ~ main .cms-page-header-row :is(h1,p) {white-space:normal;overflow:visible;}
 .staff-shell ~ main .cms-page-header-row h1 {font-size:15px;line-height:1.4;}
-.staff-shell ~ main :is(.hr-dir > header.staff-tools,.ct-work > .ct-bar:first-child,[aria-label="Staff roster and presence"] [role="tablist"]) {
+.staff-shell ~ main :is(.ct-work > .ct-bar:first-child,[aria-label="Staff roster and presence"] [role="tablist"]) {
   margin-block:0;min-height:36px;
 }
-.staff-shell ~ main .hr-links {margin-left:0;}
 .staff-shell ~ main [aria-label="Disciplinary case queue"] > [role="tablist"],
-.staff-shell ~ main [aria-label="Disciplinary case queue"] > div > [role="tablist"],
-.staff-shell ~ main .hr-dir > header.staff-tools {
+.staff-shell ~ main [aria-label="Disciplinary case queue"] > div > [role="tablist"] {
   display:flex;align-items:center;gap:4px;flex-wrap:wrap;height:auto;
   padding:0 0 8px;background:transparent;border-radius:0;border-bottom:1px solid hsl(var(--border));
 }
@@ -93,7 +155,7 @@
 @media(max-width:767px) {
  .staff-shell {padding:0 8px;gap:5px;height:46px;}
  .staff-shell .staff-return {width:38px;height:38px;}
- .no-print:has(> header[data-people-block]) + .staff-shell strong {display:none;}
+
  .staff-shell ~ main {scrollbar-gutter:auto;}
  .staff-shell ~ main > div:first-child {padding:10px;}
  .staff-shell ~ main [role="tablist"] [role="tab"],.people-controls :is(select,input,button) {min-height:40px;}

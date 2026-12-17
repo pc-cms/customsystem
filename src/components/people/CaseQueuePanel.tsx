@@ -1,6 +1,7 @@
 import { archiveEnd, staffMentions } from "./incident-routing";
 import {HrReports} from "./ReportInbox";
-import {StaffView} from "../hr/staff-view";
+import {createPortal} from "react-dom";
+import {StaffView,useStaffHeaderSlot} from "../hr/staff-view";
 import {useContext} from "react";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {caseLinkTarget} from "../hr/profile-model";
@@ -41,6 +42,8 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
  const route=useContext(StaffView);
  const [source,setSource]=useState<Source>();
  const reviewAllowed=!!route&&!embedded&&profileLinks&&canRead&&roles.some(r=>["hr","super_admin"].includes(r));
+ const caseView=route?(route.view==="reports"||route.view==="inbox"&&reviewAllowed||route.view==="policy"&&roles.some(r=>["super_admin","hr"].includes(r))?route.view:"cases"):tab;
+ const subview=useStaffHeaderSlot("staff-subview",!!route&&!embedded&&caseView!=="reports");
  function review(r:Source){
   setSource(r);setIncident(r.id);setRelated("");setEmployee("");setReason("");setError("");setLinkOpen(true);
  }
@@ -91,14 +94,23 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
   {cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{cmd.notice&&!cmd.error&&<p role="status" className="text-sm text-primary">{cmd.notice}</p>}
   {selection&&!loading&&options.employees.length===0&&<button onClick={()=>onLinked?.()}>Employee options unavailable · Back</button>}
   {embedded?selection?null:<Button variant="outline" size="sm" disabled={loading||!linkable.length} title={aru?"Only historical reports can be linked manually":undefined}
-    onClick={()=>setLinkOpen(true)}><Link2 className="w-4 h-4 mr-1"/>Link to case</Button>:canRead&&<Tabs value={route?(route.view==="reports"||route.view==="inbox"&&reviewAllowed||route.view==="policy"&&roles.some(r=>["super_admin","hr"].includes(r))?route.view:"cases"):tab} onValueChange={route?.change??setTab}>
-   {(!route || reviewAllowed || roles.some(r=>["super_admin","hr"].includes(r))) && <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</TabsTrigger>{reviewAllowed&&<TabsTrigger value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</TabsTrigger>}{!route&&<TabsTrigger value="reports">Warnings & reports</TabsTrigger>}{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>}
+    onClick={()=>setLinkOpen(true)}><Link2 className="w-4 h-4 mr-1"/>Link to case</Button>:canRead&&<Tabs value={caseView} onValueChange={route?.change??setTab}>
+   {(!route || reviewAllowed || roles.some(r=>["super_admin","hr"].includes(r))) && (subview ? createPortal(
+    <select aria-label="Case views" aria-current="page" value={caseView} onChange={e=>route?.change(e.target.value)}>
+      <option value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</option>
+      {reviewAllowed&&<option value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</option>}
+      {roles.some(r=>["hr","super_admin"].includes(r))&&<option value="policy">HR policy</option>}
+    </select>,subview
+   ) : <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</TabsTrigger>{reviewAllowed&&<TabsTrigger value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</TabsTrigger>}{!route&&<TabsTrigger value="reports">Warnings & reports</TabsTrigger>}{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>)}
    {reviewAllowed&&<TabsContent value="inbox"><HrReports site={casinoId}><HistoricalInbox key={casinoId+actorId} site={casinoId} linked={new Set(cases.flatMap(x=>x.incident_ids||[]))} review={review} disabled={loading||cmd.busy}/></HrReports></TabsContent>}
    <TabsContent value="cases" className="space-y-2">{subject&&<Button variant="outline" onClick={()=>setSubject("")}>Show all employees</Button>}
     {selected?<><Button variant="outline" size="sm" onClick={()=>setSelected("")}><ArrowLeft className="w-4 h-4 mr-2"/>Back to case inbox</Button><CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/></>:<>
-     <div className="flex flex-wrap gap-2">{[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><button key={key} onClick={()=>{setSubject("");setFilter(String(key))}} aria-pressed={filter===key} className={"flex gap-2 h-9 px-3 items-center rounded-md border "+(filter===key?"border-primary text-primary bg-primary/10":"border-border")}><p className="text-sm font-semibold tabular-nums">{n}</p><p className="text-xs text-muted-foreground">{label}</p></button>)}</div>
      <div className="people-controls">
        <input type="search" aria-label="Search disciplinary cases" placeholder="Search staff or department" value={query} onChange={e=>setQuery(e.target.value)}/>
+       <select aria-label="Case status" value={subject?"subject":filter} onChange={e=>{setSubject("");setFilter(e.target.value)}}>
+         {subject&&<option disabled value="subject">Selected employee</option>}
+         {[["open","Open cases",cases.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length],["hold","CMA / Court hold",cases.filter(c=>c.referred).length],["closed","Completed",cases.filter(c=>["closed","cancelled"].includes(c.state)).length],["all","All matters",cases.length]].map(([key,label,n])=><option key={key} value={key}>{label} ({n})</option>)}
+       </select>
        <select aria-label="Case department" value={department} onChange={e=>pickDept(e.target.value)}><option value="">All departments</option>{Array.from(new Set(cases.map(c=>c.department).filter(Boolean))).sort().map(d=><option key={d}>{d}</option>)}</select>
        <select aria-label="Sort cases" value={caseOrder} onChange={e=>orderCases(e.target.value)}>{Object.entries({date:"Opened",name:"Employee",department:"Department",count:"Incident count",status:"Status"}).flatMap(([k,l])=>["asc","desc"].map(d=><option key={k+d} value={k+":"+d}>{l} {d==="asc"?"↑":"↓"}</option>))}</select>
        {(query||department)&&<Button size="sm" variant="ghost" onClick={()=>{setQuery("");pickDept("")}}>Reset</Button>}

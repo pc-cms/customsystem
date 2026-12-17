@@ -102,3 +102,33 @@ it("keeps manager inbox controls independent of HR records",()=>{
     expect(staff(["hr","manager"])).not.toContain("HR inbox");
   } finally { vi.unstubAllEnvs(); }
 });
+
+it("keeps one header and a working return path across HR sections",async()=>{
+  open("/staff/master");
+  const shell=document.querySelector(".staff-shell");
+  fireEvent.keyDown(screen.getByRole("button",{name:/HR sections/}),{key:"Enter"});
+  fireEvent.click(await screen.findByRole("menuitem",{name:"Incidents"}));
+  expect(document.querySelector(".staff-shell")).toBe(shell);
+  expect(current()).toBe("CCTV Reports");
+  fireEvent.click(screen.getByRole("button",{name:"Back to Employee List"}));
+  expect(current()).toBe("Employee List");
+});
+it("keeps the correct tab for a trailing slash",()=>{
+  open("/people/staff/?view=rota");
+  expect(current()).toBe("Rota");
+});
+it("returns a candidate deep link to the candidate list",()=>{
+  vi.stubEnv("VITE_CANDIDATES","true");
+  try {
+    open("/staff/master?view=candidates&candidate=sample");
+    fireEvent.click(screen.getByRole("button",{name:"Back to Candidates"}));
+    expect(current()).toBe("Candidates");
+  } finally {vi.unstubAllEnvs();}
+});
+it("offers the staff pages but no office shortcuts to reception on mobile",async()=>{
+  state.roles=["reception"];
+  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation mobile/></MemoryRouter>);
+  fireEvent.keyDown(screen.getByRole("button",{name:/HR sections/}),{key:"Enter"});
+  await screen.findByRole("menuitem",{name:"Rota"});
+  expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["Check-in","Rota"]);
+});
