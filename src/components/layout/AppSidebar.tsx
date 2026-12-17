@@ -302,6 +302,7 @@ const SidebarSections = ({
         ? [...(grouped[s] || []), ...(isManager ? [{ to: "/admin" } as NavItem] : [])]
         : grouped[s] || [];
       const hit = items.some(it => {
+        if (DEPT_GROUP_SUBITEMS[it.to]?.some(sub => sub.matchPath === location.pathname)) return true;
         if (it.blockActive !== undefined) return it.blockActive;
         const base = it.to.split("?")[0];
         if (base === "/") return location.pathname === "/";
@@ -320,9 +321,9 @@ const SidebarSections = ({
     } catch { return {}; }
   });
 
-  const toggle = (s: string) => {
+  const toggle = (s: string, expanded: boolean) => {
     setOpen(prev => {
-      const next = { ...prev, [s]: !prev[s] };
+      const next = { ...prev, [s]: !expanded };
       try { localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
@@ -361,7 +362,8 @@ const SidebarSections = ({
       <div key={`${sectionCtx}:${item.to}`}>
         <button
           type="button"
-          onClick={() => toggle(groupKey)}
+          aria-expanded={isOpen}
+          onClick={() => toggle(groupKey, isOpen)}
           className={`w-full flex items-center gap-3 px-3 h-8 rounded-md text-sm transition-colors ${
             isGroupActive ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
           }`}
@@ -670,13 +672,19 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
           {/* Nav icons start directly at the top (expand button moved to bottom) */}
 
           {/* Nav icons (only top-level items, no sub-tabs) */}
-          <nav className="flex-1 flex flex-col items-center gap-0.5 w-full px-2 overflow-hidden">
+          <nav className="flex-1 flex flex-col items-center gap-0.5 w-full px-2 overflow-y-auto">
             {visibleItems.map((item) => {
               if (item.to.startsWith("__divider__")) {
                 return <div key={item.to} className="w-8 my-1 border-t border-sidebar-border/60" />;
               }
               const subs = item.to === "__attendance__" ? ATTENDANCE_SUBITEMS : item.to === "__rota__" ? ROTA_SUBITEMS : (DEPT_GROUP_SUBITEMS[item.to] ?? null);
-              const targetTo = subs ? subs[0].to : item.to;
+              const allowed = subs?.filter(sub => {
+                if (sub.roles && !isSuper && !sub.roles.some(r => (roles as string[]).includes(r))) return false;
+                const key = moduleKeyForRoute(sub.to, sub.label);
+                return !key || (licenseHasModule(license, key) && (isSuper || !!allowedModules?.has(key)));
+              });
+              if (allowed && !allowed.length) return null;
+              const targetTo = allowed?.find(sub => sub.matchPath === location.pathname)?.to ?? allowed?.[0]?.to ?? item.to;
               const { base: itemBase, tab: itemTab } = parseItemTo(targetTo);
               const isTabAware = itemTab !== null;
               const isActive = item.blockActive !== undefined ? item.blockActive : subs

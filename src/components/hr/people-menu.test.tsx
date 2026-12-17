@@ -53,14 +53,15 @@ it("honours site and licence checks even for an admin",()=>{
   cleanup();state.site="demo";state.denied="hr_warnings";open("/incidents");
   expect(labels()).not.toContain("Attendance issues");
 });
-it("collapses permitted entries into four independent sidebar items",()=>{
+it("keeps all five department groups beside the four HR entries",()=>{
   const menu=peopleMenu(["super_admin"],()=>true);
-  const paths=[...new Set(Object.values(menu.tabs).flat().map(t=>t.to.split("?")[0])),"/staff/playlist","__dept:live__","/guest"];
+  const groups=["live","floor","security","office","management"].map(unit=>"__dept:"+unit+"__");
+  const paths=[...new Set(Object.values(menu.tabs).flat().map(t=>t.to.split("?")[0])),"/staff/playlist",...groups,"/guest"];
   const items=paths.map(to=>({to,label:to,section:"HR",blockActive:false}));
-  for(const path of ["/hr/warnings","/people/cases","/hr/advances","/attendance/monthly","/people/staff","/rota/live","/payroll/demo"]){
+  for(const path of ["/hr/warnings","/people/cases","/hr/advances","/attendance/monthly","/people/staff","/rota/live","/attendance/office","/payroll/demo"]){
     const result=groupPeople(items,menu,path,"HR");
-    expect(result.map(i=>i.label)).toEqual([...blocks,"/guest"]);
-    expect(result.filter(i=>i.blockActive).map(i=>i.label)).toEqual([sectionOf(path)]);
+    expect(result.map(i=>i.label)).toEqual([...blocks,...groups,"/guest"]);
+    expect(result.filter(i=>i.blockActive).map(i=>i.label)).toEqual(menu.departments.some(d=>d.rows.includes(path)) ? [] : [sectionOf(path)]);
   }
 });
 it("keeps fallback access and hides management and denied destinations",()=>{
