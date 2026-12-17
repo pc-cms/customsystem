@@ -45,10 +45,10 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/loans", "Loans", BookOpen, office);
   add("/payroll/bank-export", "Bank export", Landmark, has("hr","finance_manager"));
   add("/payroll/settings", "Settings", Settings, office);
-  add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
   const arusha = siteCode==="ARU";
-  if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager Inbox", ClipboardList, has("manager"));
-  add(cases+"?view=hr", "HR Inbox", Mail, has("hr"));
+  add("/incidents", arusha ? "CCTV" : "CCTV Reports", Video, office || has("shift_manager","surveillance"));
+  if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, has("manager"));
+  add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, has("hr"));
   if (!arusha) add(cases+"?view=inbox", "CCTV archive", ClipboardList, has("hr"));
   add(issues, "Attendance", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
   if (arusha && has("surveillance") && !office) add("/incidents?cctv=Attendance", "Attendance", AlertTriangle);

@@ -40,6 +40,8 @@ export type Source = {
   incident_time: string;
   department: string | null;
   incident: string;
+  cctv_observer?: string | null;
+  manager?: string | null;
   comments: string | null;
   outcome: string | null;
   dealer_name: string | null;
@@ -59,7 +61,7 @@ async function readSources(site: string, history: boolean, end: string) {
     let q = supabase
       .from("incidents")
       .select(
-        "id,photo_url,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
+        "id,photo_url,incident_date,incident_time,department,incident,cctv_observer,manager,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
       )
       .eq("casino_id", site);
     if (history) q = q.lte("created_at", end);
@@ -291,6 +293,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                     <b>
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
+                    {r.cctv_observer && <p>CCTV operator · {r.cctv_observer}</p>}
+                    {r.manager && <p>Manager on duty · {r.manager}</p>}
                     <p>{r.incident}</p>
                     <p>Comment · {x.comment}</p>
                     {r.outcome && <p>Recorded outcome · {r.outcome}</p>}

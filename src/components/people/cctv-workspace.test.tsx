@@ -32,9 +32,9 @@ const list = {
     { id: "p", name: "Sample", department: "Floor", position: "Server", plans: [{ key: "slot1", code: "A" }] },
   ],
 };
-function mount() {
+function mount(route = "/incidents") {
   return render(
-    <MemoryRouter initialEntries={["/incidents"]}>
+    <MemoryRouter initialEntries={[route]}>
       <QueryClientProvider client={new QueryClient()}>
         <CctvWorkspace site="aru" legacy={<div>Original journal</div>} />
       </QueryClientProvider>
@@ -54,7 +54,9 @@ afterEach(cleanup);
 it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
   state.roles=["surveillance"];
   mount();
-  expect((await screen.findByRole("button",{name:"Reports"})).getAttribute("aria-pressed")).toBe("true");
+  await screen.findByRole("button",{name:"New report"});
+  expect(screen.queryByRole("button",{name:"New incident"})).toBeNull();
+  expect(screen.queryByLabelText("More CCTV views")).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
@@ -62,6 +64,7 @@ it("uses the selected department and sends one source with stable staff and slot
   expect(screen.queryByRole("option",{name:/Sample/})).toBeNull();
   fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Server"}});
   expect(screen.getByRole("option",{name:/Sample/})).toHaveProperty("value","p");
+  fireEvent.change(screen.getByLabelText("Manager on duty"), { target: { value: "m" } });
   fireEvent.change(screen.getByLabelText(/^Participants/), { target: { value: "p" } });
   fireEvent.change(screen.getByLabelText(/^Observed facts/), { target: { value: "Synthetic observation" } });
   await waitFor(()=>expect(screen.getByRole("button", {name:"Send to manager"})).toHaveProperty("disabled",false));
@@ -73,7 +76,7 @@ it("uses the selected department and sends one source with stable staff and slot
   expect(calls[0][1]).toMatchObject({
     p_casino: "aru",
     p_action: "Record",
-    p_data: { type: "f", area: "floor", kind: "Observation", manager: "", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
+    p_data: { type: "f", area: "floor", kind: "Observation", manager: "m", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
   });
 });
 it("keeps the journal available without the site feature", async () => {
@@ -85,7 +88,7 @@ it("keeps the journal available without the site feature", async () => {
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
   mount();
-  await screen.findByLabelText("More CCTV views");
+  await screen.findByRole("button",{name:"Refresh CCTV"});
   expect(screen.queryByText("New report")).toBeNull();
   expect(screen.queryByText("Types")).toBeNull();
 });
@@ -100,19 +103,26 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
   expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in"]);
 });
 
-it("restores the journal from its URL and keeps report tools separate",async()=>{
+it("keeps bookmarked journals readable with one way back to Reports",async()=>{
  state.roles=["surveillance"];
- mount();
- fireEvent.change(await screen.findByLabelText("More CCTV views"),{target:{value:"Journal"}});
- expect(screen.getByText("Original journal")).toBeTruthy();
- expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
- expect(screen.getByRole("button",{name:"Reports"}).getAttribute("aria-pressed")).toBe("false");
- fireEvent.click(screen.getByRole("button",{name:"New report"}));
+ mount("/incidents?cctv=Journal");
+ expect(await screen.findByText("Original journal")).toBeTruthy();
+ expect(screen.queryByLabelText("More CCTV views")).toBeNull();
+ expect(screen.queryByRole("button",{name:/New report|New incident/})).toBeNull();
+ fireEvent.click(screen.getByRole("link",{name:"Reports"}));
+ expect(await screen.findByRole("button",{name:"New report"})).toBeTruthy();
  expect(screen.queryByText("Original journal")).toBeNull();
- fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
- expect(screen.getByText("Original journal")).toBeTruthy();
- fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
- expect(screen.getByRole("button",{name:"Reports"})).toHaveAttribute("aria-pressed","true");
+});
+
+it.each([["/incidents","New report","New incident"],["/incidents?cctv=Manager%20Inbox","New incident","New report"]])(
+ "limits even an admin to the current workspace action at %s",async(route,visible,absent)=>{
+ state.roles=["super_admin"];
+ state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"
+   ? {...list,managers:[{id:"operator",label:"Verified manager"}]} : []);
+ mount(route);
+ expect(await screen.findByRole("button",{name:visible})).toBeTruthy();
+ expect(screen.queryByRole("button",{name:absent})).toBeNull();
+ if(visible==="New report") expect(screen.getByRole("link",{name:"Old"})).toHaveAttribute("href","/people/cases?view=inbox");
 });
 
 it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{

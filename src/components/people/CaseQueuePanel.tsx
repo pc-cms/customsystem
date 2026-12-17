@@ -23,7 +23,7 @@ import {CaseWorkspace} from "./CaseWorkspace";
 import {MonthlyDashboard,PolicyPanel} from "./PeopleReports";
 import {useAuth} from "@/lib/auth-context";
 type Incident={created_at?: string;id:string;incident_date:string;incident_time:string;incident?:string;employees?:string};
-export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,selection,onLinked}:{selection?:{id:string;employee:string;manager:string|null};onLinked?:(linked?:boolean)=>void;casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean}){
+export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline=false,selection,onLinked}:{selection?:{id:string;employee:string;manager:string|null};onLinked?:(linked?:boolean)=>void;casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean;inline?:boolean}){
  const {roles,user}=useAuth();
  const actorId=user?.id;
  const {activeCasino}=useCasino();
@@ -72,8 +72,13 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
  const visible=cases.filter(c=>{const completed=["closed","cancelled"].includes(c.state);const inView=filter==="all"||(filter==="closed"?completed:filter==="hold"?c.referred:!completed&&!c.referred);return (!numbers||!!numbers[c.id]||!!subject)&&( !department||department===c.department)&&(subject?c.employee_id===subject:inView)&&(c.full_name+" "+c.department+" "+(numbers?.[c.id]||"")).toLocaleLowerCase().includes(term);}).sort((a,b)=>{const [field,dir]=caseOrder.split(":");const value=(r:MatterSummary)=>field==="name"?r.full_name:field==="department"?r.department:field==="status"?r.referred?"CMA / Court hold":HUMAN_STATES[r.state]:field==="count"?r.incident_ids.length:Date.parse(r.created_at);const x=value(a),y=value(b);return (dir==="desc"?-1:1)*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))||a.id.localeCompare(b.id);});
  const linkable = embedded && aru && !selection ? incidents.filter(i=>i.created_at && Date.parse(i.created_at)<=Date.parse(archiveEnd(true)) && !cases.some(c=>c.incident_ids.includes(i.id))) : incidents;
  const mentions = source ? staffMentions(source,options.employees) : [];
+ const linkTitle=source ? "Make incident" : selection ? "Send incident to HR" : "Link an existing incident";
+ const closeLink=()=>{setLinkOpen(false);onLinked?.()};
  const form=<form className="grid gap-3 sm:grid-cols-2" onSubmit={async e=>{e.preventDefault();if(!hr||hr===manager)return;const r=await cmd.command("cms_case_open_v2",{p_casino:casinoId,p_incident:incident,p_employee:employee,p_manager:manager,p_hr:hr,p_matter:related||null,p_unrelated_rationale:reason||null});if(r){setLinkOpen(false);onLinked?.(true);try{await refresh();}catch{cmd.setError("Linked. Refresh the case queue to see the updated record.");}}}}>
-  <label className="grid gap-1 text-sm sm:col-span-2">Existing CCTV incident<select required disabled={!!selection||!!source} className={CONTROL} value={incident} onChange={e=>chooseIncident(e.target.value)}><option value="">Select the incident already recorded</option>{(source?[source]:linkable).map(i=><option key={i.id} value={i.id}>{i.incident_date+" "+i.incident_time+" · "+(i.incident?.slice(0,65)||"Incident "+i.id.slice(0,8))}</option>)}</select></label>
+  {inline && selection ? <dl className="ct-handoff-source sm:col-span-2">
+    <div><dt>Employee</dt><dd>{options.employees.find(option=>option.id===employee)?.label ?? "Unavailable"}</dd></div>
+    {selection.manager && <div><dt>Responsible manager</dt><dd>{options.managers.find(option=>option.id===manager)?.label ?? "Unavailable"}</dd></div>}
+  </dl> : <label className="grid gap-1 text-sm sm:col-span-2">Existing CCTV incident<select required disabled={!!selection||!!source} className={CONTROL} value={incident} onChange={e=>chooseIncident(e.target.value)}><option value="">Select the incident already recorded</option>{(source?[source]:linkable).map(i=><option key={i.id} value={i.id}>{i.incident_date+" "+i.incident_time+" · "+(i.incident?.slice(0,65)||"Incident "+i.id.slice(0,8))}</option>)}</select></label>}
   {source && <div className="sm:col-span-2 space-y-2 rounded border p-3 text-sm">
     <p className="break-words">{source.incident}</p>
     {source.comments&&<p>Comment · {source.comments}</p>}
@@ -88,7 +93,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
     </div>)}
     <p className="text-xs text-muted-foreground">Confirm the person involved from the original facts. A name in the journal may refer to a witness.</p>
   </div>}
-  {([["Employee",employee,setEmployee,options.employees],["Responsible manager",manager,setManager,options.managers],["HR controller",hr,setHr,options.hr]] as const).map(([label,value,setter,list])=><label key={label} className="grid gap-1 text-sm">{label}<select aria-label={label} required disabled={!!selection&&(label==="Employee"||label==="Responsible manager"&&!!selection.manager)} className={CONTROL} value={value} onChange={e=>{setter(e.target.value);if(label==="Employee")setRelated("");}}><option value="">Select {label.toLowerCase()}</option>{list.map(o=><option key={o.id} value={o.id} disabled={label==="HR controller" && o.id===manager}>{o.label}</option>)}</select></label>)}
+  {([["Employee",employee,setEmployee,options.employees],["Responsible manager",manager,setManager,options.managers],["HR controller",hr,setHr,options.hr]] as const).filter(([label])=>!inline || !selection || label==="HR controller" || label==="Responsible manager"&&!selection.manager).map(([label,value,setter,list])=><label key={label} className="grid gap-1 text-sm">{label}<select aria-label={label} required disabled={!!selection&&(label==="Employee"||label==="Responsible manager"&&!!selection.manager)} className={CONTROL} value={value} onChange={e=>{setter(e.target.value);if(label==="Employee")setRelated("");}}><option value="">Select {label.toLowerCase()}</option>{list.map(o=><option key={o.id} value={o.id} disabled={label==="HR controller" && o.id===manager}>{o.label}</option>)}</select></label>)}
   {canRead&&cases.some(c=>c.employee_id===employee)&&<label className="grid gap-1 text-sm">Existing related matter<select className={CONTROL} value={related} onChange={e=>setRelated(e.target.value)}><option value="">New matter (checked by the server)</option>{cases.filter(c=>c.employee_id===employee && !["closed","cancelled"].includes(c.state) && !c.referred).map(c=><option key={c.id} value={c.id}>{c.full_name+" · "+HUMAN_STATES[c.state]}</option>)}</select></label>}
   {roles.some(r=>["hr","super_admin"].includes(r))&&!related&&cases.some(c=>c.employee_id===employee)&&<label className="grid gap-1 text-sm sm:col-span-2">If unrelated to the existing matter, explain why<textarea className={CONTROL} value={reason} onChange={e=>setReason(e.target.value)}/></label>}
   <Button type="submit" disabled={cmd.busy||manager===hr||!options.employees.some(o=>o.id===employee)||!options.managers.some(o=>o.id===manager)||!options.hr.some(o=>o.id===hr)} className="sm:col-span-2 h-11">{cmd.busy?"Linking…":related?"Link to selected case":selection?"Create case & send to HR":"Create case for selected employee"}</Button>
@@ -104,7 +109,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
      {reviewAllowed&&<TabsTrigger value="inbox">Old</TabsTrigger>}
      {isHr&&<TabsTrigger value="policy">HR policy</TabsTrigger>}
    </TabsList>}
-   {reviewAllowed&&<TabsContent value="inbox" className="mt-0"><div className="ri-tools"><strong>Old CCTV reports</strong><Link to="/incidents">Back to CCTV Reports</Link></div>
+   {reviewAllowed&&<TabsContent value="inbox" className="mt-0"><div className="ri-tools"><strong>Old CCTV reports</strong><Link to="/incidents">{aru ? "Back to CCTV" : "Back to CCTV Reports"}</Link></div>
      <HistoricalInbox key={casinoId+actorId} site={casinoId} linked={new Set(cases.flatMap(x=>x.incident_ids||[]))} review={review} disabled={loading||cmd.busy||!options.employees.length}/></TabsContent>}
    {isHr&&<TabsContent value="hr" className="space-y-2 mt-0">
      <HrReports site={casinoId}/>
@@ -151,6 +156,9 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
    </TabsContent>
    <TabsContent value="policy"><div className="cms-panel p-4"><h2 className="text-lg font-semibold mb-3">Approved HR policy</h2><PolicyPanel key={casinoId} aru={aru} casinoId={casinoId} canReview={roles.some(r=>["hr","super_admin"].includes(r))}/></div></TabsContent>
   </Tabs>}
-  <Dialog open={linkOpen} onOpenChange={v=>{setLinkOpen(v);if(!v)onLinked?.()}}><DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{source ? "Make incident" : selection ? "Send incident to HR" : "Link an existing incident"}</DialogTitle><DialogDescription>Verify who is involved before linking. A report alone does not establish a violation. {canRead&&<a className="underline" href="/people/cases">Open case inbox</a>}</DialogDescription></DialogHeader>{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{form}</DialogContent></Dialog>
+  {inline ? linkOpen && <section className="ct-handoff" aria-label={linkTitle}>
+    <div className="ct-bar"><h3>{linkTitle}</h3><button type="button" disabled={cmd.busy} onClick={closeLink}>Cancel</button></div>
+    {form}
+  </section> : <Dialog open={linkOpen} onOpenChange={open=>{if(open)setLinkOpen(true);else closeLink()}}><DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{linkTitle}</DialogTitle><DialogDescription>Verify who is involved before linking. A report alone does not establish a violation. {canRead&&<a className="underline" href="/people/cases">Open case inbox</a>}</DialogDescription></DialogHeader>{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}{form}</DialogContent></Dialog>}
  </section>;
 }
