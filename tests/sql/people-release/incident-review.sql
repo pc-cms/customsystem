@@ -1,7 +1,7 @@
 -- Disposable HR fixture only.
 BEGIN;
 DO $$ BEGIN IF to_regprocedure('test.id(text)') IS NULL THEN RAISE EXCEPTION 'Lab only'; END IF; END $$;
-\ir drizzle/migrations/0102_incident_review.sql
+\ir drizzle/migrations/0103_incident_review.sql
 COMMIT;
 BEGIN;
 CREATE TEMP TABLE before_reviews AS SELECT (SELECT count(*) FROM people_private.matters) matters,
