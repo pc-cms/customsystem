@@ -1,4 +1,5 @@
 import { ImgHTMLAttributes } from "react";
+import { useCasino } from "@/lib/casino-context";
 import { IncidentImage } from "./people/LegacyPhoto";
 import { useSignedStorageUrl } from "@/hooks/use-signed-url";
 
@@ -16,9 +17,14 @@ interface SignedImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "sr
  * Replaces direct <img src={publicUrl}/> for private buckets.
  */
 export const SignedImage = (props: SignedImageProps) => {
+  return props.bucket === "incident-photos" ? <ReportImage {...props} /> : <StorageImage {...props} />;
+};
+
+const ReportImage = (props: SignedImageProps) => {
+  const { activeCasino } = useCasino();
   const { src, bucket, ...rest } = props;
-  if (bucket === "incident-photos")
-    return src ? <IncidentImage source={src} {...rest} /> : <>{props.placeholder}</>;
+  if (activeCasino?.code === "ARU")
+    return src ? <IncidentImage site={activeCasino.id} source={src} {...rest} /> : <>{props.placeholder}</>;
   return <StorageImage {...props} />;
 };
 

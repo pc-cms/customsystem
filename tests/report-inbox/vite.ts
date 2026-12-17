@@ -8,7 +8,6 @@ export default defineConfig({
  resolve:{alias:[
  {find:/^(?:\.\/|\.\.\/people\/|@\/components\/people\/)people-api$/,replacement:file("lab.ts")},
  {find:/^@\/(?:lib\/(?:casino-context|auth-context)|hooks\/(?:use-module-permissions|use-license)|integrations\/supabase\/client)$/,replacement:file("lab.ts")},
- {find:"@/components/SignedImage",replacement:file("../people-ux/signed-image.tsx")},
  {find:"@",replacement:file("../../src")}
  ]},build:{outDir:"dist-report-lab",minify:false,rollupOptions:{input:file("index.html")}}
 });

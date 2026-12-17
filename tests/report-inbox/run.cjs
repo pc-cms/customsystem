@@ -22,7 +22,15 @@ for(name of files){
 console.log('Legacy assertions',notices.length)
 name='workflow'
 {
-const query=(read('tests/sql/people-release/report-route.sql')+'\n'+read('tests/sql/people-release/report-city.sql')).replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))
+const originals=[
+ ['20260608145609_1f252d52-fb19-4a57-98f9-578dc02fb1ca','Incident photos staff read scoped'],
+ ['20260612161831_30e8c61d-03ff-4528-814c-71b5f8700d0f','Role-gated cross-casino select incident photos']
+].map(([file,policy])=>{
+ const sql=read('supabase/migrations/'+file+'.sql'), start=sql.indexOf('CREATE POLICY "'+policy+'"')
+ if(start<0)throw Error('Missing policy '+policy)
+ return sql.slice(start,sql.indexOf(';',start)+1).replaceAll('::app_role','::text')
+}).join('\n')
+const query=(read('tests/sql/people-release/report-route.sql')+'\n'+read('tests/sql/people-release/report-city.sql')).replace('-- @prior-incident-policies',originals).replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))
 await db.unsafe('RESET ROLE; RESET ALL;'+query).simple()
 console.log('All assertions',notices.length,notices.at(-1))
 const peer=postgres({host:'127.0.0.1',port,username:'lab',password:pw,database:'postgres',ssl:false,max:1})

@@ -14,19 +14,35 @@ DO $$ BEGIN
  END IF;
 END $$;
 
--- Restrict the original private bucket. The outer EXISTS runs as the caller,
--- so the original incidents RLS still has to expose the very same report.
-CREATE OR REPLACE FUNCTION people_private.incident_photo_source(object_key text)
-RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+-- Keep all existing Storage policies, including the permissive policies for
+-- other casinos. The additional grant below is only for a readable ARU report.
+-- Date/filename is not a site identifier. Require an exact authoritative link.
+CREATE OR REPLACE FUNCTION people_private.aru_photo_scope(object_key text)
+RETURNS TABLE (other_site boolean, report_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  WITH matches AS (
-   SELECT i.id,i.casino_id,i.business_date FROM public.incidents i
+   SELECT i.id,i.casino_id,i.business_date,c.code
+   FROM public.incidents i LEFT JOIN public.casinos c ON c.id=i.casino_id
    WHERE object_key<>'' AND (i.photo_url=object_key OR
       (i.photo_url LIKE 'https://%/storage/v1/object/public/incident-photos/%'
        AND split_part(i.photo_url,'/storage/v1/object/public/incident-photos/',2)=object_key))
-   LIMIT 2
+ ), bound AS (
+   SELECT * FROM matches
+   WHERE (SELECT count(DISTINCT casino_id)=1 AND bool_and(code IS NOT NULL AND casino_id IS NOT NULL)
+          FROM matches)
+   AND (split_part(object_key,'/',1) !~* '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
+        OR lower(split_part(object_key,'/',1))=casino_id::text)
  )
- SELECT i.id FROM matches i
- WHERE (SELECT count(*) FROM matches)=1
+ SELECT true,NULL::uuid WHERE EXISTS(SELECT FROM bound WHERE code<>'ARU')
+ OR (NOT EXISTS(SELECT FROM matches) AND EXISTS (
+   -- A verified non-ARU UUID folder may be awaiting the original journal save.
+   -- Preserve its existing policy only. Never infer an ARU grant from a folder.
+   SELECT FROM public.casinos c WHERE c.code<>'ARU'
+     AND lower(split_part(object_key,'/',1))=c.id::text AND position('/' IN object_key)>0
+ ))
+ UNION ALL
+ SELECT false,i.id FROM bound i
+ WHERE i.code='ARU' AND (SELECT count(*) FROM matches)=1
  AND people_private.local_scope(auth.uid(),i.casino_id)
  AND (people_private.role_is(auth.uid(),ARRAY['super_admin']) OR (
   people_private.role_is(auth.uid(),ARRAY['surveillance','manager','shift_manager','hr','pit'])
@@ -35,19 +51,37 @@ RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_
       (m.day_horizon::text='today' AND i.business_date=public.business_date_of(people_private.clock_now()))))
  ))
 $$;
-REVOKE ALL ON FUNCTION people_private.incident_photo_source(text) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION people_private.incident_photo_source(text) TO authenticated;
+REVOKE ALL ON FUNCTION people_private.aru_photo_scope(text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION people_private.aru_photo_scope(text) TO authenticated;
 
-DROP POLICY IF EXISTS "Role-gated cross-casino select incident photos" ON storage.objects;
-DROP POLICY IF EXISTS "Incident photos staff read scoped" ON storage.objects;
-DROP POLICY IF EXISTS "Report photo check" ON storage.objects;
-DROP POLICY IF EXISTS "Report photo access" ON storage.objects;
-CREATE POLICY "Report photo check" ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated
+-- An identified non-ARU object passes through without receiving a grant.
+-- Missing, conflicting or orphaned identifiers are quarantined. Check these
+-- counts before installation. The original incident SELECT runs under caller RLS.
+DROP POLICY IF EXISTS "ARU report photo guard" ON storage.objects;
+DROP POLICY IF EXISTS "ARU readable report photo" ON storage.objects;
+CREATE POLICY "ARU report photo guard" ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated
  USING (bucket_id<>'incident-photos' OR EXISTS (
-   SELECT FROM public.incidents i WHERE i.id=people_private.incident_photo_source(storage.objects.name)
+   SELECT FROM people_private.aru_photo_scope(storage.objects.name) s
+   WHERE s.other_site OR EXISTS (SELECT FROM public.incidents i WHERE i.id=s.report_id)
  ));
-CREATE POLICY "Report photo access" ON storage.objects FOR SELECT TO authenticated
- USING (bucket_id='incident-photos');
+CREATE POLICY "ARU readable report photo" ON storage.objects FOR SELECT TO authenticated
+ USING (bucket_id='incident-photos' AND EXISTS (
+   SELECT FROM people_private.aru_photo_scope(storage.objects.name) s
+   JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.other_site
+ ));
+
+-- A configuration error must not switch another casino to the ARU workflow.
+CREATE OR REPLACE FUNCTION people_private.guard_city_mode() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.shared_city AND NOT EXISTS (SELECT FROM public.casinos WHERE id=NEW.casino_id AND code='ARU')
+ THEN RAISE EXCEPTION 'Shared report inbox is restricted to Arusha'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION people_private.guard_city_mode() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS guard_city_mode ON people_private.report_rules;
+CREATE TRIGGER guard_city_mode BEFORE INSERT OR UPDATE ON people_private.report_rules
+ FOR EACH ROW WHEN (NEW.shared_city) EXECUTE FUNCTION people_private.guard_city_mode();
 
 -- Return only identifiers for independent manual review. No task, case or event is inserted.
 CREATE OR REPLACE FUNCTION public.cms_report_archive_extras(p_casino uuid)

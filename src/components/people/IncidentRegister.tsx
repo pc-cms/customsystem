@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
+import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
 import { peopleRpc } from "./people-api";
 import { LegacyPhoto } from "./LegacyPhoto";
@@ -32,14 +33,13 @@ const columns = {
   fact: "Report",
 };
 type Column = keyof typeof columns;
-async function readSources(site: string, history: boolean) {
+async function readSources(site: string, history: boolean, arusha: boolean) {
   const result = new Map<string, Source>();
-  const fields = "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type,photo_url" as const;
+  const original = "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type";
+  const fields = `${original},photo_url` as const;
   for (let start = 0; ; start += 250) {
-    let q = supabase
-      .from("incidents")
-      .select(fields)
-      .eq("casino_id", site);
+    const source = supabase.from("incidents");
+    let q = (arusha ? source.select(fields) : source.select(original)).eq("casino_id", site);
     if (history) q = q.lte("created_at", cutoff);
     const { data, error } = await q
       .order("incident_date", { ascending: false })
@@ -53,7 +53,7 @@ async function readSources(site: string, history: boolean) {
     if (result.size === before) throw Error("Page did not advance");
   }
   let incomplete = false;
-  if (history) try {
+  if (history && arusha) try {
     // Only fetch unlinked legacy sources. Use the same row policies as the Journal.
     const ids = await peopleRpc<string[]>("cms_report_archive_extras", { p_casino: site });
     for (let offset = 0; offset < ids.length; offset += 25) {
@@ -89,6 +89,8 @@ export function HistoricalInbox(props: Props) {
 }
 export function IncidentRegister({ site, linked, review, disabled }: Props) {
   const { user } = useAuth();
+  const { activeCasino } = useCasino();
+  const arusha = activeCasino?.code === "ARU" && activeCasino.id === site;
   const history = !!review;
   const [query, find] = useState(""),
     [area, choose] = useState(""),
@@ -99,8 +101,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     [col, sort] = useState<Column>("at"),
     [desc, reverse] = useState(true);
   const { data, isError, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["incident-review", site, user?.id, history],
-    queryFn: () => readSources(site, history),
+    queryKey: ["incident-review", site, user?.id, history, arusha],
+    queryFn: () => readSources(site, history, arusha),
     enabled: !!site && !!user,
     gcTime: 0,
     retry: false,
@@ -274,7 +276,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                     <b>
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
-                    {r.photo_url && <LegacyPhoto site={site} source={r.photo_url} />}
+                    {arusha && r.photo_url && <LegacyPhoto site={site} source={r.photo_url} />}
                     {r.manualOnly && <p>Review the original outcome and notes. No new case or warning is created.</p>}
                     <p>{r.incident}</p>
                     <p>{r.comments}</p>
