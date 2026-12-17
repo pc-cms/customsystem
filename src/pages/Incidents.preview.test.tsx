@@ -8,7 +8,13 @@ const s = vi.hoisted(() => ({ site:"ARU", actor:"synthetic", upload:vi.fn(), rea
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:["surveillance"], user:{id:s.actor}, casinoId:s.site})}));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:s.site,code:s.site}})}));
 vi.mock("@/components/people/PeopleFeatures",()=>({DisciplinaryCasesFeature:()=>null}));
-vi.mock("@/components/people/ReportInbox",()=>({EvidenceAccess:()=>null,useReportOptions:()=>({})}));
+const mode = vi.hoisted(()=>({shared:false, rpc:vi.fn()}));
+vi.mock("@/components/people/ReportInbox",()=>({EvidenceAccess:()=>null}));
+vi.mock("@/components/people/people-api",()=>({peopleRpc:mode.rpc}));
+vi.mock("@/components/people/report-options",async original=>({
+ ...await original<typeof import("@/components/people/report-options")>(),
+ useReportOptions:()=>({data:{shared:mode.shared}})
+}));
 vi.mock("@/components/people/CctvWorkspace",()=>({CctvWorkspace:({legacy}:any)=>legacy}));
 vi.mock("@/components/layout/PageShell",()=>({PageShell:({children}:any)=>children,PageSection:({children}:any)=>children}));
 vi.mock("@/components/layout/PageHeader",()=>({PageHeader:()=>null}));
@@ -28,7 +34,7 @@ vi.mock("@/components/SignedImage",()=>({SignedImage:({src,bucket,...attrs}:any)
  s.read(bucket,src);return <img src="https://example.test/old" {...attrs}/>;
 }}));
 
-afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();s.actor="synthetic";s.site="ARU"});
+afterEach(()=>{cleanup();mode.shared=false;mode.rpc.mockReset();vi.unstubAllGlobals();vi.clearAllMocks();s.actor="synthetic";s.site="ARU"});
 function urls(){
  vi.stubGlobal("URL",class extends URL {
   static createObjectURL=()=>"blob:synthetic";
@@ -68,4 +74,21 @@ it("drops the draft on user or site switch and keeps persisted refs on the origi
  expect(s.read).not.toHaveBeenCalled();
  s.site="ARU";r.rerender(<JournalPhoto draft={draft} src="b/same.jpg"/>);
  expect(s.read).toHaveBeenCalledWith("incident-photos","b/same.jpg");
+});
+
+it("blocks both legacy upload inputs in shared Arusha mode",()=>{
+ mode.shared=true;
+ const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+ fireEvent.click(screen.getByTitle(/Edit \(audit/));
+ expect(container.querySelector('input[type=file]')).toBeNull();
+ expect(s.upload).not.toHaveBeenCalled();
+});
+it("rechecks the server before a stale journal form can upload",async()=>{
+ urls();
+ mode.rpc.mockResolvedValueOnce({shared:true});
+ const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+ const inputs=container.querySelectorAll('input[type=file]');
+ fireEvent.change(inputs[inputs.length-1],{target:{files:[new File(["x"],"same.jpg",{type:"image/jpeg"})]}});
+ await waitFor(()=>expect(mode.rpc).toHaveBeenCalledWith("cms_report_board",{p_casino:"ARU"}));
+ expect(s.upload).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
-import { ReportInbox, ReportPhoto, useReportOptions } from "./ReportInbox";
+import { ReportInbox, ReportPhoto } from "./ReportInbox";
+import { useReportOptions } from "./report-options";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -431,7 +432,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             loading={!at || options.isFetching || options.isError}
             close={() => start(false)}
             done={(key) => {
-              saved("Saved " + ref(key) + " · Original in All records");
+              saved("Saved " + ref(key) + (routing.data?.shared ? " · In the casino inbox" : " · Original in All records"));
               start(false);
               reset();
               show("Reports");

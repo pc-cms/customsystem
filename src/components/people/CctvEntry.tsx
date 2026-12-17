@@ -1,4 +1,6 @@
-import type { ReportOptions } from "./ReportInbox";
+import { STANDING_MANAGERS } from "./standing-managers";
+import { checkJournalUpload, type ReportOptions } from "./report-options";
+import { useCasino } from "@/lib/casino-context";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/image-compress";
@@ -26,6 +28,9 @@ export function CctvEntry({
   close: () => void;
   loading: boolean;
 }) {
+  const { activeCasino } = useCasino();
+  const [photoFailed, setPhotoFailed] = useState(false);
+  const [reportedManager, setReportedManager] = useState("");
   const [code, selectCode] = useState("");
   const hint = inbox?.codes.find(c => c.code === code)?.explanation;
   const [area, change] = useState(initial),
@@ -60,17 +65,21 @@ export function CctvEntry({
     assign(staff.map((p) => (p.id === id ? { ...p, ...values } : p)));
   async function addPhoto(file: File) {
     upload(true);
+    if (inbox?.shared) attach("");
+    setPhotoFailed(false);
     cmd.setError("");
     try {
       const compressed = await compressImage(file);
       URL.revokeObjectURL(compressed.thumbnailUrl);
       if (inbox) {
         const data = new Uint8Array(await compressed.thumbnail.arrayBuffer());
+        if (!data.length || data.length > 1500000) throw Error("Invalid size");
         let binary = "";
         for (const value of data) binary += String.fromCharCode(value);
         attach(btoa(binary));
         return;
       }
+      if (activeCasino?.code === "ARU") await checkJournalUpload(site);
       const path = localNow().slice(0, 10) + "/" + Date.now() + ".jpg";
       const { error } = await supabase.storage
         .from("incident-photos")
@@ -78,7 +87,8 @@ export function CctvEntry({
       if (error) throw error;
       attach(path);
     } catch {
-      cmd.setError("Photo upload failed. Select the image again.");
+      setPhotoFailed(!!inbox?.shared);
+      cmd.setError(inbox?.shared ? "Photo could not be prepared. Choose another image or continue without a photo." : "Photo upload failed. Refresh and select the image again.");
     } finally {
       upload(false);
     }
@@ -88,10 +98,11 @@ export function CctvEntry({
       className="ct-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!staff.length || loading || uploading || !type) return;
+        if (!staff.length || loading || uploading || photoFailed || !type) return;
         const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
           p_casino: site,
-          p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog },
+          p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog,
+            ...(inbox.shared ? { manager_label: reportedManager } : {}) },
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
@@ -166,6 +177,13 @@ export function CctvEntry({
           </select>
         </label>
       )}
+      {inbox?.shared && <label>
+        Manager on duty
+        <select required value={reportedManager} onChange={(e) => setReportedManager(e.target.value)}>
+          <option value="">Select manager</option>
+          {STANDING_MANAGERS.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>}
       {!inbox && <label>
         Responsible manager
         <select value={manager} required={kind === "Incident"} onChange={(e) => route(e.target.value)}>
@@ -247,10 +265,20 @@ export function CctvEntry({
           accept="image/*"
           disabled={uploading || cmd.busy}
           onChange={(e) => {
-            if (e.target.files?.[0]) void addPhoto(e.target.files[0]);
+            const file = e.target.files?.[0];
+            if (file) void addPhoto(file);
+            if (inbox?.shared) e.target.value = "";
           }}
         />
       </label>
+      {inbox?.shared && (photo || photoFailed) && !uploading && (
+        <div className="wide">
+          {photo && <img className="max-h-36 object-contain" src={"data:image/jpeg;base64,"+photo} alt="Selected report photo" />}
+          <button type="button" disabled={cmd.busy} onClick={()=>{attach("");setPhotoFailed(false);cmd.setError("")}}>
+            {photoFailed ? "Continue without photo" : "Remove photo"}
+          </button>
+        </div>
+      )}
       {cmd.error && (
         <p role="alert" className="wide">
           {cmd.error}
@@ -260,7 +288,7 @@ export function CctvEntry({
         <button
           type="submit"
           className="ct-main"
-          disabled={cmd.busy || uploading || loading || !staff.length || !text.trim()}
+          disabled={cmd.busy || uploading || photoFailed || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
         >
           {inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review"}
         </button>
