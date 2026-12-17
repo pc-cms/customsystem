@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { decodeJackpotTicket, isPlayerKey } from "@/lib/jackpot-tv-path";
 import { studioRpc } from "@/features/jackpot-studio/api";
 import { broadcastScreen, displayFeed } from "@/features/jackpot-studio/broadcast";
 import { useBroadcasts } from "@/features/jackpot-studio/use-broadcasts";
@@ -8,7 +9,16 @@ import { urlFor } from "@/features/jackpot-studio/renderer/media-url.mjs";
 import { emptyFeed, type Feed, type Release } from "@/features/jackpot-studio/types";
 
 export default function JackpotTV() {
-  const { player, slug } = useParams();
+  const { player: legacyKey, slug: legacySlug, ticket } = useParams();
+  const player = ticket ? decodeJackpotTicket(ticket) : legacyKey;
+  const slug = ticket ? null : legacySlug;
+  if (!player || !isPlayerKey(player) || (slug !== null && (!slug || !/^[a-z0-9-]{1,64}$/.test(slug)))) {
+    return <main className="fixed inset-0 grid place-items-center bg-black text-white/60"><p role="status">Screen unavailable</p></main>;
+  }
+  return <JackpotTVPlayer key={player + "/" + (slug ?? "")} player={player} slug={slug} />;
+}
+
+function JackpotTVPlayer({ player, slug }: { player: string; slug: string | null }) {
   const [release, setRelease] = useState<Release | null>(null);
   const [feed, setFeed] = useState<Feed>(emptyFeed);
   const [online, setOnline] = useState(false);
@@ -17,17 +27,13 @@ export default function JackpotTV() {
   const [audioAllowed, setAudioAllowed] = useState(false);
 
   useEffect(() => {
-    if (!player || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(player) || !slug || !/^[a-z0-9-]{1,64}$/.test(slug)) {
-      setMessage("Screen unavailable");
-      return;
-    }
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     (async function poll() {
       try {
         const data = await studioRpc("jp_native_player", { player, slug }, AbortSignal.timeout(6500));
         if (!active) return;
-        if (!data) { setRelease(null); setMessage("Screen unavailable"); return; }
+        if (!data) { setRelease(null); setOnline(false); setMessage("Screen unavailable"); return; }
         setRelease(previous => previous?.revision === data.release.revision ? previous : data.release);
         setFeed(data.feed);
         setOnline(true);
@@ -52,7 +58,7 @@ export default function JackpotTV() {
 
   const revision = broadcastsPending ? undefined : release?.revision;
   useEffect(() => {
-    if (!player || !slug || !revision || !online) return;
+    if (!revision || !online) return;
     const ping = () => { void studioRpc("jp_native_player_seen", { player, slug, revision }, AbortSignal.timeout(6500)).catch(() => undefined); };
     const frame = requestAnimationFrame(ping);
     const interval = setInterval(ping, 15000);

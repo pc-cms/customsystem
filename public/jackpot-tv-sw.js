@@ -16,7 +16,7 @@ self.addEventListener("install", event => {
     for (const delay of [0, 250, 750]) {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
       const paths = (await sameOriginWindows()).map(client => new URL(client.url).pathname);
-      if (paths.some(path => !isLegacyJackpotTv(path) && !path.startsWith("/api/jackpot-tv/"))) return;
+      if (paths.some(path => !isLegacyJackpotTv(path) && !/^\/api\/(?:jackpot-tv|tv)\//.test(path))) return;
       if (paths.some(isLegacyJackpotTv)) {
         await self.skipWaiting();
         return;
