@@ -104,18 +104,25 @@ the frontend. The collector never sends names, images or biometric data.
 
 The CMS receiver is in `drizzle/migrations/0099_aru_hikvision_receiver.sql`.
 Apply it with the normal transactional CMS migration runner after verifying
-the production project and the deployed Staff Attendance schema.
-The SQL creates no source and moves no attendance during installation.
+the production project, deployed Staff Attendance schema and applied 0098
+migration. Verify 0099 is the only pending migration. Installation leaves the
+source table and terminal attendance ledger empty.
 Verify the release on a disposable database with the existing people-release
 fixtures with the global Employee ID schema through 0097 and `cms/receiver.test.sql`. Run the sender checks with
 `python3 -B check_direct_delivery.py`.
 
-Register an Arusha source in `people_private.aru_hikvision_source` for a dedicated
-Supabase Auth account with no staff or administrative roles. Bind the actual
-terminal serial, set a future `first_live_at` in whole seconds, and register the
-existing pilot ID in `pilot_employee_id`. Keep the source disabled while
-validating the roster and finishing the pilot. Update the IBM device
-configuration and the CMS source together if the designated pilot changes.
+Use a dedicated, confirmed Supabase Auth account. The CMS Auth trigger creates
+an application profile and a role for a new user. Remove those automatically
+generated app records for this dedicated account and verify it has no entries in
+`public.user_roles`, `public.profiles`, or `public.user_casino_access`.
+The receiver rejects an account that retains any of these records.
+
+Register one Arusha source in `people_private.aru_hikvision_source`, bind the
+Auth ID to the verified terminal serial, set a future `first_live_at` in whole
+seconds and register the existing pilot ID in `pilot_employee_id`. Keep the
+source disabled while validating the roster and completing the physical pilot.
+Update the IBM device configuration and the CMS source together if the pilot
+changes.
 Complete the original pilot before the live cutoff. Finish open Reception shifts
 at Reception. The terminal receiver holds further marks for shifts opened before
 the cutoff, including Break Out and Check Out.
@@ -140,7 +147,8 @@ ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/direct_delivery
 ```
 
 The startup check validates the CMS source and device binding without writing
-attendance. The sender keeps a local SQLite checkpoint and queue in the
+attendance. Run it with the source disabled first. It must report a verified
+terminal and a disabled source before a later cutover. The sender keeps a local SQLite checkpoint and queue in the
 protected service state directory. A response lost after a successful write is
 replayed with the same identifier. Items requiring staff, shift or time review
 remain in the queue and are counted in the journal. Inspect these items within
@@ -149,4 +157,6 @@ the approved private administration path.
 Staff Master provides the exact Employee ID. The receiver uses the existing
 shift plan and corrections ledger. It records the four attendance statuses and
 uses the current CMS elapsed-hours rule. To pause direct delivery, disable the
-source. The existing Reception Staff Check-In remains available.
+specific source by its Arusha casino, collector identity and terminal binding.
+Verify the startup check reports it disabled. Accepted facts and pending items
+are retained, and Reception Staff Check-In continues.
