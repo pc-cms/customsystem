@@ -24,11 +24,11 @@ export interface StaffWarningRow {
   employees?: { full_name: string; department: string | null } | null;
 }
 
-export const useStaffWarnings = (startIso: string, endIso: string) => {
+export const useStaffWarnings = (startIso: string, endIso: string, enabled = true) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
     queryKey: ["staff_warnings", activeCasinoId, startIso, endIso],
-    enabled: !!activeCasinoId,
+    enabled: enabled && !!activeCasinoId,
     queryFn: async (): Promise<StaffWarningRow[]> => {
       const { data, error } = await supabase
         .from("staff_warnings" as any)

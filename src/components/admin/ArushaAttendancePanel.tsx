@@ -32,7 +32,7 @@ export function ArushaAttendancePanel() {
               <Link to="/people/staff">Staff check-in</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to="/attendance/monthly">Monthly attendance</Link>
+              <Link to="/attendance/monthly">Attendance</Link>
             </Button>
           </div>
           <p className="text-muted-foreground">

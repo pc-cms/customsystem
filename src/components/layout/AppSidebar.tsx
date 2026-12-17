@@ -86,7 +86,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "__dept:security__", icon: Shield, label: "Security", roles: ["super_admin", "manager", "shift_manager", "pit", "finance_manager", "surveillance"], section: "STAFF" },
   { to: "__dept:office__", icon: Briefcase, label: "Office", roles: ["super_admin", "manager", "shift_manager", "pit", "finance_manager", "surveillance"], section: "STAFF" },
   { to: "__dept:management__", icon: UserCheck, label: "Management", roles: ["super_admin", "boss", "general_manager", "manager", "shift_manager", "surveillance"], section: "STAFF" },
-  { to: "/attendance/monthly", icon: CalendarDays, label: "Monthly Attendance", roles: ["super_admin", "hr", "manager", "finance_manager"], section: "STAFF" },
+  { to: "/attendance/monthly", icon: CalendarDays, label: "Attendance", roles: ["super_admin", "hr", "manager", "finance_manager"], section: "STAFF" },
   { to: "/staff/playlist", icon: UserCheck, label: "Employee List", roles: ["super_admin", "manager", "shift_manager", "surveillance"], section: "STAFF" },
 
   // MANAGEMENT — read/manage surfaces for floor management.

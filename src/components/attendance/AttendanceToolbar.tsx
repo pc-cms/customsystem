@@ -41,7 +41,7 @@ export function ScheduleDepartmentLinks({ mode = "attendance" }: { mode?: "atten
   const entries = departments.flatMap(({ name, rows }) =>
     rows.filter(path => path.startsWith(`/${mode}/`)).map(path => ({ path, name })));
   if (mode === "attendance") {
-    for (const tab of tabs["Monthly Attendance"]) entries.push({ path: tab.to, name: "Monthly" });
+    for (const tab of tabs["Attendance"]) entries.push({ path: tab.to, name: "Monthly" });
   }
   if (!enabled || entries.length === 0) return null;
   return (

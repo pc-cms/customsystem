@@ -16,16 +16,21 @@ const kinds={absent:"Absent",suspend:"Suspended",sick:"Sick",late:"Late"};
 type Review={issue:string;employee:string;kind:string;date:string;action:Action;note:string;at:string;reviewed:string|null};
 type Row=Issue & {review?:Review};
 
-export default function HrWarnings(){
+export default function HrWarnings({cctvView=false}:{cctvView?:boolean}={}){
  const [params,setParams]=useSearchParams();
  const current=nowMonth(), year=params.get("y"), month=params.get("m")?.padStart(2,"0");
  const value=year&&month&&/^\d{4}$/.test(year)&&/^(0[1-9]|1[0-2])$/.test(month)?year+"-"+month:current;
  const {activeCasinoId:site,activeCasino}=useCasino();
  const {roles,user}=useAuth();
- const edit=roles.some(r=>["super_admin","manager","hr"].includes(r));
+ const edit=!cctvView&&roles.some(r=>["super_admin","manager","hr"].includes(r));
  const enabled=!!site&&site===activeCasino?.id&&activeCasino.code==="ARU"&&edit;
  const end=new Date(Number(value.slice(0,4)),Number(value.slice(5)),0).getDate();
- const issues=useStaffWarnings(value+"-01",value+"-"+end);
+ const regular=useStaffWarnings(value+"-01",value+"-"+end,!cctvView);
+ const cctv=useQuery({
+   queryKey:["cctv-attendance-issues",site,user?.id,value],enabled:cctvView&&!!site&&!!user,retry:false,gcTime:0,meta:{persist:false},
+   queryFn:()=>peopleRpc<Issue[]>("cms_cctv_attendance_issues",{p_casino:site,p_month:value+"-01"})
+ });
+ const issues=cctvView?cctv:regular;
  const decisions=useQuery({
    queryKey:["attendance-review",site,user?.id,value],enabled,retry:false,refetchInterval:60000,gcTime:0,meta:{persist:false},
    queryFn:()=>peopleRpc<Review[]>("cms_attendance_review",{p_casino:site,p_mode:"month",p_data:{month:value+"-01"}})

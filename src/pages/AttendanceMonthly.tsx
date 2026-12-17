@@ -5,15 +5,15 @@ import {peopleRpc} from "@/components/people/people-api";
 import {checkSheetImport,todayEAT} from "@/components/hr/month";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 /**
- * Monthly Attendance — single big grid (employees × days of month).
+ * Attendance — single big grid (employees × days of month).
  * Cells show hours (number) or code (A=absent). Holiday columns highlighted
  * with their pay multiplier. Right-side columns aggregate totals.
  */
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
-import { ScheduleFilters, scheduleAction, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
-import { ScheduleDepartmentLinks, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { scheduleAction } from "@/components/schedule/ScheduleControls";
+import { AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
@@ -159,7 +159,7 @@ const AttendanceMonthly = () => {
     const casinoName = activeCasino?.name || "Casino";
     const monthTitle = `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
     const out: (string | number | null)[][] = [];
-    out.push([`${casinoName} — Monthly Attendance — ${monthTitle}`]);
+    out.push([`${casinoName} — Attendance — ${monthTitle}`]);
     out.push([]);
     out.push([
       "Department", "Employee",
@@ -250,16 +250,17 @@ const AttendanceMonthly = () => {
         )}
       </>} />
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-        <ScheduleDepartmentLinks />
         {ready && <Button variant="outline" size="xs" onClick={() => showSheet(false)}>Attendance summary</Button>}
         {!isLoading && allEmployees.length > 0 && (<>
-            <ScheduleFilters<string> label="Monthly units" value={unitFilter} onChange={setUnitFilter} options={[
-              { key: "all", label: "All", count: allEmployees.length },
-              ...UNIT_FILTERS.map(({ key, label }) => ({
-                key, label, dot: scheduleUnitDots[key],
-                count: allEmployees.filter(e => unitOf(e.meta) === key).length,
-              })).filter(unit => unit.count > 0),
-            ]} />
+            <select aria-label="Attendance department and role" value={unitFilter}
+              className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+              onChange={event=>setUnitFilter(event.target.value)}>
+              <option value="all">All departments ({allEmployees.length})</option>
+              {UNIT_FILTERS.map(({key,label})=>({
+                key,label,count:allEmployees.filter(person=>unitOf(person.meta)===key).length,
+              })).filter(unit=>unit.count>0).map(({key,label,count})=>
+                <option key={key} value={key}>{label} ({count})</option>)}
+            </select>
             <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
         </>)}
       </div>
@@ -272,7 +273,7 @@ const AttendanceMonthly = () => {
           <div className="text-sm text-muted-foreground p-4">No employees match this unit.</div>
         ) : (
           <div className="overflow-auto border border-border rounded-md bg-card print-target">
-            <div className="print-title hidden">Monthly Attendance — {MONTHS[cursor.getMonth()]} {cursor.getFullYear()}</div>
+            <div className="print-title hidden">Attendance — {MONTHS[cursor.getMonth()]} {cursor.getFullYear()}</div>
             <table className="text-[11px] font-mono w-full border-collapse">
                <thead className="sticky top-0 bg-muted z-10">
                 <tr>

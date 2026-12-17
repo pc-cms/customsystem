@@ -1,4 +1,4 @@
-import { Mail, Users, UserPlus, UserMinus, LogIn, CalendarDays, AlertTriangle, Clock3,
+import { Mail, Users, UserPlus, UserMinus, LogIn, AlertTriangle, Clock3,
   Video, ClipboardList, FileText, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
 import { staffUiAtSite } from "./aruDirectory";
 
-export const blocks = ["Staff", "Monthly Attendance", "Payroll", "Incidents"] as const;
+export const blocks = ["Staff", "Attendance", "Payroll", "Incidents"] as const;
 type Block = typeof blocks[number];
 type Tab = { to: string; label: string; icon: typeof Users };
 const master = "/staff/master", notes = "/staff/playlist", desk = "/people/staff";
@@ -15,7 +15,7 @@ const cases = "/people/cases", issues = "/hr/warnings", month = "/attendance/mon
 
 export function sectionOf(path: string): Block | undefined {
   path = path.replace(/\/+$/, "");
-  if (path === month) return "Monthly Attendance";
+  if (path === month) return "Attendance";
   if (path === "/incidents" || path === cases || path === issues) return "Incidents";
   if (path === "/hr/advances" || path === "/payroll" || path.startsWith("/payroll/")) return "Payroll";
   if ([master, notes, desk, "/staff/employees"].includes(path) ||
@@ -26,7 +26,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   const admin = roles.includes("super_admin");
   const has = (...r:string[]) => admin || r.some(role => roles.includes(role));
   const office = has("hr","manager","finance_manager");
-  const tabs: Record<Block, Tab[]> = {Staff:[], "Monthly Attendance":[], Payroll:[], Incidents:[]};
+  const tabs: Record<Block, Tab[]> = {Staff:[], "Attendance":[], Payroll:[], Incidents:[]};
   const add = (to:string, label:string, icon: typeof Users, eligible=true) => {
     const path = to.split("?")[0];
     if (eligible && can(path)) tabs[sectionOf(path)!].push({to,label,icon});
@@ -35,11 +35,10 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add(master, hr ? "Employee List" : "Staff Master", Users, office || has("shift_manager"));
   add(notes, hr ? "Team notes" : "Employee List", Users, !admin && (office || has("shift_manager","surveillance")));
   add(desk, "Check-in", LogIn, has("manager","hr","reception"));
-  add(desk+"?view=rota", "Rota", CalendarDays, has("manager","hr","reception"));
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=inbox", "HR inbox", Mail, roles.includes("manager") && !hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");
-  add(month, "Monthly Attendance", Clock3, office);
+  add(month, "Attendance", Clock3, office);
   add("/payroll", "Periods", Wallet, office);
   add("/hr/advances", "Advances", HandCoins, office);
   add("/payroll/dashboard", "Dashboard", BarChart3, office);
@@ -48,10 +47,12 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/settings", "Settings", Settings, office);
   add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
   const arusha = siteCode==="ARU";
-  add(cases, arusha && has("hr") ? "HR Inbox" : "Case inbox", Briefcase, has("manager","hr"));
-  add(cases+"?view=inbox", arusha ? "CCTV archive" : "CCTV inbox", ClipboardList, has("hr"));
-  add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
-  add(cases+"?view=reports", "Warnings", BarChart3, has("manager","hr"));
+  if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager Inbox", ClipboardList, has("manager"));
+  add(cases+"?view=hr", "HR Inbox", Mail, has("hr"));
+  if (!arusha) add(cases+"?view=inbox", "CCTV archive", ClipboardList, has("hr"));
+  add(issues, "Attendance", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
+  if (arusha && has("surveillance") && !office) add("/incidents?cctv=Attendance", "Attendance", AlertTriangle);
+  add(cases, "Cases", Briefcase, has("manager","hr"));
   add(cases+"?view=policy", "HR policy", FileText, has("hr"));
   const departments: {name:string; rows:string[]}[] = [];
   for (const name of ["Live","Floor","Security","Office","Management"]) {
@@ -85,10 +86,10 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
   const grouped:T[] = [];
   for (const block of blocks) {
     const tabs = menu.tabs[block];
-    const entry = items.find(i=>i.to===tabs[0]?.to);
+    const entry = items.find(i=>i.to===tabs[0]?.to.split("?")[0]);
     if (!entry) continue;
-    tabs.forEach(t=>covered.add(t.to));
-    grouped.push({...entry,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
+    tabs.forEach(t=>{covered.add(t.to); covered.add(t.to.split("?")[0]);});
+    grouped.push({...entry,to:tabs[0].to,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
   }
   // Team notes is already a direct action on the HR directory.
   if (menu.admin) covered.add(notes);

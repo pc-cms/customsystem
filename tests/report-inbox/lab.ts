@@ -28,7 +28,20 @@ const db={from:()=>db,select:()=>db,eq:()=>db,lte:(_col:string,end:string)=>({
   }
  })}};
 export const supabase=db;
+let candidateStage="New", candidateRevision=1;
 export async function peopleRpc(name:string,args:unknown) {
+ if(name==="cms_candidates") {
+  const payload=args as {p_action:string;p_data:{application?:string;stage?:string;revision?:number}};
+  const source={id:"cv-1",position:"Dealer",stage:candidateStage,received:"2026-12-16T07:00:00Z"};
+  const candidate={id:"candidate-1",name:"Synthetic Candidate",review:true,ref:1,phone:"",jobs:[source]};
+  if(payload.p_action==="enabled")return true;
+  if(payload.p_action==="List")return {rows:[candidate],write:true,connected:true};
+  if(payload.p_action==="Profile")return {...candidate,applications:[source],revision:candidateRevision};
+  if(payload.p_action==="Application"&&payload.p_data.application===source.id&&payload.p_data.revision===candidateRevision) {
+    candidateStage=payload.p_data.stage!;candidateRevision++;return {};
+  }
+  throw Error("Unexpected fixture candidate action");
+ }
  if(/^(cms_attendance_review|cms_people_warning_register|cms_report_|cms_archive_|cms_cctv_|cms_case_|cms_people_capabilities)/.test(name))return window.labRPC(name,args);
  return [];
 }

@@ -136,7 +136,7 @@ export function StaffCorrectionEditor({searchHistory,initialEmployee,initialSess
       {sessions.map(s=><option key={s.id} value={s.id}>{s.plan_snapshot?.shift_code||"Shift"} · {s.projection?.effective_opened_at?eat(s.projection.effective_opened_at):"Last recorded "+when(s.last_event_at)} · {s.projection?.state||s.state}</option>)}
       {!period&&context.employees.some(e=>e.id===employee)&&<option value="new">New shift · missing check-in</option>}
      </select></label>}
-     {employee&&!period&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Monthly Attendance for older records. Do not recreate a missing older shift.</p>}
+     {employee&&!period&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Attendance for older records. Do not recreate a missing older shift.</p>}
     </>}
     {session&&!events&&!cmd.error&&<p role="status">Loading events…</p>}
     {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded events</p>

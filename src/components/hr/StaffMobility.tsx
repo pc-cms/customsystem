@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft } from "lucide-react";
 import { invalidateEmployeeCaches } from "@/lib/invalidate-employees";
 import { peopleRpc } from "../people/people-api";
 import "./candidates.css";
+import "./employee-profile.css";
 import { PersonLabel } from "./PeopleList";
 import { StaffSearch, StaffTable } from "./StaffTable";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ const columns = {
   left: "Left on",
 };
 type Key = keyof typeof columns;
-type Previous = Record<Key | "number", string | null>;
+type Previous = Record<Key | "number", string | null> & {profile?:string|null};
 const date = (d: string | null) =>
   d
     ? new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", {
@@ -29,6 +30,8 @@ const date = (d: string | null) =>
       })
     : "—";
 export function FormerEmployees({ site }: { site: string }) {
+  const [params, setParams] = useSearchParams();
+  const profileId = params.get("profile");
   const [rows, setRows] = useState<Previous[]>(),
     [failed, fail] = useState(false);
   const [q, setQ] = useState(""),
@@ -39,7 +42,10 @@ export function FormerEmployees({ site }: { site: string }) {
   useEffect(() => {
     let alive = true;
     setRows(undefined); fail(false);
-    rpc<Previous[]>(site, "Former")
+    peopleRpc<Previous[]>("cms_former_staff",{p_casino:site}).catch(error=>{
+      if (/could not find the function/i.test(error.message)) return rpc<Previous[]>(site,"Former");
+      throw error;
+    })
       .then((x) => {
         if (alive) setRows(x);
       })
@@ -53,6 +59,29 @@ export function FormerEmployees({ site }: { site: string }) {
   if (failed)
     return <p role="alert">Former employees unavailable. Check HR permissions and location settings.</p>;
   if (!rows) return <p>Loading former employees…</p>;
+  const profile = profileId && rows.find(row=>row.profile === profileId);
+  if (profileId) {
+    const back = new URLSearchParams(params);
+    back.delete("profile");
+    return <section className="ep">
+      <Button asChild variant="outline" size="compact"><Link to={"?"+back}>Former employees</Link></Button>
+      {profile ? <>
+        <div className="ep-person">
+          <span className="ep-face" aria-hidden="true">{(profile.name||"?").split(" ").slice(0,2).map(part=>part[0]).join("")}</span>
+          <div><h1>{profile.name}</h1><p>{[profile.position,profile.department,profile.site].filter(Boolean).join(" · ")}</p></div>
+          <span className="ep-tag">Former employee</span>
+        </div>
+        <section className="ep-panel">
+          <header><h2>Employment</h2></header>
+          <div className="ep-line"><span>Employee No.</span><b>{profile.number||"—"}</b></div>
+          <div className="ep-line"><span>Last casino</span><b>{profile.site||"—"}</b></div>
+          <div className="ep-line"><span>Department</span><b>{profile.department||"—"}</b></div>
+          <div className="ep-line"><span>Position</span><b>{profile.position||"—"}</b></div>
+          <div className="ep-line"><span>Left on</span><b>{date(profile.left)}</b></div>
+        </section>
+      </> : <p role="status">Former employee profile unavailable at this location.</p>}
+    </section>;
+  }
   const matches = rows
     .filter(
       (r) =>
@@ -84,8 +113,15 @@ export function FormerEmployees({ site }: { site: string }) {
       </div>
       <StaffTable label="Former employees" columns={columns} sort={by} desc={desc}
         order={(k,d)=>{sort(k);reverse(d)}} empty={matches.length?undefined:"No former employees match this search."}>
-        {matches.map((r,i)=><tr key={i}>
-          <td><div className="hr-name"><PersonLabel id={String(i)} name={r.name||"—"}/>
+        {matches.map((r,i)=><tr key={r.profile || r.site+":"+r.number+":"+i} className={r.profile?"former-profile-row":undefined}
+          onClick={r.profile ? event=>{
+            if ((event.target as HTMLElement).closest("a,button")) return;
+            const next=new URLSearchParams(params);next.set("profile",r.profile!);setParams(next);
+          } : undefined}>
+          <td><div className="hr-name">{r.profile ?
+            <Link to={"?"+new URLSearchParams({...Object.fromEntries(params),profile:r.profile})}>
+              <PersonLabel id={r.profile} name={r.name||"—"}/>
+            </Link> : <PersonLabel id={String(i)} name={r.name||"—"}/>}
             {r.number&&<small className="text-muted-foreground">{r.number}</small>}</div></td>
           <td data-field="Department">{r.department||"—"}</td>
           <td data-field="Position">{r.position||"—"}</td>

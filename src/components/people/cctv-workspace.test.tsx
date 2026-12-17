@@ -52,9 +52,9 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
+  state.roles=["surveillance"];
   mount();
-  expect((await screen.findByRole("button",{name:"All records"})).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.change(screen.getByLabelText("More CCTV views"),{target:{value:"Reports"}})
+  expect((await screen.findByRole("button",{name:"Reports"})).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
@@ -96,22 +96,23 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
       <StaffNavigation />
     </MemoryRouter>,
   );
-  expect(screen.getByRole("link", { name: "Rota" }).getAttribute("aria-current")).toBe("page");
-  expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in", "Rota"]);
+  expect(screen.getByRole("link", {name:"Check-in"}).getAttribute("aria-current")).toBe("page");
+  expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in"]);
 });
 
 it("restores the journal from its URL and keeps report tools separate",async()=>{
+ state.roles=["surveillance"];
  mount();
  fireEvent.change(await screen.findByLabelText("More CCTV views"),{target:{value:"Journal"}});
  expect(screen.getByText("Original journal")).toBeTruthy();
  expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
- expect(screen.getByRole("button",{name:"All records"}).getAttribute("aria-pressed")).toBe("false");
+ expect(screen.getByRole("button",{name:"Reports"}).getAttribute("aria-pressed")).toBe("false");
  fireEvent.click(screen.getByRole("button",{name:"New report"}));
  expect(screen.queryByText("Original journal")).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
  expect(screen.getByText("Original journal")).toBeTruthy();
  fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
- expect(screen.getByLabelText("More CCTV views")).toHaveProperty("value","Reports");
+ expect(screen.getByRole("button",{name:"Reports"})).toHaveAttribute("aria-pressed","true");
 });
 
 it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{

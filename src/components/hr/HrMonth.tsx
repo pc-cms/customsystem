@@ -2,8 +2,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, RefreshCw, 
 import "./attendance-table.css";
 import {PersonLabel} from "./PeopleList";
 import {useMemo, useState, type ReactNode} from "react";
-import { ScheduleFilters } from "@/components/schedule/ScheduleControls";
-import { ScheduleDepartmentLinks, AttendanceLegend, AttendanceSourceFilters, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { AttendanceLegend, AttendanceSourceFilters, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { attendanceDayKey, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import {useQuery} from "@tanstack/react-query";
@@ -69,8 +68,10 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
  const material=source==="all"||!data||mode==="Leave"?all:monthly(rows.filter(row=>
    matchesAttendanceSource(source,getDevice(row.employee_id,row.d),row)),data);
  const person=material.find(r=>r.id===selected);
- const visible=material.filter(r=>(!dept||r.department===dept)&&(!issues||r.check>0)&&
-  (search===r.id||[r.name,r.department].join(" ").toLowerCase().includes(search.toLowerCase().trim()))).sort((a,b)=>{
+ const match=search.trim().toLowerCase();
+ const departmentRows=material.filter(r=>(!dept||r.department===dept)&&
+  (match===r.id||[r.name,r.department].join(" ").toLowerCase().includes(match)));
+ const visible=departmentRows.filter(r=>!issues||r.check>0).sort((a,b)=>{
   const metric=(row:typeof a)=>{
    if(!sortDay)return row[order];
    const day=row.days.find(d=>d.source.d===sortDay);
@@ -114,28 +115,24 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
     </div>
   } actions={<>{importAction}<ShiftCodesDialog short /></>} />
   <div className="people-controls am-toolbar no-print">
-   <ScheduleDepartmentLinks />
    <select aria-label="Monthly attendance view" value={mode} onChange={e=>changeMode(e.target.value)}>
      {modes.map(m=><option key={m}>{m}</option>)}
    </select>
    <Button size="xs" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}><RefreshCw size={15}/></Button>
    {!person&&data&&!error&&mode!=="Leave"&&<>
      <Input type="search" className="h-9 w-44 sm:w-60" placeholder="Search staff" aria-label="Search staff" value={search} onChange={e=>find(e.target.value)}/>
+     <select aria-label="Department" value={dept} onChange={event=>department(event.target.value)}>
+       <option value="">All departments</option>
+       {Array.from(new Set(all.map(row=>row.department).filter(Boolean))).sort().map(name=>
+         <option key={name} value={name}>{name}</option>)}
+     </select>
      <AttendanceSourceFilters value={source} onChange={next=>{setSource(next);select("");focusDay("");}} deviceEnabled={deviceEnabled} />
-     <Button className="am-review" variant="outline" size="xs" aria-pressed={issues} onClick={()=>filterIssues(!issues)}><ListChecks size={16}/>Needs review <b>{material.filter(r=>r.check).length}</b></Button>
+     <Button className="am-review" variant="outline" size="xs" aria-pressed={issues} onClick={()=>filterIssues(!issues)}><ListChecks size={16}/>Needs review <b>{departmentRows.filter(r=>r.check).length}</b></Button>
      {(dept||issues||search||source!=="all")&&<Button variant="ghost" size="xs" onClick={()=>{find("");department("");filterIssues(false);setSource("all");}}>Reset</Button>}
    </>}
    <Button size="xs" variant="outline" onClick={timesheet}>Timesheet &amp; holidays</Button>
    {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
   </div>
-  {!person&&data&&!error&&mode!=="Leave"&&(
-    <ScheduleFilters<string> label="Filter monthly table by department" className="no-print mb-2"
-      value={dept} onChange={department} options={[
-        { key: "", label: "All departments", count: all.length },
-        ...Array.from(new Set(all.map(row => row.department).filter(Boolean))).sort()
-          .map(name => ({ key: name, label: name, count: all.filter(row => row.department === name).length })),
-      ]} />
-  )}
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
   {notice&&<p role="status">{notice}</p>}
   {error?<p role="alert">Attendance could not be loaded. Retry or open the existing timesheet.</p>:!data?<p role="status">Loading attendance…</p>:person?
@@ -161,7 +158,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
 
    {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:<>
     <div className="am-scroll print-target" tabIndex={0} role="region" aria-label="Monthly attendance table">
-     <div className="print-title hidden">Monthly Attendance — {monthLabel}</div>
+     <div className="print-title hidden">Attendance — {monthLabel}</div>
      <table className="am-table" aria-label="Monthly attendance">
       <thead><tr>
        {(grid?keys.slice(0,2):keys).map(k=>{

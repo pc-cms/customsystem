@@ -44,7 +44,7 @@ it("restores both destinations in every department without leaving the sidebar",
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("false");
   }
-  expect(screen.getAllByRole("link",{name:"Monthly Attendance"})).toHaveLength(1);
+  expect(screen.getAllByRole("link",{name:"Attendance"})).toHaveLength(1);
 });
 it("keeps management hidden for HR and respects the attendance module and licence",()=>{
   state.roles=["hr"]; state.modules.delete("staff_attendance"); state.denied="pit_attendance";
