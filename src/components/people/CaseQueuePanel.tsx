@@ -1,6 +1,5 @@
 import { archiveEnd, staffMentions } from "./incident-routing";
 import {HrReports} from "./ReportInbox";
-import {createPortal} from "react-dom";
 import {StaffView,useStaffHeaderSlot} from "../hr/staff-view";
 import {useContext} from "react";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
@@ -43,7 +42,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
  const [source,setSource]=useState<Source>();
  const reviewAllowed=!!route&&!embedded&&profileLinks&&canRead&&roles.some(r=>["hr","super_admin"].includes(r));
  const caseView=route?(route.view==="reports"||route.view==="inbox"&&reviewAllowed||route.view==="policy"&&roles.some(r=>["super_admin","hr"].includes(r))?route.view:"cases"):tab;
- const subview=useStaffHeaderSlot("staff-subview",!!route&&!embedded&&caseView!=="reports");
+ const header=useStaffHeaderSlot("incident-navigation",!!route&&!embedded);
  function review(r:Source){
   setSource(r);setIncident(r.id);setRelated("");setEmployee("");setReason("");setError("");setLinkOpen(true);
  }
@@ -95,13 +94,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,select
   {selection&&!loading&&options.employees.length===0&&<button onClick={()=>onLinked?.()}>Employee options unavailable · Back</button>}
   {embedded?selection?null:<Button variant="outline" size="sm" disabled={loading||!linkable.length} title={aru?"Only historical reports can be linked manually":undefined}
     onClick={()=>setLinkOpen(true)}><Link2 className="w-4 h-4 mr-1"/>Link to case</Button>:canRead&&<Tabs value={caseView} onValueChange={route?.change??setTab}>
-   {(!route || reviewAllowed || roles.some(r=>["super_admin","hr"].includes(r))) && (subview ? createPortal(
-    <select aria-label="Case views" aria-current="page" value={caseView} onChange={e=>route?.change(e.target.value)}>
-      <option value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</option>
-      {reviewAllowed&&<option value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</option>}
-      {roles.some(r=>["hr","super_admin"].includes(r))&&<option value="policy">HR policy</option>}
-    </select>,subview
-   ) : <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</TabsTrigger>{reviewAllowed&&<TabsTrigger value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</TabsTrigger>}{!route&&<TabsTrigger value="reports">Warnings & reports</TabsTrigger>}{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>)}
+   {!header && (!route || reviewAllowed || roles.some(r=>["super_admin","hr"].includes(r))) && <TabsList className="w-full justify-start flex-wrap h-auto"><TabsTrigger value="cases">{aru && reviewAllowed ? "HR Inbox" : "Case inbox"}</TabsTrigger>{reviewAllowed&&<TabsTrigger value="inbox">{aru ? "CCTV review" : "CCTV inbox"}</TabsTrigger>}{!route&&<TabsTrigger value="reports">Warnings & reports</TabsTrigger>}{roles.some(r=>["hr","super_admin"].includes(r))&&<TabsTrigger value="policy">HR policy</TabsTrigger>}</TabsList>}
    {reviewAllowed&&<TabsContent value="inbox"><HrReports site={casinoId}><HistoricalInbox key={casinoId+actorId} site={casinoId} linked={new Set(cases.flatMap(x=>x.incident_ids||[]))} review={review} disabled={loading||cmd.busy}/></HrReports></TabsContent>}
    <TabsContent value="cases" className="space-y-2">{subject&&<Button variant="outline" onClick={()=>setSubject("")}>Show all employees</Button>}
     {selected?<><Button variant="outline" size="sm" onClick={()=>setSelected("")}><ArrowLeft className="w-4 h-4 mr-2"/>Back to case inbox</Button><CaseWorkspace key={selected} matterId={selected} options={options} onChanged={refresh}/></>:<>

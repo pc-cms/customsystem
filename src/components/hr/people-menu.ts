@@ -1,5 +1,5 @@
 import { Mail, Users, UserPlus, UserMinus, LogIn, CalendarDays, AlertTriangle, Clock3,
-  Video, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
+  Video, ClipboardList, FileText, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
 import { useLicense, hasModule } from "@/hooks/use-license";
@@ -22,7 +22,7 @@ export function sectionOf(path: string): Block | undefined {
     /^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(path)) return "Staff";
 }
 
-export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean) {
+export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean, siteCode?:string|null) {
   const admin = roles.includes("super_admin");
   const has = (...r:string[]) => admin || r.some(role => roles.includes(role));
   const office = has("hr","manager","finance_manager");
@@ -47,9 +47,12 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/bank-export", "Bank export", Landmark, office);
   add("/payroll/settings", "Settings", Settings, office);
   add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
-  add(cases, "Cases", Briefcase, has("manager","hr"));
-  add(cases+"?view=reports", "Warnings & reports", BarChart3, has("manager","hr"));
+  const arusha = siteCode==="ARU";
+  add(cases, arusha && has("hr") ? "HR Inbox" : "Case inbox", Briefcase, has("manager","hr"));
+  add(cases+"?view=inbox", arusha ? "CCTV review" : "CCTV inbox", ClipboardList, has("hr"));
   add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
+  add(cases+"?view=reports", "Warnings & reports", BarChart3, has("manager","hr"));
+  add(cases+"?view=policy", "HR policy", FileText, has("hr"));
   const departments: {name:string; rows:string[]}[] = [];
   for (const name of ["Live","Floor","Security","Office","Management"]) {
     const unit = name.toLowerCase();
@@ -68,7 +71,7 @@ export function usePeopleMenu() {
   const menu = peopleMenu(roles, path => {
     const key = moduleKeyForRoute(path);
     return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key));
-  });
+  }, activeCasino?.code);
   return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }
 
