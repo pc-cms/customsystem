@@ -77,15 +77,15 @@ it("shows independent Auto and Device filters and respects device availability",
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","HR Inbox","CCTV review","Attendance issues","Warnings & reports","HR policy"]);
-  expect(current()).toBe("CCTV review");
+  expect(labels()).toEqual(["CCTV Reports","HR Inbox","CCTV archive","Attendance issues","Warnings","HR policy"]);
+  expect(current()).toBe("CCTV archive");
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.click(screen.getByText("Warnings & reports"));
-  expect(current()).toBe("Warnings & reports");
+  fireEvent.click(screen.getByText("Warnings"));
+  expect(current()).toBe("Warnings");
 });
 it("keeps manager cases separate from HR review and policy",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
-    "CCTV Reports","Case inbox","Attendance issues","Warnings & reports"
+    "CCTV Reports","Case inbox","Attendance issues","Warnings"
   ]);
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
     .toEqual(["CCTV Reports","Attendance issues"]);
@@ -133,11 +133,11 @@ it("returns via local tabs without duplicating the sidebar",()=>{
 });
 it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
   const menu=peopleMenu(["hr"],p=>["/people/cases","/hr/warnings","/staff/master"].includes(p));
-  expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["Case inbox","CCTV inbox","Attendance issues","Warnings & reports","HR policy"]);
+  expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["Case inbox","CCTV inbox","Attendance issues","Warnings","HR policy"]);
 });
 
 it("keeps HR-only review and policy out of the manager menu",()=>{
-  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Case inbox","Attendance issues","Warnings & reports"]);
+  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Case inbox","Attendance issues","Warnings"]);
   expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Attendance issues"]);
 });
 it("keeps manager inbox controls independent of HR records",()=>{

@@ -3,6 +3,8 @@ import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
 import {cleanup,render,screen,fireEvent,waitFor} from "@testing-library/react";
 const m=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("./people-api",()=>({peopleRpc:(...args:unknown[])=>m.rpc(...args),eat:(v:string|null)=>v||"Unknown"}));
+// These cases have no CCTV report. The report integration runs in tests/report-inbox.
+vi.mock("./ReportInbox",()=>({CaseReport:()=>null}));
 import {CaseWorkspace} from "./CaseWorkspace";
 import {MonthlyDashboard} from "./PeopleReports";
 import {StaffCorrectionPanel} from "./StaffCorrectionPanel";
