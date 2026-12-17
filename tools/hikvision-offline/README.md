@@ -1,24 +1,14 @@
 # Arusha Hikvision — one Employee ID
 
-Prepared candidate only. Not deployed. No live database or terminal changes.
+This tool validates offline. It makes no live database or terminal changes.
 
 ## User-facing format
 
 There is one business identifier: **Employee ID**.
-It is the existing stored Staff Master number, preserved as an exact string.
-The employee card, staff-card table and former-employees list all use that label.
-The terminal receives exactly the same Employee ID. No second terminal number,
-alias, shortened UUID, stripped zeros, removed hyphens or numeric conversion.
-
-The assignment form validates the visible exact value. It does not silently trim or
-uppercase it. Current storage allows 1–24 characters matching
-^[A-Z0-9][A-Z0-9_-]{0,23}$. For new Arusha IDs the form limits input to
-uppercase letters and digits, the shared format used by Staff Master and the
-verified firmware. Existing stored IDs are displayed verbatim.
-If the actual firmware does not accept an ID, preflight reports
-unsupported_employee_id. It never invents a replacement identifier.
-Any real correction must be made once in the authoritative Staff Master with
-collision/history review, not through a terminal-only workaround.
+Staff Master assigns a global numeric ID under migration 0097. The registry preserves
+the same number for a person who moves to another assignment. The terminal receives
+the exact stored ID as a string. The preflight reports incompatible or missing values
+and does not rewrite them.
 
 ## Existing storage, not a new parallel registry
 
