@@ -16361,6 +16361,14 @@ export type Database = {
         Returns: boolean
       }
       jp_native_list: { Args: { site: string }; Returns: Json }
+      jp_native_named_player: {
+        Args: { casino: string; name: string }
+        Returns: Json
+      }
+      jp_native_named_player_seen: {
+        Args: { casino: string; name: string; revision: number }
+        Returns: undefined
+      }
       jp_native_player: {
         Args: { player: string; slug: string }
         Returns: Json
