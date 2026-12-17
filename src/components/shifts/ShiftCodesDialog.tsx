@@ -104,7 +104,15 @@ function Row({ row, casinoId, dept, unit, isNew, onDone }: { row: Draft; casinoI
   );
 }
 
-export default function ShiftCodesDialog({ defaultDept = "floor", defaultUnit }: { defaultDept?: ShiftDept; defaultUnit?: string }) {
+export default function ShiftCodesDialog({
+  defaultDept = "floor",
+  defaultUnit,
+  activeCasinoOnly = false,
+}: {
+  defaultDept?: ShiftDept;
+  defaultUnit?: string;
+  activeCasinoOnly?: boolean;
+}) {
   const { roles } = useAuth();
   const { activeCasinoId } = useCasino();
   const isNetwork = roles.some((r) => NETWORK_ROLES.includes(r));
@@ -117,6 +125,7 @@ export default function ShiftCodesDialog({ defaultDept = "floor", defaultUnit }:
       return data || [];
     },
     staleTime: 10 * 60_000,
+    enabled: !activeCasinoOnly,
   });
   const [casinoId, setCasinoId] = useState<string | null>(activeCasinoId);
   const [dept, setDept] = useState<ShiftDept>(defaultDept);
@@ -126,7 +135,7 @@ export default function ShiftCodesDialog({ defaultDept = "floor", defaultUnit }:
   // Office management codes are shared (one set for the Office block); stored under a fixed home casino.
   const isMgmtOffice = dept === "management" && unit === MGMT_OFFICE_UNIT;
   const officeHomeId = ((casinos as any[]).find((c) => c.slug === "arusha") || (casinos as any[])[0])?.id ?? null;
-  const effCasinoId = isMgmtOffice ? officeHomeId : casinoId;
+  const effCasinoId = activeCasinoOnly ? activeCasinoId : isMgmtOffice ? officeHomeId : casinoId;
   const { data: codes } = useShiftCodes(effCasinoId, dept, unit);
   const units = DEPT_UNITS[dept] || [];
   const visibleCasinos = useMemo(() => (isNetwork ? casinos : casinos.filter((c: any) => c.id === activeCasinoId)), [isNetwork, casinos, activeCasinoId]);
@@ -141,7 +150,7 @@ export default function ShiftCodesDialog({ defaultDept = "floor", defaultUnit }:
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Shift Codes</DialogTitle></DialogHeader>
         <div className="flex gap-2 flex-wrap">
-          {!isMgmtOffice && <Select value={casinoId || ""} onValueChange={setCasinoId}>
+          {!activeCasinoOnly && !isMgmtOffice && <Select value={casinoId || ""} onValueChange={setCasinoId}>
             <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue placeholder="Casino" /></SelectTrigger>
             <SelectContent>{visibleCasinos.map((c: any) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
           </Select>}
@@ -149,7 +158,7 @@ export default function ShiftCodesDialog({ defaultDept = "floor", defaultUnit }:
             <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>{DEPTS.map((d) => <SelectItem key={d.key} value={d.key}>{d.label}</SelectItem>)}</SelectContent>
           </Select>
-          {dept === "management" && isNetwork && (
+          {dept === "management" && isNetwork && !activeCasinoOnly && (
             <Select value={unit === MGMT_OFFICE_UNIT ? "office" : "casino"} onValueChange={(v) => { setUnit(v === "office" ? MGMT_OFFICE_UNIT : null); setAdding(false); }}>
               <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
