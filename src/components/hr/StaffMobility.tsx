@@ -9,7 +9,7 @@ const rpc = <T,>(site: string, action: string, data: object = {}) =>
   peopleRpc<T>("cms_staff_mobility", { p_casino: site, p_action: action, p_data: data });
 const columns = {
   name: "Employee",
-  number: "Employee ID",
+  number: "Employee No.",
   site: "Last casino",
   department: "Department",
   position: "Position",
@@ -75,7 +75,7 @@ export function FormerEmployees({ site }: { site: string }) {
           <Search />
           <input
             type="search"
-            placeholder="Search name, Employee ID or department"
+            placeholder="Search name, employee no. or department"
             aria-label="Search former employees"
             value={q}
             onChange={(e) => setQ(e.target.value)}
