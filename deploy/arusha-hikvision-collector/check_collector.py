@@ -53,3 +53,54 @@ req=Request("https://192.168.1.17/ISAPI/System/deviceInfo")
 req.add_unredirected_header("Authorization","Digest synthetic")
 assert auth.retry_http_digest_auth(req,"Digest ignored") is None
 print("PASS no credential retries after a failed authenticated request")
+
+enrollment = run_path(str(Path(__file__).with_name("people_import.py")))
+assert enrollment["valid_id"]("0007ARU", 32)
+assert not enrollment["valid_id"]("0007-ARU", 32)
+assert not enrollment["valid_id"]("0007_ARU", 32)
+
+
+def exercise_enrollment(returned_person):
+    def read(path, data):
+        if path == "/ISAPI/AccessControl/UserInfo/Record?format=json":
+            profile = data["UserInfo"]
+            assert profile["employeeNo"] == "0007ARU"
+            assert profile["name"] == "Synthetic Example"
+            assert not profile["Valid"]["enable"]
+            assert not profile["localUIRight"] and not profile["doorRight"] and not profile["RightPlan"]
+            assert profile["checkUser"] and "password" not in profile
+            return b'{"statusCode":1}'
+        assert path == "/ISAPI/AccessControl/UserInfo/Search?format=json"
+        query = data["UserInfoSearchCond"]
+        assert query["EmployeeNoList"] == [{"employeeNo": "0007ARU"}]
+        people = [] if device._read.call_count == 1 else [returned_person]
+        return json.dumps({"UserInfoSearch": {
+            "searchID": query["searchID"],
+            "responseStatusStrg": "OK" if people else "NO MATCH",
+            "numOfMatches": len(people),
+            "totalMatches": len(people),
+            "UserInfo": people,
+        }}).encode()
+
+    device = Mock()
+    device._read.side_effect = read
+    enrollment["create_person"](device, json.loads, "0007ARU", "Synthetic Example")
+
+
+new_person = {"employeeNo": "0007ARU", "name": "Synthetic Example", "doorRight": "",
+              "RightPlan": [{"doorNo": 1}], "localUIRight": False,
+              "numOfFP": 0, "numOfCard": 0, "numOfFace": 0}
+exercise_enrollment(new_person)
+for altered_person, reason in [
+    (dict(new_person, RightPlan=[{"doorNo": 1, "planTemplateNo": "1"}]),
+     "unexpected_access_rights_on_new_record"),
+    (dict(new_person, localUIRight=True), "unexpected_access_rights_on_new_record"),
+    (dict(new_person, numOfCard=1), "unexpected_credentials_on_new_record"),
+]:
+    try:
+        exercise_enrollment(altered_person)
+    except enrollment["EnrollmentError"] as error:
+        assert str(error) == reason
+    else:
+        raise AssertionError("Unrequested access or credentials must stop import")
+print("PASS preserves an exact ID and checks person creation for unexpected access and credentials")
