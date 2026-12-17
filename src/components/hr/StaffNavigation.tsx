@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { ArrowLeft, MapPin, Users, CalendarDays, Wallet, ShieldAlert, ChevronDown } from "lucide-react";
+import { MapPin, Users, CalendarDays, Wallet, ShieldAlert, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from "@/components/ui/dropdown-menu";
 import { blocks, sectionOf, usePeopleMenu } from "./people-menu";
 import "./staff-navigation.css";
@@ -44,7 +44,6 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
   },[scope,enabled,key,action,title]);
   const home=(params.has("candidate") ? links.find(t=>t.to===active) : undefined) ?? links[0];
   const target=prior?.title || (home && (active!==home.to || pathname!==home.to || detail || view) ? home.label : "");
-  const Symbol = symbols[block];
   const strip = useRef<HTMLElement>(null);
   const deptActive = departments.some(d=>d.rows.includes(pathname));
   const showPages = mobile && block!=="Monthly Attendance" && links.length>1;
@@ -61,17 +60,16 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
   if (!enabled || (!sections.length && !showDepts)) return null;
   return (
     <div className="staff-shell no-print" data-section={block}>
-      <button className="staff-return" type="button" disabled={!target}
-        title={target?"Back to "+target:"Start of section"} aria-label={target?"Back to "+target:"Start of section"}
-        onClick={()=>prior?navigate(-1):home&&navigate(home.to,{replace:true})}>
-        {target?<ArrowLeft size={17}/>:<Symbol size={17}/>}
-      </button>
-      {showPages || (mobile && showDepts) || sections.some(name=>name!==block) ? <DropdownMenu>
+      {target || showPages || (mobile && showDepts) || sections.some(name=>name!==block) ? <DropdownMenu>
         <DropdownMenuTrigger className="staff-section" aria-label={"HR sections, current: "+block}>
           <strong>{block}</strong><ChevronDown size={15}/>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-52 max-h-[75dvh] overflow-y-auto">
           {site && <DropdownMenuLabel className="text-xs text-muted-foreground">{site}</DropdownMenuLabel>}
+          {target && <DropdownMenuItem className="min-h-10"
+            onSelect={()=>prior?navigate(-1):home&&navigate(home.to,{replace:true})}>
+            Back to {target}
+          </DropdownMenuItem>}
           {showPages && links.map(({to,label,icon:Icon})=>(
             <DropdownMenuItem key={to} asChild>
               <Link to={to} className={"min-h-10 "+(active===to?"font-semibold text-primary":"")}>
