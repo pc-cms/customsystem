@@ -144,16 +144,18 @@ class Device:
             raise CollectorError("invalid_user_count")
         return count
 
-    def search(self, start, end):
+    def search(self, start, end, *, test_only=True):
         test_id = self.config["test_id"]
-        if not test_id:
+        if test_only and not test_id:
             raise CollectorError("synthetic_profile_required")
         query = {
             "searchID": uuid4().hex, "searchResultPosition": 0, "maxResults": 30,
             "startTime": start.isoformat(timespec="seconds"),
             "endTime": end.isoformat(timespec="seconds"),
-            "major": 0, "minor": 0, "picEnable": False, "employeeNoString": test_id,
+            "major": 0, "minor": 0, "picEnable": False,
         }
+        if test_only:
+            query["employeeNoString"] = test_id
         for _ in range(20):
             payload = decode(self._read("/ISAPI/AccessControl/AcsEvent?format=json", {"AcsEventCond": query}))
             page = payload.get("AcsEvent")
