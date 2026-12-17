@@ -15255,6 +15255,33 @@ export type Database = {
         Args: { p_action: string; p_data: Json }
         Returns: Json
       }
+      cms_report_board: {
+        Args: { p_box?: string; p_casino: string; p_page?: number }
+        Returns: Json
+      }
+      cms_report_context: {
+        Args: { p_casino: string; p_matter: string }
+        Returns: Json
+      }
+      cms_report_photo: {
+        Args: { p_casino: string; p_incident: string }
+        Returns: string
+      }
+      cms_report_step: {
+        Args: {
+          p_casino: string
+          p_data: Json
+          p_request: string
+          p_step: string
+          p_task: string
+          p_version: number
+        }
+        Returns: Json
+      }
+      cms_report_submit: {
+        Args: { p_casino: string; p_data: Json; p_request: string }
+        Returns: Json
+      }
       cms_staff_actual_desk: { Args: { p_casino: string }; Returns: Json }
       cms_staff_actual_month: {
         Args: { p_casino: string; p_month: string }
