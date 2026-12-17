@@ -7,7 +7,7 @@
   font-size:13px; min-width:0;
 }
 .staff-shell[data-section="Payroll"] { --tone: 158 58% 58%; }
-.staff-shell[data-section="Monthly Attendance"] { --tone: 202 90% 68%; }
+.staff-shell[data-section="Attendance"] { --tone: 202 90% 68%; }
 .staff-shell[data-section="Incidents"] { --tone: 23 94% 68%; }
 .staff-shell strong {font-size:16px; letter-spacing:-.025em; white-space:nowrap;}
 .staff-shell > span {display:flex;align-items:center;gap:6px;margin-left:auto;color:hsl(var(--muted-foreground));}
@@ -177,7 +177,7 @@
 
 html:not(.dark) .staff-shell[data-section="Staff"] {--tone:35 91% 27%;}
 html:not(.dark) .staff-shell[data-section="Payroll"] {--tone:158 82% 23%;}
-html:not(.dark) .staff-shell[data-section="Monthly Attendance"] {--tone:202 91% 30%;}
+html:not(.dark) .staff-shell[data-section="Attendance"] {--tone:202 91% 30%;}
 html:not(.dark) .staff-shell[data-section="Incidents"] {--tone:20 91% 32%;}
 .staff-shell ~ main .people-issues input {font-size:14px;}
 .staff-shell ~ main .ir-controls label input[type] {border:0!important;box-shadow:none!important;}

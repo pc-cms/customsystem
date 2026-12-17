@@ -10,6 +10,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { Upload, FileSpreadsheet, AlertTriangle } from "lucide-react";
+import { scheduleAction } from "@/components/schedule/ScheduleControls";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
@@ -257,9 +258,7 @@ export const AttendanceImportDialog = ({ exactOnly, people, month, onApply, disa
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); }}
       />
       <Button
-        variant="outline"
-        size={compact ? "xs" : "sm"}
-        className="gap-1 text-xs no-print"
+        {...(compact ? scheduleAction("import") : { variant: "outline", size: "sm", className: "gap-1 text-xs no-print" })}
         disabled={disabled || busy}
         onClick={() => fileRef.current?.click()}
       >

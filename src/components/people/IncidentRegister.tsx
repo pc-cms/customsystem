@@ -1,3 +1,28 @@
+import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {Image as Photo} from "lucide-react";
+import {parseStorageRef} from "@/lib/storage-signed";
+import {peopleRpc} from "./people-api";
+import "./review.css";
+
+function HistoricalPhoto({row,site,actor}:{row:Source;site:string;actor:string}){
+ const [broken,fail]=useState(false);
+ const photo=useQuery({
+  queryKey:["report-preview",site,actor,row.id],gcTime:0,meta:{persist:false},retry:false,
+  queryFn:async()=>{
+    const ref=parseStorageRef(row.photo_url,"incident-photos");
+    if(!ref||ref.bucket!=="incident-photos")throw Error("Invalid evidence");
+    const {data,error}=await supabase.storage.from("incident-photos").createSignedUrl(ref.path,90);
+    if(error||!data?.signedUrl)throw Error("Photo unavailable");
+    return data.signedUrl;
+  }
+ });
+ return <DialogContent className="max-w-3xl"><DialogTitle>Report #{row.id.slice(0,8)}</DialogTitle>
+  <DialogDescription>{row.incident_date} · {row.incident_time?.slice(0,5)} EAT</DialogDescription>
+  {photo.isError||broken?<p role="alert">Photo unavailable or access denied.</p>:photo.data?
+    <img src={photo.data} alt="Report evidence" className="max-h-[70dvh] mx-auto object-contain" onError={()=>fail(true)}/>:
+    <p role="status">Loading photo…</p>}
+ </DialogContent>
+}
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,10 +35,13 @@ import "./incident-register.css";
 import { ArchiveStaff } from "./ArchiveStaff";
 export type Source = {
   id: string;
+  photo_url?: string|null;
   incident_date: string;
   incident_time: string;
   department: string | null;
   incident: string;
+  cctv_observer?: string | null;
+  manager?: string | null;
   comments: string | null;
   outcome: string | null;
   dealer_name: string | null;
@@ -24,10 +52,7 @@ export type Source = {
 };
 const columns = {
   at: "Date · EAT",
-  area: "Area",
-  type: "Original type",
-  tag: "Suggested topic",
-  fact: "Report",
+  staff:"Staff", area:"Area", fact:"Report", comment:"Comment",
 };
 type Column = keyof typeof columns;
 async function readSources(site: string, history: boolean, end: string) {
@@ -36,7 +61,7 @@ async function readSources(site: string, history: boolean, end: string) {
     let q = supabase
       .from("incidents")
       .select(
-        "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
+        "id,photo_url,incident_date,incident_time,department,incident,cctv_observer,manager,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
       )
       .eq("casino_id", site);
     if (history) q = q.lte("created_at", end);
@@ -94,6 +119,12 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     refetchOnWindowFocus: true,
     meta: { persist: false },
   });
+  const [preview,show]=useState<Source>();
+  const names=useQuery({
+    queryKey:["archive-names",site,user?.id],gcTime:0,meta:{persist:false},retry:false,
+    enabled:history&&!!user&&activeCasino?.id===site&&activeCasino.code==="ARU",
+    queryFn:()=>peopleRpc<Record<string,string[]>>("cms_archive_names",{p_casino:site})
+  });
   const rows = useMemo(
     () =>
       (data || []).map((r) => {
@@ -106,13 +137,15 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             : ["floor", "reception", "bar", "security", "slots"].includes(d || "")
               ? "Floor"
               : "Other",
+          staff: names.data?.[r.id]?.join(", ")||[r.employees,r.dealer_name,r.inspector_name].filter(x=>x?.trim()).join(" · ")||"Staff not specified",
+          comment:r.comments?.trim()||"—",
           type: r.violation_type || "—",
           tag: topic(r),
           fact: r.incident || "—",
           state: linked?.has(r.id) ? "Linked" : "Pending",
         };
       }),
-    [data, linked],
+    [data, linked,names.data],
   );
   const term = query.trim().toLowerCase();
   const visible = rows
@@ -121,7 +154,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
         (!area || x.area === area) &&
         (!tag || x.tag === tag) &&
         (!status || x.state === status) &&
-        (!term || [...Object.values(x.r), x.tag, x.area].join(" ").toLowerCase().includes(term)),
+        (!term || [...Object.values(x.r), x.staff,x.tag, x.area].join(" ").toLowerCase().includes(term)),
     )
     .sort(
       (a, b) =>
@@ -141,7 +174,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
   };
   const pending = rows.filter((x) => x.state === "Pending").length;
   return (
-    <section className="ir-list" aria-label={history ? "Historical CCTV inbox" : "All CCTV reports"}>
+    <section className="ir-list register" data-history={history} aria-label={history ? "Historical CCTV inbox" : "All CCTV reports"}>
+      {preview&&user&&<Dialog open onOpenChange={v=>{if(!v)show(undefined)}}><HistoricalPhoto row={preview} site={site} actor={user.id}/></Dialog>}
       <div className="ir-controls">
         <label>
           <Search size={15} />
@@ -210,7 +244,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             Reset
           </button>
         )}
-        <button aria-label="Reload register" disabled={isFetching} onClick={() => void refetch()}>
+        <button aria-label="Reload register" disabled={isFetching} onClick={() => {void refetch();if(history&&!!user&&activeCasino?.id===site&&activeCasino.code==="ARU")void names.refetch()}}>
           <RefreshCw size={14} />
         </button>
       </div>
@@ -226,42 +260,43 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {history ? " · " + pending + " without a case link" : ""}
             </b>
             <span>
-              {history ? "Historical reports · Staff history and cases are separate" : "All dates"} · Topic
-              suggestions require review
+              {history ? "Archived reports · Verify staff before sending to HR" : "All dates"}
             </span>
           </div>
-          <div className="ir-column">
+          <div className="ir-column register-head">
             {(Object.keys(columns) as Column[]).map((k) => (
               <button key={k} aria-pressed={col===k} title={"Sort by "+columns[k]} onClick={() => order(k)}>
                 {columns[k]} {col === k ? (desc ? "↓" : "↑") : "↕"}
               </button>
             ))}
+            <span>Photo</span>{history&&<span>Action</span>}
           </div>
           {visible.slice(curr * 30, curr * 30 + 30).map((x) => {
             const r = x.r;
             return (
               <div key={r.id} className="ir-item">
-                <button
-                  className="ir-column"
-                  aria-expanded={id === r.id}
-                  onClick={() => open(id === r.id ? "" : r.id)}
-                >
+               <div className="register-row">
+                <button className="ir-column" aria-expanded={id === r.id} onClick={() => open(id === r.id ? "" : r.id)}>
                   <span>{x.at}</span>
+                  <span className="font-semibold" title={x.staff}>{x.staff}</span>
                   <span>{x.area}</span>
-                  <span>{x.type}</span>
-                  <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>
-                  <span>
-                    {history && <span className="text-muted-foreground">{x.state === "Linked" ? "Linked" : r.outcome?.trim() ? "Outcome recorded" : "Unlinked"} · </span>}
-                    {x.fact}
-                  </span>
+                  <span title={x.fact}>{x.fact}</span>
+                  <span title={x.comment} className="text-muted-foreground">{x.comment}</span>
                 </button>
+                {r.photo_url?<button className="ir-photo" onClick={()=>show(r)} aria-label={"View photo #"+r.id.slice(0,8)} title="View photo"><Photo size={17}/></button>:<span className="text-muted-foreground text-center text-xs">No photo</span>}
+                {review&&(x.state==="Linked"?<span className="review-chip" data-kind="done">Linked</span>:
+                  x.tag==="Check date"?<span className="text-amber-500">Check date</span>:
+                  <button className="ir-create" disabled={disabled} onClick={()=>review(r)}>Make incident</button>)}
+               </div>
                 {id === r.id && (
                   <div className="ir-detail">
                     <b>
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
+                    {r.cctv_observer && <p>CCTV operator · {r.cctv_observer}</p>}
+                    {r.manager && <p>Manager on duty · {r.manager}</p>}
                     <p>{r.incident}</p>
-                    <p>{r.comments}</p>
+                    <p>Comment · {x.comment}</p>
                     {r.outcome && <p>Recorded outcome · {r.outcome}</p>}
                     <p>
                       {[
@@ -274,11 +309,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                     </p>
                     {review && user && activeCasino?.code==="ARU" && activeCasino.id===site && x.tag!=="Check date" &&
                       <ArchiveStaff key={r.id} actor={user.id} site={site} report={r} disabled={disabled}/>}
-                    {review && x.state === "Pending" && x.tag !== "Check date" && (
-                      <button disabled={disabled} onClick={() => review(r)}>
-                        Review for a new case
-                      </button>
-                    )}
+                    <p>Original type · {x.type} / Suggested topic · {x.tag}</p>
                     {x.tag === "Check date" && <p>Verify the original report date before linking.</p>}
                   </div>
                 )}

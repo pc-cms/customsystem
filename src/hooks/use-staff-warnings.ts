@@ -24,11 +24,11 @@ export interface StaffWarningRow {
   employees?: { full_name: string; department: string | null } | null;
 }
 
-export const useStaffWarnings = (startIso: string, endIso: string) => {
+export const useStaffWarnings = (startIso: string, endIso: string, enabled = true) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
     queryKey: ["staff_warnings", activeCasinoId, startIso, endIso],
-    enabled: !!activeCasinoId,
+    enabled: enabled && !!activeCasinoId,
     queryFn: async (): Promise<StaffWarningRow[]> => {
       const { data, error } = await supabase
         .from("staff_warnings" as any)
@@ -48,11 +48,11 @@ export const useStaffWarnings = (startIso: string, endIso: string) => {
 export const useUpdateWarningComment = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, comment }: { id: string; comment: string }) => {
+    mutationFn: async ({ id, comment, updated, site }: { id: string; comment: string; updated:string; site:string }) => {
       const { error } = await supabase
         .from("staff_warnings" as any)
         .update({ comment })
-        .eq("id", id);
+        .eq("id", id).eq("casino_id", site).eq("updated_at", updated).select("id").single();
       if (error) throw error;
     },
     onSuccess: () => {

@@ -152,7 +152,7 @@ await assert.rejects(rpc("jp_native_archived", [aru]), { code: "42501" });
 await db.exec("update public.user_roles set role='super_admin'");
 assert.equal((await rpc("jp_native_list", [aru])).writable, true);
 
-await db.exec(await readFile(new URL("../../drizzle/migrations/0103_jackpot_named_tv_links.sql", import.meta.url), "utf8"));
+await db.exec(await readFile(new URL("../../drizzle/migrations/0107_jackpot_named_tv_links.sql", import.meta.url), "utf8"));
 const named = (casino, name) => rpc("jp_native_named_player", [casino, name], "anon");
 const checkNamedRelease = async name => {
   const expected = await player();

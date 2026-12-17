@@ -160,61 +160,80 @@ export function CityInbox({site,city}:{site:string;city:string}) {
   </section>;
 }
 
-const candidateColumns = {name:"Name",position:"Position",stage:"Status",phone:"Phone"};
+const candidateColumns = {name:"Name",position:"Position",stage:"Status",phone:"Phone",review:"Review"};
 const stageTone:Record<string,string>={"New":"info","Interview Invited":"warn","Interview Scheduled":"good","Waiting List":"warn","Not Suitable":"bad","Internship Started":"good"};
 
-function ApplicationStatus({row,site,close,saved}:{row:Row;site:string;close:()=>void;saved:()=>Promise<void>}){
-  const [profile,setProfile]=useState<Detail>();
-  const [selection,choose]=useState(""),[next,pick]=useState("");
-  const [error,fail]=useState(""),[busy,setBusy]=useState(false);
-  const lock=useRef(false);
-  useEffect(()=>{
-    let active=true;
-    peopleRpc<Detail>("cms_candidates",{p_casino:site,p_action:"Profile",p_data:{id:row.id}}).then(p=>{
-      if(!active)return;
-      if(p.id!==row.id||!p.applications?.length||!Number.isInteger(p.revision))throw Error();
-      setProfile(p);
-      if(p.applications.length===1)choose(p.applications[0].id);
-    }).catch(()=>{if(active)fail("Unable to load applications. Close and refresh the list.")});
-    return ()=>{active=false};
-  },[row.id,site]);
-  const job=profile?.applications.find(j=>j.id===selection);
-  async function submit(){
-    if(!profile||!job||!next||next===job.stage||lock.current||error)return;
-    lock.current=true;setBusy(true);
-    try{
-      await peopleRpc("cms_candidates",{p_casino:site,p_action:"Application",p_data:{
-        id:row.id,revision:profile.revision,application:job.id,position:job.position,stage:next
-      }});
-      await saved();
-    }catch{
-      fail("Status could not be confirmed. Close and refresh before trying again.");
-    }finally{lock.current=false;setBusy(false)}
+function ApplicationStatus({row,site,job,saved}:{row:Row;site:string;job:Job;saved:()=>Promise<void>}) {
+  const [profile, setProfile] = useState<Detail>();
+  const [loading, setLoading] = useState(false);
+  const [selection, choose] = useState("");
+  const [next, pick] = useState("");
+  const [error, fail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const multiple = row.jobs.length > 1;
+  const selected = profile?.applications.find(application => application.id === selection);
+  const current = selected?.stage ?? job.stage;
+
+  const readProfile = async () => {
+    const result = await peopleRpc<Detail>("cms_candidates", {
+      p_casino: site, p_action: "Profile", p_data: {id: row.id},
+    });
+    if (result.id !== row.id || !result.applications?.length || !Number.isInteger(result.revision))
+      throw new Error("Invalid candidate");
+    return result;
+  };
+  async function loadApplications() {
+    if (profile || loading) return;
+    setLoading(true);
+    fail("");
+    try { setProfile(await readProfile()); }
+    catch { fail("Could not load applications."); }
+    finally { setLoading(false); }
   }
-  return <Dialog open onOpenChange={v=>{if(!v&&!lock.current)close()}}>
-    <DialogContent className="max-w-md">
-      <DialogHeader><DialogTitle>Change status</DialogTitle>
-        <DialogDescription>{row.name||"Unverified"} · #{row.ref}</DialogDescription>
-      </DialogHeader>
-      {error?<p role="alert">{error}</p>:!profile?<p role="status">Loading applications…</p>:<>
-        <label className="grid gap-1 text-sm">Application
-          <select className="h-10 w-full min-w-0 px-2 bg-background border rounded-md" value={selection}
-            onChange={e=>{choose(e.target.value);pick("")}} disabled={busy||profile.applications.length===1}>
-            {!selection&&<option value="">Select application</option>}
-            {profile.applications.map((j,i)=><option key={j.id} value={j.id}>{i+1}. {j.position} · {eat(j.received)} EAT · {j.stage}</option>)}
-          </select>
-        </label>
-        {job&&<label className="grid gap-1 text-sm">Status
-          <select className="h-10 px-2 bg-background border rounded-md" disabled={busy} value={next||job.stage} onChange={e=>pick(e.target.value)}>
-            {stages.map(s=><option key={s}>{s}</option>)}
-          </select></label>}
-      </>}
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
-        <Button onClick={()=>void submit()} disabled={!!error||busy||!job||!next||next===job.stage}>{busy?"Saving…":"Save status"}</Button>
-      </div>
-    </DialogContent>
-  </Dialog>;
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (lock.current || !next || next === current || (multiple && !selected)) return;
+    lock.current = true;
+    setBusy(true);
+    fail("");
+    try {
+      const details = profile ?? await readProfile();
+      const application = multiple ? selected : details.applications.length === 1 ? details.applications[0] : undefined;
+      if (!application || application.stage !== current || (!multiple && application.position !== job.position))
+        throw new Error("Application changed");
+      await peopleRpc("cms_candidates", {
+        p_casino: site, p_action: "Application",
+        p_data: {id: row.id, revision: details.revision, application: application.id, position: application.position, stage: next},
+      });
+      choose(""); pick(""); setProfile(undefined);
+      await saved();
+    } catch {
+      pick(""); choose(""); setProfile(undefined);
+      fail("Check the latest status before retrying.");
+      await saved();
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <form className="candidate-status-form" onSubmit={submit}>
+    {multiple && <select aria-label="Application" value={selection} disabled={busy} onFocus={() => void loadApplications()}
+      onChange={event => { choose(event.target.value); pick(""); }}>
+      <option value="">{loading ? "Loading…" : "Application"}</option>
+      {profile?.applications.map(application => <option key={application.id} value={application.id}>
+        {application.position} · {eat(application.received)} · {application.stage}
+      </option>)}
+    </select>}
+    <select aria-label={"Status for " + (row.name || "#" + row.ref)} value={next || current}
+      disabled={busy || (multiple && !selected)} onChange={event => pick(event.target.value)}>
+      {!stages.some(stage => stage === current) && <option>{current}</option>}
+      {stages.map(stage => <option key={stage}>{stage}</option>)}
+    </select>
+    <button type="submit" disabled={busy || !next || next === current}>{busy ? "…" : "OK"}</button>
+    {error && <small role="alert">{error}</small>}
+  </form>;
 }
 
 export function Candidates({
@@ -236,7 +255,6 @@ export function Candidates({
     [position, pick] = useState(""),
     [stage, filter] = useState(""),
     [only, review] = useState(false);
-  const [target,setTarget]=useState<Row>();
   const [sort, order] = useState<keyof typeof candidateColumns|"last">("last"),
     [desc, reverse] = useState(true),
     [mail, settings] = useState(false);
@@ -275,7 +293,6 @@ export function Candidates({
   }
   useEffect(() => {
     show(undefined);
-    setTarget(undefined);
     settings(false);
     setMailError(false);
     request.current = crypto.randomUUID();
@@ -352,12 +369,12 @@ export function Candidates({
   const positions = [
     ...new Set([...(board?.rows ?? []).flatMap((r) => r.jobs.map((j) => j.position)), ...titles]),
   ].sort();
-  const columns = ["name","position","stage","phone","last"];
+  const columns = ["name","position","stage","phone","last","review"];
   const match = (r: Row) =>
     r.jobs.find((j) => (!position || j.position === position) && (!stage || j.stage === stage))!;
   const key = (r: Row, col: string) =>
     String(
-      [r.name, match(r).position, match(r).stage, r.phone, r.last][columns.indexOf(col)] || "",
+      [r.name, match(r).position, match(r).stage, r.phone, r.last, r.review ? "Needs review" : "No review needed"][columns.indexOf(col)] || "",
     );
   const rows = (board?.rows || [])
     .filter(
@@ -510,7 +527,7 @@ export function Candidates({
         </button>
           </div>
           </div>
-          <StaffTable label="Candidates" columns={candidateColumns} extraSort={{key:"last",label:"Last contact"}} sort={sort} desc={desc} action
+          <StaffTable label="Candidates" columns={candidateColumns} extraSort={{key:"last",label:"Last contact"}} sort={sort} desc={desc}
             order={(k,d)=>{order(k);reverse(d)}} empty={rows.length?undefined:"No candidates match this view."}>
             {rows.map(r=>{
               const job=match(r);
@@ -522,26 +539,19 @@ export function Candidates({
                     <ChevronRight aria-hidden className="ml-auto"/>
                   </button>
                 </div>
-                  {(r.review||r.employee_id||r.hrm_number)&&<div className="candidate-flags flex gap-1 flex-wrap pl-9 text-xs text-muted-foreground">
-                    {r.review&&<span className="hr-tag" data-tone="warn">Review</span>}
-                    {r.employee_id&&<span>Staff linked</span>}
-                    {r.hrm_number&&<span>HRM #{r.hrm_number}</span>}
-                  </div>}
                 </td>
                 <td data-field="Position">{job.position}
                   {r.jobs.length>1&&<small className="ml-1 text-muted-foreground">+{r.jobs.length-1}</small>}
                 </td>
-                <td className="hr-status"><span className="hr-tag" data-tone={stageTone[job.stage]}>{job.stage}</span></td>
+                <td className="hr-status" data-field="Status">
+                  {write ? <ApplicationStatus key={site+r.id+job.position+job.stage} row={r} site={site} job={job} saved={load}/> :
+                    <span className="hr-tag" data-tone={stageTone[job.stage]}>{job.stage}</span>}
+                </td>
                 <td data-field="Phone" className="tabular-nums">{r.phone||"—"}</td>
-                <td className="staff-actions"><div className="flex items-center flex-wrap gap-1">
-                  <Button className={write?"open-candidate":""} size="sm" variant="ghost" onClick={()=>open(r.id)}>Open</Button>
-                  {write&&<Button variant="outline" size="sm" onClick={()=>setTarget(r)}>Change status</Button>}
-                </div></td>
+                <td data-field="Review"><span className="hr-tag" data-tone={r.review ? "warn" : undefined}>{r.review ? "Needs review" : "No review needed"}</span></td>
               </tr>
             })}
           </StaffTable>
-          {write&&target&&<ApplicationStatus key={site+target.id} site={site} row={target} close={()=>setTarget(undefined)}
-            saved={async()=>{setTarget(undefined);await load()}}/>}
         </section>
       )}
       {candidate && board && (

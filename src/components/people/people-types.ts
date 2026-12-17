@@ -1,6 +1,6 @@
 export type Choice = { id: string; label: string };
 export type LinkOptions = { employees: Choice[]; managers: Choice[]; hr: Choice[] };
-export type MatterSummary = { id: string; employee_id:string; full_name: string; department: string; state: string; version: number; manager_id: string; hr_id: string; created_at: string; incident_ids: string[]; referred: boolean };
+export type MatterSummary = { id: string; employee_id:string; full_name: string; department: string; state: string; version: number; manager_id: string; hr_id: string; created_at: string; action_due_at?:string|null; incident_ids: string[]; referred: boolean };
 export type Matter = { id: string; casino_id: string; employee_id: string; manager_id: string; hr_id: string; subject_snapshot: { full_name: string; department: string; position: string }; state: string; version: number; hearing_required: boolean; response_due: string | null; action_due_at: string | null; current_hearing_id: string | null; accepted_decision_id: string | null; proposed_decision_id: string | null };
 export type PrivateFile = { id: string; category: string; filename: string; mime: string; sha256: string; recorded_at: string };
 export type CaseDocument = { id: string; kind: string; version: number; issued_at: string; sha256: string };

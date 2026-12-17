@@ -1,3 +1,4 @@
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -39,10 +40,10 @@ describe("dedicated existing-CMS people entry points", () => {
     expect(m.rpc.mock.calls.every(([name]) => String(name).startsWith("cms_staff_") || name === "cms_people_capabilities")).toBe(true);
   });
   it("lets HR reach its inbox and policy without reading the CCTV journal", async () => {
-    m.roles = ["hr"]; render(<DisciplinaryCasesPage />);
+    m.roles = ["hr"]; render(<QueryClientProvider client={new QueryClient()}><DisciplinaryCasesPage /></QueryClientProvider>);
     fireEvent.mouseDown(await screen.findByRole("tab",{name:"HR policy"}),{button:0,ctrlKey:false});
     expect(await screen.findByText("No reviewed policy. HR review is required before issuing warnings.")).toBeTruthy();
-    expect(screen.getByRole("tab",{name:"Case inbox"})).toBeTruthy();
+    expect(screen.getByRole("tab",{name:"Cases"})).toBeTruthy();
     expect(screen.queryByLabelText("Source incident")).toBeNull();
     expect(m.rpc.mock.calls.some(([name]) => name === "cms_case_inbox_v2")).toBe(true);
   });

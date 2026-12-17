@@ -1,3 +1,4 @@
+import {CctvNotes} from "./CctvNotes";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Image, RefreshCw } from "lucide-react";
@@ -102,7 +103,7 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
   </>
 }
 
-export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=>void}) {
+export function ReportInbox({site,box}:{site:string;box:Box}) {
   const {user,roles}=useAuth();
   const [page,move]=useState(0);
   const [expanded,toggle]=useState("");
@@ -113,18 +114,20 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
     refetchInterval:30000,retry:false,
   });
   const refresh=async()=>{await board.refetch({throwOnError:true})};
-  const rows=board.data?.rows??[];
-  const shared=rows.some(j=>j.shared);
+  const raw=board.data?.rows??[];
+  const shared=raw.some(job=>job.shared);
+  const rows=raw.filter(job=>!job.shared || box==="photos" || (!job.finished &&
+    (box==="manager" ? ["Manager","Next Action"].includes(job.stage) : ["HR","Suspension"].includes(job.stage))));
   return <section className="ri-list" aria-label={box+" reports"}>
     {shared && box==="manager" && <div className="ri-tools"><strong>Casino inbox</strong><span>All duty managers · Business day ends at 07:00 EAT</span></div>}
-    {(history || page>0 || rows.length===50) && <div className="ri-tools">
-      {history && <><strong>HR Inbox</strong><button onClick={history}>Historical reports</button></>}
+    {(box==="hr" || page>0 || raw.length===50) && <div className="ri-tools">
+      {box==="hr" && <strong>Report actions</strong>}
       {box==="hr" && <button aria-label="Refresh inbox" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/></button>}
       {page>0&&<button onClick={()=>move(page-1)}>Previous</button>}
-      {rows.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
+      {raw.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
     </div>}
     {board.isLoading?<p role="status">Loading reports…</p>:board.isError||!board.data?<p role="alert">Inbox unavailable. Check access and refresh.</p>:
-    !rows.length?<p role="status">{page?"End of inbox":"No reports here yet."}</p>:rows.map(j=>{
+    !rows.length?<p role="status">{raw.length===50?"No pending reports on this page.":page?"End of inbox":"No reports here yet."}</p>:rows.map(j=>{
       const open=expanded===j.id;
       const status=j.hold?"On hold":j.finished?"Completed":j.waiting?"Scheduled":j.unassigned?"Unassigned":j.stage==="Case"?j.state?.replace(/_/g," "):j.stage;
       return <article key={j.id}>
@@ -143,6 +146,7 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
           <strong>{j.name} · Report {ref(j.incident)} · {j.label} · {j.at.replace("T"," ").slice(0,16)} EAT</strong>
           {j.shared && <p>On duty · {j.reportedManager}{j.owner && <> · Action recorded by {j.owner}</>}</p>}
           <p className="whitespace-pre-wrap">{j.facts}</p>
+          {user&&j.shared&&<CctvNotes site={site} incident={j.incident} actor={user.id} canWrite={false}/>}
           {j.code&&<details><summary title={j.explanation}>{j.code} · {j.catalog}</summary>{j.explanation}</details>}
           <ReviewSteps key={j.version} site={site} job={j} box={box} managers={board.data?.managers??[]} refresh={refresh}/>
           {!!j.history.length && <details><summary>History · {j.boundary}</summary>{j.history.map((h,i)=><p key={i}>
@@ -156,14 +160,11 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   </section>
 }
 
-export function HrReports({site,children}:{site:string;children:ReactNode}) {
+export function HrReports({site}:{site:string}) {
   const access=useReportOptions(site);
-  const [archive,set]=useState(false);
   if(access.isLoading)return <p role="status">Opening inbox…</p>;
   if(access.isError)return <p role="alert">HR Inbox unavailable. <button onClick={()=>void access.refetch()}>Retry</button></p>;
-  if(!access.data?.hr)return <>{children}</>;
-  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children}</>:
-    <ReportInbox site={site} box="hr" history={()=>set(true)}/>;
+  return access.data?.hr?<ReportInbox site={site} box="hr"/>:<p className="text-sm text-muted-foreground" role="status">No routed reports in HR Inbox.</p>;
 }
 
 export function EvidenceAccess({site}:{site:string}){

@@ -7,6 +7,7 @@
  *   automatically (the parent reads useRotaLock too and feeds readOnly).
  */
 import { Lock, LockOpen } from "lucide-react";
+import { scheduleAction } from "@/components/schedule/ScheduleControls";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
 import { useLockRota, useUnlockRota, useRotaLock, type RotaScope } from "@/hooks/use-rota-lock";
@@ -36,9 +37,7 @@ export const RotaLockButton = ({ scope, month }: Props) => {
         </span>
         {canToggle && (
           <Button
-            variant="outline"
-            size="sm"
-            className="h-7 px-2 text-[11px] gap-1"
+            {...scheduleAction("lock")}
             disabled={busy}
             onClick={() => unlockMut.mutate({ scope, month })}
           >
@@ -59,9 +58,7 @@ export const RotaLockButton = ({ scope, month }: Props) => {
 
   return (
     <Button
-      variant="outline"
-      size="sm"
-      className="h-7 px-2 text-[11px] gap-1"
+      {...scheduleAction("lock")}
       disabled={busy}
       onClick={() => lockMut.mutate({ scope, month })}
       title="Lock this month — rota will become read-only"

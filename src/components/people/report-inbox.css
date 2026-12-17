@@ -28,3 +28,6 @@
  .ri-list :is(button,input,select),.ri-tools button {min-height:44px}
  .ri-form label {width:100%}
 }
+
+.manager-referral {display:flex; gap:12px; padding:8px 10px; flex-wrap:wrap;}
+.manager-referral:hover {background:hsl(var(--muted)/.35);}

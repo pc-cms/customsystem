@@ -3,7 +3,8 @@ import { useSessionState } from "@/hooks/use-session-state";
 import { CardSkeleton, TableSkeleton } from "@/components/LoadingSkeletons";
 import { useSearchParams } from "react-router-dom";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
-import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { ScheduleFilters, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
+import { ScheduleDepartmentLinks, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import { useDealers, useCreateDealer, useUpdateDealer, useDeleteDealer, usePitRotaRange, useSetPitRota, useDeletePitRota, useSetDealerAttendance, useDealerAttendanceRange } from "@/hooks/use-casino-data";
@@ -14,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { DateNavigator } from "@/components/ui/date-navigator";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ChevronLeft, ChevronRight, UserPlus, ArrowUpDown, ZoomIn, ZoomOut, Printer, Trash2, Users as UsersIcon, Lock } from "lucide-react";
+import { ChevronLeft, ChevronRight, UserPlus, ArrowUpDown, ZoomIn, ZoomOut, Trash2, Users as UsersIcon, Lock } from "lucide-react";
 import EmployeePhotoCell from "@/components/EmployeePhotoCell";
 import BreaklistGrid, { type BreaklistGridRef } from "@/components/pit/BreaklistGrid";
 import ActivePlayers from "@/components/pit/ActivePlayers";
@@ -32,6 +33,7 @@ import { usesArushaShiftGrid, usesDodomaShiftGrid } from "@/hooks/use-staff";
 import { parseAttValue, normalizeAttInput, isStatusCode, isWorkingRotaCode } from "@/lib/attendance-code";
 
 import { PageShell } from "@/components/layout/PageShell";
+import { ShiftCodesLegend } from "@/components/shifts/ShiftCodesLegend";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PitShell } from "@/components/pit/PitShell";
 import { CellPicker, type CellPickerRow } from "@/components/grids/CellPicker";
@@ -174,8 +176,10 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
   const { roles, isManager } = useAuth();
   const { activeCasino } = useCasino();
   const pitLabels = usesArushaShiftGrid(activeCasino) ? ARUSHA_PIT_SHIFT_LABELS : SHIFT_LABELS;
-  const [legendPitUnit] = useSessionState<string>("pitUnit", "all");
-  const { data: pitLegendCodes = [] } = useShiftCodes(activeCasino?.id, "pit", legendPitUnit === "pit_bosses" ? "pit_bosses" : "dealers");
+  const [pitUnit, setPitUnit] = useSessionState<PitUnitView>("pitUnit", "all");
+  const { data: pitUnitCodes } = useShiftCodes(activeCasino?.id, "pit", pitUnit === "pit_bosses" ? "pit_bosses" : "dealers");
+  const { data: pitDepartmentCodes } = useShiftCodes(activeCasino?.id, "pit");
+  const pitLegendCodes = pitUnitCodes.length ? pitUnitCodes : pitDepartmentCodes;
   const pitVisibleShifts = [...ROTA_SHIFTS, ...pitLegendCodes.map(c => c.code.toUpperCase()).filter(k => !(ROTA_SHIFTS as readonly string[]).includes(k))];
   const pitLegendLabel = (s: string) => formatShiftCodeLegend(pitLegendCodes.find(c => c.code.toUpperCase() === s)) ?? pitLabels[s] ?? s;
   const isHR = roles.includes("hr") && !roles.includes("pit") && !roles.includes("manager");
@@ -239,18 +243,17 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
   const centerControl = showMonthNav ? (
     <div className="flex items-center gap-2">
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size={activeTab === "attendance" ? "icon-xs" : "icon-sm"} aria-label="Previous month" onClick={() => navigateMonth(-1)}>
+        <Button variant="ghost" size="icon-xs" aria-label="Previous month" onClick={() => navigateMonth(-1)}>
           <ChevronLeft className="w-4 h-4" />
         </Button>
-        <span className={cn("text-sm font-semibold text-card-foreground text-center inline-flex items-center justify-center gap-1.5", activeTab === "attendance" ? "min-w-24" : "min-w-[140px]")}>
+        <span className={cn("text-sm font-semibold text-card-foreground text-center inline-flex items-center justify-center gap-1.5", "min-w-24")}>
           {monthLabel}
           {isPast && !canEditRota && <Lock className="w-3 h-3 text-muted-foreground" />}
         </span>
-        <Button variant="ghost" size={activeTab === "attendance" ? "icon-xs" : "icon-sm"} aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
+        <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
           <ChevronRight className="w-4 h-4" />
         </Button>
       </div>
-      {activeTab === "rota" && <RotaLockButton scope="pit" month={month} />}
     </div>
   ) : showDatePicker ? (
     (isManager || roles.includes("surveillance")) ? (
@@ -279,7 +282,6 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
   ) : null;
 
   // Right slot: action buttons / legend
-  const isCCTV = roles.includes("surveillance") && !isManager;
   const rightControls = (
     <>
       {activeTab === "breaklist" && (
@@ -310,85 +312,69 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
           </Button>
         </>
       )}
-      {activeTab === "rota" && (
-        <>
-          {canEditRota && (
-            <RotaExcelButtons
-              scope="live-game"
-              month={month}
-              title={`Live Game Rota — ${monthLabel}`}
-              employees={pitExcelEmployees}
-              existing={pitRotaMap}
-              allowedShifts={pitVisibleShifts}
-              shiftLabels={Object.fromEntries(pitVisibleShifts.map(s => [s, pitLegendLabel(s)]))}
-              onSetCell={(id, date, shift) => setPitRotaForExcel.mutateAsync({ dealer_id: id, date, shift })}
-              disabled={!!pitLock}
-            />
-          )}
-          <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => { const html = document.documentElement; const wasDark = html.classList.contains('dark'); if (wasDark) html.classList.remove('dark'); window.print(); if (wasDark) html.classList.add('dark'); }}>
-            <Printer className="w-3.5 h-3.5" /> Print
-          </Button>
-        </>
-      )}
-
     </>
   );
-
-  // Below header: unified legend for rota / attendance (identical shift explanations)
-  const belowHeader = (activeTab === "rota" || activeTab === "attendance") ? (
-    <div className="flex items-center gap-1.5 flex-wrap py-0.5">
-      {pitVisibleShifts.map((s: string) => (
-        <span key={s} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${getShiftColor(s)}`}>
-          <span className="font-bold">{s}</span>
-          <span className="opacity-80">{pitLegendLabel(s)}</span>
-        </span>
-      ))}
-      {activeTab === "attendance" && (
-        <>
-          <span className="mx-1 h-4 w-px bg-border" />
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["A"]}`}>
-            <span className="font-bold">A</span><span className="opacity-80">Absent</span>
-          </span>
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["S"]}`}>
-            <span className="font-bold">S</span><span className="opacity-80">Sick</span>
-          </span>
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["SP"]}`}>
-            <span className="font-bold">SP</span><span className="opacity-80">Suspend</span>
-          </span>
-          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["L"]}`}>
-            <span className="font-bold">L</span><span className="opacity-80">Late</span>
-          </span>
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono bg-muted/40 text-muted-foreground">
-            <span className="font-bold">8L / 8S</span><span className="opacity-80">hours + incident</span>
-          </span>
-        </>
+  const rotaActions = (
+    <>
+      <RotaLockButton scope="pit" month={month} />
+      {canEditRota && (
+        <RotaExcelButtons
+          scope="live-game"
+          month={month}
+          title={`Live Game Rota — ${monthLabel}`}
+          employees={pitExcelEmployees}
+          existing={pitRotaMap}
+          allowedShifts={pitVisibleShifts}
+          shiftLabels={Object.fromEntries(pitVisibleShifts.map(s => [s, pitLegendLabel(s)]))}
+          onSetCell={(id, date, shift) => setPitRotaForExcel.mutateAsync({ dealer_id: id, date, shift })}
+          disabled={!!pitLock}
+        />
       )}
-    </div>
-  ) : undefined;
+      <ShiftCodesDialog defaultDept="pit" short />
+    </>
+  );
+  const shiftLegend = (
+    <ShiftCodesLegend codes={pitVisibleShifts} configured={pitLegendCodes} labels={pitLabels}>
+      {activeTab === "attendance" && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {([["A", "Absent"], ["S", "Sick"], ["SP", "Suspend"], ["L", "Late"]] as const).map(([code, label]) => (
+            <span key={code} className={`rounded px-2 py-0.5 font-mono text-[10px] ${ATT_COLORS[code]}`}>
+              <strong>{code}</strong> {label}
+            </span>
+          ))}
+          <span className="rounded bg-muted/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+            <strong>8L / 8S</strong> hours + incident
+          </span>
+        </div>
+      )}
+    </ShiftCodesLegend>
+  );
 
   const isBreaklist = activeTab === "breaklist";
 
   return (
     <PitShell>
     <PageShell>
-      {activeTab !== "attendance" && <div className="no-print">
+      {activeTab === "rota" && <ScheduleToolbar title="Rota" month={centerControl} actions={rotaActions} />}
+      {activeTab !== "attendance" && activeTab !== "rota" && <div className="no-print">
         <PageHeader
           icon={UsersIcon}
           title={TAB_TITLES[activeTab] || "Live Game"}
           subtitle="Live Game Management"
           centerSlot={(isBreaklist || showMonthNav) ? centerControl : undefined}
           date={isBreaklist ? undefined : undefined}
-          belowHeader={belowHeader}
         >
           {rightControls}
-          {showMonthNav && <ShiftCodesDialog defaultDept="pit" />}
         </PageHeader>
       </div>}
 
       <Suspense fallback={<><CardSkeleton count={2} /><TableSkeleton rows={5} cols={4} /></>}>
         {activeTab === "employee" && <DealerEmployeeList />}
-        {activeTab === "rota" && <RotaGrid month={month} businessToday={businessToday} readOnly={(isPast && !canEditRota) || !!pitLock} />}
-        {activeTab === "attendance" && <AttendanceGrid month={month} readOnly={isPast && !canEditRota} monthControl={centerControl} legend={belowHeader} />}
+        {activeTab === "rota" && <>
+          <RotaGrid month={month} businessToday={businessToday} pitUnit={pitUnit} setPitUnit={setPitUnit} readOnly={(isPast && !canEditRota) || !!pitLock} />
+          {shiftLegend}
+        </>}
+        {activeTab === "attendance" && <AttendanceGrid month={month} pitUnit={pitUnit} setPitUnit={setPitUnit} readOnly={isPast && !canEditRota} monthControl={centerControl} legend={shiftLegend} />}
         {activeTab === "breaklist" && (
           <BreaklistGrid
             ref={breaklistRef}
@@ -667,7 +653,10 @@ const DealerEmployeeList = () => {
 };
 
 // =================== MONTHLY ROTA GRID ===================
-const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; businessToday: string; readOnly?: boolean }) => {
+const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit }: {
+  month: string; businessToday: string; readOnly?: boolean;
+  pitUnit: PitUnitView; setPitUnit: (value: PitUnitView) => void;
+}) => {
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -689,7 +678,6 @@ const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; b
     return sortShiftsByTime(out, [...rotaDealerCodes, ...rotaBossCodes]);
   }, [rotaDealerCodes, rotaBossCodes]);
   const pitCodesActive = `${month}-01` >= SHIFT_CODES_FROM;
-  const [pitUnit, setPitUnit] = useSessionState<PitUnitView>("pitUnit", "all");
   const { data: legacyPitCodes = [] } = useShiftCodes(activeCasino?.id, "pit");
   const codesForUnit = (unit: "dealers" | "pit_bosses") => {
     const scoped = unit === "dealers" ? rotaDealerCodes : rotaBossCodes;
@@ -736,8 +724,10 @@ const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; b
   }, [dealers, rolesAtMonth]);
 
   const [rotaSort, setRotaSort] = useSessionState<"category" | "name">("pitRotaSort", "category");
-  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && !d.is_pit_boss), rotaSort);
-  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && d.is_pit_boss), rotaSort);
+  const dealerRoster = dealersForMonth.filter(d => d.is_active && !d.is_pit_boss);
+  const bossRoster = dealersForMonth.filter(d => d.is_active && d.is_pit_boss);
+  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, rotaSort);
+  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, rotaSort);
 
   const currentBusinessDay = currentBusinessDayInMonth(month, businessToday);
   const todayDay = currentBusinessDay ?? -1;
@@ -962,7 +952,10 @@ const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; b
   return (
     <>
       <div className="print-title hidden">{`Live Game Rota — ${month}`}</div>
-      <PitUnitTabs value={pitUnit} onChange={setPitUnit} />
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <ScheduleDepartmentLinks mode="rota" />
+        <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
+      </div>
       <div className="cms-panel overflow-x-auto print-target">
       <table className="w-full min-w-max border-collapse table-fixed">
         <thead>
@@ -1045,7 +1038,8 @@ const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; b
 };
 
 // =================== DAILY ATTENDANCE ===================
-const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
+const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit, setPitUnit }: {
+  pitUnit: PitUnitView; setPitUnit: (value: PitUnitView) => void;
   month: string; readOnly?: boolean; monthControl: React.ReactNode; legend: React.ReactNode;
 }) => {
   const [y, m] = month.split("-").map(Number);
@@ -1068,9 +1062,10 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
   } };
 
   const [attSort, setAttSort] = useSessionState<"category" | "name">("pitAttSort", "category");
-  const [pitUnit, setPitUnit] = useSessionState<PitUnitView>("pitUnit", "all");
-  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && !d.is_pit_boss), attSort);
-  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && d.is_pit_boss), attSort);
+  const dealerRoster = dealers.filter(d => d.is_active && !d.is_pit_boss);
+  const bossRoster = dealers.filter(d => d.is_active && d.is_pit_boss);
+  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, attSort);
+  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, attSort);
   const [source, setSource] = useState<AttendanceSource>("all");
   const sources = useAttendanceSources(month, source);
   const sourceKey = (id: string, day: number) => attendanceDayKey(id, attendanceDate(month, day));
@@ -1323,7 +1318,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
 
   return (
     <>
-      <AttendanceToolbar title="Live Game Attendance" month={monthControl} actions={<>
+      <ScheduleToolbar title="Attendance" month={monthControl} actions={<>
         {!readOnly && <AttendanceImportDialog people={importPeople} month={month} compact
           onApply={async rows => {
             if (rows.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
@@ -1337,8 +1332,8 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
       </>} />
       <div className="print-title hidden">{`Live Game Attendance — ${month}`}</div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-        <AttendanceDepartmentSelect />
-        <PitUnitTabs value={pitUnit} onChange={setPitUnit} compact />
+        <ScheduleDepartmentLinks />
+        <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
         <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
@@ -1411,7 +1406,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
         </tbody>
       </table>
     </div>
-    <AttendanceLegend>{legend}</AttendanceLegend>
+    {legend}
     </>
   );
 };
@@ -1419,24 +1414,19 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
 export default Pit;
 
 type PitUnitView = "all" | "dealers" | "pit_bosses";
-const PIT_UNIT_OPTIONS: { key: PitUnitView; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "dealers", label: "Dealers" },
-  { key: "pit_bosses", label: "Pit Bosses" },
-];
-function PitUnitTabs({ value, onChange, compact = false }: { value: PitUnitView; onChange: (v: PitUnitView) => void; compact?: boolean }) {
+function PitUnitTabs({ value, onChange, dealers, pitBosses }: {
+  value: PitUnitView;
+  onChange: (value: PitUnitView) => void;
+  dealers: number;
+  pitBosses: number;
+}) {
   return (
-    <div className={cn("flex gap-1 no-print", !compact && "mb-2")}>
-      {PIT_UNIT_OPTIONS.map(o => (
-        <button
-          key={o.key}
-          type="button"
-          onClick={() => onChange(o.key)}
-          className={`px-3 py-1 rounded text-xs font-medium border transition-colors ${value === o.key ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground border-border hover:bg-muted"}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <ScheduleFilters<PitUnitView> label="Live Game units" value={value} onChange={onChange}
+      options={[
+        { key: "all", label: "All", count: dealers + pitBosses },
+        { key: "dealers", label: "Dealers", count: dealers, dot: scheduleUnitDots.dealers },
+        { key: "pit_bosses", label: "Pit Bosses", count: pitBosses, dot: scheduleUnitDots.pit_bosses },
+      ]}
+    />
   );
 }

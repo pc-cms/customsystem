@@ -3,12 +3,12 @@ export const PEOPLE_BUILD_ENABLED=true;
 const foreign=window.actor.startsWith("foreign");
 const site=foreign?"other-site":(window as Window & {fixtureSite:string}).fixtureSite;
 const actor={casinoId:site,roles:[window.actor],user:{id:window.actor==="manager" ? (window as Window & {fixtureManager:string}).fixtureManager : window.actor}};
-export const useAuth=()=>actor,useCasino=()=>({activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
- useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","staff_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
+export const useAuth=()=>actor,useCasino=()=>({activeCasinoId:site,activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
+ useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","hr_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases","hr_warnings"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
 // Paged fixture for historical identifiers. This adapter never contacts a hosted database.
 const historical=Array.from({length:292},(_,i)=>({
  id:i===291?(window as Window & {fixtureArchived:string}).fixtureArchived:"history-"+i,incident:"Archive observation "+(i+1),department:"game",dealer_name:"QA Dealer 1",
- inspector_name:"Sample",incident_date:"2026-12-14",incident_time:"17:00",
+ inspector_name:"Sample",comments:"Demo note",photo_url:i===291?"2026-09-12/other.jpg":null,incident_date:"2026-12-14",incident_time:"17:00",
  created_at:i<289?"2026-12-14T19:00:00Z":"2026-12-16T19:00:00Z"
 }));
 const db={from:()=>db,select:()=>db,eq:()=>db,lte:(_col:string,end:string)=>({
@@ -28,8 +28,21 @@ const db={from:()=>db,select:()=>db,eq:()=>db,lte:(_col:string,end:string)=>({
   }
  })}};
 export const supabase=db;
+let candidateStage="New", candidateRevision=1;
 export async function peopleRpc(name:string,args:unknown) {
- if(/^(cms_report_|cms_archive_|cms_cctv_|cms_case_|cms_people_capabilities)/.test(name))return window.labRPC(name,args);
+ if(name==="cms_candidates") {
+  const payload=args as {p_action:string;p_data:{application?:string;stage?:string;revision?:number}};
+  const source={id:"cv-1",position:"Dealer",stage:candidateStage,received:"2026-12-16T07:00:00Z"};
+  const candidate={id:"candidate-1",name:"Synthetic Candidate",review:true,ref:1,phone:"",jobs:[source]};
+  if(payload.p_action==="enabled")return true;
+  if(payload.p_action==="List")return {rows:[candidate],write:true,connected:true};
+  if(payload.p_action==="Profile")return {...candidate,applications:[source],revision:candidateRevision};
+  if(payload.p_action==="Application"&&payload.p_data.application===source.id&&payload.p_data.revision===candidateRevision) {
+    candidateStage=payload.p_data.stage!;candidateRevision++;return {};
+  }
+  throw Error("Unexpected fixture candidate action");
+ }
+ if(/^(cms_attendance_review|cms_people_warning_register|cms_report_|cms_archive_|cms_cctv_|cms_case_|cms_people_capabilities)/.test(name))return window.labRPC(name,args);
  return [];
 }
 declare global { interface Window {
@@ -46,3 +59,10 @@ const journal=Array.from({length:9},(_,i)=>({
 }));
 export const useIncidents=()=>({data:journal}),useCreateIncident=()=>({}),useUpdateIncidentFollowup=()=>({}),
  usePitRota=()=>({}),useDealers=()=>({}),useStaffMembers=()=>({}),useGamingTables=()=>({});
+
+export const useStaffWarnings=(start:string,end:string)=>({
+ data:(window as any).myIssues?.filter((r:any)=>r.business_date>=start&&r.business_date<=end)
+  .map((r:any,i:number)=>({...r,comment:r.comment||"",employees:{full_name:"Test person "+(i+1),department:"Floor"}})),
+ refetch:async()=>{}
+});
+export const useUpdateWarningComment=()=>({mutateAsync:async()=>{throw Error("Use the database-backed action")}})

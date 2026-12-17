@@ -8,7 +8,8 @@ import "./staff-navigation.css";
 export function StaffNavigation({mobile=false}: {mobile?:boolean}) {
   const { pathname } = useLocation();
   const block = sectionOf(pathname);
-  return block && !pathname.startsWith("/attendance/") ? <Header block={block} mobile={mobile} /> : null;
+  const isSchedule = /^\/(attendance|rota)(\/|$)/.test(pathname);
+  return block && !isSchedule ? <Header block={block} mobile={mobile} /> : null;
 }
 
 function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<typeof sectionOf>>}) {
@@ -16,12 +17,16 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
   const pathname = path.replace(/\/+$/, "");
   const {tabs,enabled,site} = usePeopleMenu();
   const links = tabs[block];
-  const view = new URLSearchParams(search).get("view");
-  const active = links.find(t=>t.to===pathname+"?view="+view)?.to ??
+  const params = new URLSearchParams(search);
+  const view = params.get("view");
+  const cctv = params.get("cctv");
+  const active = (pathname==="/people/cases"&&view==="inbox"&&!links.some(t=>t.to===pathname+"?view=inbox")?"/incidents":undefined) ??
+    (cctv?links.find(t=>t.to===pathname+"?cctv="+encodeURIComponent(cctv))?.to:undefined) ??
+    links.find(t=>t.to===pathname+"?view="+view)?.to ??
     links.find(t=>t.to===pathname)?.to ??
     (block==="Payroll" ? "/payroll" : pathname==="/staff/employees" ? links[0]?.to : pathname);
   const strip = useRef<HTMLElement>(null);
-  const showPages = mobile && block!=="Monthly Attendance" && links.length>1;
+  const showPages = mobile && block!=="Attendance" && links.length>1;
   useLayoutEffect(() => {
     const bar = strip.current;
     if (!bar) return;
@@ -49,7 +54,7 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
           ))}
         </DropdownMenuContent>
       </DropdownMenu> : <strong>{block}</strong>}
-      {block==="Monthly Attendance" ? <nav aria-label="Monthly Attendance navigation" id="monthly-navigation"/> : (
+      {block==="Attendance" ? <nav aria-label="Attendance navigation" id="monthly-navigation"/> : (
         <nav key={block} ref={strip} id={block==="Incidents"?"incident-navigation":undefined} aria-label={block+" navigation"}>
           {links.map(({to,label,icon:Icon})=>(
             <div className="staff-tab" key={to} data-page={to}>

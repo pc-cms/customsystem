@@ -62,6 +62,7 @@ interface Props {
   mode: "rota" | "attendance";
   businessToday: string;
   canEdit: boolean;
+  attendanceSource?: "all" | "auto";
   /** Surveillance users may only edit the CCTV block. */
   cctvOnly?: boolean;
   /** Per-block edit check (casino managers edit only their own casino block). */
@@ -77,7 +78,7 @@ export const parseAttHours = (tok: string): string | undefined => {
 };
 const isHours = (v: string | null | undefined) => !!v && /^[0-9]/.test(v);
 
-export default function ManagementGrid({ month, mode, businessToday, canEdit, cctvOnly = false, canEditBlock }: Props) {
+export default function ManagementGrid({ month, mode, businessToday, canEdit, cctvOnly = false, canEditBlock, attendanceSource = "all" }: Props) {
   const blockEditable = (block: MgmtBlock, casinoId: string | null) =>
     canEditBlock ? canEditBlock(block, casinoId) : canEdit && (!cctvOnly || block === "cctv");
   const { data: allCodes = [] } = useAllShiftCodes();
@@ -351,6 +352,11 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
     const manual = attMap.get(`${slot.id}|${date}`);
     const worked = !!r && (!!r.city || (r.shift && r.shift !== "L"));
     const auto = worked ? (isCctv ? String(CCTV_HOURS) : String(mgmtHours(slot.casino_id, r!.shift || "D"))) : "";
+    if (attendanceSource === "auto") {
+      return <span className="inline-flex h-6 w-full items-center justify-center font-mono text-[10px]">
+        {!manual && auto ? auto : "·"}
+      </span>;
+    }
     const display = manual || (auto ? auto : "·");
     const cls = manual
       ? isHours(manual) ? "bg-primary/20 text-foreground font-bold" : UNIFIED_ATT_COLORS[manual]
@@ -382,7 +388,7 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
     for (const date of dates) {
       const manual = attMap.get(`${slot.id}|${date}`);
       if (mode === "attendance" && manual) {
-        if (isHours(manual)) { days++; hours += Number(manual); manualHours += Number(manual); manualDays++; }
+        if (attendanceSource === "all" && isHours(manual)) { days++; hours += Number(manual); manualHours += Number(manual); manualDays++; }
         continue;
       }
       const r = rotaMap.get(`${slot.id}|${date}`);
@@ -410,7 +416,7 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
   if (isLoading) return <div className="p-4 text-sm text-muted-foreground">Loading…</div>;
 
   return (
-    <div className="overflow-x-auto border border-border rounded-lg">
+    <div className="print-target overflow-x-auto border border-border rounded-lg">
       <table className="w-full border-collapse text-[11px]">
         <thead className="sticky top-0 z-10 bg-card">
           <tr>

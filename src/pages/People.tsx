@@ -44,7 +44,7 @@ export function StaffPresencePage() {
 export function DisciplinaryCasesPage() {
   return (
     <RouteView>
-      <PageShell>
+      <PageShell className="space-y-0">
         <h1 className="sr-only">Disciplinary Cases</h1>
         <DisciplinaryCasesFeature
           incidents={[]}

@@ -15164,6 +15164,7 @@ export type Database = {
         Args: { p_casino: string; p_employee: string; p_month: string }
         Returns: Json
       }
+      cms_archive_names: { Args: { p_casino: string }; Returns: Json }
       cms_archive_staff: {
         Args: {
           p_action?: string
@@ -15188,6 +15189,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_attendance_review: {
+        Args: { p_casino: string; p_data?: Json; p_mode: string }
+        Returns: Json
+      }
       cms_candidates: {
         Args: { p_action: string; p_casino: string; p_data?: Json }
         Returns: Json
@@ -15204,6 +15209,7 @@ export type Database = {
       cms_case_inbox: { Args: { p_casino: string }; Returns: Json }
       cms_case_inbox_v2: { Args: { p_casino: string }; Returns: Json }
       cms_case_link_options: { Args: { p_casino: string }; Returns: Json }
+      cms_case_numbers: { Args: { p_casino: string }; Returns: Json }
       cms_case_open: {
         Args: {
           p_casino: string
@@ -15248,12 +15254,25 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_cctv_attendance_issues: {
+        Args: { p_casino: string; p_month: string }
+        Returns: Json
+      }
       cms_cctv_feed: {
         Args: {
           p_casino: string
           p_employee?: string
           p_from: string
           p_until: string
+        }
+        Returns: Json
+      }
+      cms_cctv_note: {
+        Args: {
+          p_casino: string
+          p_expected?: number
+          p_incident: string
+          p_note?: string
         }
         Returns: Json
       }
@@ -15270,6 +15289,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_former_staff: { Args: { p_casino: string }; Returns: Json }
       cms_hr_leave: {
         Args: { p_action: string; p_casino: string; p_data: Json; p_id: string }
         Returns: string
@@ -15313,6 +15333,16 @@ export type Database = {
           p_retention_days: number
           p_source: string
           p_written_months: number
+        }
+        Returns: Json
+      }
+      cms_people_warning_register: {
+        Args: {
+          p_as_of?: string
+          p_casino: string
+          p_department?: string
+          p_employee?: string
+          p_month: string
         }
         Returns: Json
       }

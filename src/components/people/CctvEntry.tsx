@@ -113,15 +113,15 @@ export function CctvEntry({
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
-          p_data: { at, area, kind: cityReport && !manager ? "Observation" : kind, type, manager, table, people: staff, description: text, photo },
+          p_data: { at, area, kind: cityReport ? "Observation" : kind, type, manager, table, people: staff, description: text, photo },
         });
         if (result) done(result.id, staff[0].id);
       }}
     >
       <div className="ct-bar wide">
-        <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>
+        {!arusha && <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>}
         <strong>{directManager ? "New incident" : "New report"}</strong>
-        <span>{list.observer} · EAT</span>
+        <span>{arusha ? (directManager ? "Manager on duty · " : "CCTV operator · ") : ""}{list.observer} · EAT</span>
       </div>
       <label>
         Area
@@ -194,9 +194,9 @@ export function CctvEntry({
         </select>
       </label>}
       {!inbox && !directManager && <label>
-        {cityReport ? "Manager review" : "Responsible manager"}
+        {cityReport ? "Manager on duty" : "Responsible manager"}
         <select value={manager} required={!cityReport && kind === "Incident"} onChange={(e) => route(e.target.value)}>
-          <option value="">{cityReport ? "All managers · Arusha" : "Select manager"}</option>
+          <option value="">{cityReport ? "Unspecified · All managers" : "Select manager"}</option>
           {list.managers.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
