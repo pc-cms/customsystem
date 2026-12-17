@@ -6,13 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
-import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { ScheduleFilters, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
+import { ScheduleDepartmentLinks, printAttendance, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource, type DeviceAttendanceDay } from "@/lib/attendance-sources";
 import { UserPlus, ChevronLeft, ChevronRight, ArrowUpDown, Printer, Building2, Lock } from "lucide-react";
 import { getBusinessDate } from "@/lib/business-day";
 import { cn } from "@/lib/utils";
 import { currentBusinessDayInMonth, ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
+import { ShiftCodesLegend } from "@/components/shifts/ShiftCodesLegend";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth-context";
@@ -68,20 +70,6 @@ const DEPT_BORDER_COLORS: Record<string, string> = {
   driver: "border-teal-500/50",
   reception: "border-rose-500/50",
   manager: "border-indigo-500/50",
-};
-
-const DEPT_DOT_COLORS: Record<string, string> = {
-  manager: "bg-indigo-400",
-  security: "bg-red-400",
-  cashier: "bg-blue-400",
-  bartender: "bg-amber-400",
-  hostess: "bg-pink-400",
-  waiter: "bg-cyan-400",
-  cleaner: "bg-emerald-400",
-  it: "bg-violet-400",
-  hr: "bg-orange-400",
-  driver: "bg-teal-400",
-  reception: "bg-rose-400",
 };
 
 const DEPT_ROW_COLORS: Record<string, string> = {
@@ -160,7 +148,6 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
   const canSeeManagementRota = roles.some(r => MGMT_ROTA_ROLES.includes(r));
 
 
-  const showMonthNav = isRotaTab || activeTab === "attendance";
 
   const TAB_TITLES: Record<string, string> = {
     employee: "Floor Staff",
@@ -169,14 +156,6 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
     rota_security: "Security Rota",
     rota_management: "Management Rota",
     attendance: "Floor Attendance",
-  };
-
-  const printRota = () => {
-    const html = document.documentElement;
-    const wasDark = html.classList.contains('dark');
-    if (wasDark) html.classList.remove('dark');
-    window.print();
-    if (wasDark) html.classList.add('dark');
   };
 
   // Excel template/import for Staff rotas (Floor / Security / Office)
@@ -205,40 +184,28 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
   }, [staffRotaForExcel]);
 
   // Selected sub-department pill (shared session key with the grids) → default unit for shift codes.
-  const [selectedDeptPill] = useSessionState<string>("dept", "all");
-  const codesUnit = selectedDeptPill !== "all" ? selectedDeptPill : undefined;
+  const [filterDept, setFilterDept] = useSessionState<string>("dept", "all");
+  const codesUnit = filterDept !== "all" ? filterDept : undefined;
   const visibleGroup = (rotaGroupKey || attGroupKey) as RotaGroupKey;
   const visibleConfig = getRotaGroup(visibleGroup, activeCasino);
-  const { data: legendCodes = [] } = useShiftCodes(activeCasino?.id, visibleGroup as ShiftDept, codesUnit ?? null);
+  const { data: unitLegendCodes } = useShiftCodes(activeCasino?.id, visibleGroup as ShiftDept, codesUnit ?? null);
+  const { data: departmentLegendCodes } = useShiftCodes(activeCasino?.id, visibleGroup as ShiftDept);
+  const legendCodes = unitLegendCodes.length ? unitLegendCodes : departmentLegendCodes;
   const visibleCodes = [...visibleConfig.shifts, ...legendCodes.map(c => c.code.toUpperCase()).filter(k => !(visibleConfig.shifts as readonly string[]).includes(k))];
   const legendLabel = (s: string) => formatShiftCodeLegend(legendCodes.find(c => c.code.toUpperCase() === s)) ?? visibleConfig.shiftLabels[s] ?? s;
 
   const shiftLegend = (
-    <div className="flex items-center gap-1.5 flex-wrap py-0.5 no-print">
-            {visibleCodes.map((s: string) => (
-              <span key={s} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${getShiftColor(s)}`}>
-                <span className="font-bold">{s}</span>
-                <span className="opacity-80">{legendLabel(s)}</span>
-              </span>
-            ))}
-            {activeTab === "attendance" && (
-              <>
-                <span className="mx-1 h-4 w-px bg-border" />
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["A"]}`}>
-                  <span className="font-bold">A</span><span className="opacity-80">Absent</span>
-                </span>
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["S"]}`}>
-                  <span className="font-bold">S</span><span className="opacity-80">Sick</span>
-                </span>
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["SP"]}`}>
-                  <span className="font-bold">SP</span><span className="opacity-80">Suspend</span>
-                </span>
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono ${ATT_COLORS["L"]}`}>
-                  <span className="font-bold">L</span><span className="opacity-80">Late</span>
-                </span>
-              </>
-            )}
-          </div>
+    <ShiftCodesLegend codes={visibleCodes} configured={legendCodes} labels={visibleConfig.shiftLabels}>
+      {activeTab === "attendance" && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {([["A", "Absent"], ["S", "Sick"], ["SP", "Suspend"], ["L", "Late"]] as const).map(([code, label]) => (
+            <span key={code} className={`rounded px-2 py-0.5 font-mono text-[10px] ${ATT_COLORS[code]}`}>
+              <strong>{code}</strong> {label}
+            </span>
+          ))}
+        </div>
+      )}
+    </ShiftCodesLegend>
   );
   const monthControl = (
     <div className="flex items-center gap-1">
@@ -256,20 +223,15 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
   );
   return (
     <div>
-      {activeTab !== "attendance" && <PageHeader
-        icon={Building2}
-        title={TAB_TITLES[activeTab] || "Floor"}
-        subtitle="Floor Management"
-        centerSlot={
-          <div className="flex items-center gap-3 flex-wrap justify-center no-print">
-            {showMonthNav && monthControl}
-            {isRotaTab && lockScope && <RotaLockButton scope={lockScope} month={month} />}
-          </div>
-        }
-        belowHeader={isRotaTab && rotaGroup ? (
-          shiftLegend
-        ) : undefined}
-      >
+      {activeTab !== "attendance" && !isRotaTab && (
+        <PageHeader icon={Building2} title={TAB_TITLES[activeTab] || "Floor"} subtitle="Floor Management">
+          <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={printAttendance}>
+            <Printer className="w-3.5 h-3.5" /> Print
+          </Button>
+        </PageHeader>
+      )}
+      {isRotaTab && <ScheduleToolbar title="Rota" month={monthControl} actions={<>
+        {lockScope && <RotaLockButton scope={lockScope} month={month} />}
         {isRotaTab && rotaGroup && canManagePersonnel && (
           <RotaExcelButtons
             scope={rotaGroupKey || "floor"}
@@ -283,12 +245,8 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
             disabled={isLocked}
           />
         )}
-        <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={printRota}>
-          <Printer className="w-3.5 h-3.5" /> Print
-        </Button>
-        {isRotaTab && <ShiftCodesDialog defaultDept={(rotaGroupKey || attGroupKey) as ShiftDept} />}
-      </PageHeader>}
-
+        <ShiftCodesDialog defaultDept={visibleGroup as ShiftDept} short />
+      </>} />}
 
       {activeTab === "employee" && <EmployeeList />}
       {isRotaTab && rotaGroupKey === "management" && !canSeeManagementRota && (
@@ -296,14 +254,17 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
           Management rota is restricted to floor manager level and above.
         </div>
       )}
-      {isRotaTab && rotaGroupKey && (rotaGroupKey !== "management" || canSeeManagementRota) && <StaffRotaGrid month={month} businessToday={businessToday} groupKey={rotaGroupKey} monthLabel={monthLabel} readOnly={(isPast && !canEditRota) || !canManagePersonnel || isLocked} />}
+      {isRotaTab && rotaGroupKey && (rotaGroupKey !== "management" || canSeeManagementRota) && <>
+        <StaffRotaGrid month={month} businessToday={businessToday} groupKey={rotaGroupKey} monthLabel={monthLabel} filterDept={filterDept} setFilterDept={setFilterDept} readOnly={(isPast && !canEditRota) || !canManagePersonnel || isLocked} />
+        {shiftLegend}
+      </>}
 
       {activeTab === "attendance" && attGroupKey === "management" && !canSeeManagementRota && (
         <div className="p-8 text-center text-sm text-muted-foreground border border-dashed rounded-md">
           Management attendance is restricted to floor manager level and above.
         </div>
       )}
-      {activeTab === "attendance" && (attGroupKey !== "management" || canSeeManagementRota) && <StaffAttendanceGrid month={month} monthLabel={monthLabel} groupKey={attGroupKey}
+      {activeTab === "attendance" && (attGroupKey !== "management" || canSeeManagementRota) && <StaffAttendanceGrid month={month} monthLabel={monthLabel} groupKey={attGroupKey} filterDept={filterDept} setFilterDept={setFilterDept}
         readOnly={(isPast && !canEditRota) || !canManagePersonnel} monthControl={monthControl} legend={shiftLegend} />}
     </div>
   );
@@ -485,7 +446,7 @@ const EmployeeList = () => {
                   </td>
                   <td className="px-4 py-2">
                     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium border ${DEPT_BADGE_COLORS[s.department] || ""}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[s.department] || "bg-muted-foreground"}`} />
+                      <span className={`w-1.5 h-1.5 rounded-full ${scheduleUnitDots[s.department] || "bg-muted-foreground"}`} />
                       {DEPARTMENT_LABELS[s.department as StaffDepartment]}
                     </span>
                   </td>
@@ -560,8 +521,34 @@ const EmployeeList = () => {
 };
 
 
+function StaffUnitFilters({ departments, grouped, value, onChange }: {
+  departments: readonly StaffDepartment[];
+  grouped: Record<string, readonly unknown[]>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const units = departments.map(key => ({
+    key,
+    label: DEPARTMENT_LABELS[key],
+    count: grouped[key]?.length ?? 0,
+    dot: scheduleUnitDots[key],
+  }));
+  return (
+    <ScheduleFilters<string> label="Staff units" value={value}
+      onChange={key => onChange(key === value ? "all" : key)}
+      options={[
+        { key: "all", label: "All", count: units.reduce((sum, unit) => sum + unit.count, 0) },
+        ...units.filter(unit => unit.count > 0),
+      ]}
+    />
+  );
+}
+
 // =================== STAFF ROTA GRID ===================
-const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = false }: { month: string; businessToday: string; groupKey: RotaGroupKey; monthLabel: string; readOnly?: boolean }) => {
+const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = false, filterDept, setFilterDept }: {
+  month: string; businessToday: string; groupKey: RotaGroupKey; monthLabel: string; readOnly?: boolean;
+  filterDept: string; setFilterDept: (department: string) => void;
+}) => {
   const { activeCasino } = useCasino();
   const group = useMemo(() => getRotaGroup(groupKey, activeCasino), [groupKey, activeCasino]);
   const unitCodeHours = useUnitHoursMaps(activeCasino?.id, groupKey as ShiftDept);
@@ -576,7 +563,6 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
     }
     return sortShiftsByTime(out, allCodes.filter(c => c.casino_id === activeCasino?.id && c.department === groupKey)) as readonly string[];
   }, [group.shifts, allCodes, activeCasino?.id, groupKey]);
-  const [filterDept, setFilterDept] = useSessionState<string>("dept", "all");
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -802,35 +788,10 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
 
   return (
     <>
-      {/* Department filter (only if multiple departments) */}
-      {showFilter && (
-        <div className="flex items-center gap-1.5 mb-3 flex-wrap no-print">
-          <button
-            onClick={() => setFilterDept("all")}
-            className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${filterDept === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
-          >
-            All
-          </button>
-          {deptList.map(d => {
-            const count = (grouped[d] || []).length;
-            if (count === 0) return null;
-            return (
-              <button
-                key={d}
-                onClick={() => setFilterDept(filterDept === d ? "all" : d)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium border transition-colors ${
-                  filterDept === d
-                    ? DEPT_BADGE_COLORS[d]
-                    : "bg-muted text-muted-foreground border-transparent hover:bg-muted/80"
-                }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[d]}`} />
-                {DEPARTMENT_LABELS[d]} ({count})
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <ScheduleDepartmentLinks mode="rota" />
+        {showFilter && <StaffUnitFilters departments={deptList} grouped={grouped} value={filterDept} onChange={setFilterDept} />}
+      </div>
 
       {/* Render each department as a separate table for clean page breaks */}
       {visibleDepts.map((dept, deptIdx) => {
@@ -958,7 +919,7 @@ const DepartmentBlock = ({
     <tr>
       <td colSpan={days.length + 1 + summaryShifts.length} className="px-0 py-0 sticky left-0">
         <div className={`flex items-center gap-2 px-3 py-1 border-b-2 ${DEPT_BORDER_COLORS[dept] || "border-muted"}`}>
-          <span className={`w-2 h-2 rounded-full ${DEPT_DOT_COLORS[dept] || "bg-muted-foreground"}`} />
+          <span className={`w-2 h-2 rounded-full ${scheduleUnitDots[dept] || "bg-muted-foreground"}`} />
           <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-card-foreground">{DEPARTMENT_LABELS[dept as StaffDepartment]}</span>
           <span className="text-[10px] font-mono text-muted-foreground">({members.length})</span>
         </div>
@@ -1016,7 +977,8 @@ const DepartmentBlock = ({
 // =================== STAFF ATTENDANCE GRID ===================
 const NEW_SHIFT_GRID_FROM = "2026-08-01";
 
-const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly = false, monthControl, legend }: {
+const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly = false, monthControl, legend, filterDept, setFilterDept }: {
+  filterDept: string; setFilterDept: (department: string) => void;
   month: string; monthLabel: string; groupKey?: RotaGroupKey; readOnly?: boolean; monthControl: ReactNode; legend: ReactNode;
 }) => {
   const { activeCasino } = useCasino();
@@ -1027,7 +989,6 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-  const [filterDept, setFilterDept] = useSessionState<string>("dept", "all");
 
   const startDate = `${month}-01`;
   const endDate = `${month}-${String(daysInMonth).padStart(2, "0")}`;
@@ -1173,13 +1134,12 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
     return groups;
   }, [activeStaff, groupDepts]);
 
-  const availableDepts = groupDepts.filter(d => (grouped[d] || []).length > 0);
   const visibleStaff = activeStaff.filter(person => visibleDepts.includes(person.department as StaffDepartment)
     && days.some(day => matchesSource(person.id, day)));
 
   return (
     <>
-      <AttendanceToolbar title={`${group.label} Attendance`} month={monthControl} actions={<>
+      <ScheduleToolbar title="Attendance" month={monthControl} actions={<>
         {!readOnly && <AttendanceImportDialog people={activeStaff.map(person => ({ id: person.id, name: person.name }))}
           month={month} compact onApply={async rows => {
             if (rows.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
@@ -1192,31 +1152,8 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
         <ShiftCodesDialog defaultDept={groupKey as ShiftDept} short />
       </>} />
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-        <AttendanceDepartmentSelect />
-        <button
-          onClick={() => setFilterDept("all")}
-          className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${filterDept === "all" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}
-        >
-          All
-        </button>
-        {availableDepts.map(d => {
-          const count = (grouped[d] || []).length;
-          if (count === 0) return null;
-          return (
-            <button
-              key={d}
-              onClick={() => setFilterDept(filterDept === d ? "all" : d)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium border transition-colors ${
-                filterDept === d
-                  ? DEPT_BADGE_COLORS[d]
-                  : "bg-muted text-muted-foreground border-transparent hover:bg-muted/80"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${DEPT_DOT_COLORS[d]}`} />
-              {DEPARTMENT_LABELS[d]} ({count})
-            </button>
-          );
-        })}
+        <ScheduleDepartmentLinks />
+        <StaffUnitFilters departments={groupDepts} grouped={grouped} value={filterDept} onChange={setFilterDept} />
         <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
@@ -1296,7 +1233,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
         </tbody>
         </table>
       </div>
-      <AttendanceLegend>{legend}</AttendanceLegend>
+      {legend}
     </>
   );
 };
@@ -1325,7 +1262,7 @@ const AttendanceDepartmentBlock = ({
     <tr>
       <td colSpan={days.length + 5} className="px-0 py-0 sticky left-0">
         <div className={`flex items-center gap-2 px-3 py-1 border-b-2 ${DEPT_BORDER_COLORS[dept] || "border-muted"}`}>
-          <span className={`w-2 h-2 rounded-full ${DEPT_DOT_COLORS[dept] || "bg-muted-foreground"}`} />
+          <span className={`w-2 h-2 rounded-full ${scheduleUnitDots[dept] || "bg-muted-foreground"}`} />
           <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-card-foreground">{DEPARTMENT_LABELS[dept as StaffDepartment]}</span>
           <span className="text-[10px] font-mono text-muted-foreground">({members.length})</span>
         </div>

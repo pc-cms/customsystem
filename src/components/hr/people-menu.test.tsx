@@ -2,13 +2,15 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { Link, MemoryRouter } from "react-router-dom";
 import { StaffNavigation } from "./StaffNavigation";
-import { AttendanceDepartmentSelect, AttendanceSourceFilters } from "@/components/attendance/AttendanceToolbar";
+import { ScheduleFilters, scheduleAction, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
+import { Button } from "@/components/ui/button";
+import { ScheduleDepartmentLinks, AttendanceSourceFilters, ScheduleToolbar } from "@/components/attendance/AttendanceToolbar";
 import { blocks, groupPeople, peopleMenu, sectionOf } from "./people-menu";
 
 const state = vi.hoisted(()=>({roles:["super_admin"], code:"ARU", site:"demo", denied:""}));
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:state.roles,user:{id:"u"},casinoId:"demo"})}));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:state.site,code:state.code,name:"Site"}})}));
-vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data:new Set(["incidents","staff_presence"])})}));
+vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data:new Set(["incidents","staff_presence","pit_rota","pit_attendance","staff_rota","staff_attendance","staff_master"])})}));
 vi.mock("@/hooks/use-license",()=>({useLicense:()=>({}),hasModule:(_:unknown,key:string)=>key!==state.denied}));
 afterEach(()=>{cleanup();state.roles=["super_admin"];state.site="demo";state.code="ARU";state.denied=""});
 const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><StaffNavigation/></MemoryRouter>);
@@ -27,7 +29,8 @@ it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff a
   fireEvent.click(screen.getByText("Employee List"));
   expect(current()).toBe("Employee List");
 });
-it.each(["/rota/live","/people/staff?view=rota"])("leaves department navigation in the sidebar on %s",async path=>{
+it("keeps the Reception Rota navigation",async ()=>{
+  const path = "/people/staff?view=rota";
   for(const mobile of [false,true]){
     render(<MemoryRouter initialEntries={[path]}><StaffNavigation mobile={mobile}/></MemoryRouter>);
     expect(screen.queryByLabelText("Department rota and attendance")).toBeNull();
@@ -48,21 +51,70 @@ it("stays inside Payroll on period and advance details",()=>{
   fireEvent.click(screen.getByText("Advances"));
   expect(current()).toBe("Advances");
 });
-it.each(["live", "floor", "security", "office", "management", "monthly"])(
-  "keeps attendance controls inside the page on %s", dept => {
-    const path = "/attendance/" + dept;
-    render(<MemoryRouter initialEntries={[path]}>
-      <StaffNavigation />
-      <AttendanceDepartmentSelect />
-    </MemoryRouter>);
-    expect(document.querySelector(".staff-shell")).toBeNull();
-    const select = screen.getByLabelText("Attendance department") as HTMLSelectElement;
-    expect(select.value).toBe(path);
-    expect(Array.from(select.options, option => option.text)).toEqual(["Live", "Floor", "Security", "Office", "Management", "Monthly"]);
-    fireEvent.change(select, { target: { value: "/attendance/live" } });
-    expect(select.value).toBe("/attendance/live");
-  },
-);
+it.each([
+  ...["live", "floor", "security", "office", "management", "monthly"].map(dept => ["attendance", dept] as const),
+  ...["live", "floor", "security", "office", "management"].map(dept => ["rota", dept] as const),
+])("shows %s department links with no Staff header on %s", (mode, dept) => {
+  const path = `/${mode}/${dept}`;
+  render(<MemoryRouter initialEntries={[path]}>
+    <StaffNavigation />
+    <StaffNavigation mobile />
+    <ScheduleDepartmentLinks mode={mode} />
+  </MemoryRouter>);
+  expect(document.querySelector(".staff-shell")).toBeNull();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  const departmentLabels = ["Live", "Floor", "Security", "Office", "Management"];
+  expect(labels()).toEqual(mode === "attendance" ? [...departmentLabels, "Monthly"] : departmentLabels);
+  expect(document.querySelector("[aria-current=page]")).toHaveAttribute("href", path);
+  fireEvent.click(screen.getByRole("link", { name: "Live" }));
+  expect(current()).toBe("Live");
+});
+
+it("shows only permitted schedule destinations", () => {
+  state.roles = ["hr"];
+  state.denied = "staff_attendance";
+  const view = render(<MemoryRouter initialEntries={["/attendance/live"]}><ScheduleDepartmentLinks /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Live" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Floor" })).toBeNull();
+  state.roles = ["super_admin"];
+  state.denied = "";
+  view.rerender(<MemoryRouter initialEntries={["/attendance/live"]}><ScheduleDepartmentLinks /></MemoryRouter>);
+  expect(screen.getByRole("link", { name: "Management" })).toBeVisible();
+});
+
+it.each(["Attendance", "Rota"] as const)("keeps the month and compact actions separate on %s", title => {
+  render(<ScheduleToolbar title={title} month={<span>December 2026</span>} actions={<>
+    <Button {...scheduleAction("lock")}>Lock month</Button>
+    <Button {...scheduleAction("template")}>Template</Button>
+    <Button {...scheduleAction("import")}>Import</Button>
+    <Button {...scheduleAction("codes")}>Codes</Button>
+  </>} />);
+  const actions = screen.getByRole("group", { name: title + " actions" });
+  expect(screen.getByRole("heading", { name: title })).toBeVisible();
+  expect(actions).not.toContainElement(screen.getByText("December 2026"));
+  const buttons = Array.from(actions.querySelectorAll("button"));
+  expect(buttons.map(button => button.textContent?.trim())).toEqual(["Print", "Lock month", "Template", "Import", "Codes"]);
+  buttons.forEach(button => expect(button).toHaveClass("h-8"));
+  expect(new Set(buttons.map(button => button.className)).size).toBe(5);
+});
+
+it.each([
+  ["Live Game units", "dealers", "Dealers", 17],
+  ["Staff units", "bartender", "Bar", 0],
+] as const)("uses the same accessible count and selection in %s", (group, key, label, count) => {
+  const choose = vi.fn();
+  const options = [{ key: "all", label: "All", count }, { key, label, count, dot: scheduleUnitDots[key] }];
+  const view = render(<ScheduleFilters<string> label={group} value="all" options={options} onChange={choose} />);
+  expect(screen.getByRole("group", { name: group })).toBeVisible();
+  const chip = screen.getByRole("button", { name: `${label} ${count}` });
+  expect(chip).toHaveClass("h-8");
+  expect(chip.querySelector("[aria-hidden=true]")).toHaveClass(scheduleUnitDots[key]);
+  expect(chip).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(chip);
+  expect(choose).toHaveBeenCalledWith(key);
+  view.rerender(<ScheduleFilters<string> label={group} value={key} options={options} onChange={choose} />);
+  expect(chip).toHaveAttribute("aria-pressed", "true");
+});
 
 it("shows independent Auto and Device filters and respects device availability", () => {
   const choose = vi.fn();
