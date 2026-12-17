@@ -6,18 +6,19 @@ VALUES (test.id('aru'), true) ON CONFLICT (casino_id) DO UPDATE SET enabled = EX
 INSERT INTO public.employees (id, casino_id, full_name, department, position) VALUES
 (test.id('hik-employee'), test.id('aru'), 'Synthetic Employee', 'Floor', 'Receptionist'),
 (test.id('hik-pilot'), test.id('aru'), 'Synthetic Pilot', 'Floor', 'Receptionist');
-INSERT INTO people_private.hr_numbers(casino_id, employee_id, employee_no, assigned_by) VALUES
-(test.id('aru'), test.id('hik-employee'), '0007ARU', test.id('manager')),
-(test.id('aru'), test.id('hik-pilot'), '0008ARU', test.id('manager'));
 INSERT INTO public.staff_rota(id, casino_id, employee_id, date, shift, created_by)
 VALUES (test.id('hik-slot'), test.id('aru'), test.id('hik-employee'), '2026-11-30', 'N', test.id('manager'));
+CREATE FUNCTION test.hik_id(person_fixture text) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+    SELECT employee_no FROM people_private.hr_numbers WHERE employee_id = test.id(person_fixture)
+$$;
 INSERT INTO people_private.aru_hikvision_source(collector_user, casino_id, terminal_serial, first_live_at, pilot_employee_id)
-VALUES (test.id('hik-collector'), test.id('aru'), 'SYNTHETIC', '2026-11-30T20:00:00+03:00', '0008ARU');
+VALUES (test.id('hik-collector'), test.id('aru'), 'SYNTHETIC', '2026-11-30T20:00:00+03:00', test.hik_id('hik-pilot'));
 
-CREATE FUNCTION test.hik_status(n text, t text, mark text, employee text DEFAULT '0007ARU') RETURNS text
+CREATE FUNCTION test.hik_status(n text, t text, mark text, employee text DEFAULT NULL) RETURNS text
 LANGUAGE sql AS $$
     SELECT public.cms_aru_hikvision_attendance(jsonb_build_object(
-        'source_event_id', n, 'occurred_at', t, 'action', mark, 'employee_id', employee
+        'source_event_id', n, 'occurred_at', t, 'action', mark, 'employee_id', coalesce(employee,test.hik_id('hik-employee'))
     ))->>'status'
 $$;
 SELECT set_config('request.jwt.claim.sub', test.id('manager')::text, false);
@@ -32,8 +33,8 @@ UPDATE people_private.aru_hikvision_source SET enabled = true;
 SET ROLE authenticated;
 SELECT test.ok(public.cms_aru_hikvision_attendance()->>'terminal_serial' = 'SYNTHETIC', 'ready signal is bound to the selected device');
 SELECT test.ok(test.hik_status('01','2026-11-30T19:00:00+03:00','start') = 'before_cutover', 'no replay from before cutover');
-SELECT test.ok(test.hik_status('01','2026-11-30T21:00:00+03:00','start','0008ARU') = 'pilot', 'pilot stays excluded even with a valid staff ID');
-SELECT test.ok(test.hik_status('02','2026-11-30T21:00:00+03:00','start','7ARU') = 'review_mapping', 'leading zeros are significant');
+SELECT test.ok(test.hik_status('01','2026-11-30T21:00:00+03:00','start',test.hik_id('hik-pilot')) = 'pilot', 'pilot stays excluded even with a valid staff ID');
+SELECT test.ok(test.hik_status('02','2026-11-30T21:00:00+03:00','start','0'||test.hik_id('hik-employee')) = 'review_mapping', 'leading zeros are significant');
 SELECT test.ok(test.hik_status('02','2026-11-30T21:10:00+03:00','temporary_exit') = 'review_order', 'a break requires an open shift');
 SELECT test.ok(public.cms_aru_hikvision_attendance('{"source_event_id":"2","employee_id":"0007ARU","occurred_at":"2026-11-30T21:00:00+03:00","action":"start","picture":""}')->>'status' = 'invalid', 'rejects extra payload fields');
 SELECT test.ok(test.hik_status('1','2026-11-30T21:00:00+03:00','start') = 'accepted', 'check-in');
@@ -53,3 +54,39 @@ SELECT test.ok(EXISTS(SELECT FROM jsonb_array_elements(public.cms_staff_actual_m
 WHERE row->>'employee_id' = test.id('hik-employee')::text AND row#>>'{events,0,method}' = 'hikvision'
 AND (row->>'seconds')::numeric = 28800 AND jsonb_array_length(row->'events') = 4), 'monthly CMS shows the four terminal marks under its existing elapsed time rule');
 RESET ROLE;
+
+-- Rollout boundary fixtures. No production data or time changes.
+UPDATE public.shift_codes SET start_time='18:00'::time, end_time='02:00'::time
+WHERE casino_id=test.id('aru') AND department='floor' AND code='N';
+INSERT INTO public.employees(id,casino_id,full_name,department,position)
+VALUES (test.id('hik-reception-fallback'),test.id('aru'),'Synthetic fallback','Floor','Receptionist');
+INSERT INTO public.staff_rota(id,casino_id,employee_id,date,shift,created_by)
+VALUES(test.id('hik-fallback-rota'),test.id('aru'),test.id('hik-reception-fallback'),'2026-12-02','N',test.id('manager'));
+SELECT test.ok(EXISTS(SELECT FROM people_private.plans(test.id('aru'),'2026-12-02')
+WHERE employee_id=test.id('hik-reception-fallback') AND starts_at='2026-12-02T18:00:00+03:00'),'18:00 shift loaded');
+SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('6','2026-12-02T17:55:00+03:00','start',test.hik_id('hik-reception-fallback'))='review_plan','17:55 check-in for an 18:00 shift stays in review');
+SELECT test.ok(test.hik_status('1','2026-11-30T21:00:00+03:00','start')='duplicate','delayed original check-in after shift close is idempotent');
+RESET ROLE;
+ALTER TABLE people_private.presence_events ALTER COLUMN recorded_at SET DEFAULT '2026-12-02T18:00:00+03:00'::timestamptz;
+SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(public.cms_staff_manual_record(test.id('aru'),test.id('hik-reception-fallback'),'start','Synthetic desk',test.id('hik-manual-first'),NULL,'Synthesized fallback')->>'method'='manual_observation','Reception fallback opened a shift');
+RESET ROLE;
+ALTER TABLE people_private.presence_events ALTER COLUMN recorded_at SET DEFAULT clock_timestamp();
+SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('7','2026-12-02T18:01:00+03:00','start',test.hik_id('hik-reception-fallback'))='review_order','terminal check-in after Reception is held');
+SELECT test.ok(test.hik_status('7','2026-12-02T18:01:00+03:00','start',test.hik_id('hik-reception-fallback'))='review_order','late replay of held event still cannot open another shift');
+RESET ROLE;
+SELECT test.ok((SELECT count(*)=1 FROM people_private.sessions WHERE employee_id=test.id('hik-reception-fallback')),'one Reception session, no second shift');
+SELECT test.ok((SELECT count(*)=0 FROM people_private.aru_hikvision_facts WHERE employee_id=test.id('hik-reception-fallback')),'held marks contribute no attendance time');
+
+UPDATE people_private.aru_hikvision_source SET first_live_at='2026-12-02T18:02:00+03:00';
+SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('8','2026-12-02T18:05:00+03:00','temporary_exit',test.hik_id('hik-reception-fallback'))='review_order','pre-cutover Reception shift stays manual');
+SELECT test.ok(test.hik_status('9','2026-12-02T22:00:00+03:00','end',test.hik_id('hik-reception-fallback'))='review_order','terminal checkout cannot close a pre-cutover shift');
+RESET ROLE;
+SELECT test.ok((SELECT state='inside' FROM people_private.sessions WHERE employee_id=test.id('hik-reception-fallback')),'existing Reception shift is still open');
