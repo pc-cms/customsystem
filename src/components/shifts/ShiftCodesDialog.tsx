@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { sortShiftCodeRows } from "@/lib/shift-legend";
 import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
 import {
@@ -190,7 +191,7 @@ export default function ShiftCodesDialog({
               </tr>
             </thead>
             <tbody>
-              {effCasinoId && codes.map((c) => <Row key={c.id} row={c} casinoId={effCasinoId} dept={dept} unit={unit} />)}
+              {effCasinoId && sortShiftCodeRows(codes).map((c) => <Row key={c.id} row={c} casinoId={effCasinoId} dept={dept} unit={unit} />)}
               {effCasinoId && adding && (
                 <Row isNew row={{ code: "", start_time: "09:00", end_time: "17:00", is_working: true }} casinoId={effCasinoId} dept={dept} unit={unit} onDone={() => setAdding(false)} />
               )}
