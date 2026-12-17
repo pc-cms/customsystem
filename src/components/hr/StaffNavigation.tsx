@@ -55,7 +55,6 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
               <Link to={to} aria-current={active===to?"page":undefined}>
                 <Icon size={16}/>{label}
               </Link>
-              {active===to && to==="/people/staff" && <div id="staff-subview"/>}
             </div>
           ))}
         </nav>
