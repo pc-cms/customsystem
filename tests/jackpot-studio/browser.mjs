@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import { chromium } from "@playwright/test";
 import { framePresets, adFromPreset } from "../../src/features/jackpot-studio/renderer/presets.mjs";
 import { newLayer, newScreen } from "../../src/features/jackpot-studio/renderer/model.mjs";
+import { jackpotTvPath, decodeJackpotTicket } from "../../src/lib/jackpot-tv-path.ts";
 
 const root = resolve(".");
 const actualApi = resolve("src/features/jackpot-studio/api.ts");
@@ -17,7 +18,8 @@ const loader = {
       if (args.path === "@/features/jackpot-studio/api" || resolve(args.resolveDir, args.path + ".ts") === actualApi) return { path: "studio-api", namespace: "synthetic" };
     });
     plugin.onLoad({ filter: /.*/, namespace: "synthetic" }, () => ({
-      contents: "export async function studioRpc(name,args,signal){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>'/api/jackpot-tv/'+row.player_key+'/'+row.slug;export async function uploadMedia(_site,file){const r=await fetch('/upload',{method:'POST',body:file});if(!r.ok)throw Error(await r.text());return r.text()}",
+      contents: "import {jackpotTvPath} from './src/lib/jackpot-tv-path';export async function studioRpc(name,args,signal){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>jackpotTvPath(row.player_key);export async function uploadMedia(_site,file){const r=await fetch('/upload',{method:'POST',body:file});if(!r.ok)throw Error(await r.text());return r.text()}",
+      resolveDir: root,
     }));
     plugin.onResolve({ filter: /^@\/hooks\/use-business-day-closure$/ }, () => ({
       path: "business-day", namespace: "business",
@@ -35,9 +37,9 @@ const result = await build({
       'import {BrowserRouter,Routes,Route,Link} from "react-router-dom";',
       'import {StudioEditor} from "./src/features/jackpot-studio/Editor";',
       'import JackpotTV from "./src/pages/JackpotTV";',
-      'import {JACKPOT_TV_ROUTE,LEGACY_JACKPOT_TV_ROUTE} from "./src/lib/jackpot-tv-path";',
+      'import {JACKPOT_TV_ROUTE,LEGACY_JACKPOT_TV_ROUTE,SHORT_JACKPOT_TV_ROUTE} from "./src/lib/jackpot-tv-path";',
       'const home=<div className="qa-studio-shell grid h-screen overflow-hidden"><aside className="hidden border-r bg-sidebar p-4 md:block"><strong>PREMIER · ARUSHA</strong><div className="mt-8 text-primary">ANALYTICS</div><Link to="/jackpot-studio">Jackpot Studio</Link></aside><main className="min-w-0 overflow-y-auto"><div className="h-full p-4"><Routes><Route path="/" element={<p>Analytics</p>}/><Route path="/jackpot-studio" element={<StudioEditor site="qa" casino="Arusha QA"/>}/></Routes><Toaster/></div></main></div>;',
-      'createRoot(document.getElementById("app")).render(<BrowserRouter><Routes><Route path={JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path={LEGACY_JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path="*" element={home}/></Routes></BrowserRouter>);',
+      'createRoot(document.getElementById("app")).render(<BrowserRouter><Routes><Route path={JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path={LEGACY_JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path={SHORT_JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path="*" element={home}/></Routes></BrowserRouter>);',
     ].join("\n"),
     resolveDir: root,
     loader: "tsx",
@@ -96,8 +98,9 @@ const mixed = make(1920,1080,2);
 mixed.name = "Mixed broadcast test";
 mixed.layers[1].binding = null;
 mixed.layers[1].broadcast = { player:mwz.player_key, slug:mwz.slug, label:"Mwanza shared jackpot", binding:foreignBinding };
-const main = {draft:mixed, slug:"mixed-screen", player_key:crypto.randomUUID(), revision:1, published_revision:1};
+const main = {draft:mixed, slug:"mixed-screen", player_key:crypto.randomUUID(), revision:1, published_revision:1, updated_at:new Date().toISOString()};
 rows.push(main);
+const deletedRows = new Set();
 const published = new Map([...rows,mwz].map(row => [row.player_key, row.draft]));
 const typedFeed = (binding={sourceId:src.id,namespace:src.namespace,jackpotId:"1066"}) => ({ now: Date.now(), wins: [], sources: [{...src, id:binding.sourceId, namespace:binding.namespace, records:[{
   key: JSON.stringify([binding.sourceId, binding.namespace, binding.jackpotId]), amount: long, name: "Premier", jackpotId: binding.jackpotId,
@@ -132,19 +135,33 @@ const server = createServer(async (request, response) => {
   switch (url.pathname.split("/").at(-1)) {
     case "jp_native_list":
       if (monitorUnavailable) return pause("text/plain", "Temporarily unavailable", 503);
-      value={screens:rows,writable:true};break;
+      value={screens:rows.filter(row=>!deletedRows.has(row.draft.id)),writable:true};break;
+    case "jp_native_archived": value=rows.filter(row=>deletedRows.has(row.draft.id));break;
+    case "jp_native_set_archived": {
+      const row=rows.find(row=>row.draft.id===args.screen_id);
+      if(!row||row.updated_at!==args.expected_updated_at)return pause("text/plain","Screen changed",409);
+      if(args.target_archived)deletedRows.add(row.draft.id);
+      else deletedRows.delete(row.draft.id);
+      row.updated_at=new Date().toISOString();value=row;break;
+    }
     case "jp_native_feed": value=typedFeed();break;
     case "jp_native_save": {
-      const row=rows.find(row=>row.draft.id===args.scene.id);
+      let row=rows.find(row=>row.draft.id===args.scene.id);
+      if(!row&&args.expected===0){
+        row={draft:args.scene,slug:"copied-screen",player_key:crypto.randomUUID(),revision:0,
+          published_revision:null,updated_at:new Date().toISOString()};
+        rows.push(row);
+      }
       if(!row||row.revision!==args.expected)return pause("text/plain","Revision mismatch",409);
-      row.revision++;row.draft=args.scene;value=row;break;
+      row.revision++;row.draft=args.scene;row.updated_at=new Date().toISOString();value=row;break;
     }
     case "jp_native_publish": {
       const row=rows.find(row=>row.draft.id===args.screen_id);
       row.published_revision=args.expected;published.set(row.player_key,row.draft);value=row;break;
     }
     case "jp_native_player": {
-      const row=[...rows,mwz].find(row=>row.player_key===args.player&&row.slug===args.slug);
+      const row=[...rows,mwz].find(row=>row.player_key===args.player&&(args.slug===null||row.slug===args.slug)
+        && !deletedRows.has(row.draft.id) && row.published_revision);
       if (row === mwz && foreignFeedGate) await foreignFeedGate;
       if (stalledPlayer && row === stalledPlayer) {
         stalledPlayer = null;
@@ -168,6 +185,44 @@ try {
   await page.goto(origin);
   await page.getByRole("link",{name:"Jackpot Studio"}).click().catch(async error => { console.log((await page.locator("body").innerText()).slice(0,200)); throw error; });
   await page.getByRole("heading",{name:"Jackpot Studio",exact:true}).waitFor();
+  const screenRow = name => page.getByRole("listitem").filter({has:page.getByRole("heading",{name,exact:true})});
+  const original = rows[0];
+  const originalName = original.draft.name;
+  const activeCatalog = page.getByRole("region", {name:"Screen catalogue",exact:true});
+  await activeCatalog.getByRole("heading", {name:originalName,exact:true}).waitFor();
+  assert.equal(await activeCatalog.getByRole("listitem").count(),6);
+  assert.match(await screenRow(originalName).innerText(),/1920 × 1080/);
+  const short = jackpotTvPath(original.player_key);
+  assert.match(short,/^\/api\/tv\/[\w-]{22}$/);
+  assert.equal(decodeJackpotTicket(short.split("/").at(-1)),original.player_key);
+  assert.equal(decodeJackpotTicket("a".repeat(22)),null);
+  assert.equal(await screenRow(originalName).getByRole("link", {name:"Open TV for " + originalName}).getAttribute("href"),short);
+  await screenRow(originalName).getByRole("button",{name:"Duplicate",exact:true}).click();
+  const copied = screenRow(originalName + " copy");
+  await copied.getByText("Available after publishing",{exact:true}).waitFor();
+  const archivedTarget = rows[4], archivedName = archivedTarget.draft.name;
+  const archivedShort = jackpotTvPath(archivedTarget.player_key);
+  await screenRow(archivedName).getByRole("button",{name:"Delete",exact:true}).click();
+  const deletion = page.getByRole("dialog",{name:"Delete screen?"});
+  await deletion.getByText(/Cloud TV links will stop playing/).waitFor();
+  await deletion.getByRole("button",{name:"Delete screen",exact:true}).click();
+  await deletion.waitFor({state:"hidden"});
+  assert.equal(await screenRow(archivedName).count(),0);
+  const tv = await browser.newPage();
+  for(const path of [archivedShort, "/jackpot-tv/"+archivedTarget.player_key+"/"+archivedTarget.slug]){
+    await tv.goto(origin+path);
+    await tv.getByText("Screen unavailable",{exact:true}).waitFor();
+  }
+  await page.getByRole("button",{name:"Deleted screens",exact:true}).click();
+  await screenRow(archivedName).getByRole("button",{name:"Restore",exact:true}).click();
+  await page.getByText("Screen restored",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Active screens",exact:true}).click();
+  assert.equal(await screenRow(archivedName).getByRole("link").getAttribute("href"),archivedShort);
+  await tv.goto(origin+archivedShort);
+  await tv.locator(".odometer-number").nth(2).waitFor();
+  await tv.close();
+  await screenRow(originalName).getByRole("button",{name:"Edit",exact:true}).click();
+  console.log("PASS screen catalogue, draft duplication, reversible deletion, old and short TV links");
   const tools = page.getByRole("tablist", { name: "Editor tools" });
   const chooseTab = async name => {
     await tools.getByRole("tab", { name, exact: true }).click();
@@ -316,8 +371,7 @@ try {
   await page.setViewportSize({width:1600,height:900});
   foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
   await page.goto(origin + "/jackpot-studio");
-  await openScreens();
-  await page.getByRole("button", { name: /Mixed broadcast test/ }).click();
+  await screenRow("Mixed broadcast test").getByRole("button",{name:"Edit",exact:true}).click();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Screen preview" });
   await preview.getByText("Loading shared jackpot data…", { exact: true }).waitFor();
