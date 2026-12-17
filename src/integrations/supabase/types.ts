@@ -4139,6 +4139,7 @@ export type Database = {
           gender: string | null
           general_details: string | null
           gepf_number: string | null
+          hr_department_id: string | null
           id: string
           intro_to_work: boolean
           is_pit_boss: boolean
@@ -4189,6 +4190,7 @@ export type Database = {
           gender?: string | null
           general_details?: string | null
           gepf_number?: string | null
+          hr_department_id?: string | null
           id?: string
           intro_to_work?: boolean
           is_pit_boss?: boolean
@@ -4238,6 +4240,7 @@ export type Database = {
           gender?: string | null
           general_details?: string | null
           gepf_number?: string | null
+          hr_department_id?: string | null
           id?: string
           intro_to_work?: boolean
           is_pit_boss?: boolean
@@ -4263,6 +4266,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "employee_hr_department_local"
+            columns: ["hr_department_id", "casino_id"]
+            isOneToOne: false
+            referencedRelation: "hr_departments"
+            referencedColumns: ["id", "casino_id"]
+          },
           {
             foreignKeyName: "employees_casino_id_fkey"
             columns: ["casino_id"]
@@ -7082,6 +7092,42 @@ export type Database = {
           },
         ]
       }
+      hr_departments: {
+        Row: {
+          casino_id: string
+          id: string
+          is_default: boolean
+          name: string
+          rota_group: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          id?: string
+          is_default?: boolean
+          name: string
+          rota_group: string
+          updated_at?: string
+        }
+        Update: {
+          casino_id?: string
+          id?: string
+          is_default?: boolean
+          name?: string
+          rota_group?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hr_departments_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incidents: {
         Row: {
           business_date: string | null
@@ -8488,6 +8534,7 @@ export type Database = {
           hrs_worked_on_holiday: number
           id: string
           loan_installment: number
+          manual_inputs: NonNullable<Json>
           missing_days: number
           net_clamped: boolean
           net_salary: number
@@ -8511,6 +8558,7 @@ export type Database = {
           sdl_amount: number
           snapshot_account_number: string
           snapshot_bank_code: string
+          snapshot_bank_name: string
           snapshot_basic_salary: number
           snapshot_branch_code: string
           snapshot_full_name: string
@@ -8534,6 +8582,7 @@ export type Database = {
           hrs_worked_on_holiday?: number
           id?: string
           loan_installment?: number
+          manual_inputs?: NonNullable<Json>
           missing_days?: number
           net_clamped?: boolean
           net_salary?: number
@@ -8557,6 +8606,7 @@ export type Database = {
           sdl_amount?: number
           snapshot_account_number?: string
           snapshot_bank_code?: string
+          snapshot_bank_name?: string
           snapshot_basic_salary?: number
           snapshot_branch_code?: string
           snapshot_full_name: string
@@ -8579,6 +8629,7 @@ export type Database = {
           hrs_worked_on_holiday?: number
           id?: string
           loan_installment?: number
+          manual_inputs?: NonNullable<Json>
           missing_days?: number
           net_clamped?: boolean
           net_salary?: number
@@ -8602,6 +8653,7 @@ export type Database = {
           sdl_amount?: number
           snapshot_account_number?: string
           snapshot_bank_code?: string
+          snapshot_bank_name?: string
           snapshot_basic_salary?: number
           snapshot_branch_code?: string
           snapshot_full_name?: string
@@ -16221,6 +16273,29 @@ export type Database = {
         Returns: boolean
       }
       hr_delete_employee: { Args: { _employee_id: string }; Returns: undefined }
+      hr_department_save: {
+        Args: {
+          _casino: string
+          _id: string
+          _name: string
+          _rota_group: string
+        }
+        Returns: string
+      }
+      hr_employee_bank_save: {
+        Args: {
+          _account: string
+          _bank_code: string
+          _bank_name: string
+          _branch: string
+          _employee: string
+        }
+        Returns: undefined
+      }
+      hr_employee_department_set: {
+        Args: { _department: string; _employee: string }
+        Returns: undefined
+      }
       hr_restore_employee: {
         Args: { _employee_id: string }
         Returns: undefined
@@ -16507,6 +16582,7 @@ export type Database = {
         Args: { _period_id: string }
         Returns: undefined
       }
+      payroll_bank_access: { Args: { c: string }; Returns: boolean }
       payroll_create_period: {
         Args: { _casino_id?: string; _month: number; _year: number }
         Returns: string
@@ -16514,6 +16590,62 @@ export type Database = {
       payroll_duplicate_period: {
         Args: { _month: number; _source_period_id: string; _year: number }
         Returns: string
+      }
+      payroll_entries_for_period: {
+        Args: { _period: string }
+        Returns: {
+          cash_shortage: number
+          casino_id: string
+          created_at: string
+          deductions_missing_days: number
+          employee_id: string | null
+          gepf_employee: number
+          gepf_loan: number
+          gross_salary: number
+          hrs_worked_on_holiday: number
+          id: string
+          loan_installment: number
+          manual_inputs: NonNullable<Json>
+          missing_days: number
+          net_clamped: boolean
+          net_salary: number
+          night_allowance: number
+          night_allowance_hours: number
+          night_days: number
+          nssf_employee: number
+          nssf_employer: number
+          off_days: number
+          off_days_hours: number
+          off_days_total: number
+          overtime_amount: number
+          overtime_hours: number
+          paye: number
+          period_id: string
+          prorata_days: number
+          prorata_factor: number
+          public_holiday_earned: number
+          public_holiday_worked: number
+          salary_advances: number
+          sdl_amount: number
+          snapshot_account_number: string
+          snapshot_bank_code: string
+          snapshot_bank_name: string
+          snapshot_basic_salary: number
+          snapshot_branch_code: string
+          snapshot_full_name: string
+          snapshot_position: string
+          taxable_pay: number
+          updated_at: string
+          wcf_amount: number
+          worked_days: number
+          worked_hours: number
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "payroll_entries"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       payroll_mark_paid: { Args: { _period_id: string }; Returns: undefined }
       payroll_period_checklist: {
