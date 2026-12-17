@@ -16234,6 +16234,7 @@ export type Database = {
         Args: { expected: number; screen_id: string; site: string }
         Returns: Json
       }
+      jp_native_archived: { Args: { site: string }; Returns: Json }
       jp_native_feed: { Args: { site: string }; Returns: Json }
       jp_native_ingest: {
         Args: {
@@ -16269,6 +16270,15 @@ export type Database = {
       }
       jp_native_save: {
         Args: { expected: number; scene: Json; site: string }
+        Returns: Json
+      }
+      jp_native_set_archived: {
+        Args: {
+          expected_updated_at: string
+          screen_id: string
+          site: string
+          target_archived: boolean
+        }
         Returns: Json
       }
       jp_native_versions: {
