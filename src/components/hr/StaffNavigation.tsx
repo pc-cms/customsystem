@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { ArrowLeft, MapPin, Users, CalendarDays, Wallet, ShieldAlert } from "lucide-react";
+import { Inbox, ArrowLeft, MapPin, Users, CalendarDays, Wallet, ShieldAlert } from "lucide-react";
 import { sectionOf, usePeopleMenu } from "./people-menu";
 import "./staff-navigation.css";
 
@@ -15,20 +15,41 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
   const {pathname,search,key} = useLocation();
   const action = useNavigationType();
   const navigate = useNavigate();
-  const {tabs,departments,enabled,site,office,scope} = usePeopleMenu();
+  const {tabs,departments,enabled,site,office,scope,incidentRoles} = usePeopleMenu();
   const links = tabs[block];
+  const simple = block==="Incidents" && !!incidentRoles;
   const more = block === "Incidents" ? links.filter(t =>
     t.to === "/hr/warnings" || t.to === "/people/cases?view=reports") : [];
-  const primary = links.some(t=>!more.includes(t)) ? links.filter(t=>!more.includes(t)) : links;
+  const regular = links.some(t=>!more.includes(t)) ? links.filter(t=>!more.includes(t)) : links;
   const view = new URLSearchParams(search).get("view");
-  const active = links.find(t=>t.to===pathname+"?view="+view)?.to ??
+  const report=links.find(t=>t.to==="/incidents");
+  const cases=links.find(t=>t.to==="/people/cases");
+  const manager=incidentRoles?.some(r=>r==="manager"||r==="super_admin");
+  const hr=incidentRoles?.some(r=>r==="hr"||r==="super_admin");
+  const managerUrl="/incidents?cctv=Inbox", hrUrl="/people/cases?view=inbox";
+  const cctvInbox=!!report && (manager || incidentRoles?.includes("surveillance"));
+  const hrInbox=!!(cases && hr && report);
+  const cctv=new URLSearchParams(search).get("cctv");
+  const onInbox=pathname==="/incidents" && ["Queue","Manager Inbox","Inbox"].includes(cctv||"");
+  const primary = simple ? [
+    ...(cctvInbox || hrInbox ? [{to:cctvInbox?managerUrl:hrUrl,label:"Inbox",icon:Inbox}]:[]),
+    ...(report ? [{...report,label:"Reports"}]:[]),
+    ...(cases ? [{...cases,label:"Incidents"}]:[]),
+    ...(!report && !cases ? more:[]),
+  ] : regular;
+  if(simple && hrInbox && cctvInbox) more.unshift({to:hrUrl,label:"HR Inbox",icon:Inbox});
+  if(simple && hr && cases) more.push({to:"/people/cases?view=policy",label:"HR policy",icon:cases.icon});
+  const active = simple && cctvInbox && onInbox ? managerUrl :
+    simple && hrInbox && pathname==="/people/cases" && view==="inbox" ? hrUrl :
+    simple && pathname==="/people/cases" && view==="policy" && hr ? "/people/cases?view=policy" :
+    links.find(t=>t.to===pathname+"?view="+view)?.to ??
     links.find(t=>t.to===pathname)?.to ??
     (block==="Payroll" ? "/payroll" : pathname==="/staff/employees" ? links[0]?.to : pathname);
   // Keep only the labels of in-app history entries, scoped to this user and site.
   // A reload or a foreign referrer always falls back to the first permitted tab.
   const params = new URLSearchParams(search);
   const detail = params.has("profile") || params.has("candidate") || params.has("employee") || params.has("matter") || view==="sheet";
-  const title = params.has("profile") ? "employee profile" : links.find(l=>l.to===active)?.label || block;
+  const title = params.has("profile") ? "employee profile" : [...primary,...more].find(l=>l.to===active)?.label || block;
   const history = useRef<{scope:string; entries:{key:string; title:string}[]}>({scope,entries:[]});
   const stack = history.current.scope===scope ? history.current.entries : [];
   const index = stack.findIndex(s=>s.key===key);
@@ -39,8 +60,8 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
     const keep = i>=0 ? entries.slice(0,i) : action==="PUSH" ? entries : action==="REPLACE" ? entries.slice(0,-1) : [];
     history.current={scope,entries:enabled?[...keep.slice(-30),{key,title}]:[]};
   },[scope,enabled,key,action,title]);
-  const home=links[0];
-  const target=prior?.title || (home && (active!==home.to || pathname!==home.to || detail || view) ? home.label : "");
+  const home=simple ? primary.find(t=>t.to==="/incidents") ?? primary[0] : links[0];
+  const target=prior?.title || (home && (active!==home.to || pathname!==home.to || detail || view || (simple && cctv)) ? home.label : "");
   const Symbol = symbols[block];
   const strip = useRef<HTMLElement>(null);
   const deptActive = departments.some(d=>d.rows.includes(pathname));
@@ -56,13 +77,13 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
   }, [active, links.length, showDepts]);
   if (!enabled || (!links.length && !showDepts)) return null;
   return (
-    <div className="staff-shell no-print" data-section={block}>
+    <div className="staff-shell no-print" data-section={block} data-simple={simple || undefined}>
       <button className="staff-return" type="button" disabled={!target}
         title={target?"Back to "+target:"Start of section"} aria-label={target?"Back to "+target:"Start of section"}
         onClick={()=>prior?navigate(-1):home&&navigate(home.to,{replace:true})}>
         {target?<ArrowLeft size={17}/>:<Symbol size={17}/>}
       </button>
-      <strong>{block}</strong>
+      {!simple && <strong>{block}</strong>}
       {block==="Monthly Attendance" ? <nav aria-label="Monthly Attendance navigation" id="monthly-navigation"/> : (
         <nav key={block} ref={strip} aria-label={block+" navigation"}>
           {primary.map(({to,label,icon:Icon})=>(
@@ -70,8 +91,8 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
               <Icon size={16}/>{label}
             </Link>
           ))}
-          {!!more.length && primary !== links && <select aria-label="More incident tools"
-            value={more.some(t=>t.to===active) ? active : ""} aria-current={more.some(t=>t.to===active)?"page":undefined}
+          {!!more.length && (simple ? !!(report || cases) : primary !== links) && <select aria-label="More incident tools"
+            title="More tools" value={more.some(t=>t.to===active) ? active : ""} aria-current={more.some(t=>t.to===active)?"page":undefined}
             onChange={e=>navigate(e.target.value)}>
             <option value="" disabled>More</option>
             {more.map(t=><option key={t.to} value={t.to}>{t.label}</option>)}

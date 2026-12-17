@@ -53,8 +53,9 @@ beforeEach(() => {
 afterEach(cleanup);
 it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
   mount();
-  expect((await screen.findByRole("button",{name:"All records"})).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.change(screen.getByLabelText("More CCTV views"),{target:{value:"Reports"}})
+  expect(await screen.findByLabelText("Report view")).toHaveProperty("value","All");
+  fireEvent.change(screen.getByLabelText("Report view"),{target:{value:"Reports"}})
+  fireEvent.click(await screen.findByRole("button",{name:"Filters"}));
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
@@ -85,7 +86,7 @@ it("keeps the journal available without the site feature", async () => {
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
   mount();
-  await screen.findByLabelText("More CCTV views");
+  await screen.findByLabelText("Report view");
   expect(screen.queryByText("New report")).toBeNull();
   expect(screen.queryByText("Types")).toBeNull();
 });
@@ -102,16 +103,16 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
 
 it("restores the journal from its URL and keeps report tools separate",async()=>{
  mount();
- fireEvent.change(await screen.findByLabelText("More CCTV views"),{target:{value:"Journal"}});
+ fireEvent.change(await screen.findByLabelText("Report view"),{target:{value:"Journal"}});
  expect(screen.getByText("Original journal")).toBeTruthy();
- expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
- expect(screen.getByRole("button",{name:"All records"}).getAttribute("aria-pressed")).toBe("false");
+ expect(screen.getByLabelText("Report view")).toHaveProperty("value","Journal");
+ expect(screen.queryByRole("button",{name:"All records"})).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"New report"}));
  expect(screen.queryByText("Original journal")).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
  expect(screen.getByText("Original journal")).toBeTruthy();
- fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
- expect(screen.getByLabelText("More CCTV views")).toHaveProperty("value","Reports");
+ fireEvent.change(screen.getByLabelText("Report view"),{target:{value:"Reports"}});
+ expect(screen.getByLabelText("Report view")).toHaveProperty("value","Reports");
 });
 
 it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{

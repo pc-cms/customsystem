@@ -1,7 +1,7 @@
 import { useCasino } from "@/lib/casino-context";
 import { ReportInbox, ReportPhoto } from "./ReportInbox";
 import { useReportOptions } from "./report-options";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search, RefreshCw } from "lucide-react";
@@ -318,7 +318,13 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     ...(!routing.data ? ["Queue"] : []), ...(routing.data ? ["Report photos"] : [])];
   const secondary = [...(aru ? ["Reports", "Journal", ...(routing.data ? ["Report photos"] : [])] : []), ...(routing.data || (aru && !manager) ? ["Queue"] : []), "Analytics", ...(admin ? ["Types"] : [])];
   const menu = [...primary, ...secondary];
-  const current = params.get("cctv") || "All";
+  const requested = params.get("cctv") || "All";
+  const current = aru && requested==="Inbox" ? (routing.data?.manager ? "Manager Inbox" : "Queue") : requested;
+  const [filtersOpen, expandFilters] = useState(false);
+  useEffect(()=>{
+    if(!aru)return;
+    select(""); start(false); expandFilters(false);
+  }, [aru, requested]);
   const view = menu.includes(current) ? current : "All";
   const label = (v: string) => {
     if (v === "All") return "All records";
@@ -396,12 +402,13 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     filter("");
     select("");
   };
-  return (
-    <>
-      <section className="ct-work" data-journal={!creating && view === "Journal"}>
-        <h1 className="sr-only">CCTV Reports</h1>
-        {!creating && (
+  const filtersCount = Number(area!=="all")+Number(!!status)+Number(days!==30)+Number(end!==business(localNow()));
+  const toolbar = (
           <nav className="ct-switch" aria-label="CCTV views">
+            {aru ? <select className="ct-display" aria-label="Report view" value={view}
+              onChange={e=>navigate(e.target.value)}>
+              {menu.map(v=><option key={v} value={v}>{label(v)}</option>)}
+            </select> : <>
             <div className="ct-views">
               {primary.map((v) => (
                 <button key={v} aria-pressed={view === v} onClick={() => navigate(v)}>
@@ -418,6 +425,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
               <option value="" disabled>More</option>
               {secondary.map((v) => <option key={v} value={v}>{label(v)}</option>)}
             </select>
+            </>}
             <div className="ct-actions" data-both={canStartIncident && (admin || roles.includes("surveillance"))}>
               {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
                 <RefreshCw size={15} />
@@ -435,7 +443,12 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
               )}
             </div>
           </nav>
-        )}
+  );
+  return (
+    <>
+      <section className="ct-work" data-simple={aru || undefined} data-journal={!creating && view === "Journal"}>
+        <h1 className="sr-only">CCTV Reports</h1>
+        {!creating && (!aru || view!=="All") && toolbar}
         {routing.isError && <p role="alert">Cannot verify report routing. <button onClick={() => routing.refetch()}>Retry</button></p>}
         {options.isError && (
           <p role="alert">
@@ -478,7 +491,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           <Catalogue site={site} list={options.data} refresh={refresh} />
         ) : view === "Manager Inbox" || view === "Report photos" ? (
           <ReportInbox key={view} site={site} box={view === "Manager Inbox" ? "manager" : "photos"}/>
-        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected ? (
+        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site} tools={aru?toolbar:undefined}/> : view === "Journal" ? null : selected ? (
           <Review
             r={selected}
             site={site}
@@ -499,6 +512,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                   onChange={(e) => find(e.target.value)}
                 />
               </label>
+              {aru && <button aria-expanded={filtersOpen} onClick={()=>expandFilters(!filtersOpen)}>Filters{filtersCount ? " · "+filtersCount:""}</button>}
+              {(!aru || filtersOpen) && <>
               {(["all", "game", "floor", "other"] as const).map((v) => (
                 <button key={v} aria-pressed={area === v} onClick={() => pick(v)}>
                   {v === "all" ? "All" : areas[v]}
@@ -527,7 +542,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                   }}
                 />
               </label>
-              {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
+              </>}
+              {(filtersCount>0 || search) && <button onClick={()=>{reset();range(30);through(business(localNow()));}}>Reset</button>}
             </div>
             <p>{new Set(visible.map((r) => r.id)).size} reports · {visible.length} participants · EAT</p>
             {records.isError ? (

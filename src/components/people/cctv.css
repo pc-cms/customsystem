@@ -323,3 +323,16 @@
   .ct-actions[data-both="true"] { width: 100%; flex-wrap: wrap; }
   .ct-actions[data-both="true"] button:not([aria-label]) { flex: 1; }
 }
+
+.ct-work[data-simple] .ct-switch {padding:0; border:none;gap:8px;flex-wrap:wrap;}
+.ct-work[data-simple] .ct-display {width:auto;max-width:100%;font-weight:500;}
+.ct-work[data-simple] .ir-controls .ct-main {background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:transparent;}
+.ct-work[data-simple] .ct-actions {display:flex;align-items:center;flex-wrap:wrap;}
+.ct-work[data-simple] .ct-bar button[aria-expanded=true] {color:hsl(var(--primary));border-color:currentColor;}
+@media(max-width:640px) {
+ .ir-controls[data-simple] label {flex-basis:calc(100% - 125px);}
+ .ir-controls[data-simple] .ct-switch {flex:1 1 100%; justify-content:space-between;}
+ .ct-work[data-simple] .ct-switch .ct-display {max-width:48%;min-width:0;flex:1;}
+ .ct-work[data-simple] .ct-actions[data-both=true] {width:auto;flex:1 1 100%;}
+ .ir-controls[data-simple] :is(input,button,label,select) {min-height:40px;}
+}

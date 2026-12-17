@@ -9,7 +9,7 @@ vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:state.roles,user:{id:"u"}
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:state.site,code:state.code,name:"Site"}})}));
 vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data:new Set(["incidents","staff_presence"])})}));
 vi.mock("@/hooks/use-license",()=>({useLicense:()=>({}),hasModule:(_:unknown,key:string)=>key!==state.denied}));
-afterEach(()=>{cleanup();state.roles=["super_admin"];state.site="demo";state.denied=""});
+afterEach(()=>{cleanup();state.code="ARU";state.roles=["super_admin"];state.site="demo";state.denied=""});
 const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><StaffNavigation/></MemoryRouter>);
 const labels=()=>screen.queryAllByRole("link").map(a=>a.textContent);
 const current=()=>document.querySelector("[aria-current=page]")?.textContent;
@@ -39,14 +39,14 @@ it("keeps the monthly controls on the sheet without duplicate tabs",()=>{
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","Cases"]);
-  expect(current()).toBe("Cases");
+  expect(labels()).toEqual(["Inbox","Reports","Incidents"]);
+  expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/people/cases?view=inbox");
   fireEvent.change(screen.getByLabelText("More incident tools"),{target:{value:"/people/cases?view=reports"}});
   expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/people/cases?view=reports");
 });
 it("keeps the CCTV entry for surveillance without HR access",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["CCTV Reports"]);
+  expect(labels()).toEqual(["Inbox","Reports"]);
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
@@ -79,8 +79,8 @@ it("returns to the previous screen and handles a direct deep link",()=>{
   open("/incidents");
   fireEvent.change(screen.getByLabelText("More incident tools"),{target:{value:"/hr/warnings"}});
   expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/hr/warnings");
-  fireEvent.click(screen.getByRole("button",{name:"Back to CCTV Reports"}));
-  expect(current()).toBe("CCTV Reports");
+  fireEvent.click(screen.getByRole("button",{name:"Back to Reports"}));
+  expect(current()).toBe("Reports");
   cleanup();open("/payroll/settings");
   fireEvent.click(screen.getByRole("button",{name:"Back to Periods"}));
   expect(current()).toBe("Periods");
@@ -101,4 +101,19 @@ it("keeps manager inbox controls independent of HR records",()=>{
     expect(staff(["hr"])).toContain("Candidates");
     expect(staff(["hr","manager"])).not.toContain("HR inbox");
   } finally { vi.unstubAllEnvs(); }
+});
+
+it("keeps manager review in Inbox across both routing modes",()=>{
+ for(const mode of ["Queue","Manager%20Inbox","Inbox"]){
+  open("/incidents?cctv="+mode);
+  expect(current()).toBe("Inbox");
+  fireEvent.click(screen.getByRole("link",{name:"Reports"}));
+  expect(current()).toBe("Reports");
+  cleanup();
+ }
+});
+it("preserves restricted and other-site navigation",()=>{
+ state.roles=["shift_manager"]; open("/incidents"); expect(labels()).toEqual(["Reports"]); cleanup();
+ state.code="DOD"; state.roles=["super_admin"]; open("/incidents");
+ expect(labels()).toEqual(["CCTV Reports","Cases"]); state.code="ARU";
 });

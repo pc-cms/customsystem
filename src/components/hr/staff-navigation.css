@@ -142,3 +142,12 @@ html:not(.dark) .staff-shell[data-section="Incidents"] {--tone:20 91% 32%;}
   .people-periods tbody td:empty {display:none;}
   .people-controls :has(>button[aria-label="Previous month"]) {flex-wrap:wrap;max-width:100%;}
 }
+
+.staff-shell[data-simple] nav a[aria-current] {font-weight:650;}
+.staff-shell[data-simple] nav select {margin-left:6px;max-width:160px;}
+@media(max-width:560px) {
+  .staff-shell[data-simple] {padding-inline:4px;gap:2px;}
+  .staff-shell[data-simple] nav a {padding-inline:7px;font-size:13px;}
+  .staff-shell[data-simple] nav select {flex:1;min-width:50px;max-width:130px;margin:0;padding-inline:2px;font-size:12px;}
+  .staff-shell[data-simple] > span {display:none;}
+}
