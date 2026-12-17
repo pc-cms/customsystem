@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Copy, Layers3, Monitor, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ChevronDown, Layers3, Monitor, Plus, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageShell } from "@/components/layout/PageShell";
@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { playerPath, studioRpc, uploadMedia } from "./api";
 import { Canvas } from "./Canvas";
+import { ScreenCatalog } from "./Catalog";
 import { broadcastIdentity, broadcastScreen, displayFeed, validBroadcast } from "./broadcast";
 import { useBroadcasts } from "./use-broadcasts";
 import { Advertising, Inspector, ribbonFields, type InspectorSection } from "./Inspector";
@@ -32,7 +33,7 @@ const jackpotWarnings: Record<string, string> = {
   disabled: "Source disabled",
 };
 
-type Panel = "preview" | "publish" | "monitor" | "versions" | "advertising" | "archive" | "screens" | "settings";
+type Panel = "preview" | "publish" | "monitor" | "versions" | "advertising" | "screens" | "settings";
 const ribbonTabs = [
   ["screen", "Screen"], ["layers", "Layers"], ["data", "Data"], ["style", "Style"], ["motion", "Motion"], ["tools", "Tools"],
 ] as const;
@@ -49,6 +50,7 @@ const layerChoices: [Layer["type"], string][] = [
 
 export function StudioEditor({ site, casino }: { site: string; casino: string }) {
   const [rows, setRows] = useState<Draft[]>([]);
+  const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -109,13 +111,13 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
       if (!active) return;
       setRows(data.screens);
       setWritable(data.writable);
-      loadScreen(data.screens.find(row => row.published_revision) ?? data.screens[0] ?? null);
     }).catch(reason => { if (active) setError(errorMessage(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [site]);
 
   useEffect(() => {
+    if (!editing) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function readFeed() {
@@ -130,7 +132,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
     }
     void readFeed();
     return () => { active = false; clearTimeout(timer); };
-  }, [site]);
+  }, [site, editing]);
 
   useEffect(() => {
     if (panel !== "monitor") return;
@@ -169,7 +171,15 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
     if (actionLock.current) return false;
     if (dirty && !window.confirm("Discard unsaved changes to this screen?")) return false;
     loadScreen(row, draft);
+    setEditing(true);
     return true;
+  }
+
+  function openCatalog() {
+    if (actionLock.current || (dirty && !window.confirm("Discard unsaved changes to this screen?"))) return;
+    loadScreen(null);
+    setPanel(null);
+    setEditing(false);
   }
 
   function showSettings(next: Detail) {
@@ -272,6 +282,10 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   if (loading) return <PageShell><PageHeader icon={SlidersHorizontal} title="Jackpot Studio" /><p role="status">Loading screens…</p></PageShell>;
   if (error) return <PageShell><PageHeader icon={SlidersHorizontal} title="Jackpot Studio" />
     <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert></PageShell>;
+  if (!editing) return <ScreenCatalog site={site} casino={casino} rows={rows} writable={writable}
+    onNew={() => open(null, newScreen("Untitled screen"))} onEdit={row => open(row)}
+    onChanged={(row, archived) => setRows(items => archived ? items.filter(item => item.draft.id !== row.draft.id)
+      : [row, ...items.filter(item => item.draft.id !== row.draft.id)])} />;
 
   const locked = !writable || busy;
   const inspector = (section: InspectorSection) => screen && <Inspector screen={screen} layer={layer}
@@ -279,6 +293,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
 
   return <PageShell className="flex min-w-0 flex-col gap-3 space-y-0 md:h-full">
     <PageHeader title="Jackpot Studio" subtitle={casino} icon={SlidersHorizontal} className="mb-0 shrink-0 [&_.cms-page-header-row]:flex-wrap">
+      <Button size="sm" variant="ghost" disabled={busy} onClick={openCatalog}><ArrowLeft className="mr-1 size-4" /> All screens</Button>
       {screen && <>
         <Button variant="outline" size="sm" disabled={busy} onClick={() => setPanel("preview")}>Preview</Button>
         <Button variant="outline" size="sm" disabled={!dirty || locked}
@@ -437,7 +452,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
       <DialogContent className={cn("max-h-[90dvh] overflow-auto", panel === "preview" ? "max-w-[90vw]" : "max-w-3xl")}>
         <DialogHeader>
           <DialogTitle>{{ preview: "Screen preview", publish: "Publish screen", advertising: "Advertising schedules",
-            versions: "Published versions", monitor: "Jackpot monitoring", archive: "Archive draft",
+            versions: "Published versions", monitor: "Jackpot monitoring",
             screens: "Screens", settings: detailTitles[detail] }[panel ?? "preview"]}</DialogTitle>
           <DialogDescription>{panel === "monitor" || panel === "screens" ? casino
             : panel === "settings" && ["layer", "safeguards", "style-details", "motion"].includes(detail) ? layer?.name
@@ -463,12 +478,6 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
                 <small className="block text-muted-foreground">{row.draft.width} × {row.draft.height} · {row.draft.layers.filter(l => l.type === "odometer").length} JP</small></span>
             </Button>)}
           </div>
-          {screen && writable && <div className="flex flex-wrap gap-2 border-t pt-3">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => {
-              if (open(null, { ...structuredClone(screen), id: crypto.randomUUID(), name: screen.name.slice(0, 112) + " copy" })) setPanel(null);
-            }}><Copy className="mr-1 size-4" /> Duplicate current screen</Button>
-            {saved && !saved.published_revision && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setPanel("archive")}>Archive draft</Button>}
-          </div>}
         </div>}
         {panel === "settings" && <fieldset disabled={locked} className="min-w-0">{inspector(detail)}</fieldset>}
         {panel === "preview" && screen && <div className="h-[68vh]">
@@ -533,14 +542,6 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
             const published = await studioRpc("jp_native_publish", { site, expected: row.revision, screen_id: row.draft.id });
             accept(published); setPanel(null); toast.success("Screen published");
           })}>Publish screen</Button>
-        </div>}
-        {panel === "archive" && saved && <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Remove this unpublished draft from the screen list.</p>
-          <Button variant="destructive" disabled={busy} onClick={() => run(async () => {
-            await studioRpc("jp_native_archive", { site, screen_id: saved.draft.id, expected: saved.revision });
-            const remaining = rows.filter(row => row.draft.id !== saved.draft.id);
-            setRows(remaining); loadScreen(remaining[0] ?? null); setPanel(null);
-          })}>Archive draft</Button>
         </div>}
       </DialogContent>
     </Dialog>

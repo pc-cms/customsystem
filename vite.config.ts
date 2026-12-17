@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => ({
             // slow network still gets a chance at fresh HTML before falling
             // back to cache (short timeouts were silently serving stale HTML
             // and keeping computers on old versions).
-            urlPattern: ({ request, url }) => request.mode === "navigate" && !/^(?:\/api)?\/jackpot-tv(?:\/|$)/.test(url.pathname),
+            urlPattern: ({ request, url }) => request.mode === "navigate" && !/^(?:(?:\/api)?\/jackpot-tv|\/api\/tv)(?:\/|$)/.test(url.pathname),
             handler: "NetworkFirst",
             options: {
               cacheName: "html",

@@ -35,6 +35,7 @@ await db.exec(
   "insert into public.permissions values(true,true);"
 );
 await db.exec(await readFile(new URL("../../drizzle/migrations/0083_jackpot_studio_native.sql", import.meta.url), "utf8"));
+await db.exec(await readFile(new URL("../../drizzle/migrations/0099_jackpot_screen_catalog.sql", import.meta.url), "utf8"));
 const as = (role, sql, args = []) => db.transaction(async trx => {
   await trx.exec("set local role " + role);
   return (await trx.query(sql, args)).rows[0]?.result;
@@ -52,12 +53,15 @@ const row = await rpc("jp_native_save", [aru, 0, draft]);
 const player = (...args) => rpc("jp_native_player", args.length ? args : [row.player_key, row.slug], "anon");
 assert.equal(row.slug, "arusha-1920");
 assert.equal(await player(), null);
+assert.equal(await player(row.player_key, null), null);
 const published = await rpc("jp_native_publish", [aru, id, 1]);
 assert.equal(published.published_revision, 1);
 assert.deepEqual(await rpc("jp_native_publish", [aru, id, 1]), published);
 const change = await rpc("jp_native_save", [aru, 1, { ...draft, name: "Changed name" }]);
 assert.equal(change.slug, row.slug);
 assert.equal((await player()).release.screen.name, "Arusha 1920");
+assert.deepEqual((await player(row.player_key, null)).release, (await player()).release);
+assert.equal(await player("00000000-0000-4000-8000-000000000008", null), null);
 assert.equal(await player(row.player_key, "wrong-slug"), null);
 await rpc("jp_native_player_seen", [row.player_key,"wrong-slug",1],"anon");
 assert.equal((await rpc("jp_native_list",[aru])).screens[0].last_player_seen,null);
@@ -66,6 +70,25 @@ assert.ok((await rpc("jp_native_list",[aru])).screens[0].last_player_seen);
 await assert.rejects(rpc("jp_native_save", [aru, 1, draft]), { code: "40001" });
 await assert.rejects(rpc("jp_native_archive", [aru, id, 2]), { code: "40001" });
 assert.equal((await rpc("jp_native_versions", [aru, id])).length, 1);
+const archive = (site, updated, archived, role = "authenticated") =>
+  rpc("jp_native_set_archived", [site, id, updated, archived], role);
+await assert.rejects(archive(aru, change.updated_at, true, "anon"), { code: "42501" });
+await assert.rejects(archive(mwz, change.updated_at, true), { code: "42501" });
+await assert.rejects(archive(aru, published.updated_at, true), { code: "40001" });
+const deleted = await archive(aru, change.updated_at, true);
+assert.deepEqual((await rpc("jp_native_list", [aru])).screens, []);
+assert.equal((await rpc("jp_native_archived", [aru]))[0].draft.id, id);
+assert.equal(await player(), null);
+assert.equal(await player(row.player_key, null), null);
+await rpc("jp_native_player_seen", [row.player_key, null, 1], "anon");
+assert.equal((await rpc("jp_native_archived", [aru]))[0].last_player_seen, null);
+await assert.rejects(rpc("jp_native_publish", [aru, id, 2]), { code: "40001" });
+const restored = await archive(aru, deleted.updated_at, false);
+assert.equal(restored.player_key, row.player_key);
+assert.equal((await player()).release.screen.name, "Arusha 1920");
+assert.deepEqual((await player(row.player_key, null)).release, (await player()).release);
+await rpc("jp_native_player_seen", [row.player_key, null, 1], "anon");
+assert.ok((await rpc("jp_native_list", [aru])).screens[0].last_player_seen);
 const long = "90071992547409919999";
 const digest = "a".repeat(64);
 await db.query("insert into jackpot_studio.ingest_sources values('arusha','registered','collector.normalized.v1',$1,$2,true)",[aru,digest]);
@@ -124,6 +147,8 @@ await assert.rejects(as("authenticated", "insert into storage.objects values('ja
 await db.exec("update public.permissions set can_write=false");
 assert.equal((await rpc("jp_native_list", [aru])).writable, false);
 await assert.rejects(rpc("jp_native_publish", [aru, id, 2]), { code: "42501" });
+await assert.rejects(archive(aru, restored.updated_at, true), { code: "42501" });
+await assert.rejects(rpc("jp_native_archived", [aru]), { code: "42501" });
 await db.exec("update public.user_roles set role='super_admin'");
 assert.equal((await rpc("jp_native_list", [aru])).writable, true);
 await db.exec("update auth.sessions set not_after=now()-interval '1 second'");

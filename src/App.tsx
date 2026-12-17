@@ -19,7 +19,7 @@ import { useBusinessDayWatcher } from "@/hooks/use-business-day-watcher";
 import { useIdleWeekMonthPrefetch } from "@/hooks/use-idle-prefetch";
 import { useRequestMetricsCollector } from "@/hooks/use-request-metrics";
 import { initSyncEngine } from "@/lib/sync-engine";
-import { isJackpotTvPath, JACKPOT_TV_ROUTE, LEGACY_JACKPOT_TV_ROUTE } from "@/lib/jackpot-tv-path";
+import { isJackpotTvPath, JACKPOT_TV_ROUTE, LEGACY_JACKPOT_TV_ROUTE, SHORT_JACKPOT_TV_ROUTE } from "@/lib/jackpot-tv-path";
 import { clearSelectedPlayer } from "@/hooks/use-selected-player";
 import Login from "@/pages/Login";
 // CONTROL ROOM LAB (super_admin preview) — isolated presentation layer.
@@ -692,6 +692,7 @@ const AppRoutes = () => {
         <Routes>
           <Route path={JACKPOT_TV_ROUTE} element={player} />
           <Route path={LEGACY_JACKPOT_TV_ROUTE} element={player} />
+          <Route path={SHORT_JACKPOT_TV_ROUTE} element={player} />
           <Route path="*" element={<main className="fixed inset-0 grid place-items-center bg-black text-white/60">Screen unavailable</main>} />
         </Routes>
       </Suspense>

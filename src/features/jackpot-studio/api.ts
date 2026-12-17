@@ -7,10 +7,11 @@ type StudioRpc = {
   jp_native_save: { args: { site: string; expected: number; scene: Screen }; result: Draft };
   jp_native_publish: { args: { site: string; screen_id: string; expected: number }; result: Draft };
   jp_native_versions: { args: { site: string; screen_id: string }; result: Release[] };
-  jp_native_archive: { args: { site: string; screen_id: string; expected: number }; result: null };
+  jp_native_archived: { args: { site: string }; result: Draft[] };
+  jp_native_set_archived: { args: { site: string; screen_id: string; expected_updated_at: string; target_archived: boolean }; result: Draft };
   jp_native_feed: { args: { site: string }; result: Feed };
-  jp_native_player_seen: { args: { player: string; slug: string; revision: number }; result: null };
-  jp_native_player: { args: { player: string; slug: string }; result: { release: Release; feed: Feed } | null };
+  jp_native_player_seen: { args: { player: string; slug: string | null; revision: number }; result: null };
+  jp_native_player: { args: { player: string; slug: string | null }; result: { release: Release; feed: Feed } | null };
 };
 
 // Migration-owned function signatures until CMS regenerates its full Database type.
@@ -38,5 +39,5 @@ export async function uploadMedia(site: string, file: File) {
 }
 
 export function playerPath(row: Draft) {
-  return jackpotTvPath(row.player_key, row.slug);
+  return jackpotTvPath(row.player_key);
 }
