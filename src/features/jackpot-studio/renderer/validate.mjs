@@ -28,6 +28,8 @@ export function validateProject(p, sources) {
     if (!str(screen.id, 80) || !/^[a-zA-Z0-9_-]+$/.test(screen.id) || screenIds.has(screen.id)) fail('Invalid or duplicate screen ID');
     screenIds.add(screen.id);
     if (!str(screen.name, 120) || !screen.name.trim() || !num(screen.width, 1, 16384) || !num(screen.height, 1, 16384) || !Number.isInteger(screen.width) || !Number.isInteger(screen.height) || !num(screen.duration, 1, 3600)) fail('Invalid screen size or name');
+    if (screen.amountDecimals !== undefined && ![0, 2].includes(screen.amountDecimals)) fail('Choose zero or two decimal places');
+    if (screen.amountAlignment !== undefined && !['left', 'center'].includes(screen.amountAlignment)) fail('Choose left or center alignment');
     if (!['color', 'image', 'video', 'html', 'web'].includes(screen.background?.type) || !safeMedia(screen.background.url) || !str(screen.background.color, 40) || !['cover', 'contain', 'fill'].includes(screen.background.fit)) fail('Invalid background');
     if (!Array.isArray(screen.layers)) fail('Invalid layers');
     const layerIds = new Set();

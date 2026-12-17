@@ -28,6 +28,8 @@ export type Layer = {
 };
 export type Screen = {
   id: string; name: string; width: number; height: number; duration: number; layers: Layer[];
+  amountDecimals?: 0 | 2;
+  amountAlignment?: "left" | "center";
   background: { type: string; color: string; url: string; fit: string };
   ads: { enabled: boolean; timeZone: string; items: Ad[] };
   music: { url: string; volume: number };

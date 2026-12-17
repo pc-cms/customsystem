@@ -86,6 +86,12 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
         <Button variant="outline" size="sm" onClick={() => { const copy = structuredClone(screen); if (arrange(copy)) change({ layers: copy.layers }); }}>
           Arrange odometers
         </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Choice label="Decimal places" value={String(screen.amountDecimals ?? 2)} options={[["0", "None"], ["2", "Two"]]}
+            change={value => change({ amountDecimals: value === "0" ? 0 : 2 })} />
+          <Choice label="Amount alignment" value={screen.amountAlignment ?? "left"} options={choices("left", "center")}
+            change={value => change({ amountAlignment: value === "center" ? "center" : "left" })} />
+        </div>
       </PageSection>
       <PageSection title="Background" bodyClassName="space-y-3">
         <Choice label="Background type" value={screen.background.type} options={choices("color", "image", "video", "html", "web")} change={type => background({ type })} />
