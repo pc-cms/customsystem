@@ -56,7 +56,9 @@ $$;
 
 -- A dedicated Auth identity with no CMS staff privileges is authorized by this exact source row.
 -- A null event checks binding and cutover without creating attendance.
-CREATE FUNCTION public.cms_aru_hikvision_attendance(p_event jsonb DEFAULT NULL)
+CREATE FUNCTION public.cms_aru_hikvision_attendance(
+    p_event jsonb DEFAULT NULL, p_cutover timestamptz DEFAULT NULL
+)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     source people_private.aru_hikvision_source;
@@ -90,6 +92,9 @@ BEGIN
             'terminal_serial', source.terminal_serial,
             'first_live_at', to_char(source.first_live_at AT TIME ZONE zone, 'YYYY-MM-DD"T"HH24:MI:SS') || '+03:00'
         );
+    END IF;
+    IF p_cutover IS DISTINCT FROM source.first_live_at THEN
+        RETURN '{"status":"cutover_changed"}'::jsonb;
     END IF;
     IF NOT source.enabled THEN
         RETURN '{"status":"disabled"}'::jsonb;
@@ -209,5 +214,5 @@ BEGIN
     RETURN '{"status":"accepted"}'::jsonb;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.cms_aru_hikvision_attendance(jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cms_aru_hikvision_attendance(jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.cms_aru_hikvision_attendance(jsonb, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cms_aru_hikvision_attendance(jsonb, timestamptz) TO authenticated;

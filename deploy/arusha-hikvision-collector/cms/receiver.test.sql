@@ -19,8 +19,9 @@ CREATE FUNCTION test.hik_status(n text, t text, mark text, employee text DEFAULT
 LANGUAGE sql AS $$
     SELECT public.cms_aru_hikvision_attendance(jsonb_build_object(
         'source_event_id', n, 'occurred_at', t, 'action', mark, 'employee_id', coalesce(employee,test.hik_id('hik-employee'))
-    ))->>'status'
+    ), current_setting('test.hik_cutover')::timestamptz)->>'status'
 $$;
+SELECT set_config('test.hik_cutover', '2026-11-30T20:00:00+03:00', false);
 SELECT set_config('request.jwt.claim.sub', test.id('manager')::text, false);
 SET ROLE authenticated;
 SELECT test.denied($q$ SELECT public.cms_aru_hikvision_attendance() $q$, 'ordinary CMS user cannot send marks');
@@ -51,7 +52,7 @@ SELECT test.ok(test.hik_status('01','2026-11-30T19:00:00+03:00','start') = 'befo
 SELECT test.ok(test.hik_status('01','2026-11-30T21:00:00+03:00','start',test.hik_id('hik-pilot')) = 'pilot', 'pilot stays excluded even with a valid staff ID');
 SELECT test.ok(test.hik_status('02','2026-11-30T21:00:00+03:00','start','0'||test.hik_id('hik-employee')) = 'review_mapping', 'leading zeros are significant');
 SELECT test.ok(test.hik_status('02','2026-11-30T21:10:00+03:00','temporary_exit') = 'review_order', 'a break requires an open shift');
-SELECT test.ok(public.cms_aru_hikvision_attendance('{"source_event_id":"2","employee_id":"0007ARU","occurred_at":"2026-11-30T21:00:00+03:00","action":"start","picture":""}')->>'status' = 'invalid', 'rejects extra payload fields');
+SELECT test.ok(public.cms_aru_hikvision_attendance('{"source_event_id":"2","employee_id":"0007ARU","occurred_at":"2026-11-30T21:00:00+03:00","action":"start","picture":""}', current_setting('test.hik_cutover')::timestamptz)->>'status' = 'invalid', 'rejects extra payload fields');
 SELECT test.ok(test.hik_status('1','2026-11-30T21:00:00+03:00','start') = 'accepted', 'check-in');
 SELECT test.ok(test.hik_status('1','2026-11-30T21:00:00+03:00','start') = 'duplicate', 'same event is idempotent');
 SELECT test.ok(test.hik_status('1','2026-11-30T21:00:01+03:00','start') = 'conflict', 'changed replay is flagged');
@@ -87,7 +88,11 @@ RESET ROLE;
 ALTER TABLE people_private.presence_events ALTER COLUMN recorded_at SET DEFAULT '2026-12-02T18:00:00+03:00'::timestamptz;
 SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,false);
 SET ROLE authenticated;
-SELECT test.ok(public.cms_staff_manual_record(test.id('aru'),test.id('hik-reception-fallback'),'start','Synthetic desk',test.id('hik-manual-first'),NULL,'Synthesized fallback')->>'method'='manual_observation','Reception fallback opened a shift');
+INSERT INTO test.results VALUES ('hik-reception-start',
+    public.cms_staff_manual_record(test.id('aru'),test.id('hik-reception-fallback'),'start',
+        'Synthetic desk',test.id('hik-manual-first'),NULL,'Synthesized fallback'));
+SELECT test.ok((SELECT v->>'method'='manual_observation' FROM test.results WHERE k='hik-reception-start'),
+    'Reception fallback opened a shift');
 RESET ROLE;
 ALTER TABLE people_private.presence_events ALTER COLUMN recorded_at SET DEFAULT clock_timestamp();
 SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
@@ -101,6 +106,11 @@ SELECT test.ok((SELECT count(*)=0 FROM people_private.aru_hikvision_facts WHERE 
 UPDATE people_private.aru_hikvision_source SET first_live_at='2026-12-02T18:02:00+03:00';
 SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
 SET ROLE authenticated;
+SELECT test.ok(test.hik_status('10','2026-12-02T18:01:00+03:00','end')='cutover_changed',
+    'old queued mark cannot be acknowledged as before-cutover after a cutoff change');
+SELECT test.ok(public.cms_aru_hikvision_attendance('{"action":"start"}')->>'status'='cutover_changed',
+    'events must carry the collector cutoff');
+SELECT set_config('test.hik_cutover', '2026-12-02T18:02:00+03:00', false);
 SELECT test.ok(test.hik_status('8','2026-12-02T18:05:00+03:00','temporary_exit',test.hik_id('hik-reception-fallback'))='review_order','pre-cutover Reception shift stays manual');
 SELECT test.ok(test.hik_status('9','2026-12-02T22:00:00+03:00','end',test.hik_id('hik-reception-fallback'))='review_order','terminal checkout cannot close a pre-cutover shift');
 RESET ROLE;
@@ -119,3 +129,80 @@ SELECT test.ok(public.cms_staff_manual_record(test.id('aru'),test.id('hik-recept
 RESET ROLE;
 ALTER TABLE people_private.presence_events ALTER COLUMN recorded_at SET DEFAULT clock_timestamp();
 SELECT test.ok((SELECT count(*)=4 FROM people_private.aru_hikvision_facts),'pausing delivery retains the four previously recorded facts');
+
+-- Duty manager refers source event 6 to Reception. Reception corrects the
+-- existing start using the original terminal time; a different actor approves.
+SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,false);
+SET ROLE authenticated;
+INSERT INTO test.results VALUES('hik-correction',public.cms_staff_correction_propose(
+    test.id('aru'),test.id('hik-reception-fallback'),
+    (SELECT (v->>'session_id')::uuid FROM test.results WHERE k='hik-reception-start'),
+    jsonb_build_array(jsonb_build_object(
+        'operation','change_time','target_event_id',(SELECT v->>'event_id' FROM test.results WHERE k='hik-reception-start'),
+        'occurred_at','2026-12-02T17:55:00+03:00'
+    )),
+    'Duty manager referred the verified early terminal check-in',
+    'Hikvision Arusha / event 6 / review_plan',test.id('hik-propose-correction')));
+SELECT test.ok((SELECT v->>'status'='pending' FROM test.results WHERE k='hik-correction'),
+    'Reception submits the correction for independent review');
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,false);
+SET ROLE authenticated;
+INSERT INTO test.results VALUES('hik-actual-before',
+    public.cms_staff_actual_month(test.id('aru'),'2026-12-01'));
+SELECT test.ok(EXISTS(SELECT FROM test.results r CROSS JOIN LATERAL jsonb_array_elements(r.v) item
+    WHERE r.k='hik-actual-before' AND item->>'employee_id'=test.id('hik-reception-fallback')::text
+      AND (item#>>'{events,0,time}')::timestamptz='2026-12-02T18:00:00+03:00'),
+    'proposal leaves the timesheet unchanged until approval');
+INSERT INTO test.results VALUES('hik-review',public.cms_staff_correction_review(
+    (SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='hik-correction'),
+    true,true,'Original 17:55 EAT terminal record independently checked',test.id('hik-approve-correction')));
+SELECT test.ok((SELECT v FROM test.results WHERE k='hik-review')=public.cms_staff_correction_review(
+    (SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='hik-correction'),
+    true,true,'Original 17:55 EAT terminal record independently checked',test.id('hik-approve-correction')),
+    'replayed approval returns the same outcome');
+SELECT test.ok((SELECT count(*)=1 AND bool_and(
+    item->>'status'='closed' AND (item->>'seconds')::numeric=14700
+    AND jsonb_array_length(item->'events')=2
+    AND item#>>'{events,0,kind}'='start'
+    AND (item#>>'{events,0,time}')::timestamptz='2026-12-02T17:55:00+03:00'
+    AND (item#>>'{events,0,corrected}')::boolean
+    AND item#>>'{events,1,kind}'='end'
+    ) FROM jsonb_array_elements(public.cms_staff_actual_month(test.id('aru'),'2026-12-01')) item
+    WHERE item->>'employee_id'=test.id('hik-reception-fallback')::text),
+    'the monthly view has one shift and one check-in at the original terminal time');
+RESET ROLE;
+SELECT test.ok((SELECT count(*)=1 AND bool_and(
+    p.actor_id=test.id('reception') AND r.actor_id=test.id('manager')
+    AND r.approved AND r.confirmed_actual_record
+    AND p.source_reference='Hikvision Arusha / event 6 / review_plan'
+    ) FROM people_private.staff_corrections p JOIN people_private.staff_correction_reviews r ON r.proposal_id=p.id
+    WHERE p.employee_id=test.id('hik-reception-fallback')),
+    'one audit entry links the terminal event and both actors');
+SELECT test.ok((SELECT recorded_at='2026-12-02T18:00:00+03:00'
+    FROM people_private.presence_events
+    WHERE id=(SELECT (v->>'event_id')::uuid FROM test.results WHERE k='hik-reception-start')),
+    'original Reception observation remains immutable');
+SELECT test.ok(NOT EXISTS(SELECT FROM people_private.aru_hikvision_facts WHERE source_event_id IN ('6','10')),
+    'neither the held event nor the stale-cutoff request created a terminal fact');
+
+-- A new simulated shift can catch up at the same cutoff after the pause.
+INSERT INTO public.staff_rota(id,casino_id,employee_id,date,shift,created_by)
+VALUES(test.id('hik-after-pause-rota'),test.id('aru'),test.id('hik-employee'),'2026-12-03','N',test.id('manager'));
+SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('11','2026-12-03T18:00:00+03:00','start')='disabled',
+    'paused receiver leaves a valid new check-in unacknowledged');
+RESET ROLE;
+UPDATE people_private.aru_hikvision_source SET enabled=true;
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('11','2026-12-03T18:00:00+03:00','start')='accepted',
+    'resuming the same cutoff accepts the original check-in');
+SELECT test.ok(test.hik_status('12','2026-12-03T22:00:00+03:00','end')='accepted',
+    'same-cutoff resume accepts the check-out that occurred during the pause');
+SELECT test.ok(test.hik_status('11','2026-12-03T18:00:00+03:00','start')='duplicate',
+    'replaying the queued check-in after resume is idempotent');
+RESET ROLE;
+UPDATE people_private.aru_hikvision_source SET enabled=false;
+SELECT test.ok((SELECT count(*)=2 FROM people_private.aru_hikvision_facts WHERE source_event_id IN ('11','12')),
+    'exactly two catch-up facts are retained and the fixture finishes paused');

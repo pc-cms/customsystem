@@ -147,16 +147,68 @@ ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/direct_delivery
 ```
 
 The startup check validates the CMS source and device binding without writing
-attendance. Run it with the source disabled first. It must report a verified
-terminal and a disabled source before a later cutover. The sender keeps a local SQLite checkpoint and queue in the
-protected service state directory. A response lost after a successful write is
-replayed with the same identifier. Items requiring staff, shift or time review
-remain in the queue and are counted in the journal. Inspect these items within
-the approved private administration path.
+attendance. Run it with the source disabled before cutover. The sender keeps its
+checkpoint and queue in a protected SQLite database. If a response is lost after
+CMS writes an event, the sender retries with the same event identifier.
 
-Staff Master provides the exact Employee ID. The receiver uses the existing
-shift plan and corrections ledger. It records the four attendance statuses and
-uses the current CMS elapsed-hours rule. To pause direct delivery, disable the
-specific source by its Arusha casino, collector identity and terminal binding.
-Verify the startup check reports it disabled. Accepted facts and pending items
-are retained, and Reception Staff Check-In continues.
+### First shift and review
+
+1. Confirm the four terminal actions in the pilot and choose a clean EAT cutoff.
+   Reception closes shifts opened before the cutoff and remains available for
+   fallback. After activation, compare the IBM journal's accepted, duplicate,
+   pending and `review_held` counts with Staff Attendance during the first shift.
+2. The journal reports `review_held` every successful cycle, including cycles
+   that accept other events. Fixing a rota or Employee ID does not resend a held
+   event. IT can inspect the original at the authorized IBM console with the
+   read-only query below. Share only the necessary event details with the duty
+   manager using the approved internal path.
+3. The duty manager compares the original Employee ID, time and action with
+   Reception and the rota. In **Reception → Staff Check-In → Corrections**,
+   Reception submits a **New correction** against the existing session when
+   there is one. For a confirmed missed mark, add the missing action only. Use
+   the actual EAT time and put the terminal event ID in **Supporting record**.
+   A different authorized manager or HR verifies the source and approves. Check
+   Staff Attendance for a single shift and the corrected action. Record the CMS
+   correction reference in the handover so the held event is not submitted twice.
+
+For an authorized IBM operator, omit the event ID to list held items by ID,
+time and reason. Supply one exact event ID to read its original record.
+
+```sh
+sudo /usr/bin/python3 -I -B - /var/lib/arusha-hikvision-delivery/delivery.sqlite3 <<'PY'
+import sqlite3
+import sys
+from pathlib import Path
+
+with sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True) as db:
+    if len(sys.argv) == 3:
+        rows = db.execute(
+            "SELECT status, body FROM delivery WHERE status <> 'pending' AND event_id = ?",
+            (sys.argv[2],),
+        )
+    else:
+        rows = db.execute(
+            "SELECT event_id, occurred_at, status FROM delivery WHERE status <> 'pending' "
+            "ORDER BY occurred_at, length(event_id), event_id"
+        )
+    for row in rows:
+        print(*row, sep="\t")
+PY
+```
+
+### Pause and resume
+
+Disable the specific CMS source by its Arusha casino, collector identity and
+terminal binding. Verify the startup check reports it disabled. Keep the same
+`first_live_at`. If the running collector stays up, it continues scanning and
+queues new terminal marks locally. Pending marks are sent in time order when
+the same source and cutoff resume, including marks recorded during the pause.
+CMS applies its normal shift and duplicate checks. Reconcile pending marks
+against any manual activity before enabling catch-up. If the collector was
+stopped, it also reads the events still retained on the terminal from its
+saved checkpoint after restart. Review items remain held in either case.
+
+A changed cutoff blocks delivery and reopening with the old queue. Keep
+`delivery.sqlite3` and its checkpoint intact. Restore the agreed cutoff to
+resume from that state, or reconcile the preserved queue before approving a
+new cutoff.

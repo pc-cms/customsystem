@@ -62,7 +62,7 @@ class Cms:
         except (URLError, OSError, CollectorError, ValueError):
             raise DeliveryError("cms_connection_or_response_failed") from None
 
-    def rpc(self, event=None):
+    def rpc(self, event=None, *, cutover=None):
         if time.monotonic() >= self.refresh_at:
             login = self.send("/auth/v1/token?grant_type=password", {
                 "email": self.config["email"], "password": self.config["password"],
@@ -73,8 +73,11 @@ class Cms:
                 raise DeliveryError("cms_session_invalid")
             self.token = token
             self.refresh_at = time.monotonic() + ttl - 60
+        body = {"p_event": event}
+        if event is not None:
+            body["p_cutover"] = cutover
         try:
-            return self.send(RPC, {"p_event": event}, auth=True)
+            return self.send(RPC, body, auth=True)
         except DeliveryError as error:
             if str(error) == "cms_http_401":
                 self.refresh_at = 0
@@ -129,8 +132,9 @@ def open_state(path, cutover):
         connection.execute("INSERT OR IGNORE INTO checkpoint VALUES(1, ?, ?)",
                            (cutover.isoformat(), (cutover - timedelta(seconds=1)).isoformat()))
         found = connection.execute("SELECT cutover FROM checkpoint WHERE id=1").fetchone()[0]
-        if found != cutover.isoformat():
-            raise DeliveryError("cms_cutover_changed")
+    if found != cutover.isoformat():
+        connection.close()
+        raise DeliveryError("cms_cutover_changed")
     return connection
 
 
@@ -164,9 +168,15 @@ def scan(connection, device, now):
 def deliver(connection, cms):
     rows = connection.execute("""SELECT event_id, body FROM delivery WHERE status='pending'
         ORDER BY occurred_at, length(event_id), event_id LIMIT 100""").fetchall()
+    cutover = connection.execute("SELECT cutover FROM checkpoint WHERE id=1").fetchone()[0]
     results = Counter()
     for event_id, payload in rows:
-        status = cms.rpc(json.loads(payload)).get("status")
+        status = cms.rpc(json.loads(payload), cutover=cutover).get("status")
+        if status == "disabled":
+            results[status] += 1
+            break
+        if status == "cutover_changed":
+            raise DeliveryError("cms_cutover_changed")
         if not isinstance(status, str) or status not in COMPLETE | REVIEW:
             raise DeliveryError("cms_delivery_unconfirmed")
         with connection:
@@ -176,6 +186,14 @@ def deliver(connection, cms):
                 connection.execute("UPDATE delivery SET status=? WHERE event_id=?", (status, event_id))
         results[status] += 1
     return results
+
+
+def cycle(connection, device, cms, now):
+    scanned = scan(connection, device, now)
+    results = deliver(connection, cms)
+    totals = dict(connection.execute("SELECT status, count(*) FROM delivery GROUP BY status"))
+    pending = totals.pop("pending", 0)
+    return {"queued": scanned, "delivery": dict(results), "pending": pending, "review_held": totals}
 
 
 def main():
@@ -201,12 +219,13 @@ def main():
     while True:
         try:
             now = datetime.now(EAT).replace(microsecond=0)
-            scanned = scan(connection, device, now)
-            results = deliver(connection, cms)
-            print(json.dumps({"queued": scanned, "delivery": dict(results)}), flush=True)
+            print(json.dumps(cycle(connection, device, cms, now)), flush=True)
         except (DeliveryError, CollectorError, sqlite3.Error) as error:
             print(str(error) if isinstance(error, (DeliveryError, CollectorError)) else "direct_queue_unavailable",
                   file=sys.stderr, flush=True)
+            if isinstance(error, DeliveryError) and str(error) == "cms_cutover_changed":
+                connection.close()
+                return 78
         time.sleep(SAMPLE_INTERVAL)
 
 
