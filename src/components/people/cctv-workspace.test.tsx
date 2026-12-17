@@ -58,6 +58,10 @@ it("uses the selected department and sends one source with stable staff and slot
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
+  fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"unknown"}});
+  expect(screen.queryByRole("option",{name:/Sample/})).toBeNull();
+  fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Server"}});
+  expect(screen.getByRole("option",{name:/Sample/})).toHaveProperty("value","p");
   fireEvent.change(screen.getByLabelText(/^Participants/), { target: { value: "p" } });
   fireEvent.change(screen.getByLabelText(/^Observed facts/), { target: { value: "Synthetic observation" } });
   await waitFor(()=>expect(screen.getByRole("button", {name:"Send to manager"})).toHaveProperty("disabled",false));

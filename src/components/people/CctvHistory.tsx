@@ -1,3 +1,4 @@
+import { useCasino } from "@/lib/casino-context";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
@@ -33,7 +34,18 @@ export function CctvHistory({
         p_until: until,
       }),
   });
-  const source = result.data?.find(row => row.employee === id && row.id === opened);
+  const {activeCasino}=useCasino();
+  const archiveAllowed=activeCasino?.code==="ARU" && activeCasino.id===site && casinoId===site && user?.id===actor &&
+    (roles.includes("super_admin") || (roles.includes("hr") && ["incidents","staff_master","disciplinary_cases"].every(key=>
+      perms?.some(p=>p.module_key===key && p.can_view && p.day_horizon==="all"))));
+  const archive=useQuery({
+    queryKey:["hr-cctv",site,actor,id,month,"archive"],
+    enabled:archiveAllowed, retry:false,gcTime:0,meta:{persist:false},
+    queryFn:()=>peopleRpc<{id:string;at:string;type:string|null;duty:string}[]>("cms_archive_history",
+      {p_casino:site,p_employee:id,p_month:month+"-01"}),
+  });
+  const linked=archiveAllowed && !archive.isError ? archive.data ?? [] : [];
+  const source = result.data?.find(row => row.employee === id && row.id === opened) ?? linked.find(r=>r.id===opened);
   const canRead = !!source && casinoId === site && user?.id === actor && (roles.includes("super_admin") ||
     !!perms?.some(p=>p.module_key==="incidents" && p.can_view && p.day_horizon==="all"));
   const facts = useQuery({
@@ -54,6 +66,16 @@ export function CctvHistory({
       <p>
         {observed} observations · {rows.length - observed} incidents · {month}
       </p>
+      {archiveAllowed && archive.isError && <p role="alert">Historical links unavailable.</p>}
+      {archiveAllowed && archive.isLoading && <p>Checking historical links…</p>}
+      {linked.length>0 && <p>Linked historical reports · {linked.length}</p>}
+      {linked.map(r=><details className="py-2 border-b" key={r.id} open={opened===r.id} onToggle={e=>{
+        if(e.currentTarget.open) open(r.id); else open(prev=>prev===r.id?"":prev);
+      }}>
+        <summary className="cursor-pointer">{r.at.slice(5,16).replace("T"," ")} · {r.type || "CCTV report"} · {r.duty}</summary>
+        <p>{ref(r.id)} · Historical participant</p>
+        {opened===r.id && canRead && <p className="my-2 whitespace-pre-wrap break-words">{facts.isError?"Report unavailable":facts.data || "Loading facts…"}</p>}
+      </details>)}
       {rows.map((r) => (
         <details className="py-2 border-b" key={r.id} open={opened===r.id} onToggle={e=>{if(e.currentTarget.open)open(r.id);else open(prev=>prev===r.id?"":prev);}}>
           <summary className="cursor-pointer">
