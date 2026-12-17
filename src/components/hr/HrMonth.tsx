@@ -17,10 +17,12 @@ import {peopleRpc,eat} from "../people/people-api";
 import {attendanceSource,STAFF_ACTIONS,shiftHours,type StaffContext} from "../people/staff-desk";
 import {StaffCorrectionEditor} from "../people/StaffCorrectionEditor";
 import {duration,monthly,breaks,timing,type Month,type Session} from "./month";
+import {DEPT_LABEL} from "@/lib/staff-units";
 import {LeaveDesk} from "./LeaveDesk";
 
 const columns={name:"Employee",department:"Department",plan:"Plan",actual:"Actual",diff:"Difference",pause:"Break",sheet:"Timesheet",late:"Late",early:"Early out",sick:"Sick",absent:"Absent",suspended:"SP",leave:"Leave",check:"Review"};
 type Key=keyof typeof columns;
+const departmentLabel=(name:string)=>DEPT_LABEL[name]??name;
 const label=(key:Key)=>key==="suspended"?"Suspended":columns[key];
 const keys=Object.keys(columns) as Key[];
 const times=new Set(["actual","plan","diff","pause","sheet"]);
@@ -70,7 +72,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
  const person=material.find(r=>r.id===selected);
  const match=search.trim().toLowerCase();
  const departmentRows=material.filter(r=>(!dept||r.department===dept)&&
-  (match===r.id||[r.name,r.department].join(" ").toLowerCase().includes(match)));
+  (match===r.id||[r.name,r.department,departmentLabel(r.department)].join(" ").toLowerCase().includes(match)));
  const visible=departmentRows.filter(r=>!issues||r.check>0).sort((a,b)=>{
   const metric=(row:typeof a)=>{
    if(!sortDay)return row[order];
@@ -92,8 +94,8 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
   }catch{message("Could not load the correction history. Refresh and try again.")}
  }
  function exportMonth(){
-  const summary=[keys.map(k=>columns[k]),...visible.map(r=>keys.map(k=>format(k,r[k])))];
-  const details=[["Employee","Department","EAT date","Plan","Actual","Difference","Status","Code","Sheet hours","Approved leave"],...visible.flatMap(r=>r.days.map(d=>[r.name,r.department,d.source.d,duration(d.plan),duration(d.actual),duration(d.diff),d.label,d.code,d.source.effective_hours,d.leave?.kind||""]))];
+  const summary=[keys.map(k=>columns[k]),...visible.map(r=>keys.map(k=>k==="department"?departmentLabel(r.department):format(k,r[k])))];
+  const details=[["Employee","Department","EAT date","Plan","Actual","Difference","Status","Code","Sheet hours","Approved leave"],...visible.flatMap(r=>r.days.map(d=>[r.name,departmentLabel(r.department),d.source.d,duration(d.plan),duration(d.actual),duration(d.diff),d.label,d.code,d.source.effective_hours,d.leave?.kind||""]))];
   const log=[["Employee","Shift date","Action","Time EAT","Source","Corrected"],...visible.flatMap(r=>r.days.flatMap(d=>d.shifts.flatMap(s=>s.events.map(e=>[r.name,d.source.d,STAFF_ACTIONS[e.kind],e.time?eat(e.time):"Unknown",attendanceSource(e.method),e.corrected?"Yes":"No"]))))];
   void downloadXlsx("Attendance-"+month.slice(0,7)+".xlsx",[{name:"Summary",rows:summary},{name:"Days",rows:details},{name:"Events",rows:log}]);
  }
@@ -113,7 +115,9 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
       <span className="min-w-24 text-center text-sm font-semibold">{monthLabel}</span>
       <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={()=>moveMonth(1)}><ChevronRight /></Button>
     </div>
-  } actions={<>{importAction}<ShiftCodesDialog short /></>} />
+  } actions={<>{importAction}
+    {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
+    <ShiftCodesDialog short /></>} />
   <div className="people-controls am-toolbar no-print">
    <select aria-label="Monthly attendance view" value={mode} onChange={e=>changeMode(e.target.value)}>
      {modes.map(m=><option key={m}>{m}</option>)}
@@ -124,20 +128,19 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
      <select aria-label="Department" value={dept} onChange={event=>department(event.target.value)}>
        <option value="">All departments</option>
        {Array.from(new Set(all.map(row=>row.department).filter(Boolean))).sort().map(name=>
-         <option key={name} value={name}>{name}</option>)}
+         <option key={name} value={name}>{departmentLabel(name)}</option>)}
      </select>
      <AttendanceSourceFilters value={source} onChange={next=>{setSource(next);select("");focusDay("");}} deviceEnabled={deviceEnabled} />
      <Button className="am-review" variant="outline" size="xs" aria-pressed={issues} onClick={()=>filterIssues(!issues)}><ListChecks size={16}/>Needs review <b>{departmentRows.filter(r=>r.check).length}</b></Button>
      {(dept||issues||search||source!=="all")&&<Button variant="ghost" size="xs" onClick={()=>{find("");department("");filterIssues(false);setSource("all");}}>Reset</Button>}
    </>}
    <Button size="xs" variant="outline" onClick={timesheet}>Timesheet &amp; holidays</Button>
-   {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
   </div>
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
   {notice&&<p role="status">{notice}</p>}
   {error?<p role="alert">Attendance could not be loaded. Retry or open the existing timesheet.</p>:!data?<p role="status">Loading attendance…</p>:person?
   <section className="space-y-2 print-target">
-   <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← All employees</Button><h2 className="font-semibold">{person.name} · {person.department}</h2>
+   <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← All employees</Button><h2 className="font-semibold">{person.name} · {departmentLabel(person.department)}</h2>
    {canEdit&&<Button size="sm" onClick={()=>void correct(person.id)}>Missing check-in</Button>}</div>
    {day&&<Button size="sm" variant="outline" onClick={()=>focusDay("")}>All days</Button>}
    {person.days.filter(d=>day?d.source.d===day:d.slots.length||d.shifts.length||d.leave||d.code||d.source.manual_hours!=null||d.source.effective_hours>0).map(d=>
@@ -175,7 +178,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
       </tr></thead>
       <tbody>{visible.map(r=><tr key={r.id}>
        <td data-col="name"><button onClick={()=>select(r.id)}><PersonLabel id={r.id} name={r.name} photo={r.days[0]?.source.photo_url}/></button></td>
-       <td data-col="department">{r.department}</td>
+       <td data-col="department">{departmentLabel(r.department)}</td>
        {grid?days.map(date=>{
         const d=r.days.find(x=>x.source.d===date);
         if(!d)return <td key={date} data-col="day" className="am-muted">&mdash;</td>;

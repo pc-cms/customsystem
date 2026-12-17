@@ -34,3 +34,25 @@ it("opens old preview links in Summary and keeps the four attendance views on de
     client.clear();
   }
 });
+
+it("shows Pit as Live Game and keeps Excel with Import", async () => {
+  const client = new QueryClient();
+  const row = {
+    employee_id: "dealer", full_name: "Synthetic Dealer", department: "Pit",
+    job_position: "Dealer", is_pit_boss: false, dealer_category: null, photo_url: null,
+    d: "2026-12-01", auto_hours: 8, manual_hours: null, effective_hours: 8,
+    raw_value: null, is_holiday: false, holiday_multiplier: 1,
+  };
+  render(<QueryClientProvider client={client}>
+    <HrMonth casino="test" month="2026-12-01" rows={[row]} setMonth={vi.fn()} timesheet={vi.fn()}
+      canEdit importAction={<button>Import</button>}/>
+  </QueryClientProvider>);
+  const filter = await screen.findByRole("combobox",{name:"Department"});
+  expect(within(filter).getByRole("option",{name:"Live Game"})).toHaveValue("Pit");
+  fireEvent.change(filter,{target:{value:"Pit"}});
+  expect(screen.getByText("Synthetic Dealer")).toBeVisible();
+  const actions = within(screen.getByRole("group",{name:"Attendance actions"}));
+  expect(actions.getByRole("button",{name:"Import"}).nextElementSibling).toBe(actions.getByRole("button",{name:"Excel"}));
+  expect(actions.getByRole("button",{name:"Excel"})).toBeEnabled();
+  client.clear();
+});

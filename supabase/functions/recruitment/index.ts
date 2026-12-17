@@ -1,4 +1,5 @@
 import { poll } from "./poll.mjs";
+import { readCv } from "./cv-text.ts";
 import { receiver } from "./receiver.mjs";
 import { entry } from "./gateway.mjs";
 const env = (name: string) => Deno.env.get(name) ?? "";
@@ -55,7 +56,7 @@ async function inbox(req: Request): Promise<Response> {
       }
       entry({ ...config, enabled: false }); // Validate trusted origin and mailbox list first.
       if (!await tick(token)) return new Response(null, { status: 403 });
-      const ok = await poll({ ...config, rpc });
+      const ok = await poll({ ...config, rpc, readCv });
       return new Response(null, { status: ok ? 204 : 503 });
     }
     const enabled = !off() && await tick(null).catch(() => false);

@@ -1,7 +1,8 @@
 import { STANDING_MANAGERS } from "./standing-managers";
 import { checkJournalUpload, type ReportOptions } from "./report-options";
 import { useCasino } from "@/lib/casino-context";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Camera } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/image-compress";
 import { usePeopleCommand } from "./use-people-command";
@@ -9,6 +10,7 @@ import { areas, staffLabel, candidates, localNow, type Area, type List } from ".
 type Participant = { id: string; duty: string; plan: string };
 export function CctvEntry({
   site,
+  inline = false,
   directManager,
   inbox,
   list,
@@ -20,6 +22,7 @@ export function CctvEntry({
   loading,
 }: {
   site: string;
+  inline?: boolean;
   directManager?: string;
   inbox?: ReportOptions | null;
   list: List;
@@ -34,6 +37,7 @@ export function CctvEntry({
   const arusha = activeCasino?.code==="ARU" && activeCasino.id===site;
   const [staffSearch,searchStaff]=useState("");
   const cityReport = !inbox && !directManager && activeCasino?.code === "ARU" && activeCasino.id === site;
+  const photoInput = useRef<HTMLInputElement>(null);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [reportedManager, setReportedManager] = useState("");
   const [code, selectCode] = useState("");
@@ -51,11 +55,15 @@ export function CctvEntry({
     people = candidates(list.staff, area);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
+  const submitLabel = directManager ? "Save & choose HR" : inbox ? "Submit report" : cityReport ? "Send to manager" : kind === "Observation" ? "Save observation" : "Send for review";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
-  function add(id: string) {
+  const staffFull = loading || staff.length >= (directManager ? 1 : 16);
+  const available = people.filter(p => !staff.some(s => s.id === p.id) &&
+    (!arusha || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())));
+  function add(id: string, role?: "Dealer" | "Inspector") {
     const p = people.find((v) => v.id === id);
     if ((directManager && staff.length) || !p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
-    const duty =
+    const duty = role ?? (
       area !== "game"
         ? "Employee"
         : /inspect/i.test(p.position)
@@ -64,7 +72,7 @@ export function CctvEntry({
             ? "Pit boss"
             : /dealer/i.test(p.position)
               ? "Dealer"
-              : "Employee";
+              : "Employee");
     searchStaff("");
     assign([...staff, { id, duty, plan: p.plans.length === 1 ? p.plans[0].key : "" }]);
   }
@@ -102,7 +110,8 @@ export function CctvEntry({
   }
   return (
     <form
-      className="ct-form"
+      className={inline ? "ct-form ct-draft" : "ct-form"}
+      aria-label={directManager ? "New incident" : "New report"}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!staff.length || loading || uploading || photoFailed || !type || invalidStaff) return;
@@ -118,12 +127,48 @@ export function CctvEntry({
         if (result) done(result.id, staff[0].id);
       }}
     >
-      <div className="ct-bar wide">
+      {!inline && <div className="ct-bar wide">
         {!arusha && <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>}
         <strong>{directManager ? "New incident" : "New report"}</strong>
         <span>{arusha ? (directManager ? "Manager on duty · " : "CCTV operator · ") : ""}{list.observer} · EAT</span>
-      </div>
-      <label>
+      </div>}
+      <label className="ct-draft-time">
+        Event time · EAT
+        <input
+          type="datetime-local"
+          autoFocus={inline}
+          required
+          max={localNow()}
+          value={at}
+          onChange={(e) => {
+            setAt(e.target.value);
+            assign(staff.map((p) => ({ ...p, plan: "" })));
+          }}
+        />
+      </label>
+      {inline && <div className="ct-draft-operator">
+        <span>{directManager ? "Manager on duty" : "CCTV operator"}</span>
+        <strong title={list.observer}>{list.observer}</strong>
+      </div>}
+      {inbox?.shared && <label className="ct-draft-manager">
+        Manager on duty
+        <select required value={reportedManager} onChange={(e) => setReportedManager(e.target.value)}>
+          <option value="">Select manager</option>
+          {STANDING_MANAGERS.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>}
+      {!inbox && !directManager && <label className="ct-draft-manager">
+        {cityReport ? "Manager on duty" : "Responsible manager"}
+        <select value={manager} required={!cityReport && kind === "Incident"} onChange={(e) => route(e.target.value)}>
+          <option value="">{cityReport ? "All managers" : "Select manager"}</option>
+          {list.managers.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+      </label>}
+      <label className="ct-draft-area">
         Area
         <select
           value={area}
@@ -142,19 +187,6 @@ export function CctvEntry({
           ))}
         </select>
       </label>
-      <label>
-        Event time · EAT
-        <input
-          type="datetime-local"
-          required
-          max={localNow()}
-          value={at}
-          onChange={(e) => {
-            setAt(e.target.value);
-            assign(staff.map((p) => ({ ...p, plan: "" })));
-          }}
-        />
-      </label>
       {!inbox && !cityReport && !directManager && <label>
         Record as
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -162,7 +194,51 @@ export function CctvEntry({
           <option>Observation</option>
         </select>
       </label>}
-      <label>
+      {area === "game" && (
+        <label className="ct-draft-table">
+          Table
+          <select value={table} onChange={(e) => seat(e.target.value)}>
+            <option value="">{inline ? "—" : "No table"}</option>
+            {list.tables.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!!inbox?.codes.length && <label>Matrix code
+        <select value={code} onChange={e=>selectCode(e.target.value)} title={hint} aria-describedby={hint?"matrix-help":undefined}>
+          <option value="">Leave for review</option>
+          {inbox.codes.map(c=><option key={c.code} value={c.code}>{c.code} · {c.label}</option>)}
+        </select>
+        {hint && <span id="matrix-help">{hint}</span>}
+      </label>}
+      <div className={inline ? "ct-draft-staff" : "wide ct-staff-fields"}>
+        {arusha && (!directManager || !staff.length) && <label>
+          Find staff
+          <input type="search" value={staffSearch} placeholder="Search" onChange={e=>searchStaff(e.target.value)}
+            onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
+        </label>}
+        {inline && area === "game" && (["Dealer", "Inspector"] as const).map(role=><label key={role}>
+          {role}
+          <select aria-label={role} value="" disabled={staffFull} onChange={e=>add(e.target.value, role)}>
+            <option value="">—</option>
+            {available.map(p=><option key={p.id} value={p.id} disabled={ambiguous.has(staffLabel(p))}>{staffLabel(p)}</option>)}
+          </select>
+        </label>)}
+        <label>
+          {inline ? "Staff" : "Participants · Staff Master"}
+          <select aria-label={inline ? "Participants · Staff Master" : undefined} value="" disabled={staffFull}
+            onChange={e=>add(e.target.value)}>
+            <option value="">{loading ? "Loading staff…" : inline ? "—" : "Select employee"}</option>
+            {available.map(p=><option key={p.id} value={p.id} disabled={ambiguous.has(staffLabel(p))}>
+              {staffLabel(p)}
+              {ambiguous.has(staffLabel(p)) ? " · Verify identity with HR" : ""}
+            </option>)}
+          </select>
+        </label>
+      </div>
+      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : !inline && staff.length > 0 && <p className="wide" role="status">{directManager ? "Save the incident, then confirm the HR reviewer. No disciplinary decision is made." : cityReport || inbox?.shared ? "Saving adds this report to each selected employee’s history for manager review." : "Saving adds this report to each selected employee’s history."}</p>}
+      <label className="ct-draft-type">
         Type
         <select required value={type} onChange={(e) => pick(e.target.value)}>
           <option value="">Select type</option>
@@ -175,63 +251,57 @@ export function CctvEntry({
             ))}
         </select>
       </label>
-      {area === "game" && (
-        <label>
-          Table
-          <select value={table} onChange={(e) => seat(e.target.value)}>
-            <option value="">No table</option>
-            {list.tables.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {inbox?.shared && <label>
-        Manager on duty
-        <select required value={reportedManager} onChange={(e) => setReportedManager(e.target.value)}>
-          <option value="">Select manager</option>
-          {STANDING_MANAGERS.map(name => <option key={name}>{name}</option>)}
-        </select>
-      </label>}
-      {!inbox && !directManager && <label>
-        {cityReport ? "Manager on duty" : "Responsible manager"}
-        <select value={manager} required={!cityReport && kind === "Incident"} onChange={(e) => route(e.target.value)}>
-          <option value="">{cityReport ? "Unspecified · All managers" : "Select manager"}</option>
-          {list.managers.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>}
-      {!!inbox?.codes.length && <label>Matrix code
-        <select value={code} onChange={e=>selectCode(e.target.value)} title={hint} aria-describedby={hint?"matrix-help":undefined}>
-          <option value="">Leave for review</option>
-          {inbox.codes.map(c=><option key={c.code} value={c.code}>{c.code} · {c.label}</option>)}
-        </select>
-        {hint && <span id="matrix-help">{hint}</span>}
-      </label>}
-      {arusha && (!directManager || !staff.length) && <label>
-        Find staff
-        <input type="search" value={staffSearch} placeholder="Name, position or staff no." onChange={e=>searchStaff(e.target.value)}
-          onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
-      </label>}
-      <label className={arusha && (!directManager || !staff.length) ? "" : "wide"}>
-        Participants · Staff Master
-        <select value="" disabled={loading || staff.length >= (directManager ? 1 : 16)} onChange={(e) => add(e.target.value)}>
-          <option value="">{loading ? "Loading staff…" : area === "game" ? "Select dealer, inspector or other staff" : "Select employee"}</option>
-          {people
-            .filter((p) => !staff.some((s) => s.id === p.id) &&
-              (!arusha || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())))
-            .map((p) => (
-              <option disabled={ambiguous.has(staffLabel(p))} value={p.id} key={p.id}>
-                {staffLabel(p)}
-                {ambiguous.has(staffLabel(p)) ? " · Verify identity with HR" : ""}
-              </option>
-            ))}
-        </select>
+      <label className={inline ? "ct-draft-facts" : "wide"}>
+        {inline ? "Report" : "Observed facts and evidence reference"}
+        <textarea aria-label="Observed facts and evidence reference" required maxLength={4000} rows={inline ? 1 : 3} value={text} onChange={(e) => describe(e.target.value)} />
       </label>
-      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">{directManager ? "Save the incident, then confirm the HR reviewer. No disciplinary decision is made." : cityReport || inbox?.shared ? "Saving adds this report to each selected employee’s history for manager review." : "Saving adds this report to each selected employee’s history."}</p>}
+      <div className={inline ? "ct-draft-actions" : "wide"}>
+        <label className={inline ? "ct-draft-photo" : "wide"}>
+          {inline ? "Photo" : photo ? "Photo attached" : uploading ? "Uploading…" : "Incident photo (optional)"}
+          {inline && <button type="button" title={photo ? "Replace photo" : "Attach photo"} aria-label={photo ? "Photo attached" : "Attach photo"} disabled={uploading || cmd.busy}
+            onClick={()=>photoInput.current?.click()}><Camera size={15}/> {photo ? "Attached" : uploading ? "Uploading…" : "Attach"}</button>}
+          <input
+            ref={photoInput}
+            className={inline ? "hidden" : undefined}
+            type="file"
+            accept="image/*"
+            disabled={uploading || cmd.busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void addPhoto(file);
+              if (inbox?.shared) e.target.value = "";
+            }}
+          />
+        </label>
+        <div className={inline ? "ct-draft-save" : "ct-bar wide"}>
+          <button
+            type="submit"
+            className="ct-main"
+            aria-label={submitLabel}
+            title={submitLabel}
+            disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
+          >
+            {inline && !directManager ? "Send" : submitLabel}
+          </button>
+          <button type="button" disabled={cmd.busy || uploading} onClick={close}>
+            Cancel
+          </button>
+        </div>
+      </div>
+      {inbox?.shared && (photo || photoFailed) && !uploading && (
+        <div className="wide">
+          {photo && <img className="max-h-36 object-contain" src={"data:image/jpeg;base64,"+photo} alt="Selected report photo" />}
+          <button type="button" disabled={cmd.busy} onClick={()=>{attach("");setPhotoFailed(false);cmd.setError("")}}>
+            {photoFailed ? "Continue without photo" : "Remove photo"}
+          </button>
+        </div>
+      )}
+      {cmd.error && (
+        <p role="alert" className="wide">
+          {cmd.error}
+        </p>
+      )}
+
       {staff.map((p) => {
         const who = people.find((x) => x.id === p.id);
         return (
@@ -271,48 +341,6 @@ export function CctvEntry({
           </div>
         );
       })}
-      <label className="wide">
-        Observed facts and evidence reference
-        <textarea required maxLength={4000} rows={3} value={text} onChange={(e) => describe(e.target.value)} />
-      </label>
-      <label className="wide">
-        {photo ? "Photo attached" : uploading ? "Uploading…" : "Incident photo (optional)"}
-        <input
-          type="file"
-          accept="image/*"
-          disabled={uploading || cmd.busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void addPhoto(file);
-            if (inbox?.shared) e.target.value = "";
-          }}
-        />
-      </label>
-      {inbox?.shared && (photo || photoFailed) && !uploading && (
-        <div className="wide">
-          {photo && <img className="max-h-36 object-contain" src={"data:image/jpeg;base64,"+photo} alt="Selected report photo" />}
-          <button type="button" disabled={cmd.busy} onClick={()=>{attach("");setPhotoFailed(false);cmd.setError("")}}>
-            {photoFailed ? "Continue without photo" : "Remove photo"}
-          </button>
-        </div>
-      )}
-      {cmd.error && (
-        <p role="alert" className="wide">
-          {cmd.error}
-        </p>
-      )}
-      <div className="ct-bar wide">
-        <button
-          type="submit"
-          className="ct-main"
-          disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
-        >
-          {directManager ? "Save & choose HR" : inbox ? "Submit report" : cityReport ? "Send to manager" : kind === "Observation" ? "Save observation" : "Send for review"}
-        </button>
-        <button type="button" disabled={cmd.busy || uploading} onClick={close}>
-          Cancel
-        </button>
-      </div>
     </form>
   );
 }

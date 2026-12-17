@@ -370,3 +370,80 @@
 
 .ct-report-row {cursor:pointer;}
 .ct-report-row:hover,.ct-report-row:focus-within {background:hsl(var(--muted)/.35);}
+
+.ct-inline-tools {
+  padding-bottom: 8px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.ct-inline-tools .ct-search { flex: 1 1 180px; max-width: none; }
+.ct-inline-tools .ct-actions { flex-wrap: wrap; gap: 6px; }
+.ct-inline-tools :is(.ct-old-link, .ct-main) { white-space: nowrap; }
+.ct-work .ct-draft-row > td {
+  grid-column: 1 / -1;
+  padding: 8px 0;
+}
+.ct-work .ct-draft-row > td::before { display: none; }
+.ct-form.ct-draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 7px;
+  padding: 9px;
+  max-width: none;
+  background: hsl(var(--card));
+  border-color: hsl(var(--primary) / .45);
+}
+.ct-draft > label { flex: 0 1 98px; }
+.ct-draft label, .ct-draft-operator { font-size: 11px; color: hsl(var(--muted-foreground)); }
+.ct-draft :is(input, select, textarea) {
+  width: 100%;
+  font-size: 12px;
+  color: hsl(var(--foreground));
+  min-height: 32px;
+  padding: 4px 6px;
+}
+.ct-draft .ct-draft-time { flex-basis: 160px; }
+.ct-draft .ct-draft-manager { flex-basis: 105px; }
+.ct-draft .ct-draft-area { flex-basis: 83px; }
+.ct-draft .ct-draft-table { flex-basis: 64px; }
+.ct-draft-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-inline-start: auto; }
+.ct-draft-operator {
+  flex: 0 1 90px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.ct-draft-operator strong {
+  color: hsl(var(--foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  align-content: center;
+  min-height: 32px;
+}
+.ct-draft .ct-draft-facts { flex: 1 1 120px; }
+.ct-draft-facts textarea { resize: vertical; }
+.ct-draft-staff, .ct-staff-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.ct-draft-staff { flex: 2 1 270px; }
+.ct-draft-staff > label { flex: 1 1 60px; }
+.ct-staff-fields > label { flex: 1 1 150px; }
+.ct-draft-save { display: flex; gap: 5px; }
+.ct-draft .wide { flex-basis: 100%; }
+.ct-work .ct-draft :is(.ct-draft-save, .ct-draft-photo, .ct-bar) button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid hsl(var(--border));
+  white-space: nowrap;
+}
+.ct-work .ct-draft-row:hover > td { background: transparent; }
+@media (max-width: 640px) {
+  .ct-inline-tools .ct-search { flex-basis: 100%; }
+  .ct-draft-staff, .ct-draft .ct-draft-facts { flex-basis: 100%; }
+  .ct-draft :is(input, select, textarea) { min-height: 38px; }
+  .ct-draft-actions { margin-inline-start: 0; }
+}
