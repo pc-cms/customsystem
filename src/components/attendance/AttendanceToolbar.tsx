@@ -3,6 +3,7 @@ import { Printer } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { usePeopleMenu } from "@/components/hr/people-menu";
 import { Button } from "@/components/ui/button";
+import { ScheduleFilters, scheduleAction } from "@/components/schedule/ScheduleControls";
 import { formatAttendanceHours, type AttendanceSource, type DeviceAttendanceDay } from "@/lib/attendance-sources";
 
 export function printAttendance() {
@@ -25,7 +26,7 @@ export function ScheduleToolbar({ title, month, actions }: {
       <div className="col-start-2 row-start-1 flex items-center justify-self-center whitespace-nowrap">{month}</div>
       <div role="group" aria-label={`${title} actions`} className="col-span-3 row-start-2 min-w-0 max-w-full justify-self-end overflow-x-auto lg:col-span-1 lg:col-start-3 lg:row-start-1">
         <div className="flex w-max items-center gap-1.5 whitespace-nowrap px-px py-px">
-          <Button variant="outline" size="xs" onClick={printAttendance} className="gap-1"><Printer size={14} /> Print</Button>
+          <Button {...scheduleAction("print")} onClick={printAttendance}><Printer size={14} /> Print</Button>
           {actions}
         </div>
       </div>
@@ -58,16 +59,16 @@ export function AttendanceSourceFilters({ value, onChange, deviceEnabled, device
   value: AttendanceSource; onChange: (source: AttendanceSource) => void; deviceEnabled: boolean; deviceUnavailableReason?: string;
 }) {
   return (
-    <div role="group" aria-label="Attendance source" className="inline-flex items-center gap-1 border-l border-border pl-2">
-      {(["all", "auto", "device"] as const).map(source => (
-        <Button key={source} type="button" size="xs" variant={value === source ? "secondary" : "ghost"}
-          aria-pressed={value === source} disabled={source === "device" && !deviceEnabled}
-          title={source === "auto" ? "Calculated Attendance hours without a manual override" : source === "device" ? deviceUnavailableReason ?? "Check-in and actual hours from the terminal" : undefined}
-          onClick={() => onChange(source)}>
-          {source === "all" ? "All sources" : source === "auto" ? "Auto" : "Device"}
-        </Button>
-      ))}
-    </div>
+    <ScheduleFilters label="Attendance source" className="border-l border-border pl-2" value={value} onChange={onChange}
+      options={[
+        { key: "all", label: "All sources" },
+        { key: "auto", label: "Auto", dot: "bg-sky-400", title: "Calculated Attendance hours without a manual override" },
+        {
+          key: "device", label: "Device", dot: "bg-emerald-400", disabled: !deviceEnabled,
+          title: deviceUnavailableReason ?? "Check-in and actual hours from the terminal",
+        },
+      ]}
+    />
   );
 }
 
