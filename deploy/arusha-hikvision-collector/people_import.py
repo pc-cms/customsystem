@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 USER_INFO = "/ISAPI/AccessControl/UserInfo/"
 QUERY = "?format=json"
 MAX_INPUT = 512 * 1024
-ASSIGNED_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
+ASSIGNED_ID = re.compile(r"[A-Z0-9]+\Z")
 
 
 class EnrollmentError(Exception):
@@ -150,10 +150,24 @@ def create_person(device, decode, number, name):
     if search(device,decode,number):
         raise EnrollmentError("id_appeared_since_preflight")
     try:
-        # The Record operation is create-only and checks duplicate IDs.
-        # userType is required protocol metadata. Empty values prevent access grants.
-        result=decode(device._read(USER_INFO+"Record"+QUERY,{
-            "UserInfo":{"employeeNo":number,"name":name,"userType":"normal","checkUser":True,"doorRight":"","RightPlan":[]}
+        # Firmware 4.48.40 requires Valid on Record even with expiry disabled.
+        # The two timestamps are required syntax and have no effect when disabled.
+        result = decode(device._read(USER_INFO + "Record" + QUERY, {
+            "UserInfo": {
+                "employeeNo": number,
+                "name": name,
+                "userType": "normal",
+                "checkUser": True,
+                "Valid": {
+                    "enable": False,
+                    "beginTime": "2026-01-01T00:00:00",
+                    "endTime": "2037-12-31T23:59:59",
+                    "timeType": "local",
+                },
+                "localUIRight": False,
+                "doorRight": "",
+                "RightPlan": [],
+            }
         }))
     except Exception:
         raise EnrollmentError("create_response_uncertain_read_back_before_retry") from None
@@ -162,8 +176,15 @@ def create_person(device, decode, number, name):
     current=search(device,decode,number)
     if len(current)!=1 or current[0].get("name")!=name:
         raise EnrollmentError("new_person_readback_mismatch")
-    if current[0].get("doorRight") or current[0].get("RightPlan"):
+    person = current[0]
+    plans = person.get("RightPlan") or []
+    # The terminal lists its physical door even when no schedule is assigned.
+    if (person.get("doorRight") or person.get("localUIRight")
+            or not isinstance(plans, list)
+            or any(not isinstance(plan, dict) or plan.get("planTemplateNo") for plan in plans)):
         raise EnrollmentError("unexpected_access_rights_on_new_record")
+    if any(person.get(key, 0) != 0 for key in ("numOfFace", "numOfFP", "numOfCard")):
+        raise EnrollmentError("unexpected_credentials_on_new_record")
 
 
 def main():
