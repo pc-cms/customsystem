@@ -41,6 +41,8 @@ const query=(read('tests/sql/people-release/report-route.sql')+'\n'+read('tests/
 await db.unsafe('RESET ROLE; RESET ALL;'+query).simple()
 name='archive links'
 await db.unsafe('RESET ROLE; RESET ALL;'+read('tests/sql/people-release/archive-staff.sql').replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))).simple()
+name='incident reviews'
+await db.unsafe('RESET ROLE; RESET ALL;'+read('tests/sql/people-release/incident-review.sql').replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))).simple()
 console.log('All assertions',notices.length,notices.at(-1))
 if(process.env.LINKS_SQL_ONLY==="1")return
 const peer=postgres({host:'127.0.0.1',port,username:'lab',password:pw,database:'postgres',ssl:false,max:1})

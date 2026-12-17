@@ -1,30 +1,85 @@
+import {ReviewMonth,nowMonth} from "./ReviewTools";
+import {HUMAN_STATES} from "./people-types";
+import {PersonLabel} from "../hr/PeopleList";
+type WarningRow={id:string;employee_id:string;full_name:string;department:string;incidents:string[]|null;state:string;due_at?:string;hold:boolean;active:number;pending:number;needs_review:boolean;expiry?:string};
 import {useEffect,useState} from "react";
 import {RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {peopleRpc,eat} from "./people-api";
 import {BUTTON,CONTROL,type Choice} from "./people-types";
 import {usePeopleCommand} from "./use-people-command";
-type Report={month:string;as_of:string;registered_distinct_source_episodes:number;unlinked_source_episodes:number;rows:{employee_id:string;full_name:string;department:string;counts:Record<string,number>}[];definitions:Record<string,string>};
+type Report={register?:WarningRow[];month:string;as_of:string;registered_distinct_source_episodes:number;unlinked_source_episodes:number;rows:{employee_id:string;full_name:string;department:string;counts:Record<string,number>}[];definitions:Record<string,string>};
 const metrics:Record<string,string>={registered_episodes:"Registered episodes (allegations)",confirmed_findings:"Confirmed human findings",warnings_active:"Active warnings (as of)",warnings_expired:"Expired warnings (as of)",warnings_issued_unserved:"Warnings pending service",open_overdue:"Open overdue actions",open_without_deadline:"Open without deadline",hearings_scheduled:"Hearings scheduled in month",hearings_held:"Hearings held in month",decisions_accepted:"Accepted human decisions",decisions_superseded:"Superseded decisions",judicial_holds:"CMA / Court holds",retention_review_due:"Manual retention reviews due"};
-const primary=["registered_episodes","confirmed_findings","warnings_active","warnings_expired","open_overdue","hearings_held","decisions_accepted"];
-const short:Record<string,string>={registered_episodes:"Episodes",confirmed_findings:"Confirmed",warnings_active:"Active warnings",warnings_expired:"Expired warnings",open_overdue:"Overdue",hearings_held:"Hearings held",decisions_accepted:"Decisions"};
-export function MonthlyDashboard({casinoId,employees=[]}:{casinoId:string;employees?:Choice[]}){
- const [month,setMonth]=useState(new Date(Date.now()+10800000).toISOString().slice(0,7)),[asOf,setAsOf]=useState(""),[employee,setEmployee]=useState(""),[department,setDepartment]=useState(""),[report,setReport]=useState<Report|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+export function MonthlyDashboard({casinoId,employees=[],register=false}:{casinoId:string;register?:boolean;employees?:Choice[]}){
+ const [month,setMonth]=useState(nowMonth()),[asOf,setAsOf]=useState(""),[employee,setEmployee]=useState(""),[department,setDepartment]=useState(""),[report,setReport]=useState<Report|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{let live=true;setBusy(true);setError("");setReport(null);
-  peopleRpc<Report>("cms_people_month_dashboard",{p_casino:casinoId,p_month:month+"-01",p_as_of:asOf?asOf+":00+03:00":null,p_employee:employee||null,p_department:department||null}).then(r=>{if(live)setReport(r);}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setBusy(false);});
+  const args={p_casino:casinoId,p_month:month+"-01",p_as_of:asOf?asOf+":00+03:00":null,p_employee:employee||null,p_department:department||null};
+  const dashboard=()=>peopleRpc<Report>("cms_people_month_dashboard",args);
+  const fetchReport=register?peopleRpc<Report>("cms_people_warning_register",args).catch(e=>{
+    if(/could not find the function.*cms_people_warning_register/i.test(e.message))return dashboard();
+    throw e;
+  }):dashboard();
+  fetchReport.then(r=>{if(live)setReport(r);}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setBusy(false);});
   return()=>{live=false;};
- },[casinoId,month,asOf,employee,department,revision]);
+ },[casinoId,month,asOf,employee,department,revision,register]);
  const departments=[...new Set([department,...employees.map(e=>e.label.split(" · ")[1]||""),...(report?.rows.map(r=>r.department)||[])].filter(Boolean))].sort();
- return <section className="space-y-4" aria-label="Monthly disciplinary dashboard"><p className="text-sm text-muted-foreground">Current CMS location · EAT. Reported episodes and confirmed human findings are counted separately.</p>
-  <div className="grid gap-3 sm:grid-cols-3"><label className="grid gap-1 text-sm">Month<input className={CONTROL} type="month" required value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value);}}/></label><label className="grid gap-1 text-sm">Employee<select className={CONTROL} value={employee} onChange={e=>setEmployee(e.target.value)}><option value="">All employees</option>{employees.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}</select></label><label className="grid gap-1 text-sm">Department<select className={CONTROL} value={department} onChange={e=>setDepartment(e.target.value)}><option value="">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select></label></div>
-  <div className="flex flex-wrap items-center gap-3"><details className="flex-1"><summary className="text-sm cursor-pointer">Historical as-of time</summary><label className="grid gap-1 text-sm max-w-sm mt-2">As-of EAT (optional)<input className={CONTROL} type="datetime-local" value={asOf} onChange={e=>setAsOf(e.target.value)}/></label></details><Button variant="outline" size="sm" aria-label="Refresh monthly report" disabled={busy} onClick={()=>setRevision(v=>v+1)}><RefreshCw className="w-4 h-4 mr-2"/>Refresh report</Button></div>
-  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{busy&&<p className="text-sm text-muted-foreground">Loading monthly measures:</p>}
-  {report&&<><p className="text-xs text-muted-foreground">As of {eat(report.as_of)} · {report.registered_distinct_source_episodes} distinct source episodes · {report.unlinked_source_episodes} not linked to a matter</p>
-   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{primary.map(k=><div key={k} className="border rounded-md p-3"><p className="text-xl font-semibold tabular-nums">{k==="registered_episodes"?report.registered_distinct_source_episodes:report.rows.reduce((sum,r)=>sum+(r.counts[k]||0),0)}</p><p className="text-xs text-muted-foreground mt-1">{k==="registered_episodes"?"Distinct registered episodes":metrics[k]}</p></div>)}</div>
-   <div className="grid gap-3 lg:grid-cols-2">{report.rows.map(r=><article key={r.employee_id+"-"+r.department} className="border rounded-md p-4"><h3 className="font-semibold">{r.full_name}</h3><p className="text-xs text-muted-foreground">{r.department}</p><dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">{primary.map(k=><div key={k}><dt className="text-xs text-muted-foreground">{short[k]}</dt><dd className="font-semibold tabular-nums">{r.counts[k]||0}</dd></div>)}</dl><details className="mt-3"><summary className="text-xs cursor-pointer text-muted-foreground">Other measures</summary><dl className="text-xs mt-2 space-y-1">{Object.keys(metrics).filter(k=>!primary.includes(k)).map(k=><div key={k} className="flex justify-between gap-3"><dt>{metrics[k]}</dt><dd className="tabular-nums">{r.counts[k]||0}</dd></div>)}</dl></details></article>)}</div>
-   {!report.rows.length&&<p className="border rounded-md p-6 text-center text-sm text-muted-foreground">No visible matters in this reporting scope.</p>}
-   <details><summary className="text-sm cursor-pointer">How measures are counted</summary><dl className="text-sm space-y-3 mt-3">{Object.entries(report.definitions).map(([k,v])=><div key={k}><dt className="font-medium">{metrics[k]||k.replace(/_/g," ")}</dt><dd className="text-muted-foreground">{v}</dd></div>)}</dl></details>
+ const [scope,filter]=useState("");
+ const total=(key:string)=>report?.rows.reduce((sum,r)=>sum+(r.counts[key]||0),0)||0;
+ const rows=report?.register||[];
+ const attention=(r:WarningRow)=>!r.hold&&(r.needs_review||r.pending>0);
+ const visible=rows.filter(r=>!scope||(scope==="active"?r.active:attention(r)));
+ const stats=[
+  ["active","Active warnings",total("warnings_active")],
+  ["action","Needs action",rows.filter(attention).length],
+  ["","Incidents this month",report?.registered_distinct_source_episodes??0],
+ ] as const;
+ return <section className="review-panel" aria-label="Monthly disciplinary dashboard">
+  <div className="review-tools">
+   <ReviewMonth value={month} max={nowMonth()} change={v=>{setMonth(v);setAsOf("")}}/>
+   <select aria-label="Employee" value={employee} onChange={e=>setEmployee(e.target.value)}>
+    <option value="">All employees</option>{employees.map(e=><option key={e.id} value={e.id}>{e.label}</option>)}
+   </select>
+   <select aria-label="Department" value={department} onChange={e=>setDepartment(e.target.value)}>
+    <option value="">All departments</option>{departments.map(d=><option key={d}>{d}</option>)}
+   </select>
+   <button aria-label="Refresh monthly report" disabled={busy} onClick={()=>setRevision(v=>v+1)}><RefreshCw size={15}/></button>
+   {report?.register&&<div className="review-counts">
+    {stats.map(([key,label,n])=>key?<button key={key} data-kind={key} aria-pressed={scope===key}
+      onClick={()=>filter(scope===key?"":key)}>{label} <b>{n}</b></button>:
+      <span key="monthly">{label} <b>{n}</b></span>)}
+    {scope&&<button onClick={()=>filter("")}>Show all</button>}
+   </div>}
+  </div>
+  {error&&<p role="alert">{error}</p>}{busy&&<p role="status">Loading…</p>}
+  {report&&<>
+   {register&&!report.register&&<p role="status">Case register unavailable. Showing monthly totals.</p>}
+   {report.register?<>{visible.length?<table className="review-table">
+    <thead><tr>{["Incident #","Employee","Department","Status","Warnings","Expires","Action"].map(k=><th key={k}>{k}</th>)}</tr></thead>
+    <tbody>{visible.map(r=><tr key={r.id}>
+     <td data-label="Incident #">{r.incidents?.map(i=><span className="review-number" key={i} title={i}>#{i.slice(0,8)}</span>)||"—"}</td>
+     <td data-label="Employee"><PersonLabel id={r.employee_id} name={r.full_name}/></td>
+     <td data-label="Department">{r.department||"—"}</td>
+     <td data-label="Status">{r.hold?"CMA / Court hold":HUMAN_STATES[r.state]||r.state}</td>
+     <td data-label="Warnings">{r.active?<span className="review-chip" data-kind="active">{r.active} active</span>:"—"}</td>
+     <td data-label="Expires">{r.expiry||"—"}</td>
+     <td data-label="Action">
+      {attention(r)&&<span className="text-amber-500">{r.pending?"Service pending":r.due_at&&Date.parse(r.due_at)<Date.parse(report.as_of)?"Overdue":"Review"} · </span>}
+      <a className="text-primary underline" href={"/people/cases?employee="+r.employee_id+"&matter="+r.id}>Open case</a>
+     </td>
+    </tr>)}</tbody>
+   </table>:<p role="status">{scope?"No matching cases.":"No active warnings, pending actions or cases for this month."}</p>}</>:
+   report.rows.length?<table className="review-table"><thead><tr><th>Employee</th><th>Department</th><th>Active warnings</th><th>Pending service</th><th>Overdue</th><th>Incidents</th></tr></thead>
+    <tbody>{report.rows.map(r=><tr key={r.employee_id+r.department}><td data-label="Employee">{r.full_name}</td>
+     <td data-label="Department">{r.department}</td>{["warnings_active","warnings_issued_unserved","open_overdue","registered_episodes"].map(k=>
+     <td key={k} data-label={metrics[k]}>{r.counts[k]||0}</td>)}</tr>)}</tbody></table>:<p>No visible matters in this reporting scope.</p>}
+   <small className="text-muted-foreground">As of {eat(report.as_of)} · {report.unlinked_source_episodes} reports without a case</small>
   </>}
+  <details><summary>Monthly statistics and reporting time</summary>
+   <label className="grid gap-1 text-sm max-w-sm mt-2">As-of EAT (optional)<input className={CONTROL} type="datetime-local" value={asOf} onChange={e=>setAsOf(e.target.value)}/></label>
+   {report&&<><dl className="grid sm:grid-cols-2 gap-2 py-3">{Object.entries(metrics).map(([k,label])=>
+    <div key={k} className="flex justify-between gap-2"><dt>{label}</dt><dd>{k==="registered_episodes"?report.registered_distinct_source_episodes:total(k)}</dd></div>)}</dl>
+    {Object.entries(report.definitions).map(([key,v])=><p key={key}>{v}</p>)}</>}
+  </details>
  </section>;
 }
 

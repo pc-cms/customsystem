@@ -48,11 +48,11 @@ export const useStaffWarnings = (startIso: string, endIso: string) => {
 export const useUpdateWarningComment = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, comment }: { id: string; comment: string }) => {
+    mutationFn: async ({ id, comment, updated, site }: { id: string; comment: string; updated:string; site:string }) => {
       const { error } = await supabase
         .from("staff_warnings" as any)
         .update({ comment })
-        .eq("id", id);
+        .eq("id", id).eq("casino_id", site).eq("updated_at", updated).select("id").single();
       if (error) throw error;
     },
     onSuccess: () => {
