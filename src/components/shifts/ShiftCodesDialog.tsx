@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { scheduleAction } from "@/components/schedule/ScheduleControls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -145,10 +146,11 @@ export default function ShiftCodesDialog({
 
   if (!canEdit) return null;
 
+  const triggerStyle = short ? scheduleAction("codes") : { variant: "outline", size: "sm", className: "gap-1 text-xs" } as const;
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size={short ? "xs" : "sm"} className="gap-1 text-xs" title={short ? "Shift codes" : undefined}><Clock className="w-3.5 h-3.5" /> {short ? "Codes" : "Shift Codes"}</Button>
+        <Button {...triggerStyle} title={short ? "Shift codes" : undefined}><Clock className="w-3.5 h-3.5" /> {short ? "Codes" : "Shift Codes"}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Shift Codes</DialogTitle></DialogHeader>
