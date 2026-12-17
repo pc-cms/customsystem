@@ -1,7 +1,7 @@
 export {eat} from "../../src/components/people/people-time-format";
 export const PEOPLE_BUILD_ENABLED=true;
 const foreign=window.actor.startsWith("foreign");
-const site=foreign?"other-site":"synthetic-casino";
+const site=foreign?"other-site":(window as Window & {fixtureSite:string}).fixtureSite;
 const actor={casinoId:site,roles:[window.actor],user:{id:window.actor}};
 export const useAuth=()=>actor,useCasino=()=>({activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
  useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","staff_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;

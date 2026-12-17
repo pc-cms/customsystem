@@ -45,7 +45,7 @@ beforeEach(() => {
   state.rpc
     .mockReset()
     .mockImplementation(async (name) =>
-      name === "cms_cctv_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
+      name === "cms_report_board" ? null : name === "cms_cctv_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
     );
 });
 afterEach(cleanup);
@@ -72,7 +72,7 @@ it("keeps the journal available without the site feature", async () => {
   state.rpc.mockRejectedValue(new Error("disabled"));
   mount();
   expect(await screen.findByText("Original journal")).toBeTruthy();
-  expect(state.rpc).toHaveBeenCalledTimes(1);
+  expect(state.rpc.mock.calls.map(([name]) => name).sort()).toEqual(["cms_cctv_options", "cms_report_board"]);
 });
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;

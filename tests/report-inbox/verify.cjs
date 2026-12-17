@@ -24,6 +24,7 @@ module.exports = async function preview(db, peer) {
  let issues=[]
  page.setDefaultTimeout(4500)
  page.on("pageerror",e=>{console.error("Browser issue",e.message);issues.push(e.message)})
+ await page.addInitScript(id=>{window.fixtureSite=id},site)
  await page.addInitScript(()=>{window.actor=sessionStorage.getItem('actor')||'surveillance';window.print=()=>{window.requested=true}})
  // The browser never supplies an identity. Bind each request to this test's
  // selected synthetic principal and return bytes only after PostgreSQL RLS.
