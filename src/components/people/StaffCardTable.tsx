@@ -6,7 +6,7 @@ import {personName,staffDepartment,type StaffPerson} from "./staff-desk";
 import {byText} from "./staff-list-model";
 import {useTableOrder} from "./useTableOrder";
 
-const labels={name:"Employee",number:"Employee No.",department:"Department",status:"Card status",position:"Position",action:"Action"};
+const labels={name:"Employee",number:"Employee ID",department:"Department",status:"Card status",position:"Position",action:"Action"};
 
 // Only a dedicated display number may be shown. The current desk provides none.
 function publicNumber(p:StaffPerson) {
