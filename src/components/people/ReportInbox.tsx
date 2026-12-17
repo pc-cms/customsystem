@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { eat, peopleRpc } from "./people-api";
 import { usePeopleCommand } from "./use-people-command";
 import { localNow, ref } from "./cctv-model";
-import { useReportOptions } from "./report-options";
+import { useReportBuild, useReportOptions } from "./report-options";
 import "./report-inbox.css";
 
 const guides = {
@@ -176,14 +176,16 @@ export function EvidenceAccess({site}:{site:string}){
 
 export function CaseReport({site,matter}:{site:string;matter:string}) {
   const {user,roles}=useAuth();
+  const available=useReportBuild(site);
   const context=useQuery({
     meta: { persist: false },
     queryKey:["case-report",site,matter,user?.id,roles],
-    enabled:import.meta.env.VITE_CCTV_REPORT_INBOX==="true",
+    enabled:available && !!user,
     queryFn:()=>peopleRpc<{id:string;code?:string;catalog?:string;explanation?:string;action:string;by:string;at:string;reason:string;photo:boolean}|null>(
       "cms_report_context",{p_casino:site,p_matter:matter}),
     retry:false, gcTime:0
   });
+  if(!available || !user)return null;
   const record=context.data;
   if(context.isError)return <p role="alert">Report details unavailable. Refresh before review.</p>;
   if(!record)return null;

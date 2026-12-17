@@ -45,7 +45,7 @@ beforeEach(() => {
   state.rpc
     .mockReset()
     .mockImplementation(async (name) =>
-      name === "cms_cctv_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
+      name === "cms_report_board" ? null : name === "cms_cctv_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
     );
 });
 afterEach(cleanup);
@@ -72,12 +72,12 @@ it("keeps the journal available without the site feature", async () => {
   state.rpc.mockRejectedValue(new Error("disabled"));
   mount();
   expect(await screen.findByText("Original journal")).toBeTruthy();
-  expect(state.rpc).toHaveBeenCalledTimes(1);
+  expect(state.rpc.mock.calls.map(([name]) => name).sort()).toEqual(["cms_cctv_options", "cms_report_board"]);
 });
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
   mount();
-  await screen.findByText("Staff reports");
+  await screen.findByRole("button",{name:"Staff reports"});
   expect(screen.queryByText("New report")).toBeNull();
   expect(screen.queryByText("Types")).toBeNull();
 });
@@ -90,4 +90,18 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
   );
   expect(screen.getByRole("link", { name: "Rota" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in", "Rota"]);
+});
+
+it("restores the journal from its URL and keeps report tools separate",async()=>{
+ mount();
+ fireEvent.click(await screen.findByRole("button",{name:"Journal"}));
+ expect(screen.getByText("Original journal")).toBeTruthy();
+ expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
+ expect(screen.getByRole("button",{name:"All records"}).getAttribute("aria-pressed")).toBe("false");
+ fireEvent.click(screen.getByRole("button",{name:"New report"}));
+ expect(screen.queryByText("Original journal")).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
+ expect(screen.getByText("Original journal")).toBeTruthy();
+ fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
+ expect(screen.getByRole("button",{name:"Staff reports"}).getAttribute("aria-pressed")).toBe("true");
 });

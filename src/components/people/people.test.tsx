@@ -475,7 +475,7 @@ describe("guest-style staff check-in through real Reception",()=>{
 });
 describe("existing disciplinary entry points",()=>{
  it("retains the manager next-step workflow",async()=>{m.roles=["manager"];mount(DisciplinaryCasesPage,"/people/cases");fireEvent.click(await screen.findByRole("button",{name:/Synthetic Employee.*Floor/}));await screen.findByRole("heading",{name:"Review the reported facts"});fireEvent.click(screen.getByRole("button",{name:"Start fact review"}));await waitFor(()=>expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_workflow")).toBe(true));});
- it("keeps CCTV intake separate from the HR inbox",async()=>{m.roles=["surveillance"];mount(Incidents,"/incidents");await screen.findByRole("heading",{name:"Disciplinary matters"});expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_inbox_v2")).toBe(false);});
+ it("keeps CCTV intake separate from the HR inbox",async()=>{m.roles=["surveillance"];mount(Incidents,"/incidents");await screen.findByRole("button",{name:"Link to case"});expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_inbox_v2")).toBe(false);});
 });
 describe("profile photo and movement safeguards",()=>{
  it("keeps malformed and cross-person photos from breaking manual check-in",async()=>{

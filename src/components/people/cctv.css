@@ -201,3 +201,118 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The incident shell owns the page title. This row only switches report views. */
+.ct-work[data-journal="true"] { margin-bottom: 8px; }
+.ct-switch, .ct-views, .ct-actions, .ct-journal-tools, .ct-dates, .ct-custom, .ct-find {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.ct-switch { padding-bottom: 8px; border-bottom: 1px solid hsl(var(--border)); }
+.ct-actions, .ct-totals { margin-left: auto; }
+.ct-views { gap: 2px; }
+.ct-switch .ct-views button, .ct-switch .ct-tools {
+  border: 1px solid transparent;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  background: transparent;
+  white-space: nowrap;
+}
+.ct-switch .ct-views button[aria-pressed="true"], .ct-switch .ct-tools[data-active="true"] {
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted));
+  border-color: hsl(var(--border));
+  font-weight: 600;
+}
+.ct-switch .ct-views button:hover, .ct-switch .ct-tools:hover { color: hsl(var(--primary)); }
+.ct-switch .ct-tools { width: 78px; cursor: pointer; }
+.ct-switch .ct-tools[data-active="true"] { width: auto; }
+.ct-switch select option { background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.ct-switch .ct-mobile { display: none; }
+.ct-switch .ct-main { white-space: nowrap; flex-wrap: nowrap; padding-inline: 14px; }
+.ct-journal-tools { flex-wrap: wrap; font-size: 13px; }
+.ct-find, .ct-journal-tools :is(select,button,.ct-custom input) {
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  padding: 0 10px;
+  height: 36px;
+  font-size: inherit;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+.ct-journal-tools :is(button,select):hover { background: hsl(var(--muted)); }
+.ct-journal-tools :is(button,select,.ct-custom input):focus-visible, .ct-find:focus-within {
+  outline: 2px solid hsl(var(--primary)); outline-offset: 1px;
+}
+.ct-find { flex: 1 1 255px; max-width: 440px; color: hsl(var(--muted-foreground)); }
+.ct-find input { width: 100%; min-width: 0; background: none; color: hsl(var(--foreground)); outline: none; }
+.ct-dates { gap: 5px; flex-wrap: wrap; }
+.ct-dates button { padding-inline: 8px; }
+.ct-dates strong { font-variant-numeric: tabular-nums; min-width: 92px; text-align: center; font-weight: 600; }
+.ct-custom input { min-width: 0; }
+.ct-totals { color: hsl(var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+.ct-journal-tools section:empty { display: none; }
+@media (max-width: 960px) {
+  .ct-switch .ct-views, .ct-switch .ct-tools { display: none; }
+  .ct-switch .ct-mobile { display: block; flex: 1; width: 0; max-width: 330px; font-weight: 600; }
+  .ct-journal-tools .ct-find { flex: 1 1 100%; max-width: none; }
+  .ct-switch .ct-main { padding-inline: 9px; }
+  .ct-totals { margin-left: 0; margin-right: auto; }
+  .ct-dates, .ct-custom { width: 100%; }
+  .ct-dates strong { flex: 1; min-width: 75px; }
+  .ct-journal-tools :is(input, button, select), .ct-find { min-height: 42px; }
+  .ct-custom input { flex: 1; }
+  .ct-actions, .ct-switch { gap: 5px; }
+}
+
+.ct-journal-tools .ct-find input[type=search] { border:0; outline:none; box-shadow:none; padding:0; }
+.ct-journal-table { border: 1px solid hsl(var(--border)); border-radius: 6px; }
+.ct-flat, .ct-flat thead, .ct-flat tbody { display:block; width:100%; font-size:13px; }
+.ct-flat thead tr, .ct-summary {
+  display:grid; grid-template-columns: 160px 145px minmax(140px,1.2fr) minmax(180px,2.2fr) minmax(125px,1fr) 86px;
+  align-items:center;
+}
+.ct-flat thead tr { background: hsl(var(--card)); color:hsl(var(--muted-foreground)); font-size:12px; }
+.ct-flat thead tr th { padding:9px 10px; }
+.ct-flat tr { border-bottom:1px solid hsl(var(--border)/.62); }
+.ct-flat tbody tr:last-child { border-bottom:0; }
+.ct-flat td { min-width:0; overflow-wrap:anywhere; }
+.ct-summary td { padding:5px 10px; }
+.ct-summary td:first-child { font-variant-numeric:tabular-nums; color:hsl(var(--muted-foreground)); }
+.ct-summary td:first-child span { color:hsl(var(--foreground)); font-weight:600; }
+.ct-summary td:nth-child(5) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:hsl(var(--muted-foreground)); }
+.ct-summary td:last-child { text-align:center; }
+.ct-summary:hover, .ct-summary[data-expanded=true] { background:hsl(var(--muted)/.65); }
+.ct-expand { display:flex; align-items:center; gap:6px; width:100%; min-height:30px; text-align:left; }
+.ct-expand svg { flex:none; color:hsl(var(--primary)); }
+.ct-expand[aria-expanded=true] svg { transform:rotate(90deg); }
+.ct-expand span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ct-flat .ct-detail { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; background:hsl(var(--card)); padding:12px; }
+.ct-detail td[data-field] { position:static; padding:0; text-align:left; background:none; border:0; }
+.ct-detail td::before { display:block; content:attr(data-field); font-size:12px; color:hsl(var(--muted-foreground)); }
+.ct-detail td[data-field="Report"], .ct-detail td[data-field="Comments"] { grid-column:span 2; }
+@media(max-width: 940px) {
+  .ct-flat thead { display:none; }
+  .ct-summary td[data-empty=true] { display:none; }
+  .ct-summary { grid-template-columns: 1fr auto auto; padding:6px 9px; }
+  .ct-summary td { padding:2px; }
+  .ct-summary td:nth-child(3), .ct-summary td:nth-child(4) { grid-column:1/-1; }
+  .ct-summary td:nth-child(5) { grid-column:1/-1; }
+  .ct-summary td:nth-child(6) { grid-column:3; grid-row:1; }
+  .ct-summary td:nth-child(6):has(button) button { min-width:36px; min-height:36px; display:grid; place-items:center; color:hsl(var(--primary)); }
+  .ct-flat .ct-detail { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ct-expand { min-height:40px; }
+  .ct-expand span { white-space:normal; }
+}
+
+.ct-journal-order { display: none; }
+.ct-journal-tools .ct-find input[type=search] { appearance: none; border: 0 !important; box-shadow: none !important; background:transparent !important; }
+.ct-flat th button { white-space:nowrap; }
+@media(max-width:940px) {
+  .ct-journal-order { display:flex; gap:4px; }
+  .ct-journal-order select { width:110px; }
+  .ct-journal-tools .ct-totals { order:1; flex-basis:100%; font-size:12px; }
+  .ct-journal-tools section { margin-left:auto; }
+}

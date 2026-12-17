@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
 import { useAuth } from "@/lib/auth-context";
-import { topic, cutoff, rules } from "./incident-routing";
+import { useCasino } from "@/lib/casino-context";
+import { topic, archiveEnd, rules } from "./incident-routing";
 import { Search, RefreshCw } from "lucide-react";
 import "./incident-register.css";
 export type Source = {
@@ -28,7 +29,7 @@ const columns = {
   fact: "Report",
 };
 type Column = keyof typeof columns;
-async function readSources(site: string, history: boolean) {
+async function readSources(site: string, history: boolean, end: string) {
   const result = new Map<string, Source>();
   for (let start = 0; ; start += 250) {
     let q = supabase
@@ -37,7 +38,7 @@ async function readSources(site: string, history: boolean) {
         "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
       )
       .eq("casino_id", site);
-    if (history) q = q.lte("created_at", cutoff);
+    if (history) q = q.lte("created_at", end);
     const { data, error } = await q
       .order("incident_date", { ascending: false })
       .order("incident_time", { ascending: false })
@@ -73,6 +74,8 @@ export function HistoricalInbox(props: Props) {
 export function IncidentRegister({ site, linked, review, disabled }: Props) {
   const { user } = useAuth();
   const history = !!review;
+  const { activeCasino } = useCasino();
+  const end = archiveEnd(activeCasino?.id===site && activeCasino.code==="ARU");
   const [query, find] = useState(""),
     [area, choose] = useState(""),
     [tag, pick] = useState(""),
@@ -82,8 +85,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     [col, sort] = useState<Column>("at"),
     [desc, reverse] = useState(true);
   const { data, isError, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["incident-review", site, user?.id, history],
-    queryFn: () => readSources(site, history),
+    queryKey: ["incident-review", site, user?.id, history, end],
+    queryFn: () => readSources(site, history, end),
     enabled: !!site && !!user,
     gcTime: 0,
     retry: false,
@@ -222,7 +225,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {history ? " · " + pending + " without a case link" : ""}
             </b>
             <span>
-              {history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
+              {history ? "Historical reports · Verify employee before linking" : "All dates"} · Topic
               suggestions require review
             </span>
           </div>
@@ -247,7 +250,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                   <span>{x.type}</span>
                   <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>
                   <span>
-                    {history && x.state === "Linked" ? "Linked · " : ""}
+                    {history && <span className="text-muted-foreground">{x.state === "Linked" ? "Linked" : r.outcome?.trim() ? "Outcome recorded" : "Unlinked"} · </span>}
                     {x.fact}
                   </span>
                 </button>
@@ -270,7 +273,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                     </p>
                     {review && x.state === "Pending" && x.tag !== "Check date" && (
                       <button disabled={disabled} onClick={() => review(r)}>
-                        Verify staff &amp; link incident
+                        Verify staff &amp; link to case
                       </button>
                     )}
                     {x.tag === "Check date" && <p>Verify the original report date before linking.</p>}

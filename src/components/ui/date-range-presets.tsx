@@ -104,7 +104,7 @@ export const DatePickerButton = ({ value, onChange, placeholder = "Pick date" }:
   );
 };
 
-const shiftRange = (
+export const shiftRange = (
   preset: DatePreset,
   from: string,
   to: string,

@@ -46,6 +46,7 @@ export function CctvEntry({
     people = candidates(list.staff, area);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
+  const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   function add(id: string) {
     const p = people.find((v) => v.id === id);
     if (!p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
@@ -98,7 +99,7 @@ export function CctvEntry({
       className="ct-form"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!staff.length || loading || uploading || photoFailed || !type) return;
+        if (!staff.length || loading || uploading || photoFailed || !type || invalidStaff) return;
         const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
           p_casino: site,
           p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog,
@@ -112,6 +113,7 @@ export function CctvEntry({
       }}
     >
       <div className="ct-bar wide">
+        <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>
         <strong>New report</strong>
         <span>{list.observer} · EAT</span>
       </div>
@@ -203,9 +205,9 @@ export function CctvEntry({
         {hint && <span id="matrix-help">{hint}</span>}
       </label>}
       <label className="wide">
-        Participants · recorded in and scheduled first
+        Participants · Staff Master
         <select value="" disabled={loading || staff.length >= 16} onChange={(e) => add(e.target.value)}>
-          <option value="">{loading ? "Loading roster…" : "Add employee"}</option>
+          <option value="">{loading ? "Loading staff…" : area === "game" ? "Select dealer, inspector or other staff" : "Select employee"}</option>
           {people
             .filter((p) => !staff.some((s) => s.id === p.id))
             .map((p) => (
@@ -216,12 +218,13 @@ export function CctvEntry({
             ))}
         </select>
       </label>
+      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">On submission, this report will appear in the history of each selected employee.{inbox?.shared ? " It goes to Manager Inbox for review." : ""}</p>}
       {staff.map((p) => {
         const who = people.find((x) => x.id === p.id);
         return (
           <div key={p.id} className="ct-bar wide">
             <strong>
-              {who?.name}
+              {who?.name || "Employee unavailable"}
               {who?.number ? " · " + who.number : ""}
             </strong>
             {area === "game" && (
@@ -288,7 +291,7 @@ export function CctvEntry({
         <button
           type="submit"
           className="ct-main"
-          disabled={cmd.busy || uploading || photoFailed || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
+          disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
         >
           {inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review"}
         </button>

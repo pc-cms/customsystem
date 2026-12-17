@@ -1,11 +1,19 @@
 export {eat} from "../../src/components/people/people-time-format";
 export const PEOPLE_BUILD_ENABLED=true;
 const foreign=window.actor.startsWith("foreign");
-const site=foreign?"other-site":"synthetic-casino";
+const site=foreign?"other-site":(window as Window & {fixtureSite:string}).fixtureSite;
 const actor={casinoId:site,roles:[window.actor],user:{id:window.actor}};
 export const useAuth=()=>actor,useCasino=()=>({activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
- useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
-const db={from:()=>db,select:()=>db,eq:()=>db,lte:()=>db,order:()=>db,
+ useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","staff_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
+// Paged fixture for historical identifiers. This adapter never contacts a hosted database.
+const historical=Array.from({length:292},(_,i)=>({
+ id:"history-"+i,incident:"Archive observation "+(i+1),department:"game",dealer_name:"QA Dealer 1",
+ inspector_name:"Sample",incident_date:"2026-12-14",incident_time:"17:00",
+ created_at:i<289?"2026-12-14T19:00:00Z":"2026-12-16T19:00:00Z"
+}));
+const db={from:()=>db,select:()=>db,eq:()=>db,lte:(_col:string,end:string)=>({
+ order(){return this;},range:async(a:number,b:number)=>({data:historical.filter(r=>r.created_at<=end).slice(a,b+1)})
+}),order:()=>db,
  range:async(a:number,b:number)=>({data:await window.labRows(a,b,null)}),
  in:async(_:string,ids:string[])=>({data:await window.labRows(0,24,ids)}),
  storage:{from:(bucket:string)=>({
@@ -29,3 +37,12 @@ declare global { interface Window {
  labPhoto:(bucket:string,path:string)=>Promise<string|null>;
  labRows:(start:number,end:number,ids:string[]|null)=>Promise<unknown[]>;
 } }
+
+const journal=Array.from({length:9},(_,i)=>({
+ id:"synthetic-"+i,casino_id:site,incident_date:"2026-12-16",incident_time:"1"+i+":30:00",
+ cctv_observer:"Operator A",manager:"Manager B",department:"game",employees:null,
+ table_name:"T"+(i+1),dealer_name:"Dealer "+(i+1),inspector_name:"Inspector "+(i+1),
+ violation_type:"procedural",incident:"Table check "+(i+1),points:0,comments:"",outcome:""
+}));
+export const useIncidents=()=>({data:journal}),useCreateIncident=()=>({}),useUpdateIncidentFollowup=()=>({}),
+ usePitRota=()=>({}),useDealers=()=>({}),useStaffMembers=()=>({}),useGamingTables=()=>({});

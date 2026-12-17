@@ -2,7 +2,7 @@ import { ReportInbox, ReportPhoto } from "./ReportInbox";
 import { useReportOptions } from "./report-options";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Plus, Search, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
@@ -202,7 +202,7 @@ function Review({
   return (
     <section className="ct-review">
       <div className="ct-bar">
-        <button onClick={close}>← Reports</button>
+        <button onClick={close}>← Back to list</button>
         <strong>
           {ref(r.id)} · {r.name} · {r.duty}
         </strong>
@@ -288,7 +288,7 @@ function Review({
     </section>
   );
 }
-export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNode }) {
+export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy: ReactNode; fallback?: ReactNode }) {
   const { roles, user } = useAuth(),
     admin = roles.includes("super_admin"),
     canWrite = useModuleWrite("incidents"),
@@ -297,7 +297,6 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [end, through] = useState(() => business(localNow()));
   const [days, range] = useState(30),
     [area, pick] = useState<Area | "all">("all"),
-    [view, show] = useState("All"),
     [search, find] = useState("");
   const [id, select] = useState(""),
     [order, sort] = useState<Col>("at"),
@@ -306,6 +305,28 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [status, filter] = useState(""),
     [creating, start] = useState(false);
   const routing = useReportOptions(site);
+  const [params, setParams] = useSearchParams();
+  const primary = ["All", "Reports", "Journal", ...(routing.data?.manager ? ["Manager Inbox"] : []),
+    ...(!routing.data ? ["Queue"] : []), ...(routing.data ? ["Report photos"] : [])];
+  const secondary = [...(routing.data ? ["Queue"] : []), "Analytics", ...(admin ? ["Types"] : [])];
+  const menu = [...primary, ...secondary];
+  const current = params.get("cctv") || "All";
+  const view = menu.includes(current) ? current : "All";
+  const label = (v: string) => {
+    if (v === "All") return "All records";
+    if (v === "Reports") return "Staff reports";
+    if (v === "Queue") return routing.data ? "Earlier reviews" : "Pending review";
+    if (v === "Types") return "Report types";
+    return v;
+  };
+  function navigate(v: string) {
+    const next = new URLSearchParams(params);
+    if (v === "All") next.delete("cctv");
+    else next.set("cctv", v);
+    if (v !== view) setParams(next);
+    select("");
+    saved("");
+  }
   const query = ["hr-cctv", site, user?.id, roles];
   const options = useQuery({
     queryKey: [...query, "options", at],
@@ -332,10 +353,11 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
   async function refresh() {
     await client.invalidateQueries({ queryKey: ["hr-cctv", site] });
     await client.invalidateQueries({ queryKey: ["incidents", site] });
+    await client.invalidateQueries({ queryKey: ["incident-review", site] });
     await client.invalidateQueries({ queryKey: ["report-inbox", site] });
   }
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
-  if (!options.data) return <>{legacy}</>;
+  if (!options.data) return <>{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
   const rows = records.data ?? [];
   const visible = rows
     .filter(
@@ -363,54 +385,41 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     filter("");
     select("");
   };
-  const menu = ["All", ...(routing.data?.manager ? ["Manager Inbox"] : []), ...(routing.data ? ["Report photos"] : []),"Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
-  const count = rows.filter((r) => needsReview(r) && (admin || r.mine || r.author)).length;
   return (
     <>
-      <section className="ct-work">
-        <div className="ct-bar">
-          <h1 className="sr-only">CCTV Reports</h1>
-          {!creating && (
-            <>
-              {menu.map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={view === v}
-                  onClick={() => {
-                    show(v);
-                    select("");
-                    saved("");
-                  }}
-                >
-                  {v === "Queue"
-                    ? (routing.data ? "Legacy queue" : (records.data ? "Queue · " + count : "Queue"))
-                    : v === "Journal"
-                      ? "Journal"
-                      : v === "All" ? "All records" : v === "Reports"
-                        ? "Staff reports"
-                        : v}
+      <section className="ct-work" data-journal={!creating && view === "Journal"}>
+        <h1 className="sr-only">CCTV Reports</h1>
+        {!creating && (
+          <nav className="ct-switch" aria-label="CCTV views">
+            <div className="ct-views">
+              {primary.map((v) => (
+                <button key={v} aria-pressed={view === v} onClick={() => navigate(v)}>
+                  {label(v)}
                 </button>
               ))}
-              <button aria-label="Refresh CCTV" onClick={refresh}>
+            </div>
+            <select className="ct-mobile" aria-label="CCTV view" value={view}
+              onChange={(e) => navigate(e.target.value)}>
+              {menu.map((v) => <option key={v} value={v}>{label(v)}</option>)}
+            </select>
+            <select aria-label="More CCTV views" className="ct-tools" data-active={secondary.includes(view)}
+              value={secondary.includes(view) ? view : ""} onChange={(e) => navigate(e.target.value)}>
+              <option value="" disabled>More</option>
+              {secondary.map((v) => <option key={v} value={v}>{label(v)}</option>)}
+            </select>
+            <div className="ct-actions">
+              {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
                 <RefreshCw size={15} />
-              </button>
+              </button>}
               {canWrite && (
-                <button
-                  className="ct-main"
-                  disabled={routing.isLoading || routing.isError}
-                  onClick={() => {
-                    setAt(localNow());
-                    start(true);
-                    saved("");
-                  }}
-                >
-                  <Plus size={16} />
-                  New report
+                <button className="ct-main" disabled={routing.isLoading || routing.isError}
+                  onClick={() => { setAt(localNow()); start(true); saved(""); }}>
+                  <Plus size={16} /> New report
                 </button>
               )}
-            </>
-          )}
-        </div>
+            </div>
+          </nav>
+        )}
         {routing.isError && <p role="alert">Cannot verify report routing. <button onClick={() => routing.refetch()}>Retry</button></p>}
         {options.isError && (
           <p role="alert">
@@ -432,10 +441,10 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             loading={!at || options.isFetching || options.isError}
             close={() => start(false)}
             done={(key) => {
-              saved("Saved " + ref(key) + (routing.data?.shared ? " · In the casino inbox" : " · Original in All records"));
+              navigate("Reports");
+              saved("Saved " + ref(key) + (routing.data?.shared ? " · Sent to Manager Inbox" : " · Available in All records"));
               start(false);
               reset();
-              show("Reports");
               through(business(at));
               void refresh();
             }}
@@ -495,10 +504,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
               </label>
               {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
             </div>
-            <p>
-              Operations day starts at 11:00 EAT · {new Set(visible.map((r) => r.id)).size} staff reports ·{" "}
-              {visible.length} participants · All records includes earlier entries.
-            </p>
+            <p>{new Set(visible.map((r) => r.id)).size} reports · {visible.length} participants · EAT</p>
             {records.isError ? (
               <p role="alert">Could not load reviews. Refresh or use All records.</p>
             ) : records.isLoading ? (
@@ -506,7 +512,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             ) : view === "Analytics" ? (
               <Analysis rows={visible} />
             ) : !visible.length ? (
-              <p>No matching reports.</p>
+              <p>{view === "Queue" ? "No pending reviews match these filters." : "No staff reports match these filters."}</p>
             ) : (
               <>
                 <div className="ct-sort">
