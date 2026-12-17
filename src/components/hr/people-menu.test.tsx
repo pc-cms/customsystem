@@ -22,7 +22,7 @@ it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff a
   open("/staff/master");
   expect(labels()).not.toContain("Attendance issues");
   expect(labels()).not.toContain("Rota");
-  for(const title of ["Payroll","Advances","Cases","CCTV Reports","Attendance"]) expect(labels()).not.toContain(title);
+  for(const title of ["Payroll","Advances","Cases","CCTV","Attendance"]) expect(labels()).not.toContain(title);
   expect(screen.queryByRole("combobox")).toBeNull();
   fireEvent.click(screen.getByText("Check-in"));
   expect(current()).toBe("Check-in");
@@ -130,22 +130,22 @@ it("shows independent Auto and Device filters and respects device availability",
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","Manager Inbox","HR Inbox","Attendance","Cases","HR policy"]);
-  expect(current()).toBe("CCTV Reports");
+  expect(labels()).toEqual(["CCTV","Manager","HR","Attendance","Cases","HR policy"]);
+  expect(current()).toBe("CCTV");
   expect(screen.queryByRole("combobox")).toBeNull();
   fireEvent.click(screen.getByText("Cases"));
   expect(current()).toBe("Cases");
 });
 it("keeps manager cases separate from HR review and policy",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
-    "CCTV Reports","Manager Inbox","Attendance","Cases"
+    "CCTV","Manager","Attendance","Cases"
   ]);
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
-    .toEqual(["CCTV Reports","Attendance"]);
+    .toEqual(["CCTV","Attendance"]);
 });
 it("keeps the CCTV entry for surveillance without HR access",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["CCTV Reports","Attendance"]);
+  expect(labels()).toEqual(["CCTV","Attendance"]);
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
@@ -178,8 +178,8 @@ it("returns via local tabs without duplicating the sidebar",()=>{
   open("/incidents");
   fireEvent.click(screen.getByText("Attendance"));
   expect(current()).toBe("Attendance");
-  fireEvent.click(screen.getByRole("link",{name:"CCTV Reports"}));
-  expect(current()).toBe("CCTV Reports");
+  fireEvent.click(screen.getByRole("link",{name:"CCTV"}));
+  expect(current()).toBe("CCTV");
   cleanup();open("/payroll/settings");
   fireEvent.click(screen.getByRole("link",{name:"Periods"}));
   expect(current()).toBe("Periods");
@@ -190,8 +190,8 @@ it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
 });
 
 it("keeps HR-only review and policy out of the manager menu",()=>{
-  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Manager Inbox","Attendance","Cases"]);
-  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Attendance"]);
+  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","Attendance","Cases"]);
+  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Attendance"]);
 });
 it("keeps manager inbox controls independent of HR records",()=>{
   vi.stubEnv("VITE_CANDIDATES","true");
@@ -214,7 +214,7 @@ it("keeps a single plain title on desktop across sidebar transitions",()=>{
   expect(document.querySelector(".staff-shell")).toBe(shell);
   expect(shell?.firstElementChild?.textContent).toBe("Incidents");
   expect(shell?.querySelector("button[aria-haspopup=menu]")).toBeNull();
-  expect(current()).toBe("CCTV Reports");
+  expect(current()).toBe("CCTV");
 });
 it("keeps the correct tab for a trailing slash",()=>{
   open("/people/staff/?view=rota");

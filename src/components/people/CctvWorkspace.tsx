@@ -3,10 +3,10 @@ import HrWarnings from "@/pages/hr/Warnings";
 import {CctvNotes} from "./CctvNotes";
 import { ReportInbox, ReportPhoto } from "./ReportInbox";
 import { useReportOptions } from "./report-options";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Plus, Search, RefreshCw } from "lucide-react";
+import { Archive, Plus, Search, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { SignedImage } from "@/components/SignedImage";
@@ -174,12 +174,14 @@ function Review({
   site,
   canWrite,
   close,
+  inline = false,
   refresh,
 }: {
   r: Report;
   site: string;
   canWrite: boolean;
   close: () => void;
+  inline?: boolean;
   refresh: () => Promise<void>;
 }) {
   const {user}=useAuth();
@@ -206,7 +208,7 @@ function Review({
   return (
     <section className="ct-review">
       <div className="ct-bar">
-        <button onClick={close}>← Back to list</button>
+        <button className={inline ? "ct-close-review" : undefined} onClick={close}>{inline ? "Close details" : "← Back to list"}</button>
         <strong>
           {ref(r.id)} · {r.name} · {r.duty}
         </strong>
@@ -214,7 +216,7 @@ function Review({
       </div>
       <p>
         {r.at.replace("T", " ").slice(0, 16)} EAT · {r.place || areas[r.area]} · {r.type} ·{" "}
-        {r.managerName || "No manager"}
+        {inline ? "Manager on duty · " : ""}{r.managerName || "Unspecified"}
       </p>
       <p className="whitespace-pre-wrap">{r.facts}</p>
       {user&&<CctvNotes site={site} incident={r.id} actor={user.id} canWrite={canWrite}/>}
@@ -275,6 +277,7 @@ function Review({
           casinoId={site}
           embedded
           canRead
+          inline={inline}
           incidents={[
             {
               id: r.id,
@@ -309,7 +312,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     [desc, reverse] = useState(true);
   const [success, saved] = useState(""),
     [status, filter] = useState(""),
-    [creating, start] = useState(false);
+    [draftView, start] = useState<string>();
   const routing = useReportOptions(site);
   const {activeCasino} = useCasino();
   const aru = activeCasino?.code === "ARU" && activeCasino.id === site;
@@ -327,6 +330,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   const requested = params.get("cctv");
   const current = aru && requested==="Queue" && manager ? "Manager Inbox" : requested || (aru ? "Reports" : "All");
   const view = menu.includes(current) ? current : aru ? "Reports" : "All";
+  const creating = draftView === view;
   const legacyManager = view==="Manager Inbox" && !routing.data?.manager && !routing.isLoading && !routing.isError;
   const feedView = legacyManager ? "Queue" : view;
   const label = (v: string) => {
@@ -378,9 +382,11 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   if (view==="Attendance" && cctvOnly) return <HrWarnings cctvView/>;
   if (aru && view==="Manager Inbox" && routing.data?.manager) return <ReportInbox site={site} box="manager"/>;
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
-  if (!options.data) return <>{aru && (admin||roles.includes("hr")) && <Link className="ct-old-link" to="/people/cases?view=inbox">Old</Link>}{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
-  const canStartReport = canWrite && (!aru || admin || roles.includes("surveillance"));
-  const canStartIncident = canWrite && !!directManager && options.data.managers.some(m => m.id === directManager);
+  if (!options.data) return <>{aru && (admin||roles.includes("hr")) && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
+  const canStartReport = canWrite && (!aru || view === "Reports" && (admin || roles.includes("surveillance")));
+  const canStartIncident = canWrite && view === "Manager Inbox" && !!directManager && options.data.managers.some(m => m.id === directManager);
+  const inCctv = aru && view !== "Manager Inbox";
+  const canOpenOld = inCctv && (admin || roles.includes("hr"));
   const rows = records.data ?? [];
   const visible = rows
     .filter(
@@ -415,35 +421,38 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
         <h1 className="sr-only">CCTV Reports</h1>
         {!creating && (
           <nav className="ct-switch" aria-label="CCTV views">
-            <div className="ct-views">
-              {primary.map((v) => (
-                <button key={v} aria-pressed={view === v} onClick={() => navigate(v)}>
-                  {label(v)}
-                </button>
-              ))}
-            </div>
-            <select className="ct-mobile" aria-label="CCTV view" value={view}
-              onChange={(e) => navigate(e.target.value)}>
-              {menu.map((v) => <option key={v} value={v}>{label(v)}</option>)}
-            </select>
-            <select aria-label="More CCTV views" className="ct-tools" data-active={secondary.includes(view)}
-              value={secondary.includes(view) ? view : ""} onChange={(e) => navigate(e.target.value)}>
-              <option value="" disabled>More</option>
-              {secondary.map((v) => <option key={v} value={v}>{label(v)}</option>)}
-            </select>
-            {aru && (admin||roles.includes("hr")) && <Link className="ct-old-link" to="/people/cases?view=inbox">Old</Link>}
-            <div className="ct-actions" data-both={canStartIncident && (!aru || view==="Manager Inbox") && (admin || roles.includes("surveillance"))}>
+            {!aru && <>
+              <div className="ct-views">
+                {primary.map((v) => (
+                  <button key={v} aria-pressed={view === v} onClick={() => navigate(v)}>
+                    {label(v)}
+                  </button>
+                ))}
+              </div>
+              <select className="ct-mobile" aria-label="CCTV view" value={view}
+                onChange={(e) => navigate(e.target.value)}>
+                {menu.map((v) => <option key={v} value={v}>{label(v)}</option>)}
+              </select>
+              <select aria-label="More CCTV views" className="ct-tools" data-active={secondary.includes(view)}
+                value={secondary.includes(view) ? view : ""} onChange={(e) => navigate(e.target.value)}>
+                <option value="" disabled>More</option>
+                {secondary.map((v) => <option key={v} value={v}>{label(v)}</option>)}
+              </select>
+            </>}
+            {inCctv && view !== "Reports" && <Link className="ct-reports-link" to="/incidents" onClick={()=>{select("");saved("");}}>Reports</Link>}
+            {canOpenOld && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}
+            <div className="ct-actions">
               {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
                 <RefreshCw size={15} />
               </button>}
-              {canStartIncident && (
+              {canStartIncident && !handoff && (
                 <button className="ct-main" disabled={routing.isLoading || routing.isError} onClick={() => {
-                  setDirect(true); setAt(localNow()); start(true); saved("");
+                  setDirect(true); setAt(localNow()); start(view); saved("");
                 }}><Plus size={16}/> New incident</button>
               )}
-              {canStartReport && (!aru || view!=="Manager Inbox") && (
-                <button className={canStartIncident ? undefined : "ct-main"} disabled={routing.isLoading || routing.isError}
-                  onClick={() => { setDirect(false); setAt(localNow()); start(true); saved(""); }}>
+              {canStartReport && (
+                <button className="ct-main" disabled={routing.isLoading || routing.isError}
+                  onClick={() => { setDirect(false); setAt(localNow()); start(view); saved(""); }}>
                   <Plus size={16} /> New report
                 </button>
               )}
@@ -457,14 +466,14 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           </p>
         )}
         {success && <p role="status">{success}</p>}
-        {handoff && <CaseQueuePanel key={handoff.id} casinoId={site} embedded canRead
+        {view === "Manager Inbox" && handoff && <CaseQueuePanel key={handoff.id} casinoId={site} embedded canRead inline
           incidents={[{id:handoff.id,incident_date:handoff.at.slice(0,10),incident_time:handoff.at.slice(11,16)}]}
           selection={handoff} onLinked={linked=>{
             setHandoff(undefined);
             saved(linked ? "Sent to HR · " + ref(handoff.id) : "Incident saved · Continue in Manager Inbox");
             void refresh();
           }}/>}
-        {creating && direct && !directManager ? <button onClick={()=>start(false)}>Routing changed · Return to reports</button> : creating ? (
+        {creating && direct && !directManager ? <button onClick={()=>start(undefined)}>Routing changed · Return to reports</button> : creating ? (
           <CctvEntry
             key={routing.data ? "routed" : "legacy"}
             directManager={direct ? directManager : undefined}
@@ -477,12 +486,12 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
             }}
             initial={area === "all" ? "game" : area}
             loading={!at || options.isFetching || options.isError}
-            close={() => start(false)}
+            close={() => start(undefined)}
             done={(key, employee) => {
-              navigate(direct ? "Queue" : "Reports");
+              navigate(direct ? "Manager Inbox" : "Reports");
               if (direct && directManager) setHandoff({id:key, employee, manager:directManager, at});
               saved("Saved " + ref(key) + (direct ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
-              start(false);
+              start(undefined);
               reset();
               through(business(at));
               void refresh();
@@ -493,7 +502,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
         ) : view === "Manager Inbox" && routing.isLoading ? <p role="status">Opening Manager Inbox…</p> :
           (view === "Manager Inbox" && routing.data?.manager) || view === "Report photos" ? (
           <ReportInbox key={view} site={site} box={view === "Manager Inbox" ? "manager" : "photos"}/>
-        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected ? (
+        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected && !aru ? (
           <Review
             r={selected}
             site={site}
@@ -546,7 +555,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
             </div>
             <p>{new Set(visible.map((r) => r.id)).size} reports · {visible.length} participants · EAT</p>
             {records.isError ? (
-              <p role="alert">Could not load reviews. Refresh or use All records.</p>
+              <p role="alert">{aru ? "Could not load reports. Refresh to try again." : "Could not load reviews. Refresh or use All records."}</p>
             ) : records.isLoading ? (
               <p>Loading reports…</p>
             ) : view === "Analytics" ? (
@@ -585,33 +594,41 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                   </thead>
                   <tbody>
                     {visible.map((r) => (
-                      <tr key={r.id + r.employee} className="ct-report-row" onClick={event=>{
-                        if (!(event.target as HTMLElement).closest("button,a")) select(r.id+r.employee);
-                      }}>
-                        {(Object.keys(columns) as Col[]).map((k) => (
-                          <td key={k} data-label={columns[k]}>
-                            {k === "at" ? (
-                              <time dateTime={r.at + "+03:00"}>{r.at.slice(0, 16).replace("T", " ")}</time>
-                            ) : k === "id" ? (
-                              ref(r.id)
-                            ) : k === "state" ? (
-                              <span className={needsReview(r) ? "ct-pending" : "ct-status"}>{r.state}</span>
-                            ) : (
-                              cell(r, k) || "—"
-                            )}
+                      <Fragment key={r.id + r.employee}>
+                        <tr className="ct-report-row" onClick={event=>{
+                          if (!(event.target as HTMLElement).closest("button,a")) select(aru && selected === r ? "" : r.id+r.employee);
+                        }}>
+                          {(Object.keys(columns) as Col[]).map((k) => (
+                            <td key={k} data-label={columns[k]}>
+                              {k === "at" ? (
+                                <time dateTime={r.at + "+03:00"}>{r.at.slice(0, 16).replace("T", " ")}</time>
+                              ) : k === "id" ? (
+                                ref(r.id)
+                              ) : k === "state" ? (
+                                <span className={needsReview(r) ? "ct-pending" : "ct-status"}>{r.state}</span>
+                              ) : (
+                                cell(r, k) || "—"
+                              )}
+                            </td>
+                          ))}
+                          <td data-label="Action">
+                            <button className="ct-open" aria-expanded={aru ? selected === r : undefined}
+                              onClick={() => select(aru && selected === r ? "" : r.id + r.employee)}>
+                              {canWrite && r.author && r.state === "Clarification requested"
+                                ? "Reply"
+                                : canAct(r) && canWrite
+                                  ? "Review"
+                                  : "View"}{" "}
+                              →
+                            </button>
                           </td>
-                        ))}
-                        <td data-label="Action">
-                          <button className="ct-open" onClick={() => select(r.id + r.employee)}>
-                            {canWrite && r.author && r.state === "Clarification requested"
-                              ? "Reply"
-                              : canAct(r) && canWrite
-                                ? "Review"
-                                : "View"}{" "}
-                            →
-                          </button>
-                        </td>
-                      </tr>
+                        </tr>
+                        {aru && selected === r && <tr className="ct-report-details-row">
+                          <td colSpan={Object.keys(columns).length + 1}>
+                            <Review r={r} site={site} canWrite={canWrite} refresh={refresh} close={() => select("")} inline/>
+                          </td>
+                        </tr>}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
