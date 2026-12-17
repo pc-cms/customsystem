@@ -91,3 +91,26 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
   expect(screen.getByRole("link", { name: "Rota" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Check-in", "Rota"]);
 });
+
+it("combines review status, shift and department and resets the date range without a write", async () => {
+  const base = {at:"2026-12-08T14:00", state:"To review", mine:true, area:"game", department:"Pit", shift:"D"};
+  const reports = [{}, {department:"Floor"}, {shift:"N"}, {state:"Clarified"}]
+    .map((extra,i)=>({...base,...extra,id:"sample-"+i,employee:String(i),name:"Sample "+i}));
+  state.rpc.mockImplementation(async name=>name==="cms_cctv_options"?list:reports);
+  mount();
+  fireEvent.click(await screen.findByRole("button",{name:"Queue"}));
+  await screen.findByText("Sample 0");
+  const pick=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  pick("Report department","Pit");
+  pick("Report shift","D");
+  pick("Review status","To review");
+  expect(screen.getAllByText(/^Sample [0-9]$/)).toHaveLength(1);
+  const end = (screen.getByLabelText(/Through/) as HTMLInputElement).value;
+  pick("Period","7");
+  fireEvent.change(screen.getByLabelText(/Through/),{target:{value:"2026-12-08"}});
+  fireEvent.click(screen.getByRole("button",{name:"Reset filters"}));
+  expect(await screen.findAllByText(/^Sample [0-9]$/)).toHaveLength(4);
+  expect(screen.getByLabelText("Period")).toHaveValue("30");
+  expect(screen.getByLabelText(/Through/)).toHaveValue(end);
+  expect(state.rpc.mock.calls.every(([rpc])=>["cms_cctv_options","cms_cctv_feed"].includes(rpc))).toBe(true);
+});

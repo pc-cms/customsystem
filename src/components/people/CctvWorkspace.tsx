@@ -1,3 +1,4 @@
+import { ReportInbox, ReportPhoto, useReportOptions } from "./ReportInbox";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -210,7 +211,10 @@ function Review({
         {r.at.replace("T", " ").slice(0, 16)} EAT · {r.place || areas[r.area]} · {r.type} ·{" "}
         {r.managerName || "No manager"}
       </p>
+      <h2 className="font-semibold">Reported observation</h2>
       <p className="whitespace-pre-wrap">{r.facts}</p>
+      <p className="text-muted-foreground">A report records an observation. Any finding requires separate review.</p>
+      {"privatePhoto" in r && !!r.privatePhoto && <ReportPhoto site={site} incident={r.id}/>}
       {r.photo && (
         <SignedImage className="max-h-64" alt="Incident evidence" bucket="incident-photos" src={r.photo} />
       )}
@@ -300,8 +304,11 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [order, sort] = useState<Col>("at"),
     [desc, reverse] = useState(true);
   const [success, saved] = useState(""),
+    [department, setDepartment] = useState(""),
+    [shift, setShift] = useState(""),
     [status, filter] = useState(""),
     [creating, start] = useState(false);
+  const routing = useReportOptions(site);
   const query = ["hr-cctv", site, user?.id, roles];
   const options = useQuery({
     queryKey: [...query, "options", at],
@@ -328,6 +335,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
   async function refresh() {
     await client.invalidateQueries({ queryKey: ["hr-cctv", site] });
     await client.invalidateQueries({ queryKey: ["incidents", site] });
+    await client.invalidateQueries({ queryKey: ["report-inbox", site] });
   }
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
   if (!options.data) return <>{legacy}</>;
@@ -337,6 +345,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
       (r) =>
         (area === "all" || area === r.area) &&
         (!status || r.state === status) &&
+        (!department || r.department === department) &&
+        (!shift || r.shift === shift) &&
         (view !== "Queue" || (needsReview(r) && (admin || r.mine || r.author))) &&
         [r.name, r.type, r.department, r.place, r.duty, r.shift, r.id, r.managerName, ref(r.id)]
           .join(" ")
@@ -352,13 +362,18 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
       );
     });
   const selected = rows.find((r) => r.id + r.employee === id);
+  const optionsFor = (field: "department" | "shift" | "state", current: string) =>
+    [...new Set([current, ...rows.map(r => r[field])].filter((v): v is string => !!v))].sort(compare);
+  const filtered = area !== "all" || !!(search || status || shift || department);
   const reset = () => {
+    setDepartment("");
+    setShift("");
     pick("all");
     find("");
     filter("");
     select("");
   };
-  const menu = ["All","Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
+  const menu = ["All", ...(routing.data?.manager ? ["Manager Inbox"] : []), ...(routing.data ? ["Report photos"] : []),"Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
   const count = rows.filter((r) => needsReview(r) && (admin || r.mine || r.author)).length;
   return (
     <>
@@ -378,7 +393,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   }}
                 >
                   {v === "Queue"
-                    ? (records.data ? "Queue · " + count : "Queue")
+                    ? (routing.data ? "Legacy queue" : (records.data ? "Queue · " + count : "Queue"))
                     : v === "Journal"
                       ? "Journal"
                       : v === "All" ? "All records" : v === "Reports"
@@ -392,6 +407,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
               {canWrite && (
                 <button
                   className="ct-main"
+                  disabled={routing.isLoading || routing.isError}
                   onClick={() => {
                     setAt(localNow());
                     start(true);
@@ -405,6 +421,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             </>
           )}
         </div>
+        {routing.isError && <p role="alert">Cannot verify report routing. <button onClick={() => routing.refetch()}>Retry</button></p>}
         {options.isError && (
           <p role="alert">
             Staff options unavailable. <button onClick={() => options.refetch()}>Try again</button>
@@ -413,6 +430,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
         {success && <p role="status">{success}</p>}
         {creating ? (
           <CctvEntry
+            key={routing.data ? "routed" : "legacy"}
+            inbox={routing.data}
             site={site}
             list={options.data}
             at={at}
@@ -433,6 +452,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
           />
         ) : view === "Types" && admin ? (
           <Catalogue site={site} list={options.data} refresh={refresh} />
+        ) : view === "Manager Inbox" || view === "Report photos" ? (
+          <ReportInbox key={view} site={site} box={view === "Manager Inbox" ? "manager" : "photos"}/>
         ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected ? (
           <Review
             r={selected}
@@ -459,9 +480,17 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   {v === "all" ? "All" : areas[v]}
                 </button>
               ))}
+              <select aria-label="Report department" value={department} onChange={e=>setDepartment(e.target.value)}>
+                <option value="">All departments</option>
+                {optionsFor("department", department).map(v=><option key={v}>{v}</option>)}
+              </select>
+              <select aria-label="Report shift" value={shift} onChange={e=>setShift(e.target.value)}>
+                <option value="">All shifts</option>
+                {optionsFor("shift", shift).map(v=><option key={v}>{v}</option>)}
+              </select>
               <select aria-label="Review status" value={status} onChange={(e) => filter(e.target.value)}>
                 <option value="">All statuses</option>
-                {[...new Set(rows.map((r) => r.state))].sort().map((v) => (
+                {optionsFor("state", status).map((v) => (
                   <option key={v}>{v}</option>
                 ))}
               </select>
@@ -482,7 +511,9 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   }}
                 />
               </label>
-              {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
+              {(filtered || days !== 30 || end !== business(localNow())) && (
+                <button onClick={()=>{ reset(); range(30); through(business(localNow())); }}>Reset filters</button>
+              )}
             </div>
             <p>
               Operations day starts at 11:00 EAT · {new Set(visible.map((r) => r.id)).size} staff reports ·{" "}
@@ -495,7 +526,9 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             ) : view === "Analytics" ? (
               <Analysis rows={visible} />
             ) : !visible.length ? (
-              <p>No matching reports.</p>
+              <p role="status">{filtered ? "No matching reports." : view === "Queue"
+                ? "No reports awaiting your review for this period."
+                : "No staff reports for this period. Check All records for earlier reports."}</p>
             ) : (
               <>
                 <div className="ct-sort">

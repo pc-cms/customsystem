@@ -142,3 +142,104 @@ html:not(.dark) .staff-shell[data-section="Incidents"] {--tone:20 91% 32%;}
   .people-periods tbody td:empty {display:none;}
   .people-controls :has(>button[aria-label="Previous month"]) {flex-wrap:wrap;max-width:100%;}
 }
+
+/* Keep section identity, focus and active controls visible without touching payroll. */
+.staff-shell:not([data-section="Payroll"]) nav [aria-current="page"] {
+  font-weight:600;
+  background:hsl(var(--tone)/.15);
+  border-bottom-width:3px;
+}
+.staff-shell:not([data-section="Payroll"]) ~ main :is(.people-controls,.ct-bar,.hr-tools,.rc-line,.ir-controls) {
+  gap:8px;
+}
+.staff-shell:not([data-section="Payroll"]) ~ main :is(.people-controls,.ct-bar,.hr-tools,.rc-line,.ir-controls) :is(select,input) {
+  min-width:0;
+  max-width:100%;
+}
+.staff-shell:not([data-section="Payroll"]) ~ main :is(button,select,summary,a):focus-visible,
+.hr-month-grid:focus-visible {
+  outline:2px solid hsl(var(--ring));
+  outline-offset:-2px;
+}
+.staff-shell:not([data-section="Payroll"]) ~ main :is([role="tab"][data-state="active"],.ct-bar [aria-pressed="true"],th[aria-sort]:not([aria-sort="none"])) {
+  font-weight:600;
+  color:hsl(var(--primary));
+}
+.staff-shell:not([data-section="Payroll"]) ~ main :is(.ir-controls,.ct-bar,.rc-line,.people-controls) [aria-pressed=true] {
+  box-shadow:inset 0 -2px currentColor;
+}
+.hr-month-grid table {border-collapse:separate;border-spacing:0;}
+.hr-month-grid tr > :first-child {
+  position:sticky;
+  left:0;
+  z-index:1;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  box-shadow:1px 0 hsl(var(--border));
+}
+.hr-month-grid th:first-child {background:hsl(var(--muted));}
+.hr-month-grid tbody td {border-top:1px solid hsl(var(--border));}
+.hr-month-grid button {min-height:30px;}
+.case-totals {display:flex;flex-wrap:wrap;gap:8px 20px;padding:10px 0;border-block:1px solid hsl(var(--border));}
+.case-totals div {display:flex;align-items:center;gap:8px;font-size:12px;color:hsl(var(--muted-foreground));}
+.case-totals dd {font-size:15px;font-weight:600;color:hsl(var(--foreground));font-variant-numeric:tabular-nums;}
+.case-measures {container-type:inline-size;}
+.case-measures table {width:100%;font-size:13px;table-layout:fixed;font-variant-numeric:tabular-nums;}
+.case-measures th {background:hsl(var(--muted));font-size:12px;}
+.case-measures th:first-child {width:21%;}
+.case-measures th:nth-child(2) {width:14%;}
+.case-measures th,.case-measures td {padding-inline:6px;overflow-wrap:anywhere;}
+.case-measures td {height:38px;border-bottom:1px solid hsl(var(--border));}
+.case-measures summary {padding-block:8px;}
+.case-measures tbody tr:hover {background:hsl(var(--muted)/.4);}
+.case-measures select {display:none;}
+@container (max-width: 980px) {
+  .case-measures select {display:block;height:42px;max-width:100%;}
+  .case-measures :is(table,tbody) {display:block;}
+  .case-measures thead {display:none;}
+  .case-measures tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:8px 0;border-bottom:1px solid hsl(var(--border));}
+  .case-measures td {height:auto;align-self:center;border-bottom:0;}
+  .case-measures td[data-label] {display:flex;justify-content:space-between;gap:6px;padding-block:4px;}
+  .case-measures td[data-label]::before {content:attr(data-label);font-size:12px;color:hsl(var(--muted-foreground));}
+}
+@media(max-width:767px) {
+  .hr-month-grid button {min-height:38px;}
+  .hr-month-grid tr > :first-child {min-width:123px;max-width:39vw;}
+  .hr-month-grid .people-letter {display:none;}
+  .staff-shell:not([data-section="Payroll"]) ~ main :is(.hr-tools,.ct-bar,.ir-controls,.rc-line) > select {flex:1 1 134px;}
+  .staff-shell:not([data-section="Payroll"]) ~ main :is(.ct-bar,.rc-line,.ir-controls) :is(input,button,select) {min-height:40px;}
+  .staff-shell:not([data-section="Payroll"]) ~ main :is(.ct-search,.rc-find,.ir-controls label) {min-width:0;flex:1 1 100%;}
+  .case-totals {display:grid;grid-template-columns:1fr 1fr;}
+  .case-totals div {justify-content:space-between;}
+}
+
+.staff-shell[data-section="Staff"] ~ main .recruit .rc-find input[type=search],
+.staff-shell[data-section="Incidents"] ~ main .ct-search input {
+  border:0!important;box-shadow:none!important;outline:0;background:transparent;
+}
+.staff-shell[data-section="Incidents"] ~ main .ct-work time,
+.staff-shell[data-section="Incidents"] ~ main .ir-item .ir-column span:first-child,
+.staff-shell[data-section="Staff"] ~ main .recruit tbody td:nth-child(5) {
+  font-weight:600;color:hsl(var(--foreground));font-variant-numeric:tabular-nums;
+}
+@media(max-width:640px) {
+  .staff-shell:not([data-section="Payroll"]) {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    gap:0 6px;
+    height:auto;
+    padding-top:3px;
+  }
+  .staff-shell:not([data-section="Payroll"]) nav {
+    grid-row:2;
+    grid-column:1/-1;
+    height:40px;
+  }
+  .staff-shell:not([data-section="Payroll"]) > span {
+    display:flex;
+    max-width:42vw;
+    overflow-wrap:anywhere;
+    font-size:12px;
+  }
+  .staff-shell:not([data-section="Payroll"]) > strong {display:block;}
+}

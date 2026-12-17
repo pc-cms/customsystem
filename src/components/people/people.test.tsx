@@ -251,6 +251,13 @@ describe("guest-style staff check-in through real Reception",()=>{
   }
   select("Sort rota rows","start");expect(first()).toHaveTextContent("Synthetic Inside Staff");
   select("Sort rota rows","start-desc");expect(first()).toHaveTextContent("Synthetic Left Staff");
+  select("Rota shift code","D");
+  select("Filter current staff status","inside");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(first()).toHaveTextContent("Synthetic Inside Staff");
+  select("Rota shift code","N");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(0);
+  expect(screen.getByText("No scheduled shifts match these filters.")).toBeTruthy();
   fireEvent.click(screen.getByText("Reset filters"));
   expect(first()).toHaveTextContent("Pit");
  });

@@ -1,3 +1,4 @@
+import type { ReportOptions } from "./ReportInbox";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/image-compress";
@@ -6,6 +7,7 @@ import { areas, staffLabel, candidates, localNow, type Area, type List } from ".
 type Participant = { id: string; duty: string; plan: string };
 export function CctvEntry({
   site,
+  inbox,
   list,
   initial,
   at,
@@ -15,6 +17,7 @@ export function CctvEntry({
   loading,
 }: {
   site: string;
+  inbox?: ReportOptions | null;
   list: List;
   initial: Area;
   at: string;
@@ -23,6 +26,8 @@ export function CctvEntry({
   close: () => void;
   loading: boolean;
 }) {
+  const [code, selectCode] = useState("");
+  const hint = inbox?.codes.find(c => c.code === code)?.explanation;
   const [area, change] = useState(initial),
     [kind, setKind] = useState("Incident"),
     [type, pick] = useState(""),
@@ -58,6 +63,14 @@ export function CctvEntry({
     cmd.setError("");
     try {
       const compressed = await compressImage(file);
+      URL.revokeObjectURL(compressed.thumbnailUrl);
+      if (inbox) {
+        const data = new Uint8Array(await compressed.thumbnail.arrayBuffer());
+        let binary = "";
+        for (const value of data) binary += String.fromCharCode(value);
+        attach(btoa(binary));
+        return;
+      }
       const path = localNow().slice(0, 10) + "/" + Date.now() + ".jpg";
       const { error } = await supabase.storage
         .from("incident-photos")
@@ -76,7 +89,10 @@ export function CctvEntry({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!staff.length || loading || uploading || !type) return;
-        const result = await cmd.command<{ id: string }>("cms_cctv_write", {
+        const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
+          p_casino: site,
+          p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog },
+        }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
           p_data: { at, area, kind, type, manager, table, people: staff, description: text, photo },
@@ -119,13 +135,13 @@ export function CctvEntry({
           }}
         />
       </label>
-      <label>
+      {!inbox && <label>
         Record as
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option>Incident</option>
           <option>Observation</option>
         </select>
-      </label>
+      </label>}
       <label>
         Type
         <select required value={type} onChange={(e) => pick(e.target.value)}>
@@ -150,7 +166,7 @@ export function CctvEntry({
           </select>
         </label>
       )}
-      <label>
+      {!inbox && <label>
         Responsible manager
         <select value={manager} required={kind === "Incident"} onChange={(e) => route(e.target.value)}>
           <option value="">Select manager</option>
@@ -160,7 +176,14 @@ export function CctvEntry({
             </option>
           ))}
         </select>
-      </label>
+      </label>}
+      {!!inbox?.codes.length && <label>Matrix code
+        <select value={code} onChange={e=>selectCode(e.target.value)} title={hint} aria-describedby={hint?"matrix-help":undefined}>
+          <option value="">Leave for review</option>
+          {inbox.codes.map(c=><option key={c.code} value={c.code}>{c.code} · {c.label}</option>)}
+        </select>
+        {hint && <span id="matrix-help">{hint}</span>}
+      </label>}
       <label className="wide">
         Participants · recorded in and scheduled first
         <select value="" disabled={loading || staff.length >= 16} onChange={(e) => add(e.target.value)}>
@@ -239,7 +262,7 @@ export function CctvEntry({
           className="ct-main"
           disabled={cmd.busy || uploading || loading || !staff.length || !text.trim()}
         >
-          {kind === "Observation" ? "Save observation" : "Send for review"}
+          {inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review"}
         </button>
         <button type="button" disabled={cmd.busy || uploading} onClick={close}>
           Cancel

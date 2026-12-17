@@ -75,6 +75,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
   const history = !!review;
   const [query, find] = useState(""),
     [area, choose] = useState(""),
+    [department, setDepartment] = useState(""),
     [tag, pick] = useState(""),
     [status, filter] = useState(history ? "Pending" : ""),
     [page, go] = useState(0),
@@ -115,6 +116,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     .filter(
       (x) =>
         (!area || x.area === area) &&
+        (!department || x.r.department === department) &&
         (!tag || x.tag === tag) &&
         (!status || x.state === status) &&
         (!term || [...Object.values(x.r), x.tag, x.area].join(" ").toLowerCase().includes(term)),
@@ -164,6 +166,11 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             {x || "All"}
           </button>
         ))}
+        <select aria-label="Report department" value={department} onChange={e=>{setDepartment(e.target.value);reset();}}>
+          <option value="">All departments</option>
+          {[...new Set([department,...rows.map(x=>x.r.department)].filter((v): v is string => !!v))]
+            .sort().map(d=><option key={d}>{d}</option>)}
+        </select>
         <select
           aria-label="Review topic"
           value={tag}
@@ -193,9 +200,10 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             <option>Linked</option>
           </select>
         )}
-        {(area || tag || query || status !== (history ? "Pending" : "")) && (
+        {(department || area || tag || query || status !== (history ? "Pending" : "")) && (
           <button
             onClick={() => {
+              setDepartment("");
               choose("");
               pick("");
               find("");
@@ -225,6 +233,12 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
               suggestions require review
             </span>
+          </div>
+          <div className="ir-mobile-order">
+            <select aria-label="Sort register" value={col} onChange={e=>order(e.target.value as Column)}>
+              {Object.entries(columns).map(([key,label])=><option key={key} value={key}>Sort by {label}</option>)}
+            </select>
+            <button type="button" onClick={()=>order(col)}>{desc?"Descending ↓":"Ascending ↑"}</button>
           </div>
           <div className="ir-column">
             {(Object.keys(columns) as Column[]).map((k) => (
@@ -279,7 +293,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               </div>
             );
           })}
-          {!visible.length && <p>No reports match this view.</p>}
+          {!visible.length && <p role="status">{!rows.length ? "No reports available for this location." : "No reports match this view."}</p>}
           {last > 0 && (
             <div className="ir-foot">
               <button disabled={!curr} onClick={() => go(curr - 1)}>

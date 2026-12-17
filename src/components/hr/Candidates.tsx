@@ -412,7 +412,8 @@ export function Candidates({
               <Search />
               <input
                 aria-label="Find candidate"
-                placeholder="Search name, phone, position…"
+                type="search"
+                placeholder="Search name, phone, position or no."
                 value={search}
                 onChange={(e) => find(e.target.value)}
               />
@@ -453,7 +454,7 @@ export function Candidates({
             </select>
             <button onClick={() => reverse(!desc)}>{desc ? "Descending" : "Ascending"}</button>
           </div>
-          <table>
+          <table aria-label="Candidates">
             <thead>
               <tr>
                 {columns.map((c) => (
@@ -503,7 +504,9 @@ export function Candidates({
               })}
             </tbody>
           </table>
-          {!rows.length && <p>No candidates match this view.</p>}
+          {!rows.length && <p role="status" className="py-4 text-sm text-muted-foreground">
+            {board.rows.length ? "No candidates match these filters." : "No candidates at this location yet."}
+          </p>}
         </>
       )}
       {candidate && board && (
