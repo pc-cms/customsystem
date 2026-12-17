@@ -5,6 +5,7 @@ import {Link} from "react-router-dom";
 import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil} from "lucide-react";
 import type {Employee} from "@/hooks/use-payroll";
 import {Button} from "@/components/ui/button";
+import {useCasino} from "@/lib/casino-context";
 import {parseAttValue} from "@/lib/attendance-code";
 import {HUMAN_STATES} from "../people/people-types";
 import {staffClock,staffTime,shiftHours,attendanceSource,STAFF_ACTIONS,type StaffSession} from "../people/staff-desk";
@@ -42,11 +43,16 @@ function EmployeeIdForm({person,refresh}:{person:Employee;refresh:()=>Promise<vo
  const [message,report]=useState("");
  const [draft,change]=useState("");
  const [saved,done]=useState("");
+ const {accessibleCasinos}=useCasino();
+ const isArusha=accessibleCasinos.some(casino=>casino.id===person.casino_id&&casino.code==="ARU");
+ const idPattern=isArusha?"[A-Z0-9]{1,24}":"[A-Z0-9][A-Z0-9_\\-]{0,23}";
+ const idHint=isArusha?"Use 1–24 uppercase letters or digits. Keep leading zeros.":"Use 1–24 characters. Uppercase letters, digits, hyphens and underscores are allowed.";
+ const valid=new RegExp("^"+idPattern+"$").test(draft);
  if(saved)return <Line name="Employee ID">{saved}</Line>;
  return <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={async event=>{
   event.preventDefault();
   const value=draft;
-  if(busy||!/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(value))return;
+  if(busy||!valid)return;
   if(!window.confirm("Assign Employee ID "+value+" to "+person.full_name+"? It cannot be reassigned here."))return;
   save(true);report("");
   try{
@@ -57,10 +63,10 @@ function EmployeeIdForm({person,refresh}:{person:Employee;refresh:()=>Promise<vo
   finally{try{await refresh()}finally{save(false)}}
  }}>
   <label className="flex flex-wrap items-center gap-2">Employee ID
-   <input required maxLength={24} pattern={"[A-Z0-9][A-Z0-9_\\-]{0,23}"} className="w-40 h-9 border bg-background rounded px-2"
-     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title="Uppercase letters and digits; hyphens and underscores are allowed. Preserve leading zeros."/>
+   <input required maxLength={24} pattern={idPattern} className="w-40 h-9 border bg-background rounded px-2"
+     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title={idHint}/>
   </label>
-  <Button size="sm" type="submit" disabled={busy||!draft.trim()}>Assign Employee ID</Button>
+  <Button size="sm" type="submit" disabled={busy||!valid}>Assign Employee ID</Button>
   {message&&<p role="alert">{message}</p>}
  </form>;
 }
