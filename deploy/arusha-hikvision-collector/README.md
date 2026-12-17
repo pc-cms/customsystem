@@ -102,11 +102,12 @@ event identifier to the existing CMS Data API over HTTPS. The CMS site uses
 the Supabase project pinned in `supabase/config.toml`. The browser hostname is
 the frontend. The collector never sends names, images or biometric data.
 
-The CMS receiver is in `cms/receiver.sql`. Apply it transactionally after
-verifying the production project and the deployed Staff Attendance schema.
+The CMS receiver is in `drizzle/migrations/0099_aru_hikvision_receiver.sql`.
+Apply it with the normal transactional CMS migration runner after verifying
+the production project and the deployed Staff Attendance schema.
 The SQL creates no source and moves no attendance during installation.
 Verify the release on a disposable database with the existing people-release
-fixtures through 0074 and `cms/receiver.test.sql`. Run the sender checks with
+fixtures with the global Employee ID schema through 0097 and `cms/receiver.test.sql`. Run the sender checks with
 `python3 -B check_direct_delivery.py`.
 
 Register an Arusha source in `people_private.aru_hikvision_source` for a dedicated
@@ -115,7 +116,9 @@ terminal serial, set a future `first_live_at` in whole seconds, and register the
 existing pilot ID in `pilot_employee_id`. Keep the source disabled while
 validating the roster and finishing the pilot. Update the IBM device
 configuration and the CMS source together if the designated pilot changes.
-Close any original pilot sequence before the live cutoff.
+Complete the original pilot before the live cutoff. Finish open Reception shifts
+at Reception. The terminal receiver holds further marks for shifts opened before
+the cutoff, including Break Out and Check Out.
 
 Store the dedicated account credentials only in a root-readable CMS credential
 file on IBM. The JSON fields are `origin`, `publishable_key`, `email` and
