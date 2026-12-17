@@ -20,6 +20,12 @@ for(name of files){
  await db.unsafe('RESET ROLE; RESET ALL;'+read(name)).simple()
 }
 console.log('Legacy assertions',notices.length)
+if(process.env.EMPLOYEE_ID_ONLY==="1"){
+ name='global employee ID'
+ const peer=postgres({host:'127.0.0.1',port,username:'lab',password:pw,database:'postgres',ssl:false,max:1})
+ try{await require('./employee-id.cjs')(db,peer)}finally{await peer.end()}
+ return
+}
 name='workflow'
 {
 const originals=[
