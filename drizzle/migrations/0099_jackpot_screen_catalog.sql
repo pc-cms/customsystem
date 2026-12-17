@@ -9,6 +9,7 @@ language sql stable security definer set search_path='' as $$
   join jackpot_studio.releases r on r.casino_id=s.casino_id and r.screen_id=s.id and r.revision=s.published_revision
   where s.player_key=$1 and ($2 is null or s.slug=$2) and not s.archived;
 $$;
+--> statement-breakpoint
 
 create or replace function jackpot_studio.player_seen(ticket uuid, tv_slug text, displayed_revision integer) returns void
 language sql volatile security definer set search_path='' as $$
@@ -17,6 +18,7 @@ language sql volatile security definer set search_path='' as $$
     and not s.archived and s.published_revision=displayed_revision
     and (s.last_player_seen is null or s.last_player_seen<now()-interval '12 seconds');
 $$;
+--> statement-breakpoint
 
 create function jackpot_studio.archived_screens(site uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -30,6 +32,7 @@ begin
   ),'[]'::jsonb);
 end;
 $$;
+--> statement-breakpoint
 
 create function jackpot_studio.set_screen_archived(
   site uuid,target uuid,expected_updated_at timestamptz,target_archived boolean
@@ -53,11 +56,13 @@ begin
   return jackpot_studio.document(entry);
 end;
 $$;
+--> statement-breakpoint
 
 revoke all on function jackpot_studio.archived_screens(uuid),
   jackpot_studio.set_screen_archived(uuid,uuid,timestamptz,boolean) from public,anon,authenticated;
 grant execute on function jackpot_studio.archived_screens(uuid),
   jackpot_studio.set_screen_archived(uuid,uuid,timestamptz,boolean) to authenticated;
+--> statement-breakpoint
 
 create function public.jp_native_archived(site uuid) returns jsonb
 language sql stable security invoker set search_path=''
@@ -65,6 +70,7 @@ as $$ select jackpot_studio.archived_screens(site); $$;
 create function public.jp_native_set_archived(site uuid,screen_id uuid,expected_updated_at timestamptz,target_archived boolean)
 returns jsonb language sql volatile security invoker set search_path=''
 as $$ select jackpot_studio.set_screen_archived(site,screen_id,expected_updated_at,target_archived); $$;
+--> statement-breakpoint
 
 revoke all on function public.jp_native_archived(uuid),
   public.jp_native_set_archived(uuid,uuid,timestamptz,boolean) from public,anon,authenticated;
