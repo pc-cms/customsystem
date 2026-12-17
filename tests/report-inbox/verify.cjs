@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("@playwright/test");
 module.exports = async function preview(db, peer) {
- const scope = await db.unsafe("select test.id('aru') as site, test.id('manager') as actor")
+ const scope = await db.unsafe("select test.id('aru') as site, test.id('archived') as archived, test.id('manager') as actor")
  const site=scope[0].site
  const compete = (client,action) => client.begin(async tx=>{
   await tx.unsafe("SET LOCAL ROLE authenticated")
@@ -25,6 +25,7 @@ module.exports = async function preview(db, peer) {
  page.setDefaultTimeout(4500)
  page.on("pageerror",e=>{console.error("Browser issue",e.message);issues.push(e.message)})
  await page.addInitScript(id=>{window.fixtureSite=id},site)
+ await page.addInitScript(id=>{window.fixtureArchived=id},scope[0].archived)
  await page.addInitScript(id=>{window.fixtureManager=id},scope[0].actor)
  await page.addInitScript(()=>{window.actor=sessionStorage.getItem('actor')||'surveillance';window.print=()=>{window.requested=true}})
  // The browser never supplies an identity. Bind each request to this test's
@@ -56,7 +57,7 @@ module.exports = async function preview(db, peer) {
   (SELECT md5(string_agg(row_to_json(o)::text,'|' ORDER BY name)) FROM storage.objects o) AS files`))[0]
  let loseReply=true
  await page.exposeFunction("labRPC",async (rpc,args)=>{
-  if (!/^cms_(report_(submit|step|board|photo|context)|people_capabilities|cctv_(feed|options|write)|case_(open_v2|file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
+  if (!/^cms_(archive_(staff|history)|report_(submit|step|board|photo|context)|people_capabilities|cctv_(feed|options|write)|case_(open_v2|file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
   const keys=Object.keys(args)
   if(!keys.every(k=>/^p_[a-z_]+$/.test(k))) throw Error("Bad key")
   try {
@@ -213,7 +214,18 @@ module.exports = async function preview(db, peer) {
  await page.getByText(/292 of 292 reports/).waitFor()
  await page.getByLabel("Search reports").fill("Archive observation 292")
  await page.locator(".ir-item button").first().click()
- await click("Verify staff & link to case")
+ await page.getByLabel("Role on report").selectOption("Dealer")
+ await page.getByLabel("Staff on report date").selectOption({label:"Test 1 · Dealer · Pit"})
+ await click("Link to employee")
+ await page.getByText("Added to employee history.").waitFor()
+ await checkWidth()
+ await click("Remove link")
+ await page.getByLabel("Reason for removal").fill("Synthetic correction")
+ await click("Confirm removal")
+ await page.getByText("Link removed. Original report unchanged.").waitFor()
+ assert.deepEqual(await unchanged(),prior)
+ console.log("PASS mobile HR links & unlinks archive, no source change or case")
+ await click("Review for a new case")
  await page.getByText("Verify the employee in Staff Master").waitFor()
  await page.getByRole('dialog').getByText("Verify manually").first().waitFor()
  assert.equal(await page.getByRole("dialog").getByRole("combobox",{name:"Employee",exact:true}).inputValue(),"")

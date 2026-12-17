@@ -31,6 +31,8 @@ export function CctvEntry({
   loading: boolean;
 }) {
   const { activeCasino } = useCasino();
+  const arusha = activeCasino?.code==="ARU" && activeCasino.id===site;
+  const [staffSearch,searchStaff]=useState("");
   const cityReport = !inbox && !directManager && activeCasino?.code === "ARU" && activeCasino.id === site;
   const [photoFailed, setPhotoFailed] = useState(false);
   const [reportedManager, setReportedManager] = useState("");
@@ -63,6 +65,7 @@ export function CctvEntry({
             : /dealer/i.test(p.position)
               ? "Dealer"
               : "Employee";
+    searchStaff("");
     assign([...staff, { id, duty, plan: p.plans.length === 1 ? p.plans[0].key : "" }]);
   }
   const patch = (id: string, values: Partial<Participant>) =>
@@ -127,6 +130,7 @@ export function CctvEntry({
           onChange={(e) => {
             change(e.target.value as Area);
             pick("");
+            searchStaff("");
             assign([]);
             seat("");
           }}
@@ -207,12 +211,18 @@ export function CctvEntry({
         </select>
         {hint && <span id="matrix-help">{hint}</span>}
       </label>}
-      <label className="wide">
+      {arusha && (!directManager || !staff.length) && <label>
+        Find staff
+        <input type="search" value={staffSearch} placeholder="Name, position or staff no." onChange={e=>searchStaff(e.target.value)}
+          onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
+      </label>}
+      <label className={arusha && (!directManager || !staff.length) ? "" : "wide"}>
         Participants · Staff Master
         <select value="" disabled={loading || staff.length >= (directManager ? 1 : 16)} onChange={(e) => add(e.target.value)}>
           <option value="">{loading ? "Loading staff…" : area === "game" ? "Select dealer, inspector or other staff" : "Select employee"}</option>
           {people
-            .filter((p) => !staff.some((s) => s.id === p.id))
+            .filter((p) => !staff.some((s) => s.id === p.id) &&
+              (!arusha || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())))
             .map((p) => (
               <option disabled={ambiguous.has(staffLabel(p))} value={p.id} key={p.id}>
                 {staffLabel(p)}
@@ -221,7 +231,7 @@ export function CctvEntry({
             ))}
         </select>
       </label>
-      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">{directManager ? "Save the incident, then confirm the HR reviewer. No disciplinary decision is made." : cityReport || inbox?.shared ? "Saved in employee history and sent to the manager for review." : "Saved in each selected employee’s history."}</p>}
+      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">{directManager ? "Save the incident, then confirm the HR reviewer. No disciplinary decision is made." : cityReport || inbox?.shared ? "Saving adds this report to each selected employee’s history for manager review." : "Saving adds this report to each selected employee’s history."}</p>}
       {staff.map((p) => {
         const who = people.find((x) => x.id === p.id);
         return (
@@ -229,6 +239,7 @@ export function CctvEntry({
             <strong>
               {who?.name || "Employee unavailable"}
               {who?.number ? " · " + who.number : ""}
+              {arusha && who && <span className="font-normal"> · {who.position} · {who.department}</span>}
             </strong>
             {area === "game" && (
               <select

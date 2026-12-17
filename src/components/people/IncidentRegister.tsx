@@ -7,6 +7,7 @@ import { useCasino } from "@/lib/casino-context";
 import { topic, archiveEnd, rules } from "./incident-routing";
 import { Search, RefreshCw } from "lucide-react";
 import "./incident-register.css";
+import { ArchiveStaff } from "./ArchiveStaff";
 export type Source = {
   id: string;
   incident_date: string;
@@ -225,7 +226,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {history ? " · " + pending + " without a case link" : ""}
             </b>
             <span>
-              {history ? "Historical reports · Verify employee before linking" : "All dates"} · Topic
+              {history ? "Historical reports · Staff history and cases are separate" : "All dates"} · Topic
               suggestions require review
             </span>
           </div>
@@ -271,9 +272,11 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                         .filter(Boolean)
                         .join(" / ")}
                     </p>
+                    {review && user && activeCasino?.code==="ARU" && activeCasino.id===site && x.tag!=="Check date" &&
+                      <ArchiveStaff key={r.id} actor={user.id} site={site} report={r} disabled={disabled}/>}
                     {review && x.state === "Pending" && x.tag !== "Check date" && (
                       <button disabled={disabled} onClick={() => review(r)}>
-                        Verify staff &amp; link to case
+                        Review for a new case
                       </button>
                     )}
                     {x.tag === "Check date" && <p>Verify the original report date before linking.</p>}

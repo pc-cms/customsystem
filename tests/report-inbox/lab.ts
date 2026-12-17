@@ -7,7 +7,7 @@ export const useAuth=()=>actor,useCasino=()=>({activeCasino:{name:"Synthetic",co
  useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","staff_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
 // Paged fixture for historical identifiers. This adapter never contacts a hosted database.
 const historical=Array.from({length:292},(_,i)=>({
- id:"history-"+i,incident:"Archive observation "+(i+1),department:"game",dealer_name:"QA Dealer 1",
+ id:i===291?(window as Window & {fixtureArchived:string}).fixtureArchived:"history-"+i,incident:"Archive observation "+(i+1),department:"game",dealer_name:"QA Dealer 1",
  inspector_name:"Sample",incident_date:"2026-12-14",incident_time:"17:00",
  created_at:i<289?"2026-12-14T19:00:00Z":"2026-12-16T19:00:00Z"
 }));
@@ -29,7 +29,7 @@ const db={from:()=>db,select:()=>db,eq:()=>db,lte:(_col:string,end:string)=>({
  })}};
 export const supabase=db;
 export async function peopleRpc(name:string,args:unknown) {
- if(/^(cms_report_|cms_cctv_|cms_case_|cms_people_capabilities)/.test(name))return window.labRPC(name,args);
+ if(/^(cms_report_|cms_archive_|cms_cctv_|cms_case_|cms_people_capabilities)/.test(name))return window.labRPC(name,args);
  return [];
 }
 declare global { interface Window {
