@@ -7,8 +7,8 @@ checks the host IP before installing the dedicated service
 
 The pilot verifies the terminal certificate, model, firmware and serial number.
 It checks the number of existing users and can count the four attendance marks
-for one synthetic employee. It sends no records to CMS or payroll. It cannot
-enroll staff or alter the terminal. Events outside the synthetic profile are
+for one designated pilot profile. It sends no records to CMS or payroll. It cannot
+enroll staff or alter the terminal. Events outside the designated profile are
 discarded and the journal contains counts and error codes only.
 
 ## Install from the authorized IBM console
@@ -78,13 +78,18 @@ and names.
 
 Run it without arguments to perform an inventory and validation pass. It prints
 counts and exception categories. Resolve missing IDs in the authoritative Staff
-Master before proceeding. The importer preserves the spelling and identifier
-verbatim and verifies the terminal's capacity fields at startup.
+Master before proceeding. The importer preserves the spelling and identifier verbatim and reads the terminal's
+length limits before enrollment. Use uppercase letters and digits for Arusha. The
+physical terminal accepted an alphanumeric ID with leading zeros and rejected a
+hyphenated ID. The preflight counts incompatible values and leaves their original values unchanged.
 
 After the pilot and roster checks are complete, execute with `--apply --limit 1`
 to verify the first new record. Then complete the remaining rows with `--apply`
 using the same complete roster and a fresh preflight. Each new Employee ID is
 queried again before creation. Existing people remain untouched, and the importer
-stops if the device returns an uncertain result or assigns access rights.
+stops if the device returns an uncertain result or assigns access rights or credentials.
+An unassigned door entry in readback can contain its door number with no schedule.
+The synthetic round trip on the terminal verified exact ID retention, repeat
+preflight and removal of the temporary profile.
 Transfer the snapshot through the authorized private IBM administration path.
 Keep it out of source control, chat, and the service journal.
