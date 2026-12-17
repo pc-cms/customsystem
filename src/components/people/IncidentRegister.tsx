@@ -2,17 +2,12 @@ import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
-import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
-import { peopleRpc } from "./people-api";
-import { LegacyPhoto } from "./LegacyPhoto";
 import { topic, cutoff, rules } from "./incident-routing";
 import { Search, RefreshCw } from "lucide-react";
 import "./incident-register.css";
 export type Source = {
   id: string;
-  manualOnly?: boolean;
-  photo_url?: string | null;
   incident_date: string;
   incident_time: string;
   department: string | null;
@@ -33,14 +28,15 @@ const columns = {
   fact: "Report",
 };
 type Column = keyof typeof columns;
-async function readSources(site: string, history: boolean, arusha: boolean, december: boolean) {
+async function readSources(site: string, history: boolean) {
   const result = new Map<string, Source>();
-  const original = "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type";
-  const fields = `${original},photo_url` as const;
-  if (december && (!arusha || !history)) throw Error('Wrong review scope');
-  for (let start = 0; !december; start += 250) {
-    const source = supabase.from("incidents");
-    let q = (arusha ? source.select(fields) : source.select(original)).eq("casino_id", site);
+  for (let start = 0; ; start += 250) {
+    let q = supabase
+      .from("incidents")
+      .select(
+        "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
+      )
+      .eq("casino_id", site);
     if (history) q = q.lte("created_at", cutoff);
     const { data, error } = await q
       .order("incident_date", { ascending: false })
@@ -53,20 +49,9 @@ async function readSources(site: string, history: boolean, arusha: boolean, dece
     if (data.length < 250) break;
     if (result.size === before) throw Error("Page did not advance");
   }
-  if (december) {
-    // Only fetch unlinked legacy sources. Use the same row policies as the Journal.
-    const ids = await peopleRpc<string[]>("cms_report_archive_extras", { p_casino: site });
-    for (let offset = 0; offset < ids.length; offset += 25) {
-      const {data, error} = await supabase.from("incidents").select(fields)
-        .eq("casino_id", site).gte("business_date", "2026-12-01").lt("business_date", "2027-01-01")
-        .in("id", ids.slice(offset, offset + 25));
-      if (error || !data) throw Error("Past reports unavailable");
-      for (const row of data) if (!result.has(row.id)) result.set(row.id, {...row, manualOnly: true});
-    }
-  }
-  return { sources: [...result.values()] };
+  return [...result.values()];
 }
-type Props = { site: string; december?: boolean; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
+type Props = { site: string; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
 export function HistoricalInbox(props: Props) {
   const { roles } = useAuth();
   const { data, isLoading } = useMyEffectivePerms();
@@ -85,10 +70,8 @@ export function HistoricalInbox(props: Props) {
   }
   return <IncidentRegister {...props} />;
 }
-export function IncidentRegister({ site, linked, review, disabled, december = false }: Props) {
+export function IncidentRegister({ site, linked, review, disabled }: Props) {
   const { user } = useAuth();
-  const { activeCasino } = useCasino();
-  const arusha = activeCasino?.code === "ARU" && activeCasino.id === site;
   const history = !!review;
   const [query, find] = useState(""),
     [area, choose] = useState(""),
@@ -99,8 +82,8 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
     [col, sort] = useState<Column>("at"),
     [desc, reverse] = useState(true);
   const { data, isError, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["incident-review", site, user?.id, history, arusha, december],
-    queryFn: () => readSources(site, history, arusha, december),
+    queryKey: ["incident-review", site, user?.id, history],
+    queryFn: () => readSources(site, history),
     enabled: !!site && !!user,
     gcTime: 0,
     retry: false,
@@ -109,7 +92,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
   });
   const rows = useMemo(
     () =>
-      (data?.sources || []).map((r) => {
+      (data || []).map((r) => {
         const d = r.department?.trim().toLowerCase();
         return {
           r,
@@ -134,7 +117,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
         (!area || x.area === area) &&
         (!tag || x.tag === tag) &&
         (!status || x.state === status) &&
-        (!term || [...Object.entries(x.r).filter(([key])=>key!=="photo_url").map(([,v])=>v), x.tag, x.area].join(" ").toLowerCase().includes(term)),
+        (!term || [...Object.values(x.r), x.tag, x.area].join(" ").toLowerCase().includes(term)),
     )
     .sort(
       (a, b) =>
@@ -196,7 +179,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
               <option key={x}>{x}</option>
             ))}
         </select>
-        {history && !december && (
+        {history && (
           <select
             aria-label="Review status"
             value={status}
@@ -239,7 +222,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
               {history ? " · " + pending + " without a case link" : ""}
             </b>
             <span>
-              {december ? "December 2026 · Business date · Read only" : history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
+              {history ? "Legacy review · April 2026 onward · Check invalid dates" : "All dates"} · Topic
               suggestions require review
             </span>
           </div>
@@ -265,7 +248,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
                   <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>
                   <span>
                     {history && x.state === "Linked" ? "Linked · " : ""}
-                    {r.manualOnly && "Manual review · "}{x.fact}
+                    {x.fact}
                   </span>
                 </button>
                 {id === r.id && (
@@ -273,8 +256,6 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
                     <b>
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
-                    {arusha && r.photo_url && <LegacyPhoto site={site} source={r.photo_url} />}
-                    {r.manualOnly && <p>Review the original outcome and notes. No new case or warning is created.</p>}
                     <p>{r.incident}</p>
                     <p>{r.comments}</p>
                     {r.outcome && <p>Recorded outcome · {r.outcome}</p>}
@@ -287,7 +268,7 @@ export function IncidentRegister({ site, linked, review, disabled, december = fa
                         .filter(Boolean)
                         .join(" / ")}
                     </p>
-                    {review && !r.manualOnly && x.state === "Pending" && x.tag !== "Check date" && (
+                    {review && x.state === "Pending" && x.tag !== "Check date" && (
                       <button disabled={disabled} onClick={() => review(r)}>
                         Verify staff &amp; link incident
                       </button>

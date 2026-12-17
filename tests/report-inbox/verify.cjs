@@ -52,17 +52,20 @@ module.exports = async function preview(db, peer) {
   (SELECT count(*) FROM people_private.report_evidence) AS copies,
   (SELECT md5(string_agg(row_to_json(i)::text,'|' ORDER BY id)) FROM public.incidents i) AS sources,
   (SELECT md5(string_agg(row_to_json(o)::text,'|' ORDER BY name)) FROM storage.objects o) AS files`))[0]
+ let loseReply=true
  await page.exposeFunction("labRPC",async (rpc,args)=>{
-  if (!/^cms_(report_(archive_extras|submit|step|board|photo|context)|people_capabilities|cctv_(feed|options)|case_(file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
+  if (!/^cms_(report_(submit|step|board|photo|context)|people_capabilities|cctv_(feed|options)|case_(file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
   const keys=Object.keys(args)
   if(!keys.every(k=>/^p_[a-z_]+$/.test(k))) throw Error("Bad key")
   try {
-  return await db.begin(async tx=>{
+  const response=await db.begin(async tx=>{
    await tx.unsafe("SET LOCAL ROLE authenticated")
    await tx.unsafe("SELECT set_config('request.jwt.claim.sub',test.id($1)::text,true)",[who])
    const q="SELECT public."+rpc+"("+keys.map((k,i)=>k+"=>$"+(i+1)).join(",")+") AS v"
    return (await tx.unsafe(q,keys.map(k=>k==="p_casino"?site:args[k])))[0].v
   })
+  if(rpc==="cms_report_submit" && loseReply){loseReply=false;throw Error("Simulated lost response")}
+  return response
   }catch(e){if(e.code==="42501")throw Error("SQLSTATE 42501");console.log("RPC",rpc,e.message);throw e}
  })
  const root='http://127.0.0.1:58976'
@@ -89,12 +92,6 @@ module.exports = async function preview(db, peer) {
    return canvas.toDataURL("image/png").split(",")[1]
  })
  await db.unsafe("UPDATE storage.objects SET lab_png=decode($1,'base64') WHERE bucket_id='incident-photos'",[fixture])
- const alternate=await page.evaluate(()=>{
-   const c=document.createElement("canvas");c.width=231;c.height=95
-   const ctx=c.getContext("2d");ctx.fillStyle="navy";ctx.fillRect(0,0,231,95)
-   return c.toDataURL("image/png").split(",")[1]
- })
- await db.unsafe("UPDATE storage.objects SET lab_png=decode($1,'base64') WHERE bucket_id='incident-photos' AND name='2026-12-13/archive.png'",[alternate])
  await page.goto(root+'/incidents')
  await click('New report')
  const form=page.locator('.ct-form')
@@ -109,13 +106,32 @@ module.exports = async function preview(db, peer) {
   await select.selectOption(id)
  }
  await form.locator('textarea').fill('Synthetic table observation for review')
+ const beforeUpload=await unchanged()
+ await form.locator('input[type=file]').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('bad image')})
+ await form.getByText(/Photo could not be prepared/).waitFor()
+ assert.ok(await button('Submit report').isDisabled())
+ assert.deepEqual(await unchanged(),beforeUpload)
+ console.log('PASS corrupt image stops submit with no upload')
  await form.locator('input[type=file]').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')})
  await form.getByText(/Photo attached/).waitFor()
+ await page.waitForFunction(()=>document.querySelector('img[alt="Selected report photo"]')?.naturalWidth===360)
+ await click('Submit report')
+ await form.getByText(/Simulated lost response/).waitFor()
+ const committed=await unchanged()
  await click('Submit report')
  await page.getByText(/In the casino inbox/).waitFor()
+ assert.deepEqual(await unchanged(),committed)
+ console.log('PASS retry after lost response, no duplicate source, tasks or JPEG')
  console.log('PASS /incidents new report + 5 participants + JPEG')
  const [target]=await db.unsafe("SELECT id::text AS key FROM public.incidents WHERE casino_id=test.id('aru') AND incident='Synthetic table observation for review'")
  if(!target) throw Error("No test report")
+ const afterUpload=await unchanged()
+ assert.equal(afterUpload.files,beforeUpload.files)
+ assert.equal(Number(afterUpload.copies),Number(beforeUpload.copies)+1)
+ assert.equal(Number(afterUpload.tasks),Number(beforeUpload.tasks)+5)
+ assert.equal(afterUpload.cases,beforeUpload.cases)
+ assert.equal((await db.unsafe('SELECT photo_url FROM public.incidents WHERE id=$1',[target.key]))[0].photo_url,null)
+ console.log('PASS one private JPEG, no URL or bucket copy, five tasks and no case')
  for(const role of ['cctv','hr','shift_manager','pitrole']){
    who=role
    await page.evaluate(a=>sessionStorage.setItem("actor",a),role==='pitrole'?'pit':role==='cctv'?'surveillance':role)
@@ -228,20 +244,28 @@ module.exports = async function preview(db, peer) {
  const [file]=await db.unsafe("SELECT v->>'file_id' AS id FROM test.results WHERE k='newreply'")
  assert.ok(file.id)
  for(const role of ["cctv","manager","hr","shift_manager","pitrole","pit_no_acl","foreign","reception","finance","finance_no_cap","finance_no_module","finance_no_storage","foreign_finance"]){
-  await as(role,"/test/photo")
-  await click("View photo")
-  const allowed=["cctv","manager","hr","shift_manager","pitrole","finance"].includes(role)
+  await as(role,"/test/photo?id="+target.key)
+  await page.getByRole("button",{name:/Open photo/}).click()
+  const allowed=["cctv","manager","hr","shift_manager","pitrole"].includes(role)
   if(allowed){
    await page.waitForFunction(()=>document.querySelector('[role=dialog] img')?.naturalWidth===360)
-   if(role==="hr"||role==="finance")await shot("legacy-"+role)
   }else{
-   await page.getByText("Photo unavailable",{exact:true}).waitFor()
+   await page.getByText(/Photo unavailable/).waitFor()
    assert.equal(await page.locator('[role=dialog] img').count(),0)
-   assert.equal(await page.evaluate(()=>window.labPhoto("incident-photos","2026-12-14/archive.png")),null)
    assert.equal(await page.evaluate(async id=>{
     try {await window.labRPC("cms_report_photo",{p_casino:"synthetic-casino",p_incident:id});return false}
     catch(e){return /SQLSTATE 42501/.test(e.message)}
    },target.key),true)
+  }
+  if(role==="manager"){
+   await page.keyboard.press("Escape")
+   await page.getByRole("dialog").waitFor({state:"hidden"})
+   who="reception"
+   await page.getByRole("button",{name:/Open photo/}).click()
+   await page.getByText(/Photo unavailable/).waitFor()
+   assert.equal(await page.locator('[role=dialog] img').count(),0)
+   who=role
+   console.log("PASS re-open reauthorizes and hides previously viewed JPEG")
   }
   const canRead=await page.evaluate(async id=>{
    try {const result=await window.labRPC("cms_case_file_download",{p_file:id,p_request:crypto.randomUUID()});return !!result.base64}
@@ -249,51 +273,15 @@ module.exports = async function preview(db, peer) {
   },file.id)
   assert.equal(canRead,role==="manager"||role==="hr",role+" private document access")
   await page.keyboard.press("Escape")
-  console.log("PASS scoped legacy photo + private document",role,allowed,canRead)
+  console.log("PASS private Report photo + private document",role,allowed,canRead)
  }
- who="admin"
- await page.evaluate(()=>sessionStorage.setItem("actor","foreign_admin"))
- await page.goto(root+"/test/pre-save")
- await page.waitForFunction(()=>document.querySelector('img[alt="Own draft"]')?.naturalWidth===360)
- await as("foreign","/test/pre-save")
- assert.equal(await page.evaluate(()=>window.labPhoto("incident-photos","2026-12-14/9999999999999.jpg")),null)
- console.log("PASS previous signed preview for new uploader draft, no broad fallback")
- await as("foreign","/test/same-name")
- await page.waitForFunction(()=>document.querySelector('img[alt="Other legacy"]')?.naturalWidth===231)
- assert.equal(await page.evaluate(()=>window.labPhoto("incident-photos","2026-12-14/archive.png")),null)
- await as("foreign","/test/aru-url")
- await page.waitForFunction(()=>document.readyState==="complete")
- assert.equal(await page.locator('img[alt="Arusha legacy"]').count(),0)
- for(const role of ["hr","manager","cctv","shift_manager","pitrole","finance"]){
-   await as(role,"/test/aru-url")
-   await page.waitForFunction(()=>document.querySelector('img[alt="Arusha legacy"]')?.naturalWidth===360)
- }
- console.log("PASS two sites, same filename, distinct generated bytes, full legacy URL and direct deny")
+ await as('admin','/test/legacy')
+ await page.waitForFunction(()=>document.querySelector('img[alt="Original journal image"]')?.naturalWidth===360)
  await as("foreign","/test/other")
  await page.waitForFunction(()=>document.querySelector('img[alt="Other site"]')?.naturalWidth===360)
- assert.equal(await page.evaluate(()=>window.labPhoto("incident-photos","2026-12-14/ambiguous.png")),null)
- console.log("PASS other site existing viewer + ambiguous object denied")
- await as("hr","/people/cases?view=inbox")
- await click("Review past reports")
- await page.getByText(/19 of 19 reports/).waitFor()
- await page.getByText(/December 2026 · Business date/).waitFor()
- await page.getByLabel("Reload register").click()
- await page.waitForFunction(()=>!document.querySelector('[aria-label="Reload register"]').disabled)
- await page.getByText(/19 of 19 reports/).waitFor()
- await page.getByPlaceholder("Search report, staff or table").fill("Archive 292")
- await page.getByText(/1 of 19 reports/).waitFor()
- await page.getByText(/Manual review · Archive 292/).click()
- await page.getByText(/Outcome retained/).waitFor()
- assert.equal(await page.getByText(/Verify staff/).count(),0)
- await click("View photo")
- await page.waitForFunction(()=>document.querySelector('[role=dialog] img')?.naturalWidth===360)
- await shot('hr-archive-image')
- await page.keyboard.press("Escape")
- await click("← HR Inbox")
- await button("Review past reports").waitFor()
- console.log("PASS historical HR Inbox, 19 December entries only, 273 older entries untouched, outcome and image without case action")
+ console.log("PASS prior viewers in Arusha and other site, same basename")
  assert.deepEqual(await unchanged(),baseline)
- console.log("PASS read-only review: no new cases, events, evidence, tasks or changes to archived rows/files")
+ console.log("PASS read-only review: no new cases, events, evidence, tasks or changes to reports/files")
  assert.deepEqual(issues,[])
  }catch(e){console.log('QA screen', (await page.locator('body').innerText()).slice(0,580),issues.slice(0,2));console.log(e.stack.slice(0,560));throw e}
  finally{await browser.close()}

@@ -5,7 +5,7 @@ const site=foreign?"other-site":"synthetic-casino";
 const actor={casinoId:site,roles:[window.actor],user:{id:window.actor}};
 export const useAuth=()=>actor,useCasino=()=>({activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
  useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
-const db={from:()=>db,select:()=>db,eq:()=>db,lte:()=>db,gte:(k:string,v:string)=>{if(k!=="business_date"||v!=="2026-12-01")throw Error("Unexpected start");return db},lt:(k:string,v:string)=>{if(k!=="business_date"||v!=="2027-01-01")throw Error("Unexpected end");return db},order:()=>db,
+const db={from:()=>db,select:()=>db,eq:()=>db,lte:()=>db,order:()=>db,
  range:async(a:number,b:number)=>({data:await window.labRows(a,b,null)}),
  in:async(_:string,ids:string[])=>({data:await window.labRows(0,24,ids)}),
  storage:{from:(bucket:string)=>({

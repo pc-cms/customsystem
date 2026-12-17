@@ -14,193 +14,12 @@ DO $$ BEGIN
  END IF;
 END $$;
 
--- Bind legacy evidence to a complete Storage identity. A later unlink, replacement
--- or cross-casino reuse must never silently turn it back into a shared object.
-CREATE TABLE IF NOT EXISTS people_private.aru_photo_bindings (
- object_id uuid NOT NULL,
- object_key text NOT NULL,
- casino_id uuid NOT NULL,
- report_id uuid NOT NULL,
- PRIMARY KEY (object_id,report_id,object_key)
-);
-ALTER TABLE people_private.aru_photo_bindings ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON people_private.aru_photo_bindings FROM PUBLIC,anon,authenticated;
-
-CREATE OR REPLACE FUNCTION people_private.incident_photo_key(ref text)
-RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog,pg_temp AS $$
- SELECT CASE
-   WHEN ref ~ '^https://[^/?#]+/storage/v1/object/public/incident-photos/[^?#%]+$'
-     THEN substring(ref FROM '^https://[^/?#]+/storage/v1/object/public/incident-photos/(.+)$')
-   WHEN ref !~ '(^/|://|[?#%]|(^|/)[.]{1,2}(/|$)|//)' THEN nullif(ref,'')
- END
-$$;
-REVOKE ALL ON FUNCTION people_private.incident_photo_key(text) FROM PUBLIC,anon,authenticated;
-
-CREATE OR REPLACE FUNCTION people_private.remember_aru_photo()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-BEGIN
- IF NEW.photo_url IS NULL OR NOT EXISTS (SELECT FROM public.casinos WHERE id=NEW.casino_id AND code='ARU')
- THEN RETURN NEW; END IF;
- INSERT INTO people_private.aru_photo_bindings
- SELECT o.id,o.name,NEW.casino_id,NEW.id FROM storage.objects o
- WHERE o.bucket_id='incident-photos' AND o.name=people_private.incident_photo_key(NEW.photo_url)
- ON CONFLICT DO NOTHING;
- RETURN NEW;
-END $$;
-REVOKE ALL ON FUNCTION people_private.remember_aru_photo() FROM PUBLIC,anon,authenticated;
--- The journal uploads before saving a source. Preserve the original uploader's
--- preview only for an object created after the most recent activation.
--- Never allow a pre-existing orphan to acquire a new attribution on replay.
-CREATE TABLE IF NOT EXISTS people_private.aru_photo_cutover (
- singleton boolean PRIMARY KEY CHECK (singleton),
- installed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
- active boolean NOT NULL DEFAULT false
-);
-ALTER TABLE people_private.aru_photo_cutover ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON people_private.aru_photo_cutover FROM PUBLIC,anon,authenticated;
-
-
--- Keep all existing Storage policies, including the permissive policies for
--- other casinos. The additional grant below is only for a readable ARU report.
--- Date/filename is not a site identifier. Require an exact authoritative link.
-CREATE OR REPLACE FUNCTION people_private.aru_photo_scope(object_key text, storage_id uuid, uploader text, uploaded timestamptz)
-RETURNS TABLE (prior_only boolean, report_id uuid, grant_via_report boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- WITH matches AS (
-   SELECT i.id,i.casino_id,i.business_date,c.code
-   FROM public.incidents i LEFT JOIN public.casinos c ON c.id=i.casino_id
-   WHERE object_key<>'' AND people_private.incident_photo_key(i.photo_url)=object_key
- ), pins AS (
-   SELECT b.* FROM people_private.aru_photo_bindings b
-   WHERE b.object_id=storage_id OR b.object_key=$1
- ), former AS (
-   SELECT DISTINCT a.casino_id,c.code FROM public.incidents_audit a
-   LEFT JOIN public.casinos c ON c.id=a.casino_id
-   WHERE a.changes?'photo_url' AND
-     (people_private.incident_photo_key(a.changes#>>'{photo_url,old}')=$1 OR
-      people_private.incident_photo_key(a.changes#>>'{photo_url,new}')=$1)
- ), bound AS (
-   SELECT * FROM matches
-   WHERE (SELECT count(DISTINCT casino_id)=1 AND bool_and(code IS NOT NULL AND casino_id IS NOT NULL)
-          FROM matches)
-   AND (split_part(object_key,'/',1) !~* '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
-        OR lower(split_part(object_key,'/',1))=casino_id::text)
- )
- SELECT true,NULL::uuid,false WHERE NOT EXISTS(SELECT FROM pins) AND (
-   EXISTS(SELECT FROM bound WHERE code<>'ARU' OR
-     (code='ARU' AND business_date NOT BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
-       AND NOT EXISTS (SELECT FROM matches WHERE business_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-31')))
- OR (NOT EXISTS(SELECT FROM matches) AND (SELECT count(*)=1 FROM former)
-   AND EXISTS(SELECT FROM former WHERE code<>'ARU' AND
-     (split_part($1,'/',1) !~* '^[a-f0-9-]{36}$' OR lower(split_part($1,'/',1))=casino_id::text)))
- OR (NOT EXISTS(SELECT FROM matches) AND NOT EXISTS(SELECT FROM former) AND EXISTS (
-   -- A verified non-ARU UUID folder may be awaiting the original journal save.
-   -- Preserve its existing policy only. Never infer an ARU grant from a folder.
-   SELECT FROM public.casinos c WHERE c.code<>'ARU'
-     AND lower(split_part(object_key,'/',1))=c.id::text AND position('/' IN object_key)>0
- ))
- OR (NOT EXISTS(SELECT FROM matches)
-   AND NOT EXISTS(SELECT FROM former) AND uploader=auth.uid()::text
-   AND object_key ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{13}[.]jpg$'
-   AND uploaded>(SELECT installed_at FROM people_private.aru_photo_cutover WHERE singleton)
-   AND EXISTS(SELECT FROM public.profiles p WHERE p.user_id=auth.uid() AND p.disabled_at IS NULL)
-   AND people_private.role_is(auth.uid(),ARRAY['super_admin','manager','surveillance'])
- ))
- UNION ALL
- SELECT false,i.id,acl.admin OR acl.operational FROM bound i
- CROSS JOIN (SELECT people_private.role_is(auth.uid(),ARRAY['super_admin']) AS admin,
-   people_private.role_is(auth.uid(),ARRAY['surveillance','manager','shift_manager','hr','pit']) AS operational) acl
- WHERE i.code='ARU' AND i.business_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-31' AND (SELECT count(*) FROM matches)=1
- AND NOT EXISTS(SELECT FROM former h WHERE h.casino_id IS DISTINCT FROM i.casino_id)
- AND (SELECT count(*) FROM pins)=1
- AND EXISTS(SELECT FROM pins b WHERE b.object_id=storage_id AND b.object_key=$1
-            AND b.report_id=i.id AND b.casino_id=i.casino_id)
- AND people_private.local_scope(auth.uid(),i.casino_id)
- AND (acl.admin OR EXISTS (
-   SELECT FROM public.effective_module_perms(auth.uid()) m
-   WHERE m.module_key='incidents' AND m.can_view AND (
-     (acl.operational AND (m.day_horizon::text='all' OR
-       (m.day_horizon::text='today' AND i.business_date=public.business_date_of(people_private.clock_now()))))
-     -- Only pass the restrictive guard for existing finance readers. Caller
-     -- incident RLS and an independent prior Storage grant remain mandatory.
-     OR (m.day_horizon::text='all' AND public.can_finance(auth.uid()))
-   )
- ))
-$$;
-REVOKE ALL ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) FROM PUBLIC,anon;
-DO $$ BEGIN
- IF NOT EXISTS(SELECT FROM people_private.aru_photo_cutover WHERE active) THEN
-  REVOKE EXECUTE ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) FROM authenticated;
- END IF;
-END $$;
-
--- Phase B is a separate operation by the table owner. No app RPC and no
--- privilege elevation. The migration itself never calls this function.
-CREATE OR REPLACE FUNCTION people_private.set_aru_photo_guard(p_site uuid,p_enable boolean)
-RETURNS void LANGUAGE plpgsql SECURITY INVOKER
-SET search_path=pg_catalog,pg_temp SET lock_timeout='3s' AS $guard$
-DECLARE live boolean; existing int;
-BEGIN
- -- Check both directions before taking locks or writing any binding.
- IF NOT EXISTS(SELECT FROM pg_catalog.pg_class WHERE oid='storage.objects'::regclass
-               AND pg_catalog.pg_has_role(current_user,relowner,'USAGE'))
- THEN RAISE insufficient_privilege USING MESSAGE='Storage policy owner required'; END IF;
- IF p_enable IS NULL OR NOT EXISTS(SELECT FROM public.casinos WHERE id=p_site AND code='ARU')
- THEN RAISE EXCEPTION 'Expected Arusha and explicit mode'; END IF;
- LOCK TABLE people_private.aru_photo_cutover IN EXCLUSIVE MODE;
- SELECT EXISTS(SELECT FROM people_private.aru_photo_cutover WHERE active) INTO live;
- SELECT count(*) INTO existing FROM pg_catalog.pg_policy WHERE polrelid='storage.objects'::regclass
-   AND polname IN ('ARU report photo guard','ARU readable report photo');
- IF existing<>(CASE WHEN live THEN 2 ELSE 0 END) OR live IS DISTINCT FROM
-    EXISTS(SELECT FROM pg_catalog.pg_trigger WHERE tgrelid='public.incidents'::regclass AND tgname='aru_photo_binding')
- THEN RAISE EXCEPTION 'Unexpected photo guard state'; END IF;
- IF live=p_enable THEN RETURN; END IF;
-
- IF NOT p_enable THEN
-  UPDATE people_private.report_rules SET enabled=false WHERE casino_id=p_site AND enabled AND shared_city;
-  DROP POLICY "ARU report photo guard" ON storage.objects;
-  DROP POLICY "ARU readable report photo" ON storage.objects;
-  DROP TRIGGER aru_photo_binding ON public.incidents;
-  REVOKE EXECUTE ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) FROM authenticated;
-  UPDATE people_private.aru_photo_cutover SET active=false WHERE singleton;
-  RETURN;
- END IF;
-
- -- Take a consistent snapshot of current December links only. Never import
- -- former paths, materialize orphans, or change existing links or files.
- LOCK TABLE public.incidents IN SHARE ROW EXCLUSIVE MODE;
- INSERT INTO people_private.aru_photo_cutover(singleton,active) VALUES(true,true)
- ON CONFLICT(singleton) DO UPDATE SET active=true,installed_at=clock_timestamp();
- CREATE TRIGGER aru_photo_binding AFTER INSERT OR UPDATE OF photo_url,casino_id,business_date ON public.incidents
-  FOR EACH ROW WHEN (NEW.photo_url IS NOT NULL AND NEW.business_date >= DATE '2026-12-01' AND NEW.business_date < DATE '2027-01-01') EXECUTE FUNCTION people_private.remember_aru_photo();
- INSERT INTO people_private.aru_photo_bindings
-  SELECT o.id,o.name,i.casino_id,i.id FROM public.incidents i
-  JOIN public.casinos c ON c.id=i.casino_id AND c.code='ARU'
-  JOIN storage.objects o ON o.bucket_id='incident-photos' AND o.name=people_private.incident_photo_key(i.photo_url)
-  WHERE i.casino_id=p_site AND i.business_date >= DATE '2026-12-01' AND i.business_date < DATE '2027-01-01'
-  ON CONFLICT DO NOTHING;
- GRANT EXECUTE ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) TO authenticated;
- CREATE POLICY "ARU report photo guard" ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated
-  USING (bucket_id<>'incident-photos' OR EXISTS (
-    SELECT FROM people_private.aru_photo_scope(storage.objects.name,storage.objects.id,storage.objects.owner_id,storage.objects.created_at) s
-    WHERE s.prior_only OR EXISTS (SELECT FROM public.incidents i WHERE i.id=s.report_id)
-  ));
- CREATE POLICY "ARU readable report photo" ON storage.objects FOR SELECT TO authenticated
-  USING (bucket_id='incident-photos' AND EXISTS (
-    SELECT FROM people_private.aru_photo_scope(storage.objects.name,storage.objects.id,storage.objects.owner_id,storage.objects.created_at) s
-    JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.prior_only AND s.grant_via_report
-  ));
-END $guard$;
-REVOKE ALL ON FUNCTION people_private.set_aru_photo_guard(uuid,boolean) FROM PUBLIC,anon,authenticated;
-
 -- A configuration error must not switch another casino to the ARU workflow.
 CREATE OR REPLACE FUNCTION people_private.guard_city_mode() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.shared_city AND NOT EXISTS (SELECT FROM public.casinos WHERE id=NEW.casino_id AND code='ARU')
  THEN RAISE EXCEPTION 'Shared report inbox is restricted to Arusha'; END IF;
- IF NEW.enabled AND NEW.shared_city AND NOT EXISTS(SELECT FROM people_private.aru_photo_cutover WHERE active)
- THEN RAISE EXCEPTION 'Enable Arusha photo protection first'; END IF;
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION people_private.guard_city_mode() FROM PUBLIC,anon,authenticated;
@@ -208,28 +27,60 @@ DROP TRIGGER IF EXISTS guard_city_mode ON people_private.report_rules;
 CREATE TRIGGER guard_city_mode BEFORE INSERT OR UPDATE ON people_private.report_rules
  FOR EACH ROW WHEN (NEW.shared_city) EXECUTE FUNCTION people_private.guard_city_mode();
 
--- Return only identifiers for independent manual review. No task, case or event is inserted.
-CREATE OR REPLACE FUNCTION public.cms_report_archive_extras(p_casino uuid)
-RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
- SELECT ARRAY(SELECT i.id FROM public.incidents i
-  JOIN public.casinos c ON c.id=i.casino_id AND c.code='ARU'
-  WHERE i.casino_id=p_casino AND i.business_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
-  AND EXISTS(SELECT FROM people_private.report_rules WHERE casino_id=p_casino AND enabled AND shared_city)
-  AND people_private.local_scope(auth.uid(),p_casino)
-  AND (people_private.role_is(auth.uid(),ARRAY['super_admin']) OR
-    (people_private.role_is(auth.uid(),ARRAY['hr']) AND
-      (SELECT count(DISTINCT m.module_key) FROM public.effective_module_perms(auth.uid()) m
-       WHERE m.module_key IN ('incidents','disciplinary_cases') AND m.can_view AND m.day_horizon::text='all')=2))
-  AND NOT EXISTS(SELECT FROM people_private.cctv_reports r WHERE r.incident_id=i.id)
-  AND NOT EXISTS(SELECT FROM people_private.cases k WHERE k.incident_id=i.id)
-  AND NOT EXISTS(SELECT FROM people_private.report_tasks t WHERE t.incident_id=i.id)
-  ORDER BY i.id)
-$$;
-REVOKE ALL ON FUNCTION public.cms_report_archive_extras(uuid) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.cms_report_archive_extras(uuid) TO authenticated;
+-- Existing 0091 atomically stores JPEG bytes in report_evidence. No Storage
+-- path is minted. Do not allow a new shared report to link a legacy URL,
+-- even from an old client. Existing references and follow-up fields are intact.
+CREATE OR REPLACE FUNCTION people_private.protect_report_photo() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND NEW.photo_url IS NOT DISTINCT FROM OLD.photo_url
+    AND NEW.casino_id IS NOT DISTINCT FROM OLD.casino_id THEN RETURN NEW; END IF;
+ IF EXISTS (SELECT FROM people_private.report_rules r JOIN public.casinos c ON c.id=r.casino_id
+            WHERE r.casino_id=NEW.casino_id AND c.code='ARU' AND r.enabled AND r.shared_city)
+    OR EXISTS (SELECT FROM people_private.report_tasks t WHERE t.incident_id=NEW.id AND t.boundary='Business day')
+ THEN RAISE EXCEPTION 'Use CCTV Reports > New report for a private photo'; END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION people_private.protect_report_photo() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS private_report_photo ON public.incidents;
+CREATE TRIGGER private_report_photo BEFORE INSERT OR UPDATE OF casino_id,photo_url ON public.incidents
+ FOR EACH ROW WHEN (NEW.photo_url IS NOT NULL) EXECUTE FUNCTION people_private.protect_report_photo();
 
---> statement-breakpoint
--- Use the recorded business day, not the time of the reported incident.
+-- Match the deployed incident SELECT predicates in addition to the report ACL.
+-- This helper is private, never a replacement for caller-specific module checks.
+CREATE OR REPLACE FUNCTION people_private.city_incident_scope(c uuid,u uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+ SELECT people_private.local_scope(u,c) AND (people_private.role_is(u,ARRAY['super_admin','boss']) OR public.can_finance(u)
+     OR (public.has_casino_scope(u,c) AND (public.can_manage(u) OR people_private.role_is(u,ARRAY['pit','shift_manager'])))
+     OR (people_private.role_is(u,ARRAY['surveillance']) AND public.user_has_casino_access(u,c)))
+$$;
+REVOKE ALL ON FUNCTION people_private.city_incident_scope(uuid,uuid) FROM PUBLIC,anon,authenticated;
+
+-- Preserve 0091 for pre-existing reports. For a new shared report require its
+-- exact site, source and task. Access is checked afresh for every audited read.
+CREATE OR REPLACE FUNCTION public.cms_report_photo(p_casino uuid,p_incident uuid)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE u uuid:=auth.uid(); data text;
+BEGIN
+ IF (people_private.report_allowed(p_casino,u,'view') OR people_private.report_allowed(p_casino,u,'hr')) IS NOT TRUE
+ THEN RAISE insufficient_privilege; END IF;
+ SELECT encode(e.jpeg,'base64') INTO data FROM people_private.report_evidence e
+ JOIN people_private.cctv_reports r USING(casino_id,incident_id)
+ JOIN people_private.report_rules cfg ON cfg.casino_id=e.casino_id
+ WHERE e.casino_id=p_casino AND e.incident_id=p_incident
+ AND (NOT cfg.shared_city OR EXISTS(
+   SELECT FROM public.incidents i JOIN public.casinos site ON site.id=i.casino_id AND site.code='ARU'
+   WHERE i.id=e.incident_id AND i.casino_id=e.casino_id AND i.photo_url IS NULL
+   AND EXISTS(SELECT FROM people_private.report_tasks t WHERE t.casino_id=i.casino_id AND t.incident_id=i.id)
+   AND people_private.city_incident_scope(p_casino,u)
+ ));
+ IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+ INSERT INTO people_private.report_reads(incident_id,viewer) VALUES(p_incident,u);
+ RETURN data;
+END $$;
+REVOKE ALL ON FUNCTION public.cms_report_photo(uuid,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.cms_report_photo(uuid,uuid) TO authenticated;
+
 -- public.business_date_of currently rolls forward one second after 07:00 EAT.
 CREATE OR REPLACE FUNCTION people_private.report_business_end(day_key date, at_time timestamptz)
 RETURNS timestamptz LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
@@ -462,8 +313,14 @@ DECLARE u uuid:=auth.uid(); hr boolean:=people_private.report_allowed(p_casino,u
  mgr boolean:=people_private.report_allowed(p_casino,u,'manager'); stamp timestamptz:=people_private.clock_now();
  edition text; payload jsonb; shared boolean;
 BEGIN
- IF NOT (hr OR mgr OR people_private.report_allowed(p_casino,u,'view')) THEN RETURN NULL; END IF;
+ IF NOT (hr OR mgr OR people_private.report_allowed(p_casino,u,'view')) THEN
+  IF p_box='options' AND EXISTS(SELECT FROM people_private.report_rules WHERE casino_id=p_casino AND shared_city AND enabled)
+   AND people_private.local_scope(u,p_casino) AND people_private.role_is(u,ARRAY['manager','surveillance','super_admin'])
+  THEN RAISE insufficient_privilege; END IF;
+  RETURN NULL;
+ END IF;
  SELECT shared_city INTO STRICT shared FROM people_private.report_rules WHERE casino_id=p_casino AND enabled;
+ IF shared AND people_private.city_incident_scope(p_casino,u) IS NOT TRUE THEN RAISE insufficient_privilege; END IF;
  IF p_box='options' THEN
   SELECT catalog INTO edition FROM people_private.report_rules WHERE casino_id=p_casino;
   RETURN jsonb_build_object('shared',shared,'hr',hr,'manager',mgr,'catalog',edition,'codes',coalesce((SELECT jsonb_agg(

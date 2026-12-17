@@ -6,15 +6,8 @@ import { useAuth } from "@/lib/auth-context";
 import { eat, peopleRpc } from "./people-api";
 import { usePeopleCommand } from "./use-people-command";
 import { localNow, ref } from "./cctv-model";
+import { useReportOptions } from "./report-options";
 import "./report-inbox.css";
-
-export type ReportOptions = {
-  shared?: boolean;
-  manager: boolean;
-  hr: boolean;
-  catalog?: string;
-  codes: { code: string; label: string; explanation: string }[];
-};
 
 const guides = {
   "Verbal Warning": "Check the dated conversation in History. Record the review in the case.",
@@ -34,33 +27,30 @@ type Job = Option & {
   history: { at: string; by: string; event: string; data: Record<string,string> }[];
 };
 
-export function useReportOptions(site: string) {
-  const {user, roles} = useAuth();
-  return useQuery({
-    meta: { persist: false },
-    queryKey: ["report-options",site,user?.id,roles],
-    queryFn: () => peopleRpc<ReportOptions|null>("cms_report_board",{p_casino:site}),
-    enabled: import.meta.env.VITE_CCTV_REPORT_INBOX === "true" && !!site && !!user, retry:false, staleTime:30000,
-  });
-}
-
 export function ReportPhoto({site,incident}:{site:string;incident:string}) {
   const [open,set] = useState(false);
+  return <Dialog open={open} onOpenChange={set}>
+    <DialogTrigger asChild><button type="button" aria-label={"Open photo "+ref(incident)} title="View report photo"><Image size={16}/></button></DialogTrigger>
+    <DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Report {ref(incident)}</DialogTitle>
+      <DialogDescription>Private evidence</DialogDescription></DialogHeader>
+      {open && <PrivateImage site={site} incident={incident}/> }
+    </DialogContent>
+  </Dialog>;
+}
+
+// Unmount on close so the image is evicted and every reopen requests a new authorization.
+function PrivateImage({site,incident}:{site:string;incident:string}) {
   const {user,roles} = useAuth();
   const photo = useQuery({
     meta: { persist: false },
     queryKey:["report-photo",site,user?.id,roles,incident],
     queryFn:()=>peopleRpc<string>("cms_report_photo",{p_casino:site,p_incident:incident}),
-    enabled:open, gcTime:0, retry:false, refetchOnWindowFocus:false,
+    enabled:!!user && !!site && !!incident, gcTime:0, staleTime:0, refetchOnMount:"always", retry:false, refetchOnWindowFocus:false,
   });
-  return <Dialog open={open} onOpenChange={set}>
-    <DialogTrigger asChild><button type="button" aria-label={"Open photo "+ref(incident)} title="View report photo"><Image size={16}/></button></DialogTrigger>
-    <DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Report {ref(incident)}</DialogTitle>
-      <DialogDescription>Private evidence</DialogDescription></DialogHeader>
-      {photo.isError?<p role="alert">Photo unavailable. Check your access.</p>:photo.isFetching || !photo.data?<p role="status">Loading photo…</p>:
-       <img className="max-h-[70vh] mx-auto object-contain" alt="Report evidence" src={"data:image/jpeg;base64,"+photo.data}/>}
-    </DialogContent>
-  </Dialog>;
+
+  if (!user || photo.isError) return <p role="alert">Photo unavailable. Check your access.</p>;
+  if (photo.isFetching || !photo.data) return <p role="status">Loading photo…</p>;
+  return <img className="max-h-[70vh] mx-auto object-contain" alt="Report evidence" src={"data:image/jpeg;base64,"+photo.data}/>;
 }
 
 function ReviewSteps({site, job:j, box, managers, refresh}:{
@@ -128,7 +118,7 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   return <section className="ri-list" aria-label={box+" reports"}>
     {shared && box==="manager" && <div className="ri-tools"><strong>Casino inbox</strong><span>All duty managers · Business day ends at 07:00 EAT</span></div>}
     {(history || page>0 || rows.length===50) && <div className="ri-tools">
-      {history && <><strong>HR Inbox</strong><button onClick={history}>Review past reports</button></>}
+      {history && <><strong>HR Inbox</strong><button onClick={history}>Historical reports</button></>}
       {box==="hr" && <button aria-label="Refresh inbox" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/></button>}
       {page>0&&<button onClick={()=>move(page-1)}>Previous</button>}
       {rows.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
@@ -166,13 +156,13 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   </section>
 }
 
-export function HrReports({site,children}:{site:string;children:(december:boolean)=>ReactNode}) {
+export function HrReports({site,children}:{site:string;children:ReactNode}) {
   const access=useReportOptions(site);
   const [archive,set]=useState(false);
   if(access.isLoading)return <p role="status">Opening inbox…</p>;
   if(access.isError)return <p role="alert">HR Inbox unavailable. <button onClick={()=>void access.refetch()}>Retry</button></p>;
-  if(!access.data?.hr)return <>{children(false)}</>;
-  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children(!!access.data.shared)}</>:
+  if(!access.data?.hr)return <>{children}</>;
+  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children}</>:
     <ReportInbox site={site} box="hr" history={()=>set(true)}/>;
 }
 

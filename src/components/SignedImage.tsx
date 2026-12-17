@@ -1,6 +1,4 @@
 import { ImgHTMLAttributes } from "react";
-import { useCasino } from "@/lib/casino-context";
-import { IncidentImage } from "./people/LegacyPhoto";
 import { useSignedStorageUrl } from "@/hooks/use-signed-url";
 
 interface SignedImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "src"> {
@@ -16,19 +14,7 @@ interface SignedImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, "sr
  * <img> that lazily resolves a Supabase Storage reference into a signed URL.
  * Replaces direct <img src={publicUrl}/> for private buckets.
  */
-export const SignedImage = (props: SignedImageProps) => {
-  return props.bucket === "incident-photos" ? <ReportImage {...props} /> : <StorageImage {...props} />;
-};
-
-const ReportImage = (props: SignedImageProps) => {
-  const { activeCasino } = useCasino();
-  const { src, bucket, ...rest } = props;
-  if (activeCasino?.code === "ARU")
-    return src ? <IncidentImage site={activeCasino.id} source={src} {...rest} /> : <>{props.placeholder}</>;
-  return <StorageImage {...props} />;
-};
-
-const StorageImage = ({ src, bucket, placeholder, alt, ...rest }: SignedImageProps) => {
+export const SignedImage = ({ src, bucket, placeholder, alt, ...rest }: SignedImageProps) => {
   const signed = useSignedStorageUrl(src, { bucket });
   if (!signed) return <>{placeholder ?? null}</>;
   return <img src={signed} alt={alt ?? ""} {...rest} />;

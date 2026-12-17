@@ -89,168 +89,66 @@ SELECT test.ok((SELECT cardinality(matrix)>0 AND 'foreign/2026-12-14/other.jpg'=
   AND NOT 'foreign_pit/2026-12-14/other.jpg'=ANY(matrix) FROM before_access),'non-empty baseline with branch allow and denial');
 COMMIT;
 BEGIN;
--- Compare old permissions and policies before prepare, during enforcement and after undo.
-INSERT INTO storage.objects(name,bucket_id)
- SELECT 'qa/'||n||'.jpg','incident-photos' FROM generate_series(1,4) n;
+BEGIN;
+
+-- The test helpers model incident SELECT. They are not part of the migration.
+CREATE FUNCTION public.can_manage(actor uuid) RETURNS boolean LANGUAGE sql AS $$
+ SELECT people_private.role_is(actor,ARRAY['manager','hr'])
+$$;
+CREATE FUNCTION public.has_casino_scope(actor uuid,site uuid) RETURNS boolean LANGUAGE sql AS $$
+ SELECT people_private.local_scope(actor,site) AND actor<>test.id('source_denied')
+$$;
+CREATE FUNCTION public.user_has_casino_access(actor uuid,site uuid) RETURNS boolean LANGUAGE sql AS $$
+ SELECT people_private.local_scope(actor,site)
+$$;
+INSERT INTO auth.users VALUES(test.id('source_denied'));
+INSERT INTO public.profiles(user_id,casino_id,display_name) VALUES(test.id('source_denied'),test.id('aru'),'QA');
+INSERT INTO public.user_roles(user_id,role) VALUES(test.id('source_denied'),'pit');
 INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
- SELECT test.id('gate-'||n),test.id('aru'),'Scope check','2026-12-01','06:45','2026-12-01 03:45+00',
- 'qa/'||n||'.jpg',(ARRAY[DATE '2026-11-30',DATE '2026-12-01',DATE '2026-12-31',DATE '2027-01-01'])[n]
- FROM generate_series(1,4) n;
-CREATE TEMP VIEW original_acl AS SELECT md5(string_agg(row_to_json(p)::text,'|' ORDER BY policyname)) AS signature
- FROM pg_catalog.pg_policies p WHERE schemaname='storage' AND tablename='objects';
-CREATE TEMP TABLE saved_acl AS SELECT * FROM original_acl;
-CREATE TEMP VIEW original_rows AS SELECT md5(string_agg(item,'|' ORDER BY item)) AS signature FROM (
- SELECT row_to_json(i)::text item FROM public.incidents i UNION ALL SELECT row_to_json(a)::text FROM public.incidents_audit a
- UNION ALL SELECT row_to_json(o)::text FROM storage.objects o UNION ALL SELECT row_to_json(t)::text FROM people_private.report_tasks t
- UNION ALL SELECT row_to_json(m)::text FROM people_private.matters m) u;
-CREATE TEMP TABLE saved_rows AS SELECT * FROM original_rows;
-SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,false);
-CREATE TEMP TABLE prior_keys AS SELECT array_agg(name ORDER BY name) visible FROM storage.objects WHERE name LIKE 'qa/%';
-RESET ROLE;
+VALUES(test.id('past'),test.id('aru'),'Prior report','2026-09-12','12:30','2026-09-12 09:30+00','2026-09-12/other.jpg','2026-09-12');
+INSERT INTO storage.objects(name,bucket_id) VALUES('2026-09-12/other.jpg','incident-photos');
+CREATE TEMP VIEW previous_state AS SELECT
+ (SELECT md5(string_agg(row_to_json(p)::text,'|' ORDER BY policyname)) FROM pg_policies p WHERE schemaname='storage') AS policies,
+ (SELECT md5(string_agg(row_to_json(o)::text,'|' ORDER BY name)) FROM storage.objects o) AS objects,
+ (SELECT md5(row_to_json(i)::text) FROM public.incidents i WHERE id=test.id('past')) AS old_report,
+ (SELECT count(*) FROM people_private.cases) AS cases;
+CREATE TEMP TABLE saved_state AS SELECT * FROM previous_state;
+COMMIT;
+BEGIN;
 \ir drizzle/migrations/0093_city_report_inbox.sql
-SELECT test.ok((SELECT a.signature=b.signature FROM original_acl a,saved_acl b),'prepare leaves all Storage policies identical');
-SELECT test.ok(NOT EXISTS(SELECT FROM people_private.aru_photo_bindings) AND NOT EXISTS(SELECT FROM people_private.aru_photo_cutover)
- AND NOT EXISTS(SELECT FROM pg_trigger WHERE tgname='aru_photo_binding'),'prepare has no bindings, cutover or incident trigger');
-SELECT test.ok(NOT has_function_privilege('authenticated','people_private.set_aru_photo_guard(uuid,boolean)','EXECUTE')
- AND NOT has_function_privilege('anon','people_private.set_aru_photo_guard(uuid,boolean)','EXECUTE')
- AND NOT has_function_privilege('authenticated','people_private.aru_photo_scope(text,uuid,text,timestamptz)','EXECUTE'),'no UI grant during preparation');
--- A database role with EXECUTE only must have no delegated authority.
-CREATE ROLE qa_no_storage_owner NOLOGIN;
-GRANT USAGE ON SCHEMA test,people_private,storage TO qa_no_storage_owner;
-GRANT EXECUTE ON FUNCTION people_private.set_aru_photo_guard(uuid,boolean) TO qa_no_storage_owner;
-SET LOCAL ROLE qa_no_storage_owner;
-SELECT test.reject($q$SELECT people_private.set_aru_photo_guard(test.id('aru'),true)$q$,'Storage policy owner required','non-owner blocked before activation');
-RESET ROLE;
-SELECT test.ok(NOT EXISTS(SELECT FROM people_private.aru_photo_cutover),'no partial activation');
-SELECT test.reject($q$SELECT people_private.set_aru_photo_guard(test.id('other'),true)$q$,'Expected Arusha','wrong site activation rejected');
-SELECT test.reject($q$UPDATE people_private.report_rules SET shared_city=true,manager_window=NULL,hr_window=NULL WHERE casino_id=test.id('aru')$q$,'photo protection first','no routing without protection');
-SET LOCAL ROLE authenticated;
-SELECT test.ok((SELECT matrix=test.other_photo_matrix() FROM before_access),'other site baseline after prepare');
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok((SELECT visible=ARRAY(SELECT name FROM storage.objects WHERE name LIKE 'qa/%' ORDER BY name) AND cardinality(visible)=4 FROM prior_keys),'prior access unchanged until activation');
-SELECT test.denied($q$SELECT people_private.set_aru_photo_guard(test.id('aru'),true)$q$,'client cannot activate');
-RESET ROLE;
-SELECT people_private.set_aru_photo_guard(test.id('aru'),true);
-SELECT people_private.set_aru_photo_guard(test.id('aru'),true);
-SELECT test.ok((SELECT count(*)=2 AND bool_and(object_key IN ('qa/2.jpg','qa/3.jpg')) FROM people_private.aru_photo_bindings),'December only, no former or unlinked pins');
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok(ARRAY(SELECT name FROM storage.objects WHERE name LIKE 'qa/%' ORDER BY name)=ARRAY['qa/1.jpg','qa/4.jpg'],'December protects Arusha only and leaves other months unchanged');
-RESET ROLE;
+COMMIT;
+BEGIN;
+\ir drizzle/migrations/0093_city_report_inbox.sql
+SELECT test.ok((SELECT a=b FROM previous_state a,saved_state b),'prepare preserves historic links, files, cases and policies');
+SELECT test.ok(NOT EXISTS (SELECT FROM people_private.report_rules WHERE shared_city),'mode defaults off');
+SELECT test.reject($q$INSERT INTO people_private.report_rules(casino_id,enabled,shared_city,manager_window,hr_window) VALUES(test.id('other'),true,true,NULL,NULL)$q$,'restricted to Arusha','other site cannot opt in');
 UPDATE people_private.report_rules SET shared_city=true,manager_window=NULL,hr_window=NULL WHERE casino_id=test.id('aru');
-SET LOCAL ROLE qa_no_storage_owner;
-SELECT test.reject($q$SELECT people_private.set_aru_photo_guard(test.id('aru'),false)$q$,'Storage policy owner required','non-owner cannot weaken protection');
-RESET ROLE;
-SELECT people_private.set_aru_photo_guard(test.id('aru'),false);
-SELECT people_private.set_aru_photo_guard(test.id('aru'),false);
-SELECT test.ok(NOT EXISTS(SELECT FROM people_private.report_rules WHERE enabled AND shared_city) AND NOT EXISTS(SELECT FROM people_private.aru_photo_cutover WHERE active),'rollback stops city inbox and storage together');
-SELECT test.ok((SELECT a.signature=b.signature FROM original_acl a,saved_acl b) AND
- (SELECT a.signature=b.signature FROM original_rows a,saved_rows b) AND NOT EXISTS(SELECT FROM pg_trigger WHERE tgname='aru_photo_binding'),'reverted policies, unchanged sources, files, tasks and matters');
+COMMIT;
+BEGIN;
+SELECT test.ok((SELECT a=b FROM previous_state a,saved_state b),'activation does not touch history or storage');
 SET LOCAL ROLE authenticated;
-SELECT test.ok((SELECT matrix=test.other_photo_matrix() FROM before_access),'foreign matrix unchanged after rollback');
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok((SELECT visible=ARRAY(SELECT name FROM storage.objects WHERE name LIKE 'qa/%' ORDER BY name) FROM prior_keys),'rollback restores previous visibility');
-RESET ROLE;
-ROLLBACK;
-BEGIN;
-\ir drizzle/migrations/0093_city_report_inbox.sql
-COMMIT;
-BEGIN;
-\ir drizzle/migrations/0093_city_report_inbox.sql
-COMMIT;
-BEGIN;
-SELECT people_private.set_aru_photo_guard(test.id('aru'),true);
-COMMIT;
-BEGIN;
-INSERT INTO storage.objects(name,bucket_id,owner_id)
-VALUES('2026-12-14/9999999999998.jpg','incident-photos',test.id('reception')::text);
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.denied($q$INSERT INTO storage.objects(name,bucket_id,owner_id) VALUES('2026-12-14/7000000000000.jpg','incident-photos',auth.uid()::text)$q$,'INSERT still rejects bare date for manager');
-INSERT INTO storage.objects(name,bucket_id,owner_id)
- VALUES(test.id('other')::text||'/7000000000000.jpg','incident-photos',auth.uid()::text);
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name=test.id('other')::text||'/7000000000000.jpg'),'other site folder manager preview after SQL');
+SELECT test.ok((SELECT matrix=test.other_photo_matrix() FROM before_access),'same foreign allow and deny decisions');
 SELECT set_config('request.jwt.claim.sub',test.id('admin')::text,true);
-INSERT INTO storage.objects(name,bucket_id,owner_id)
-VALUES('2026-12-14/9999999999999.jpg','incident-photos',auth.uid()::text);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-11-15/1.jpg'),'audit only is not a live ARU read grant');
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-11-16/1.jpg'),'other site historical link preserves prior decision');
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/8888888888888.jpg'),'old orphan stays quarantined even to owner');
-CREATE TEMP TABLE preview_after AS
- SELECT EXISTS(SELECT FROM storage.objects WHERE bucket_id='incident-photos' AND name='2026-12-14/9999999999999.jpg') AS allowed;
-SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/9999999999999.jpg'),'pending image denied to another uploader');
-SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/9999999999998.jpg'),'not an uploader role');
-
-SELECT test.ok((SELECT matrix=test.other_photo_matrix() FROM before_access),'unchanged other casino access across roles and two key formats');
+SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-09-12/other.jpg'),'existing Arusha legacy access');
+SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/8888888888888.jpg'),'existing draft access');
 RESET ROLE;
-SELECT test.reject($q$INSERT INTO people_private.report_rules(casino_id,enabled,shared_city,manager_window,hr_window) VALUES(test.id('other'),true,true,NULL,NULL)$q$,'restricted to Arusha','no other location can opt into city mode');
-UPDATE people_private.report_rules SET shared_city=true,manager_window=NULL,hr_window=NULL WHERE casino_id=test.id('aru');
-COMMIT;
-BEGIN;
-SELECT test.ok(people_private.report_business_end(NULL,'2026-12-17 07:00:00+03')='2026-12-17 07:00:01+03','07:00 belongs to prior business day');
-SELECT test.ok(people_private.report_business_end(NULL,'2026-12-17 07:00:01+03')='2026-12-18 07:00:01+03','new business day');
-SELECT test.ok(people_private.report_business_end('2026-12-31','2027-01-02 01:00+03')='2027-01-01 07:00:01+03','respect source day across year end');
-INSERT INTO storage.objects(name,bucket_id) VALUES('2026-12-14/123.jpg','incident-photos'),('2026-12-14/404.jpg','incident-photos');
+SELECT test.reject($q$INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
+ VALUES(test.id('unsafe'),test.id('aru'),'New','2026-12-17','10:00',now(),'2026-09-12/other.jpg','2026-12-17')$q$,'New report','old client cannot attach a URL to a new Arusha report');
 INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
-SELECT test.id('historical-'||g),test.id('aru'),'Lab journal','2026-12-14','23:01',
-CASE WHEN g<=289 THEN '2026-12-14 20:00+00'::timestamptz ELSE '2026-12-16 12:00+00'::timestamptz END,
-CASE WHEN g=292 THEN 'https://example.test/storage/v1/object/public/incident-photos/2026-12-14/123.jpg' END,CASE WHEN g<=273 THEN DATE '2026-11-30' ELSE DATE '2026-12-14' END
-FROM generate_series(1,292) g;
-ALTER TABLE public.incidents ENABLE ROW LEVEL SECURITY;
-CREATE POLICY lab_visible ON public.incidents FOR SELECT TO authenticated USING (id<>test.id('invisible'));
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('finance')::text,true);
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'existing finance reader retains photo');
-SELECT test.ok(cardinality(public.cms_report_archive_extras(test.id('aru')))=0,'finance does not inherit HR archive');
-SELECT set_config('request.jwt.claim.sub',test.id('finance_no_cap')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'title alone insufficient');
-SELECT set_config('request.jwt.claim.sub',test.id('finance_no_module')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance without module permission denied');
-SELECT set_config('request.jwt.claim.sub',test.id('finance_no_storage')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance capability cannot grant storage');
-SELECT set_config('request.jwt.claim.sub',test.id('foreign_finance')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance from another casino denied');
-RESET ROLE;
-DROP POLICY lab_visible ON public.incidents;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('finance')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance without source row denied');
-RESET ROLE;
-CREATE POLICY lab_visible ON public.incidents FOR SELECT TO authenticated USING (id<>test.id('invisible'));
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,true);
-SELECT test.ok((SELECT count(*)=19 FROM unnest(public.cms_report_archive_extras(test.id('aru'))) x
- WHERE x IN (SELECT test.id('historical-'||g) FROM generate_series(1,292) g)),'only 19 December reports, no earlier history');
-SELECT test.ok(public.cms_report_archive_extras(test.id('aru'))=public.cms_report_archive_extras(test.id('aru')),'stable archive order');
-SELECT test.ok((SELECT count(*)=1 FROM storage.objects WHERE bucket_id='incident-photos'),'HR allowed linked file only');
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name IN ('2026-12-14/123.jpg','2026-12-14/404.jpg')),'other casino cannot read legacy file');
-SELECT set_config('request.jwt.claim.sub',test.id('reception')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name IN ('2026-12-14/123.jpg','2026-12-14/404.jpg')),'reception cannot read legacy file');
-SELECT test.ok(cardinality(public.cms_report_archive_extras(test.id('aru')))=0,'no archive for reception');
-SELECT set_config('request.jwt.claim.sub',test.id('pitrole')::text,true);
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'pit with explicit report access');
-SELECT set_config('request.jwt.claim.sub',test.id('pit_no_acl')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'Pit without permission denied');
-SELECT set_config('request.jwt.claim.sub',test.id('pitrole')::text,true);
-RESET ROLE;
-CREATE OR REPLACE FUNCTION public.effective_module_perms(p_user_id uuid) RETURNS TABLE(module_key text,can_view boolean,can_write boolean,day_horizon public.day_horizon)
-LANGUAGE sql AS $$ SELECT 'incidents'::text,true,false,'today'::public.day_horizon $$;
-SET LOCAL ROLE authenticated;
-SET LOCAL test.stamp='2026-12-14 21:00+03';
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'today-only pit can see current source');
-SET LOCAL test.stamp='2026-12-15 07:00:01+03';
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'today-only pit has no archive');
-RESET ROLE;
-SET LOCAL test.stamp='2026-12-14 21:00+03';
-DROP POLICY lab_visible ON public.incidents;
-SET LOCAL ROLE authenticated;
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name IN ('2026-12-14/123.jpg','2026-12-14/404.jpg')),'denied report also denies its photo');
+ VALUES(test.id('outside'),test.id('other'),'Other','2026-12-17','10:00',now(),'2026-12-14/other.jpg','2026-12-17');
+SELECT test.ok(EXISTS(SELECT FROM public.incidents WHERE id=test.id('outside')),'old client at other site unchanged');
 ROLLBACK;
-
+BEGIN;
+SELECT test.ok(people_private.report_business_end(NULL,'2026-12-17 07:00:00+03')='2026-12-17 07:00:01+03','exact cutoff');
+SELECT test.ok(people_private.report_business_end(NULL,'2026-12-17 07:00:01+03')='2026-12-18 07:00:01+03','following second');
+SELECT test.ok(people_private.report_business_end('2026-12-31','2027-01-02 01:00+03')='2027-01-01 07:00:01+03','source business date across year end');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('cctv')::text,true);
+SELECT test.reject($q$SELECT public.cms_report_submit(test.id('aru'),test.payload(8)||'{"manager_label":"Duty","image":"YQ=="}',test.id('invalid-image'))$q$,'check constraint','invalid photo rolls back submit');
+SELECT test.reject($q$SELECT public.cms_report_submit(test.id('aru'),test.payload(8)||jsonb_build_object('manager_label','Duty','image',repeat('A',2000001)),test.id('large-image'))$q$,'smaller image','oversize rolls back submit');
+RESET ROLE;
+SELECT test.ok(test.task(8) IS NULL AND NOT EXISTS(SELECT FROM people_private.operations WHERE request_id IN (test.id('invalid-image'),test.id('large-image'))),'no orphan tasks or receipts');
+ROLLBACK;
 BEGIN;
 INSERT INTO public.employees(id,casino_id,full_name,department,position,basic_salary) VALUES(test.id('lab9'),test.id('aru'),'Demo test','Pit','Dealer',0);
 SET LOCAL ROLE authenticated;
@@ -302,67 +200,28 @@ RESET ROLE;
 SELECT test.ok((SELECT manager_id=test.id('manager') FROM people_private.matters WHERE id=test.matter(5)),'shared follow-up does not transfer ownership');
 ROLLBACK;
 
--- Two sites can use the same basename. A detached Arusha object never
--- becomes eligible for the old permissive route when a link is reassigned.
 BEGIN;
-INSERT INTO storage.objects(name,bucket_id) VALUES
- ('2026-12-10/101.jpg','incident-photos'), ('2026-12-11/101.jpg','incident-photos');
-INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
-SELECT test.id('pin'||g),test.id(CASE WHEN g=0 THEN 'aru' ELSE 'other' END),'Synthetic',
- '2026-12-10','20:00','2026-12-10 17:00+00','2026-12-1'||g||'/101.jpg','2026-12-10' FROM generate_series(0,1) g;
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok((SELECT array_agg(name)=ARRAY['2026-12-11/101.jpg'] FROM storage.objects WHERE name LIKE '%/101.jpg'),'same basename sees only other site exact path');
-RESET ROLE;
-UPDATE public.incidents SET photo_url=NULL WHERE id=test.id('pin0');
-UPDATE public.incidents SET photo_url='2026-12-10/101.jpg' WHERE id=test.id('pin1');
-SET LOCAL ROLE authenticated;
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-10/101.jpg'),'no foreign fallback after unlink');
-RESET ROLE;
-UPDATE public.incidents SET photo_url=NULL WHERE id=test.id('pin1');
-UPDATE public.incidents SET photo_url='2026-12-10/101.jpg' WHERE id=test.id('pin0');
-UPDATE storage.objects SET id=gen_random_uuid() WHERE name='2026-12-10/101.jpg';
+SELECT test.ok((SELECT a=b FROM previous_state a,saved_state b),'submission adds no public objects, no case, no changes to old report or policies');
+SELECT test.ok((SELECT count(*)=1 FROM people_private.report_evidence e JOIN public.incidents i ON e.incident_id=i.id AND i.casino_id=e.casino_id WHERE e.incident_id=test.report(9) AND e.casino_id=test.id('aru') AND i.photo_url IS NULL),'server linked one private photo without public URL');
+SELECT test.reject($q$UPDATE public.incidents SET photo_url='2026-09-12/other.jpg' WHERE id=test.report(9)$q$,'New report','cannot add fallback URL after save');
+SELECT test.ok(NOT has_function_privilege('anon','public.cms_report_photo(uuid,uuid)','EXECUTE'),'no anonymous RPC');
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-10/101.jpg'),'replaced storage UUID denied');
-ROLLBACK;
-
-BEGIN;
-INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
- VALUES(test.id('late-binding'),test.id('other'),'Synthetic','2026-12-14','20:00','2026-12-14 17:00+00',
- 'https://example.test/storage/v1/object/public/incident-photos/2026-12-14/9999999999999.jpg','2026-12-14');
+SELECT test.ok(length(public.cms_report_photo(test.id('aru'),test.report(9)))>0,'manager can view new photo');
+SELECT test.denied($q$SELECT public.cms_report_photo(test.id('other'),test.report(9))$q$,'wrong site rejected');
+SELECT test.denied($q$SELECT public.cms_report_photo(test.id('aru'),test.id('past'))$q$,'cannot use private RPC to read legacy image');
+SELECT test.denied($q$SELECT * FROM people_private.report_evidence$q$,'direct byte access forbidden');
+SELECT set_config('request.jwt.claim.sub',test.id('source_denied')::text,true);
+SELECT test.denied($q$SELECT public.cms_report_photo(test.id('aru'),test.report(9))$q$,'role and module without source scope denied');
+SELECT test.denied($q$SELECT public.cms_report_board(test.id('aru'),'photos')$q$,'source scope required for photo list too');
+RESET ROLE;
+SELECT test.ok((SELECT count(*)=1 FROM people_private.report_reads WHERE incident_id=test.report(9)),'audit includes exactly successful private read');
+UPDATE people_private.report_rules SET enabled=false WHERE casino_id=test.id('aru');
 SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE bucket_id='incident-photos' AND name='2026-12-14/9999999999999.jpg'),'prior signed route restored once foreign journal save commits');
+SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,true);
+SELECT test.denied($q$SELECT public.cms_report_photo(test.id('aru'),test.report(9))$q$,'disabled queue refuses new reads');
+SELECT test.ok(public.cms_report_board(test.id('aru'),'manager') IS NULL,'disabled inbox is closed');
+RESET ROLE;
+SELECT test.ok(EXISTS(SELECT FROM people_private.report_evidence WHERE incident_id=test.report(9)) AND EXISTS(SELECT FROM people_private.report_tasks WHERE incident_id=test.report(9)),'rollback retains evidence and task');
 ROLLBACK;
-
--- Commit an isolated archive for the browser. Never apply to a live project.
-BEGIN;
-ALTER TABLE public.incidents ENABLE ROW LEVEL SECURITY;
-CREATE POLICY lab_archive_visible ON public.incidents FOR SELECT TO authenticated
- USING (casino_id=(SELECT casino_id FROM public.profiles WHERE user_id=auth.uid())
-        AND NOT public.has_role(auth.uid(),'reception') AND auth.uid()<>test.id('pit_no_acl'));
-INSERT INTO storage.objects(name,bucket_id) SELECT path,'incident-photos' FROM unnest(ARRAY[
- '2026-12-13/archive.png','2026-12-14/archive.png','2026-12-14/ambiguous.png','2026-12-14/orphan.png',test.id('other')::text||'/conflict.png']) path;
-INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date,outcome)
-SELECT test.id('other-collision'),test.id('other'),'Location two','2026-12-13','18:01',
-'2026-12-13 15:00+00','https://example.test/storage/v1/object/public/incident-photos/2026-12-13/archive.png','2026-12-13',NULL;
-INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date,outcome)
-SELECT test.id('past-'||g),test.id('aru'),'Archive '||g,'2026-12-14','23:01',
- CASE WHEN g<=289 THEN '2026-12-14 20:00+00'::timestamptz ELSE '2026-12-16 12:00+00'::timestamptz END,
- CASE WHEN g=292 THEN 'https://example.test/storage/v1/object/public/incident-photos/2026-12-14/archive.png' END,
- CASE WHEN g<=273 THEN DATE '2026-11-30' ELSE DATE '2026-12-14' END,CASE WHEN g>289 THEN 'Outcome retained' END FROM generate_series(1,292) g;
-INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
-SELECT test.id('edge-'||g),test.id(CASE WHEN g=2 THEN 'other' ELSE 'aru' END),'Conflicting reference',
- '2026-12-14','21:00','2026-12-14 20:00+00',
- CASE WHEN g=3 THEN test.id('other')::text||'/conflict.png' ELSE '2026-12-14/ambiguous.png' END,
- '2026-12-14' FROM generate_series(1,3) g;
 ALTER TABLE storage.objects ADD COLUMN lab_png bytea;
-UPDATE storage.objects SET lab_png=decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64') WHERE bucket_id='incident-photos';
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name LIKE '%ambiguous.png' OR name LIKE '%orphan.png' OR name LIKE '%conflict.png'),'unlinked, cross-site ambiguous and contradictory folder refused');
-SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/archive.png'),'unique legacy association with explicit report casino');
-SELECT set_config('request.jwt.claim.sub',test.id('foreign')::text,true);
-SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name LIKE '%ambiguous.png' OR name LIKE '%conflict.png' OR name LIKE '%orphan.png' OR name='2026-12-14/archive.png'),'foreign legacy and unresolved paths blocked');
-COMMIT;

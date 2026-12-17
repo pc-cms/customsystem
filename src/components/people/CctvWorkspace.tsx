@@ -1,4 +1,5 @@
-import { ReportInbox, ReportPhoto, useReportOptions } from "./ReportInbox";
+import { ReportInbox, ReportPhoto } from "./ReportInbox";
+import { useReportOptions } from "./report-options";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";

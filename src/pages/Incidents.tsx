@@ -1,4 +1,5 @@
-import {EvidenceAccess, useReportOptions} from "@/components/people/ReportInbox";
+import { EvidenceAccess } from "@/components/people/ReportInbox";
+import { useReportOptions, checkJournalUpload } from "@/components/people/report-options";
 import {CctvWorkspace} from "@/components/people/CctvWorkspace";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useCasino} from "@/lib/casino-context";
@@ -112,6 +113,7 @@ const IncidentJournal = () => {
   const { activeCasino } = useCasino();
   const [pending, setPending] = useState<DraftPhoto>();
   const routing = useReportOptions(casinoId || "");
+  const privateOnly = activeCasino?.code === "ARU" && (routing.isError || routing.isLoading || !!routing.data?.shared);
   const canPost = roles.some((r) => ["super_admin", "manager", "surveillance"].includes(r));
   // Managers / Shift Managers / Super Admin / Surveillance see the full history by default.
   // Operational roles (pit etc.) default to the current business day.
@@ -271,6 +273,7 @@ const IncidentJournal = () => {
     if (!file || (activeCasino?.code === "ARU" && (!user || !casinoId || activeCasino.id !== casinoId))) return;
     setUploading(true);
     try {
+      if (activeCasino?.code === "ARU" && casinoId) await checkJournalUpload(casinoId);
       const compressed = await compressImage(file);
       URL.revokeObjectURL(compressed.thumbnailUrl);
       const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}.jpg`;
@@ -457,6 +460,7 @@ const IncidentJournal = () => {
                     key={i.id}
                     incident={i}
                     canEdit={canPost}
+                    privateOnly={privateOnly}
                     onView={(src, draft) => setViewPhoto({ src, draft })}
                     stickyDate={stickyDate}
                     stickyTime={stickyTime}
@@ -473,7 +477,7 @@ const IncidentJournal = () => {
               )}
 
               {/* Draft row — inline entry, always at the bottom */}
-              {canPost && !routing.data?.shared && !routing.isLoading && (
+              {canPost && !privateOnly && (
                 <tr className="border-t-2 border-primary bg-muted hover:bg-muted">
                   <td className={`px-1 py-1 ${stickyDate} ${stickyDivider}`}>
                     <Input
@@ -710,6 +714,7 @@ export default Incidents;
 interface IncidentRowProps {
   incident: Incident;
   canEdit: boolean;
+  privateOnly: boolean;
   onView: (url: string, draft?: DraftPhoto) => void;
   stickyDate: string;
   stickyTime: string;
@@ -726,6 +731,7 @@ interface IncidentRowProps {
 const IncidentRow = ({
   incident: i,
   canEdit,
+  privateOnly,
   onView,
   stickyDate,
   stickyTime,
@@ -789,6 +795,7 @@ const IncidentRow = ({
     if (!file || (activeCasino?.code === "ARU" && (!user || !casinoId || activeCasino.id !== casinoId || i.casino_id !== casinoId))) return;
     setUploadingPhoto(true);
     try {
+      if (activeCasino?.code === "ARU" && casinoId) await checkJournalUpload(casinoId);
       const compressed = await compressImage(file);
       URL.revokeObjectURL(compressed.thumbnailUrl);
       const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}.jpg`;
@@ -938,8 +945,8 @@ const IncidentRow = ({
         ) : ro(i.comments)}
       </td>
       <td className="px-1 py-1 text-center">
-        <input ref={editFileRef} type="file" accept="image/*" className="hidden" onChange={handleEditPhoto} />
-        {editing ? (
+        {!privateOnly && <input ref={editFileRef} type="file" accept="image/*" className="hidden" onChange={handleEditPhoto} />}
+        {editing && !privateOnly ? (
           draft.photo_url ? (
             <div className="relative inline-block">
               <JournalPhoto src={draft.photo_url} draft={pending} alt="" className="h-7 w-7 object-cover rounded cursor-pointer" onClick={() => onView(draft.photo_url, pending)} />
