@@ -17,6 +17,9 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
   const navigate = useNavigate();
   const {tabs,departments,enabled,site,office,scope} = usePeopleMenu();
   const links = tabs[block];
+  const more = block === "Incidents" ? links.filter(t =>
+    t.to === "/hr/warnings" || t.to === "/people/cases?view=reports") : [];
+  const primary = links.some(t=>!more.includes(t)) ? links.filter(t=>!more.includes(t)) : links;
   const view = new URLSearchParams(search).get("view");
   const active = links.find(t=>t.to===pathname+"?view="+view)?.to ??
     links.find(t=>t.to===pathname)?.to ??
@@ -62,11 +65,17 @@ function Header({block}: {block: NonNullable<ReturnType<typeof sectionOf>>}) {
       <strong>{block}</strong>
       {block==="Monthly Attendance" ? <nav aria-label="Monthly Attendance navigation" id="monthly-navigation"/> : (
         <nav key={block} ref={strip} aria-label={block+" navigation"}>
-          {links.map(({to,label,icon:Icon})=>(
+          {primary.map(({to,label,icon:Icon})=>(
             <Link key={to} to={to} aria-current={active===to?"page":undefined}>
               <Icon size={16}/>{label}
             </Link>
           ))}
+          {!!more.length && primary !== links && <select aria-label="More incident tools"
+            value={more.some(t=>t.to===active) ? active : ""} aria-current={more.some(t=>t.to===active)?"page":undefined}
+            onChange={e=>navigate(e.target.value)}>
+            <option value="" disabled>More</option>
+            {more.map(t=><option key={t.to} value={t.to}>{t.label}</option>)}
+          </select>}
           {showDepts && (
             <select className="staff-depts" aria-label="Department rota and attendance"
               value={deptActive?pathname:""} aria-current={deptActive?"page":undefined}

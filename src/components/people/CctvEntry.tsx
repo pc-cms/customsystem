@@ -9,6 +9,7 @@ import { areas, staffLabel, candidates, localNow, type Area, type List } from ".
 type Participant = { id: string; duty: string; plan: string };
 export function CctvEntry({
   site,
+  directManager,
   inbox,
   list,
   initial,
@@ -19,16 +20,18 @@ export function CctvEntry({
   loading,
 }: {
   site: string;
+  directManager?: string;
   inbox?: ReportOptions | null;
   list: List;
   initial: Area;
   at: string;
   setAt: (v: string) => void;
-  done: (id: string) => void;
+  done: (id: string, employee: string) => void;
   close: () => void;
   loading: boolean;
 }) {
   const { activeCasino } = useCasino();
+  const cityReport = !inbox && !directManager && activeCasino?.code === "ARU" && activeCasino.id === site;
   const [photoFailed, setPhotoFailed] = useState(false);
   const [reportedManager, setReportedManager] = useState("");
   const [code, selectCode] = useState("");
@@ -38,7 +41,7 @@ export function CctvEntry({
     [type, pick] = useState(""),
     [table, seat] = useState("");
   const [staff, assign] = useState<Participant[]>([]),
-    [manager, route] = useState(list.managers.length === 1 ? list.managers[0].id : "");
+    [manager, route] = useState(directManager || (!cityReport && list.managers.length === 1 ? list.managers[0].id : ""));
   const [text, describe] = useState(""),
     [photo, attach] = useState(""),
     [uploading, upload] = useState(false);
@@ -49,7 +52,7 @@ export function CctvEntry({
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   function add(id: string) {
     const p = people.find((v) => v.id === id);
-    if (!p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
+    if ((directManager && staff.length) || !p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
     const duty =
       area !== "game"
         ? "Employee"
@@ -107,14 +110,14 @@ export function CctvEntry({
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
-          p_data: { at, area, kind, type, manager, table, people: staff, description: text, photo },
+          p_data: { at, area, kind: cityReport && !manager ? "Observation" : kind, type, manager, table, people: staff, description: text, photo },
         });
-        if (result) done(result.id);
+        if (result) done(result.id, staff[0].id);
       }}
     >
       <div className="ct-bar wide">
         <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>
-        <strong>New report</strong>
+        <strong>{directManager ? "New incident" : "New report"}</strong>
         <span>{list.observer} · EAT</span>
       </div>
       <label>
@@ -148,7 +151,7 @@ export function CctvEntry({
           }}
         />
       </label>
-      {!inbox && <label>
+      {!inbox && !cityReport && !directManager && <label>
         Record as
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option>Incident</option>
@@ -186,10 +189,10 @@ export function CctvEntry({
           {STANDING_MANAGERS.map(name => <option key={name}>{name}</option>)}
         </select>
       </label>}
-      {!inbox && <label>
-        Responsible manager
-        <select value={manager} required={kind === "Incident"} onChange={(e) => route(e.target.value)}>
-          <option value="">Select manager</option>
+      {!inbox && !directManager && <label>
+        {cityReport ? "Manager review" : "Responsible manager"}
+        <select value={manager} required={!cityReport && kind === "Incident"} onChange={(e) => route(e.target.value)}>
+          <option value="">{cityReport ? "All managers · Arusha" : "Select manager"}</option>
           {list.managers.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -206,7 +209,7 @@ export function CctvEntry({
       </label>}
       <label className="wide">
         Participants · Staff Master
-        <select value="" disabled={loading || staff.length >= 16} onChange={(e) => add(e.target.value)}>
+        <select value="" disabled={loading || staff.length >= (directManager ? 1 : 16)} onChange={(e) => add(e.target.value)}>
           <option value="">{loading ? "Loading staff…" : area === "game" ? "Select dealer, inspector or other staff" : "Select employee"}</option>
           {people
             .filter((p) => !staff.some((s) => s.id === p.id))
@@ -218,7 +221,7 @@ export function CctvEntry({
             ))}
         </select>
       </label>
-      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">On submission, this report will appear in the history of each selected employee.{inbox?.shared ? " It goes to Manager Inbox for review." : ""}</p>}
+      {invalidStaff ? <p role="alert" className="wide">Remove unavailable or ambiguous staff and select again.</p> : staff.length > 0 && <p className="wide" role="status">{directManager ? "Save the incident, then confirm the HR reviewer. No disciplinary decision is made." : cityReport || inbox?.shared ? "Saved in employee history and sent to the manager for review." : "Saved in each selected employee’s history."}</p>}
       {staff.map((p) => {
         const who = people.find((x) => x.id === p.id);
         return (
@@ -293,7 +296,7 @@ export function CctvEntry({
           className="ct-main"
           disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
         >
-          {inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review"}
+          {directManager ? "Save & choose HR" : inbox ? "Submit report" : cityReport ? "Send to manager" : kind === "Observation" ? "Save observation" : "Send for review"}
         </button>
         <button type="button" disabled={cmd.busy || uploading} onClick={close}>
           Cancel

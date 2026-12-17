@@ -316,3 +316,10 @@
   .ct-journal-tools .ct-totals { order:1; flex-basis:100%; font-size:12px; }
   .ct-journal-tools section { margin-left:auto; }
 }
+
+@media (max-width: 640px) {
+  .ct-switch { flex-wrap: wrap; }
+  .ct-switch .ct-mobile { min-width: 145px; }
+  .ct-actions[data-both="true"] { width: 100%; flex-wrap: wrap; }
+  .ct-actions[data-both="true"] button:not([aria-label]) { flex: 1; }
+}
