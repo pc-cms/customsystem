@@ -18,7 +18,7 @@ const loader = {
       if (args.path === "@/features/jackpot-studio/api" || resolve(args.resolveDir, args.path + ".ts") === actualApi) return { path: "studio-api", namespace: "synthetic" };
     });
     plugin.onLoad({ filter: /.*/, namespace: "synthetic" }, () => ({
-      contents: "import {jackpotTvPath} from './src/lib/jackpot-tv-path';export async function studioRpc(name,args,signal){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>jackpotTvPath(row.player_key);export async function uploadMedia(_site,file){const r=await fetch('/upload',{method:'POST',body:file});if(!r.ok)throw Error(await r.text());return r.text()}",
+      contents: "import {jackpotScreenTvPath} from './src/lib/jackpot-tv-path';export async function studioRpc(name,args,signal){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>jackpotScreenTvPath(row.player_key,row.tv_name,location.hostname);export async function uploadMedia(_site,file){const r=await fetch('/upload',{method:'POST',body:file});if(!r.ok)throw Error(await r.text());return r.text()}",
       resolveDir: root,
     }));
     plugin.onResolve({ filter: /^@\/hooks\/use-business-day-closure$/ }, () => ({
@@ -159,9 +159,11 @@ const server = createServer(async (request, response) => {
       const row=rows.find(row=>row.draft.id===args.screen_id);
       row.published_revision=args.expected;published.set(row.player_key,row.draft);value=row;break;
     }
+    case "jp_native_named_player":
     case "jp_native_player": {
-      const row=[...rows,mwz].find(row=>row.player_key===args.player&&(args.slug===null||row.slug===args.slug)
-        && !deletedRows.has(row.draft.id) && row.published_revision);
+      const row=[...rows,mwz].find(row=>!(deletedRows.has(row.draft.id) || !row.published_revision) &&
+        (args.casino ? args.casino==="arusha" && args.name===row.tv_name
+          : row.player_key===args.player && (args.slug===null || row.slug===args.slug)));
       if (row === mwz && foreignFeedGate) await foreignFeedGate;
       if (stalledPlayer && row === stalledPlayer) {
         stalledPlayer = null;
@@ -187,11 +189,14 @@ try {
   await page.getByRole("heading",{name:"Jackpot Studio",exact:true}).waitFor();
   const screenRow = name => page.getByRole("listitem").filter({has:page.getByRole("heading",{name,exact:true})});
   const original = rows[0];
+  original.tv_name = "main2";
   const originalName = original.draft.name;
   const activeCatalog = page.getByRole("region", {name:"Screen catalogue",exact:true});
   await activeCatalog.getByRole("heading", {name:originalName,exact:true}).waitFor();
   assert.equal(await activeCatalog.getByRole("listitem").count(),6);
   assert.match(await screenRow(originalName).innerText(),/1920 × 1080/);
+  assert.equal(await screenRow(originalName).getByText("Active",{exact:true}).count(),1);
+  assert.doesNotMatch(await screenRow(originalName).innerText(),/\d+ jackpots?|Published ·/);
   const short = jackpotTvPath(original.player_key);
   assert.match(short,/^\/api\/tv\/[\w-]{22}$/);
   assert.equal(decodeJackpotTicket(short.split("/").at(-1)),original.player_key);
@@ -200,6 +205,28 @@ try {
   await screenRow(originalName).getByRole("button",{name:"Duplicate",exact:true}).click();
   const copied = screenRow(originalName + " copy");
   await copied.getByText("Available after publishing",{exact:true}).waitFor();
+  assert.equal(await copied.getByText("Disabled",{exact:true}).count(),1);
+  const namedPage = await browser.newPage();
+  const casinoOrigin = "https://arusha.casinosystem.app";
+  await namedPage.route("**/*",async route=>{
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== casinoOrigin) return route.abort();
+    const response = await fetch(new URL(url.pathname + url.search, origin),
+      { method: request.method(), body: request.postDataBuffer() ?? undefined });
+    await route.fulfill({
+      status: response.status,
+      contentType: response.headers.get("content-type") ?? "application/octet-stream",
+      body: Buffer.from(await response.arrayBuffer()),
+    }).catch(error=>{ if (!namedPage.isClosed()) throw error; });
+  });
+  await namedPage.goto(casinoOrigin+"/jackpot-studio");
+  const namedLink = namedPage.getByRole("link",{name:"Open TV for "+originalName,exact:true});
+  assert.equal(await namedLink.getAttribute("href"),"/api/tv/main2");
+  await namedPage.goto(casinoOrigin+"/api/tv/main2");
+  await namedPage.getByText("Premier Grand",{exact:true}).waitFor();
+  await namedPage.getByText(decimalAmount).waitFor();
+  await namedPage.close();
   const archivedTarget = rows[4], archivedName = archivedTarget.draft.name;
   const archivedShort = jackpotTvPath(archivedTarget.player_key);
   await screenRow(archivedName).getByRole("button",{name:"Delete",exact:true}).click();

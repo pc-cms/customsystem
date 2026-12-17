@@ -23,7 +23,6 @@ type Props = {
 };
 
 const rowLayout = "grid gap-3 px-4 py-3 sm:grid-cols-2 xl:grid-cols-[minmax(9rem,1fr)_8rem_minmax(8rem,.8fr)_minmax(9rem,1fr)_auto] xl:items-center";
-const formatUpdated = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function ScreenCatalog({ site, casino, rows, writable, onNew, onEdit, onChanged }: Props) {
   const [query, setQuery] = useState("");
@@ -117,28 +116,25 @@ export function ScreenCatalog({ site, casino, rows, writable, onNew, onEdit, onC
           {query.trim() ? "No screens match." : deleted ? "No deleted screens." : "No screens created yet."}
         </p>
         : <ul className="divide-y">{visible.map(row => {
-          const count = row.draft.layers.filter(layer => layer.type === "odometer" && !layer.hidden).length;
           const revision = row.published_revision;
-          const link = revision && !deleted ? playerPath(row) : null;
-          const status = deleted ? "Deleted" : !revision ? "Draft" : revision === row.revision ? "Published" : "Draft changes";
+          const active = Boolean(revision) && !deleted;
+          const link = active ? playerPath(row) : null;
           return <li key={row.draft.id} className={rowLayout}>
             <div className="min-w-0">
               <h3 className="break-words text-sm font-semibold">{row.draft.name}</h3>
-              <p className="mt-1 text-xs text-muted-foreground">{count} {count === 1 ? "jackpot" : "jackpots"}</p>
             </div>
             <div className="text-sm tabular-nums">
               {row.draft.width} × {row.draft.height}
               {revision && revision !== row.revision && !deleted && <p className="text-xs text-muted-foreground">Draft size</p>}
             </div>
-            <div className="min-w-0 space-y-1">
-              <Badge variant="outline">{status}{revision && !deleted ? " · v" + revision : ""}</Badge>
-              <p className="text-xs text-muted-foreground">{formatUpdated.format(new Date(row.updated_at))}</p>
+            <div>
+              <Badge variant="outline">{active ? "Active" : "Disabled"}</Badge>
             </div>
             {link ? <div className="flex min-w-0 items-center gap-1">
               <a href={link} target="_blank" rel="noreferrer" title={location.origin + link}
                 aria-label={"Open TV for " + row.draft.name}
                 className="flex min-w-0 items-center gap-1.5 text-sm text-primary underline-offset-4 hover:underline">
-                <span className="truncate font-mono text-xs">{link}</span><ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="truncate font-mono text-xs">{decodeURI(link)}</span><ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
               </a>
               <Button size="icon" variant="ghost" className="size-8 shrink-0"
                 title="Copy TV link" aria-label={"Copy TV link for " + row.draft.name} onClick={() => copyLink(row)}>

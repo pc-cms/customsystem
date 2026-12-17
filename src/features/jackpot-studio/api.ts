@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { jackpotTvPath } from "@/lib/jackpot-tv-path";
+import { jackpotScreenTvPath } from "@/lib/jackpot-tv-path";
 import type { Draft, Feed, Release, Screen } from "./types";
 
 type StudioRpc = {
@@ -12,6 +12,8 @@ type StudioRpc = {
   jp_native_feed: { args: { site: string }; result: Feed };
   jp_native_player_seen: { args: { player: string; slug: string | null; revision: number }; result: null };
   jp_native_player: { args: { player: string; slug: string | null }; result: { release: Release; feed: Feed } | null };
+  jp_native_named_player: { args: { casino: string; name: string }; result: { release: Release; feed: Feed } | null };
+  jp_native_named_player_seen: { args: { casino: string; name: string; revision: number }; result: null };
 };
 
 // Migration-owned function signatures until CMS regenerates its full Database type.
@@ -39,5 +41,5 @@ export async function uploadMedia(site: string, file: File) {
 }
 
 export function playerPath(row: Draft) {
-  return jackpotTvPath(row.player_key);
+  return jackpotScreenTvPath(row.player_key, row.tv_name, location.hostname);
 }
