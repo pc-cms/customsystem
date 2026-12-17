@@ -1,0 +1,20 @@
+{
+  "engine": "PGlite PostgreSQL17 / standard Drizzle PGlite migrator",
+  "main0099_bootstrap": "unchanged SQL/hash through PGlite exec",
+  "full_standard_from0098": false,
+  "baseline": "synthetic payroll schema with complete real0000-0098 hash ledger; not live restore",
+  "slot": 100,
+  "tag": "0100_payroll_review",
+  "timestamp": 1797550000000,
+  "migration_sha256": "6536bc71e5b8b55d4371c3d724345aa63f133d4efafcffc6ab606e78ab03fa48",
+  "first_pass_rows": 101,
+  "second_pass_rows": 101,
+  "replay_unchanged": true,
+  "snapshot": "6fc26254080d1a15180c83426aa862fb10252e325326d5caf058b5b3230b655e",
+  "overnight": {
+    "ordinary_hours": 2,
+    "holiday_hours": 3,
+    "before_23_december_recorded_hours": 0,
+    "financial_formula_accepted": false
+  }
+}

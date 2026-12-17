@@ -1,0 +1,69 @@
+import {shiftPeriod, staffDepartment, type StaffBoard, type StaffContext, type StaffRow, type StaffPlan} from "./staff-desk";
+
+const dayMs=86_400_000;
+export function staffDay(observed:string) {
+  // The server clock is authoritative. 07:00 EAT is 04:00 UTC year-round.
+  const now=Date.parse(observed);
+  const date=new Date(now-4*3600_000).toISOString().slice(0,10);
+  const from=Date.parse(date+"T07:00:00+03:00");
+  const includes=(value?:string|null)=>!!value&&Date.parse(value)>=from&&Date.parse(value)<=now;
+  return {date,from,until:from+dayMs,includes};
+}
+
+export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffContext){
+  const day=staffDay(board.observed_at);
+  const byId=new Map(rows.map(r=>[r.person.id,r]));
+  const visits=new Map<string,{row:StaffRow;entry:string|null;exit:string|null;state:"inside"|"away"|"out";last:string}>();
+  const finished=new Set<string>();
+  const known=new Set(board.attendance?.map(s=>s.session_id));
+  const closed=(row:StaffRow,entry:string|null,exit:string|null,key?:string|null)=>{
+    if(key)finished.add(JSON.stringify([row.person.id,key]));
+    if(!exit||!day.includes(exit))return;
+    const current=visits.get(row.person.id);
+    if(!current||Date.parse(current.last)<Date.parse(exit)){
+      visits.set(row.person.id,{row,entry:day.includes(entry)?entry:null,exit,state:"out",last:exit});
+    }
+  };
+  // Calendar-day desk data omits yesterday's departures after midnight.
+  // Only use effective, non-voided projections from the same authorised site.
+  if(board.date!==day.date){
+    for(const s of context.sessions){
+      const row=byId.get(s.employee_id), p=s.projection;
+      if(row&&!known.has(s.id)&&s.state==="ended"&&p?.state==="ended"&&p.voided===false){
+        closed(row,p.effective_opened_at??null,p.effective_last_event_at??null,s.plan_snapshot?.plan_key);
+      }
+    }
+  }
+  const prior:StaffRow[]=[];
+  for(const row of rows){
+    for(const s of row.sessions){
+      if(s.state==="ended")closed(row,s.check_in_at,s.check_out_at,s.plan_key);
+    }
+    const active=row.presence;
+    if(!active)continue;
+    const first=active.effective_opened_at??row.latest?.check_in_at;
+    const last=active.effective_last_event_at;
+    if(!day.includes(first)&&!day.includes(last)){prior.push(row);continue}
+    const returned=row.latest?.events.slice().reverse().find(e=>e.kind==="return"&&day.includes(e.occurred_at))?.occurred_at;
+    visits.set(row.person.id,{row,state:active.state,entry:day.includes(first)?first!:returned||null,
+      exit:active.state==="away"&&day.includes(last)?last:null,last:day.includes(last)?last!:first!});
+  }
+  const matches=(p:StaffPlan)=> {
+    if(!p.starts_at)return p.plan_date===day.date;
+    const start=Date.parse(p.starts_at);
+    return (start>=day.from&&start<day.until)||
+      (start<day.from&&shiftPeriod(p,board.observed_at)==="now");
+  };
+  const plans=board.plans.filter(matches).map(plan=>{
+    const row=byId.get(plan.employee_id);
+    const active=row?.presence&&visits.get(plan.employee_id)?.state===row.presence.state&&row.latest?.plan_key===plan.plan_key;
+    const period=shiftPeriod(plan,board.observed_at);
+    const status=active?(row.presence!.state==="inside"?"In":"Temp out"):
+      finished.has(JSON.stringify([plan.employee_id,plan.plan_key]))?"Out":
+      period==="upcoming"?"Upcoming":period==="unknown"?"Hours missing":"No linked check-in";
+    const hours=plan.starts_at&&plan.ends_at?(Date.parse(plan.ends_at)-Date.parse(plan.starts_at))/60000:null;
+    return {plan,row,status,period,hours};
+  });
+  const entries=Array.from(visits.values()).map(v=>({...v,department:staffDepartment(v.row.person)}));
+  return {day,entries,plans,prior,partial:board.date!==day.date&&context.sessions.length>=200};
+}

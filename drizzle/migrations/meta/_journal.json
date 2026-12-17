@@ -698,8 +698,15 @@
     {
       "idx": 99,
       "version": "7",
+      "when": 1797537781323,
+      "tag": "0099_jackpot_screen_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
       "when": 1797550000000,
-      "tag": "0099_payroll_review",
+      "tag": "0100_payroll_review",
       "breakpoints": true
     }
   ]

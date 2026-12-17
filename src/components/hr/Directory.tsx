@@ -1,3 +1,4 @@
+import {DepartmentEditor} from "./DepartmentEditor";
 import {DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {useListPosition,useStaffMemory} from "./staff-view";
 import { Users, ChevronDown, ChevronRight, Search, UserPlus, ListChecks, Briefcase, Table2, Check, X, ArrowUpDown, ArrowUp, ArrowDown, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
@@ -31,7 +32,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const [query,find]=useStaffMemory(scope,"query",""),[dept,pick]=useStaffMemory(scope,"dept",""),[due,showDue]=useStaffMemory(scope,"due",false);
  const [subset,pickSet]=useStaffMemory(scope,"subset","");
  const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
- const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager");
+ const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager"),cardAccess=hr||roles.includes("finance_manager");
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const roster=employees.filter(e=>e.casino_id===site);
  const selected=roster.find(p=>p.id===params.get("profile"));
@@ -66,11 +67,11 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    cases:cases.status==="fulfilled"&&cases.value?cases.value.filter(c=>!["closed","cancelled"].includes(c.state)&&!c.referred).length:null};
  }});
  const expiring=(e:Employee)=>e.payroll_status==="active"&&!!e.contract_end&&e.contract_end<=until;
- const get=(e:Employee,k:Key)=>e[k]||"";
+ const get=(e:Employee,k:Key)=>(k==="department"?e.department_name||e.department:e[k])||"";
  const missingLicense=(e:Employee)=>e.payroll_status==="active"&&((!!e.license_type&&!e.license_available)||!!e.license_pass_date&&e.license_pass_date<=until);
  const stats=overview.isError?undefined:overview.data;
  const selectedSet=subset==="inside"?stats?.inside:subset==="open"?stats?.open:subset==="expected"?stats?.expected:subset==="late"?stats?.late:null;
- const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===e.department)&&(!due||expiring(e))&&
+ const visible=roster.filter(e=>(subset==="active"?e.payroll_status==="active":subset==="license"?missingLicense(e):!subset||!!selectedSet?.has(e.id))&&(!dept||dept===(e.department_name||e.department))&&(!due||expiring(e))&&
  [e.full_name,e.position,e.department,numberMap?.[e.id]].join(" ").toLowerCase().includes(query.trim().toLowerCase())).sort((a,b)=>{
   const x=get(a,sort),y=get(b,sort);
   return !x||!y?Number(!x)-Number(!y):(reverse?-1:1)*x.localeCompare(y,undefined,{numeric:true})||a.full_name.localeCompare(b.full_name);
@@ -80,7 +81,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const filtered = Boolean(dept || query || due || subset);
  const reset = () => { pick(""); find(""); showDue(false); pickSet(""); };
  if(params.has("profile"))return <PageShell className="hr-dir">
-   {selected && hr && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
+   {selected && cardAccess && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
      numberValue={numberMap?.[selected.id]} canAssign={canEdit&&!!numberMap} reloadNumbers={async()=>{await numbers.refetch()}}
      actor={user.id} rights={rights} live={stats?.live} canEdit={canEdit} back={()=>go({})}/>
     : <p>Employee unavailable at this location. <Link to="/staff/master" className="underline">Back to employees</Link></p>}
@@ -96,7 +97,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir">
-   <h1 className="sr-only">Employee List</h1>
+   <h1 className="sr-only">Employee List</h1><DepartmentEditor site={site}/>
    <div className="hr-tools hr-toolbar">
      <label className="relative">
        <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
@@ -104,7 +105,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
      </label>
      <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
        <option value="">All departments</option>
-       {[...new Set(roster.map(e=>e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
+       {[...new Set(roster.map(e=>e.department_name||e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
      </select>
      <Button variant="outline" size="compact" aria-controls="employee-filters" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}>
        <SlidersHorizontal/>Filters{(due||subset) ? " ("+(Number(due)+Number(!!subset))+")" : ""}
@@ -166,7 +167,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
              <Link to={"/staff/master?profile="+e.id}><span>{e.full_name}{numberMap?.[e.id]&&<small className="ml-2 text-muted-foreground break-all">{numberMap[e.id]}</small>}</span><ChevronRight aria-hidden/></Link>
            </div></td>
            
-           <td data-field="Department">{value(e.department)}</td>
+           <td data-field="Department">{value(e.department_name||e.department)}</td>
            <td data-field="Position">{value(e.position)}</td>
            <td className="hr-status"><span className="hr-tag" data-tone={e.payroll_status==="active"?"good":""}>
              {label(value(e.payroll_status))}

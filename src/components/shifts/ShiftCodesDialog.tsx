@@ -108,10 +108,12 @@ export default function ShiftCodesDialog({
   defaultDept = "floor",
   defaultUnit,
   activeCasinoOnly = false,
+  short = false,
 }: {
   defaultDept?: ShiftDept;
   defaultUnit?: string;
   activeCasinoOnly?: boolean;
+  short?: boolean;
 }) {
   const { roles } = useAuth();
   const { activeCasinoId } = useCasino();
@@ -145,7 +147,7 @@ export default function ShiftCodesDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1 text-xs"><Clock className="w-3.5 h-3.5" /> Shift Codes</Button>
+        <Button variant="outline" size={short ? "xs" : "sm"} className="gap-1 text-xs" title={short ? "Shift codes" : undefined}><Clock className="w-3.5 h-3.5" /> {short ? "Codes" : "Shift Codes"}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Shift Codes</DialogTitle></DialogHeader>

@@ -16,14 +16,14 @@ SELECT payroll_refresh_period('00000000-0000-0000-0000-0000000000d1');
 SELECT t.ok((SELECT value FROM first_refresh)=to_jsonb(e)-'updated_at','repeat refresh financially idempotent'),t.ok(public_holiday_worked=2 AND missing_days=2 AND off_days=3,'manual overrides preserved'),t.ok(worked_days=1 AND worked_hours=8,'blank attendance never A') FROM payroll_entries e;
 CREATE TEMP TABLE before_bank AS SELECT net_salary,nssf_employee FROM payroll_entries;
 SET ROLE authenticated;
-SELECT payroll_save_bank('00000000-0000-0000-0000-000000000001','Synthetic Bank','SYN00001234','SYN','SYN');
+SELECT hr_employee_bank_save('00000000-0000-0000-0000-0000000000e1','Synthetic Bank','SYN00001234','SYN','SYN');
 RESET ROLE;
 SELECT t.ok(e.net_salary=b.net_salary AND e.nssf_employee=b.nssf_employee,'bank edit never recalculates pay'),t.ok(e.snapshot_account_number='SYN00001234','draft snapshot updated') FROM payroll_entries e,before_bank b;
 SELECT t.ok(count(*)=1,'one primary account') FROM employee_bank_accounts;
 SELECT t.ok(NOT EXISTS(SELECT FROM payroll_audit_log WHERE details::text LIKE '%SYN00001234%'),'audit excludes raw account');
 SELECT t.ok(b.amount=e.net_salary,'export pays net without second deduction') FROM payroll_bank_export_v b JOIN payroll_entries e USING(period_id,employee_id);
 CREATE FUNCTION t.denied_bank() RETURNS void LANGUAGE plpgsql AS $$ BEGIN
- BEGIN PERFORM payroll_save_bank('00000000-0000-0000-0000-000000000001','','SYN9999','SYN',''); RAISE EXCEPTION 'expected denial';
+ BEGIN PERFORM hr_employee_bank_save('00000000-0000-0000-0000-0000000000e1','','SYN9999','SYN',''); RAISE EXCEPTION 'expected denial';
  EXCEPTION WHEN raise_exception THEN IF SQLERRM='expected denial' THEN RAISE; END IF; END;
 END $$;
 CREATE FUNCTION t.denied_refresh() RETURNS void LANGUAGE plpgsql AS $$ BEGIN
@@ -40,7 +40,7 @@ RESET ROLE;
 SELECT set_config('test.uid','00000000-0000-0000-0000-0000000000f2',false);
 SET ROLE authenticated;
 SELECT t.ok((SELECT count(*) FROM employee_bank_accounts)=1,'local finance reads');
-SELECT payroll_save_bank('00000000-0000-0000-0000-000000000001','','SYN00005678','SYN','SYN');
+SELECT hr_employee_bank_save('00000000-0000-0000-0000-0000000000e1','','SYN00005678','SYN','SYN');
 RESET ROLE;
 SELECT set_config('test.casino','00000000-0000-0000-0000-00000000000b',false);
 SET ROLE authenticated;
@@ -61,5 +61,7 @@ DO $$ BEGIN
 END $$;
 UPDATE payroll_settings SET nssf_employee_pct=10,nssf_employer_pct=10;
 UPDATE payroll_periods SET status='hr_approved';
-SELECT t.denied_bank(),t.denied_refresh();
+SELECT t.denied_refresh();
+SELECT hr_employee_bank_save('00000000-0000-0000-0000-0000000000e1','Synthetic Bank','SYN9999','SYN','');
+SELECT t.ok((SELECT account_number='SYN9999' FROM employee_bank_accounts),'card remains editable after payroll approval');
 SELECT t.ok(snapshot_account_number='SYN00005678','denied writes leave destination unchanged') FROM payroll_entries;

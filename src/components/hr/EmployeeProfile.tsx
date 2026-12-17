@@ -1,3 +1,5 @@
+import {EmployeeDepartment} from "./DepartmentEditor";
+import {EmployeeBankDetails} from "./EmployeeBankDetails";
 import {AssignmentHistory} from "./StaffMobility";
 import {CctvHistory} from "../people/CctvHistory";
 import {useEffect,useState, type ReactNode} from "react";
@@ -111,7 +113,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
   </button>;
  }
  function fields(group:string){
-  return groups[group].map(k=><Line key={k} name={label(k)}>{typeof p[k]==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(String(p[k]))?showDate(String(p[k])):value(p[k])}</Line>);
+  return groups[group].filter(k=>k!=="department").map(k=><Line key={k} name={label(k)}>{typeof p[k]==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(String(p[k]))?showDate(String(p[k])):value(p[k])}</Line>);
  }
  function log(s:StaffSession){
   const facts=clockFacts(s,plans);
@@ -157,7 +159,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
    {item("Leave",balance==null?"Annual leave":balance+" days · "+(data.pilot?"Available":"Master balance"),"Annual leave","good")}
    {r.payroll&&item("Pay","Payroll & advances","View pay by period · TZS")}
    {r.cases&&item("Cases","Open cases · "+value(active?.length)+"   /   Active warnings · "+value(stats?.warnings_active),"Decisions and warning status")}
-   {item("Job & access",card==null?"Job & access":card?"Staff card registered":"No registered card",[p.department,p.position].filter(Boolean).join(" · "),"good")}
+   {item("Job & access",card==null?"Job & access":card?"Staff card registered":"No registered card",[p.department_name||p.department,p.position].filter(Boolean).join(" · "),"good")}
  </Panel>;
  const history=[
    ...records.flatMap(s=>s.events.map(e=>({at:e.occurred_at,title:STAFF_ACTIONS[e.kind]+" · "+attendanceSource(e.method)+(e.corrected?" · Corrected":"")}))),
@@ -253,7 +255,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
       {pay.period.paid_at&&<Line name="Period paid">{showDate(pay.period.paid_at)}</Line>}
       <p className="ep-note">Recorded payroll values. Period status does not confirm individual receipt.</p>
     </>:empty(data.payroll,"No visible payroll entry for this month")}</Panel>
-    <Panel title="Current payroll details">{fields("Payroll")}{p.bank&&<Line name={p.bank.bank_name}>•••• {p.bank.account_number?.slice(-4)}</Line>}</Panel>
+    <Panel title="Current payroll details">{fields("Payroll")}<EmployeeBankDetails person={p}/></Panel>
    </div>
    <div><Panel title="Advances · TZS">{data.advances.data?.length?data.advances.data.map((a,i)=><Line key={i} name={showDate(a.advance_date)}>{cash(a.amount)} · {a.paid_out?"Issued":"Not issued"}</Line>):empty(data.advances)}</Panel>
    <Panel title="Loans · All periods">{data.loans.data?.length?data.loans.data.map((l,i)=><Line key={i} name={l.kind+" · "+l.status}>{cash(l.principal)} · {cash(l.monthly_installment)} / month</Line>):empty(data.loans)}</Panel>
@@ -275,7 +277,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
    <Line name="Active warnings">{value(stats.warnings_active)}</Line><Line name="Expired warnings">{value(stats.warnings_expired)}</Line>
    <Line name="Pending service">{value(stats.warnings_issued_unserved)}</Line></>:empty(data.report,"No employee summary returned")}</Panel>
  </>:tab==="Job & access"?<>
-  <div><Panel title="Employment">{service!=null&&service>=0&&<Line name="Service">{service} days</Line>}{fields("Employment")}</Panel>
+  <div><Panel title="Employment"><EmployeeDepartment person={p}/>{service!=null&&service>=0&&<Line name="Service">{service} days</Line>}{fields("Employment")}</Panel>
    <Panel title="Position history">{data.roles.data?.length?data.roles.data.map((x,i)=><Line key={i} name={showDate(x.effective_from)}>{x.department} · {x.position}</Line>):<small>No history available</small>}</Panel>
   </div><div><Panel title="Contact">{fields("Contact")}</Panel>
   {r.live&&<Panel title="Staff access" action={<Link to="/people/staff?view=cards">Staff cards →</Link>}>
@@ -293,7 +295,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
     {canEdit&&<Button asChild className="hr-primary" size="compact"><Link to={"/staff/master?view=sheet&focus="+id}><Pencil/>Edit employee</Link></Button>}
   </div>
   <div className="ep-person"><div className="ep-face">{photo}</div><div><h1>{p.full_name}</h1>
-    <p>{[p.position,p.department,p.employment_date&&"Joined "+showDate(p.employment_date)].filter(Boolean).join(" · ")}</p></div>
+    <p>{[p.position,p.department_name||p.department,p.employment_date&&"Joined "+showDate(p.employment_date)].filter(Boolean).join(" · ")}</p></div>
     <div className="ep-state"><b className="ep-tag" data-ink={p.payroll_status==="active"?"good":"warn"}>{label(p.payroll_status||"unknown")}</b>
     {r.live&&<b data-ink={presence?.state==="inside"&&!presence.review_required?"good":presence?"warn":""}>{liveText}</b>}</div>
   </div>

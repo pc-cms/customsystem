@@ -1,11 +1,16 @@
-import {createPortal} from "react-dom";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, RefreshCw, Download, ListChecks } from "lucide-react";
+import "./attendance-table.css";
 import {PersonLabel} from "./PeopleList";
-import {useLayoutEffect, useState} from "react";
+import {useMemo, useState, type ReactNode} from "react";
+import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { attendanceDayKey, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
+import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {PageShell} from "@/components/layout/PageShell";
 import {useAuth} from "@/lib/auth-context";
+import {useCasino} from "@/lib/casino-context";
 import {downloadXlsx} from "@/lib/excel-export";
 import type {MonthlyAttendanceRow} from "@/hooks/use-attendance-monthly";
 import {peopleRpc,eat} from "../people/people-api";
@@ -13,24 +18,42 @@ import {attendanceSource,STAFF_ACTIONS,shiftHours,type StaffContext} from "../pe
 import {StaffCorrectionEditor} from "../people/StaffCorrectionEditor";
 import {duration,monthly,breaks,timing,type Month,type Session} from "./month";
 import {LeaveDesk} from "./LeaveDesk";
-import {RotaPreview,type Clipboard} from "./RotaPreview";
 
 const columns={name:"Employee",department:"Department",plan:"Plan",actual:"Actual",diff:"Difference",pause:"Break",sheet:"Timesheet",late:"Late",early:"Early out",sick:"Sick",absent:"Absent",suspended:"SP",leave:"Leave",check:"Review"};
 type Key=keyof typeof columns;
+const label=(key:Key)=>key==="suspended"?"Suspended":columns[key];
 const keys=Object.keys(columns) as Key[];
 const times=new Set(["actual","plan","diff","pause","sheet"]);
 const format=(key:Key,v:string|number|null)=>times.has(key)?duration(v as number|null):v;
-const cell="text-left whitespace-nowrap py-2 px-2";
-const modes=["Summary","Plan","Actual","Difference","Leave","Rota preview"];
-type Props={preview?:boolean;clipboard?:Clipboard;copy?:(v:Clipboard)=>void;stay?:(s:string)=>void;casino:string;month:string;rows:MonthlyAttendanceRow[];setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean};
-export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,timesheet,canEdit}:Props){
+const hints:Partial<Record<Key,string>>={
+ plan:"Scheduled hours from the rota",actual:"Hours on closed shifts, including breaks",
+ diff:"Actual minus planned time for matched days",pause:"Recorded breaks on closed shifts",
+ sheet:"Timesheet hours used for payroll",late:"Days with late arrival",early:"Days with early departure",
+ sick:"Sick days",absent:"Days marked absent",suspended:"Days marked suspended (SP)",
+ leave:"Approved leave days",check:"Days requiring review. Select a count to see the details."
+};
+function SortMark({active,desc}:{active:boolean;desc:boolean}){
+ const Icon=active?(desc?ArrowDown:ArrowUp):ArrowUpDown;
+ return <Icon size={12} aria-hidden="true"/>;
+}
+function displayValue(key:Key,value:string|number|null){
+ if(value==null)return <span className="am-muted" title="No comparable record" aria-label="No comparable record">&mdash;</span>;
+ const text=format(key,value);
+ if(typeof value!=="number")return text;
+ const tone = value===0?"muted":key==="diff"?(value<0?"short":"extra"):key;
+ return <span className={"am-"+tone}>{key==="diff"&&value>0?"+":""}{text}</span>;
+}
+const modes=["Summary","Actual","Difference","Leave"];
+type Props={casino:string;month:string;rows:MonthlyAttendanceRow[];setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean;importAction?:ReactNode};
+export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importAction}:Props){
  const {roles,user}=useAuth();
- const [host,setHost]=useState<HTMLElement|null>(null);
- useLayoutEffect(()=>{setHost(document.getElementById("monthly-navigation"));});
+ const {activeCasino}=useCasino();
+ const deviceEnabled=activeCasino?.code==="ARU"&&activeCasino.id===casino;
+ const [source,setSource]=useState<AttendanceSource>("all");
  const [day,focusDay]=useState("");
  const view=new URLSearchParams(location.search).get("view");
  const [sortDay,daySort]=useState("");
- const [mode,setMode]=useState((preview||view==="preview")&&roles.includes("super_admin")?"Rota preview":view==="leave"?"Leave":"Summary");
+ const [mode,setMode]=useState(view==="leave"?"Leave":"Summary");
  const [search,find]=useState("");
  const [dept,department]=useState("");
  const [issues,filterIssues]=useState(false);
@@ -38,23 +61,26 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
  const [order,sort]=useState<Key>("name"),[desc,reverse]=useState(false);
  const [editing,edit]=useState<{context:StaffContext;session?:string;employee:string}|null>(null);
  const [notice,message]=useState("");
- const {data,error,isFetching,refetch}=useQuery({queryKey:["hr-month",casino,month,user?.id,roles],queryFn:()=>peopleRpc<Month>("cms_hr_month",{p_casino:casino,p_month:month}),retry:false,staleTime:0});
- const all=data?monthly(rows,data):[];
- const person=all.find(r=>r.id===selected);
- const visible=all.filter(r=>(!dept||r.department===dept)&&(!issues||r.check>0)&&
+ const {data,error,isFetching,refetch}=useQuery({queryKey:["hr-month",casino,month,user?.id,roles],queryFn:()=>peopleRpc<Month>("cms_hr_month",{p_casino:casino,p_month:month}),retry:false,staleTime:0,refetchInterval:deviceEnabled?30000:false});
+ const all=useMemo(()=>data?monthly(rows,data):[],[rows,data]);
+ const deviceDays=useMemo(()=>deviceAttendanceDays(data?.actual??[]),[data]);
+ const getDevice=(id:string,date:string)=>deviceDays.get(attendanceDayKey(id,date));
+ const material=source==="all"||!data||mode==="Leave"?all:monthly(rows.filter(row=>
+   matchesAttendanceSource(source,getDevice(row.employee_id,row.d),row)),data);
+ const person=material.find(r=>r.id===selected);
+ const visible=material.filter(r=>(!dept||r.department===dept)&&(!issues||r.check>0)&&
   (search===r.id||[r.name,r.department].join(" ").toLowerCase().includes(search.toLowerCase().trim()))).sort((a,b)=>{
   const metric=(row:typeof a)=>{
    if(!sortDay)return row[order];
    const day=row.days.find(d=>d.source.d===sortDay);
-   return mode==="Plan"?day?.plan:mode==="Actual"?day?.actual:day?.diff;
+   return mode==="Actual"?day?.actual:day?.diff;
   };
   const x=metric(a),y=metric(b);
   if(x==null||y==null)return x==null&&y==null?a.name.localeCompare(b.name):x==null?1:-1;
   return (desc?-1:1)*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))||a.name.localeCompare(b.name)||a.id.localeCompare(b.id);
  });
  const days=Array.from(new Set(all.flatMap(r=>r.days.map(d=>d.source.d)))).sort();
- const grid=mode==="Plan"||mode==="Actual"||mode==="Difference";
- const admin=roles.includes("super_admin");
+ const grid=mode==="Actual"||mode==="Difference";
  async function correct(id:string,s?:Session){
   try{
    const ctx=await peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casino,p_session:s?.id||null});
@@ -69,38 +95,43 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
   const log=[["Employee","Shift date","Action","Time EAT","Source","Corrected"],...visible.flatMap(r=>r.days.flatMap(d=>d.shifts.flatMap(s=>s.events.map(e=>[r.name,d.source.d,STAFF_ACTIONS[e.kind],e.time?eat(e.time):"Unknown",attendanceSource(e.method),e.corrected?"Yes":"No"]))))];
   void downloadXlsx("Attendance-"+month.slice(0,7)+".xlsx",[{name:"Summary",rows:summary},{name:"Days",rows:details},{name:"Events",rows:log}]);
  }
- const availableModes=modes.filter(m=>m!=="Rota preview"||admin);
  const changeMode=(m:string)=>{
    select("");focusDay("");
-   if(m!=="Rota preview"){stay?.("");copy?.(null)}
    daySort("");setMode(m);
  };
- const navigation=<>
-   {host && <select aria-label="Monthly attendance view" aria-current="page" value={mode} onChange={e=>changeMode(e.target.value)}>
-     {availableModes.map(m=><option key={m}>{m}</option>)}
-   </select>}
-   {availableModes.map(m=><Button key={m} size="sm" aria-current={mode===m?"page":undefined} aria-pressed={mode===m} variant={mode===m?"secondary":"ghost"} onClick={()=>changeMode(m)}>{m}</Button>)}
- </>;
+ const monthDate=new Date(month+"T12:00:00");
+ const monthLabel=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric"}).format(monthDate);
+ const moveMonth=(delta:number)=>{
+   setMonth(new Date(Date.UTC(monthDate.getFullYear(),monthDate.getMonth()+delta,1)).toISOString().slice(0,10));
+ };
  return <PageShell>
-  {host ? createPortal(navigation,host) : <nav className="flex flex-wrap gap-1">{navigation}</nav>}
-  <div className="people-controls">
-   <h1 className="sr-only">Monthly attendance</h1>
-   <input type="month" aria-label="Attendance month" className="h-9 w-44 border rounded px-1 bg-background" value={month.slice(0,7)} onChange={e=>{if(e.target.value){stay?.(mode==="Rota preview"?e.target.value+"-01":"");setMonth(e.target.value+"-01")}}}/>
-   <Button size="sm" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}>↻</Button>
-   {!person&&data&&!error&&mode!=="Leave"&&mode!=="Rota preview"&&<>
+  <AttendanceToolbar title="Monthly Attendance" month={
+    <div className="flex shrink-0 items-center gap-1">
+      <Button variant="ghost" size="icon-xs" aria-label="Previous month" onClick={()=>moveMonth(-1)}><ChevronLeft /></Button>
+      <span className="min-w-24 text-center text-sm font-semibold">{monthLabel}</span>
+      <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={()=>moveMonth(1)}><ChevronRight /></Button>
+    </div>
+  } actions={<>{importAction}<ShiftCodesDialog short /></>} />
+  <div className="people-controls am-toolbar no-print">
+   <AttendanceDepartmentSelect />
+   <select aria-label="Monthly attendance view" value={mode} onChange={e=>changeMode(e.target.value)}>
+     {modes.map(m=><option key={m}>{m}</option>)}
+   </select>
+   <Button size="xs" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}><RefreshCw size={15}/></Button>
+   {!person&&data&&!error&&mode!=="Leave"&&<>
      <Input type="search" className="h-9 w-44 sm:w-60" placeholder="Search staff" aria-label="Search staff" value={search} onChange={e=>find(e.target.value)}/>
      <select aria-label="Department" className="h-9 border rounded px-2 bg-background" value={dept} onChange={e=>department(e.target.value)}><option value="">All departments</option>{[...new Set(all.map(r=>r.department))].sort().map(d=><option key={d}>{d}</option>)}</select>
-     <Button variant={issues?"secondary":"outline"} size="sm" aria-pressed={issues} onClick={()=>filterIssues(!issues)}>Needs review · {all.filter(r=>r.check).length}</Button>
-     {(dept||issues||search)&&<Button variant="ghost" size="sm" onClick={()=>{find("");department("");filterIssues(false)}}>Reset</Button>}
-     <span className="text-muted-foreground text-xs ml-auto hidden sm:block">{visible.length} employees · EAT</span>
+     <AttendanceSourceFilters value={source} onChange={next=>{setSource(next);select("");focusDay("");}} deviceEnabled={deviceEnabled} />
+     <Button className="am-review" variant="outline" size="xs" aria-pressed={issues} onClick={()=>filterIssues(!issues)}><ListChecks size={16}/>Needs review <b>{material.filter(r=>r.check).length}</b></Button>
+     {(dept||issues||search||source!=="all")&&<Button variant="ghost" size="xs" onClick={()=>{find("");department("");filterIssues(false);setSource("all");}}>Reset</Button>}
    </>}
-   <Button size="sm" variant="outline" onClick={timesheet}>Timesheet & holidays</Button>
-   {!person&&mode!=="Leave"&&mode!=="Rota preview"&&<Button size="sm" disabled={!visible.length} onClick={exportMonth}>Export Excel</Button>}
+   <Button size="xs" variant="outline" onClick={timesheet}>Timesheet &amp; holidays</Button>
+   {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
   </div>
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
   {notice&&<p role="status">{notice}</p>}
   {error?<p role="alert">Attendance could not be loaded. Retry or open the existing timesheet.</p>:!data?<p role="status">Loading attendance…</p>:person?
-  <section className="space-y-2">
+  <section className="space-y-2 print-target">
    <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← All employees</Button><h2 className="font-semibold">{person.name} · {person.department}</h2>
    {canEdit&&<Button size="sm" onClick={()=>void correct(person.id)}>Missing check-in</Button>}</div>
    {day&&<Button size="sm" variant="outline" onClick={()=>focusDay("")}>All days</Button>}
@@ -120,21 +151,45 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
     </div>)}
   </section>:<>
 
-   {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:mode==="Rota preview"&&admin?<RotaPreview clipboard={clipboard||null} copy={copy!} site={casino} month={month} people={all} days={days}/>:<>
-    <div className="overflow-x-auto border rounded-md">
-     <table className="w-full text-sm tabular-nums" aria-label="Monthly attendance">
-      <thead className="bg-muted text-xs"><tr>{(grid?keys.slice(0,2):keys).map(k=><th key={k} className={cell+(k==="department"?" hidden sm:table-cell":"")} aria-sort={!sortDay&&order===k?(desc?"descending":"ascending"):"none"}>
-       <button onClick={()=>{daySort("");sort(k);reverse(!sortDay&&order===k&&!desc)}}>{columns[k]} {!sortDay&&order===k?desc?"↓":"↑":"↕"}</button>
-      </th>)}{grid&&days.map(d=><th key={d} className={cell} aria-sort={sortDay===d?desc?"descending":"ascending":"none"}><button onClick={()=>{daySort(d);reverse(sortDay===d&&!desc)}}>{d.slice(-2)} {sortDay===d?desc?"↓":"↑":"↕"}</button></th>)}</tr></thead>
-      <tbody>{visible.map(r=><tr key={r.id} className="border-t hover:bg-muted/50">
-       <td className={cell+" sticky left-0 bg-background whitespace-normal min-w-40 max-w-52"}><button className="flex items-center gap-2 font-medium text-left break-words hover:underline" onClick={()=>select(r.id)}><PersonLabel id={r.id} name={r.name} photo={r.days[0]?.source.photo_url}/></button></td>
-       <td className={cell+" hidden sm:table-cell"}>{r.department}</td>{grid?days.map(date=>{const d=r.days.find(x=>x.source.d===date);return !d?<td key={date}>—</td>:<td key={d.source.d} className={cell}>
-        <button onClick={()=>{focusDay(d.source.d);select(r.id)}} aria-label={r.name+" "+d.source.d} title={d.source.d+" · "+d.label}>{mode==="Plan"?d.slots.length?duration(d.plan):d.leave?.kind||"—":mode==="Actual"?d.actual!=null?duration(d.actual):d.label||"—":duration(d.diff)}</button>
-       </td>}):keys.slice(2).map(k=><td className={cell} key={k}><button className={k==="check"&&r.check?"text-amber-500 font-semibold":k==="diff"&&r.diff?r.diff<0?"text-amber-500":"text-emerald-500":""} onClick={()=>select(r.id)}>{format(k,r[k])}</button></td>)}</tr>)}</tbody>
+   {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:<>
+    <div className="am-scroll print-target" tabIndex={0} role="region" aria-label="Monthly attendance table">
+     <div className="print-title hidden">Monthly Attendance — {monthLabel}</div>
+     <table className="am-table" aria-label="Monthly attendance">
+      <thead><tr>
+       {(grid?keys.slice(0,2):keys).map(k=>{
+        const active=!sortDay&&order===k;
+        return <th key={k} scope="col" data-col={k} aria-sort={active?(desc?"descending":"ascending"):"none"}>
+         <button aria-label={"Sort by "+label(k)} title={hints[k]} onClick={()=>{daySort("");sort(k);reverse(!sortDay&&order===k&&!desc)}}>
+          {label(k)}<SortMark active={active} desc={desc}/>
+         </button>
+        </th>;
+       })}
+       {grid&&days.map(d=><th key={d} scope="col" data-col="day" aria-sort={sortDay===d?desc?"descending":"ascending":"none"}>
+        <button aria-label={"Sort by "+d} title={d} onClick={()=>{daySort(d);reverse(sortDay===d&&!desc)}}>{d.slice(-2)}<SortMark active={sortDay===d} desc={desc}/></button>
+       </th>)}
+      </tr></thead>
+      <tbody>{visible.map(r=><tr key={r.id}>
+       <td data-col="name"><button onClick={()=>select(r.id)}><PersonLabel id={r.id} name={r.name} photo={r.days[0]?.source.photo_url}/></button></td>
+       <td data-col="department">{r.department}</td>
+       {grid?days.map(date=>{
+        const d=r.days.find(x=>x.source.d===date);
+        if(!d)return <td key={date} data-col="day" className="am-muted">&mdash;</td>;
+        const device=getDevice(r.id,date);
+        return <td key={date} data-col="day">
+         <button onClick={()=>{focusDay(date);select(r.id)}} aria-label={r.name+" "+date} title={date+" - "+d.label}>
+          {mode==="Actual"?(device?<DeviceAttendanceCell day={device}/>:d.actual!=null?displayValue("actual",d.actual):d.label||"-"):displayValue("diff",d.diff)}
+         </button>
+        </td>;
+       }):keys.slice(2).map(k=><td key={k} data-col={k}>
+        <button onClick={()=>select(r.id)} title={hints[k]} aria-label={r.name+", "+label(k)+": "+(r[k]==null?"no data":format(k,r[k]))}>
+         {displayValue(k,r[k])}
+        </button>
+       </td>)}
+      </tr>)}</tbody>
      </table>
     </div>
     {!visible.length&&<p className="p-3">No matching employees.</p>}
-    <p className="text-xs text-muted-foreground mt-2">Actual includes breaks and closed shifts only. Difference compares completed days with their plans. Timesheet is the existing payroll input. Leave counts approved calendar dates.</p>
+    <AttendanceLegend><p className="text-xs text-muted-foreground">Actual includes breaks on closed shifts. Device hours are decimal. IN shows the recorded check-in. A dash means no recorded hours.</p></AttendanceLegend>
    </>}
   </>}
   {editing&&<StaffCorrectionEditor context={editing.context} casinoId={casino} initialEmployee={editing.employee} initialSession={editing.session||"new"} close={()=>edit(null)} saved={async()=>{edit(null);message("Sent for independent review. Recorded hours stay unchanged until approved.");await refetch()}}/>}

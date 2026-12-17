@@ -4,8 +4,8 @@ import {parseAttValue,tipsDayHours} from "@/lib/attendance-code";
 import type {Session} from "./month";
 
 type Input={entry:PayrollEntry;person?:Employee;month:string;bank:BankExportRow[];sheet:MonthlyAttendanceRow[];
- settings?:Partial<PayrollSettings>|null;payment:number;actual?:Session[]};
-export function payrollCheck({entry:e,person,month,bank,sheet,settings,payment,actual}:Input){
+ settings?:Partial<PayrollSettings>|null;payment:number;actual?:Session[];draft?:boolean};
+export function payrollCheck({entry:e,person,month,bank,sheet,settings,payment,actual,draft}:Input){
  const rows:PayrollChecklistRow[]=[];
  const flag=(issue:string,severity:"warning"|"error"="warning")=>rows.push({entry_id:e.id,employee_id:e.employee_id,full_name:e.snapshot_full_name,issue,severity});
  function compare(label:string,expected:number,recorded:number){
@@ -22,6 +22,7 @@ export function payrollCheck({entry:e,person,month,bank,sheet,settings,payment,a
   compare("Employment days",n,e.prorata_days);
   compare("Prorata factor",settings?.prorata_enabled===false?1:n/count,e.prorata_factor);
  }
+ if(draft&&person?.bank&&["snapshot_account_number","snapshot_bank_code","snapshot_branch_code"].some(k=>String(e[k as keyof PayrollEntry]||"")!==String(person.bank?.[k.replace("snapshot_","") as keyof NonNullable<Employee["bank"]>]||"")))flag("Payment details differ from employee card; reconcile the draft before approval", "error");
  const transfers=bank.filter(b=>b.period_id===e.period_id&&b.employee_id===e.employee_id);
  if(transfers.length!==1&&Number(e.net_salary)>0)flag("Missing or duplicate bank export row","error");
  for(const b of transfers){

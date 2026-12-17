@@ -3,6 +3,9 @@ import { useSessionState } from "@/hooks/use-session-state";
 import { CardSkeleton, TableSkeleton } from "@/components/LoadingSkeletons";
 import { useSearchParams } from "react-router-dom";
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
+import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { useAttendanceSources } from "@/hooks/use-attendance-sources";
+import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import { useDealers, useCreateDealer, useUpdateDealer, useDeleteDealer, usePitRotaRange, useSetPitRota, useDeletePitRota, useSetDealerAttendance, useDealerAttendanceRange } from "@/hooks/use-casino-data";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
@@ -236,14 +239,14 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
   const centerControl = showMonthNav ? (
     <div className="flex items-center gap-2">
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon-sm" onClick={() => navigateMonth(-1)}>
+        <Button variant="ghost" size={activeTab === "attendance" ? "icon-xs" : "icon-sm"} aria-label="Previous month" onClick={() => navigateMonth(-1)}>
           <ChevronLeft className="w-4 h-4" />
         </Button>
-        <span className="text-sm font-semibold text-card-foreground min-w-[140px] text-center inline-flex items-center justify-center gap-1.5">
+        <span className={cn("text-sm font-semibold text-card-foreground text-center inline-flex items-center justify-center gap-1.5", activeTab === "attendance" ? "min-w-24" : "min-w-[140px]")}>
           {monthLabel}
           {isPast && !canEditRota && <Lock className="w-3 h-3 text-muted-foreground" />}
         </span>
-        <Button variant="ghost" size="icon-sm" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
+        <Button variant="ghost" size={activeTab === "attendance" ? "icon-xs" : "icon-sm"} aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
           <ChevronRight className="w-4 h-4" />
         </Button>
       </div>
@@ -328,12 +331,6 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
         </>
       )}
 
-      {activeTab === "attendance" && (
-        <Button variant="outline" size="sm" className="gap-1 text-xs" onClick={() => { const html = document.documentElement; const wasDark = html.classList.contains('dark'); if (wasDark) html.classList.remove('dark'); window.print(); if (wasDark) html.classList.add('dark'); }}>
-          <Printer className="w-3.5 h-3.5" /> Print
-        </Button>
-      )}
-      
     </>
   );
 
@@ -374,7 +371,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
   return (
     <PitShell>
     <PageShell>
-      <div className="no-print">
+      {activeTab !== "attendance" && <div className="no-print">
         <PageHeader
           icon={UsersIcon}
           title={TAB_TITLES[activeTab] || "Live Game"}
@@ -386,12 +383,12 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
           {rightControls}
           {showMonthNav && <ShiftCodesDialog defaultDept="pit" />}
         </PageHeader>
-      </div>
+      </div>}
 
       <Suspense fallback={<><CardSkeleton count={2} /><TableSkeleton rows={5} cols={4} /></>}>
         {activeTab === "employee" && <DealerEmployeeList />}
         {activeTab === "rota" && <RotaGrid month={month} businessToday={businessToday} readOnly={(isPast && !canEditRota) || !!pitLock} />}
-        {activeTab === "attendance" && <AttendanceGrid month={month} readOnly={isPast && !canEditRota} />}
+        {activeTab === "attendance" && <AttendanceGrid month={month} readOnly={isPast && !canEditRota} monthControl={centerControl} legend={belowHeader} />}
         {activeTab === "breaklist" && (
           <BreaklistGrid
             ref={breaklistRef}
@@ -1048,7 +1045,9 @@ const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; b
 };
 
 // =================== DAILY ATTENDANCE ===================
-const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?: boolean }) => {
+const AttendanceGrid = ({ month, readOnly = false, monthControl, legend }: {
+  month: string; readOnly?: boolean; monthControl: React.ReactNode; legend: React.ReactNode;
+}) => {
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -1070,8 +1069,17 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
 
   const [attSort, setAttSort] = useSessionState<"category" | "name">("pitAttSort", "category");
   const [pitUnit, setPitUnit] = useSessionState<PitUnitView>("pitUnit", "all");
-  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && !d.is_pit_boss), attSort);
-  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && d.is_pit_boss), attSort);
+  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && !d.is_pit_boss), attSort);
+  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(dealers.filter((d: any) => d.is_active && d.is_pit_boss), attSort);
+  const [source, setSource] = useState<AttendanceSource>("all");
+  const sources = useAttendanceSources(month, source);
+  const sourceKey = (id: string, day: number) => attendanceDayKey(id, attendanceDate(month, day));
+  const getDevice = (id: string, day: number) => sources.deviceDays.get(sourceKey(id, day));
+  const matchesSource = (id: string, day: number) => matchesAttendanceSource(
+    source, getDevice(id, day), sources.autoDays.get(sourceKey(id, day)),
+  );
+  const activeDealers = dealersInUnit.filter(dealer => days.some(day => matchesSource(dealer.id, day)));
+  const pitBosses = bossesInUnit.filter(dealer => days.some(day => matchesSource(dealer.id, day)));
 
   const attHoursScope = usesDodomaShiftGrid(activeCasinoForAtt) ? "pit_dodoma" : usesArushaShiftGrid(activeCasinoForAtt) ? "pit_arusha" : "pit";
   const pitAttUnitHours = useUnitHoursMaps((activeCasinoForAtt as any)?.id, "pit");
@@ -1093,10 +1101,16 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
   const todayDay = today.getDate();
   const isCurrentMonth = today.getFullYear() === y && today.getMonth() + 1 === m;
 
-  const getValue = (dealerId: string, day: number) => {
+  const getRecordedValue = (dealerId: string, day: number) => {
     const dateStr = `${month}-${String(day).padStart(2, "0")}`;
     const entry = monthAttendance.find((a: any) => a.dealer_id === dealerId && a.date === dateStr);
     return entry ? String((entry as any).value) : "";
+  };
+
+  const getValue = (dealerId: string, day: number) => {
+    if (!matchesSource(dealerId, day)) return "";
+    if (source === "auto") return String(sources.autoDays.get(sourceKey(dealerId, day))!.auto_hours);
+    return displayedAttendanceValue(getRecordedValue(dealerId, day), getDevice(dealerId, day));
   };
 
   // Parse attendance value into kind + numeric hours.
@@ -1131,7 +1145,7 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
     // Без known todayBd auto-fill вообще не работает — иначе stale cache может
     // подтянуть текущий открытый день и записать в него 9 часов.
     if (!todayBd) return;
-    const allActive = [...activeDealers, ...pitBosses];
+    const allActive = [...dealersInUnit, ...bossesInUnit];
     for (const d of allActive) {
       for (let day = 1; day <= daysInMonth; day++) {
         const dateStr = `${month}-${String(day).padStart(2, "0")}`;
@@ -1145,8 +1159,7 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
         const rotaShift = getRotaShift(d.id, day);
         if (!rotaShift) continue;
 
-        const current = getValue(d.id, day);
-        if (current !== "") continue;
+        if (getRecordedValue(d.id, day) !== "") continue;
 
         // Shift-aware auto-fill hours — Extra shifts mirror their base shift
         // (EM=M, ESW=SW, EN=N) and the Arusha grid uses its own hours.
@@ -1229,7 +1242,10 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
                 : isHoursLate ? `Late — worked ${parsed.hours}h` : undefined;
               return (
                 <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? "bg-primary/25" : isWeekend ? "bg-muted/15" : ""}`}>
-                  <CellPicker
+                  {!matchesSource(dealer.id, day) ? <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+                    : getDevice(dealer.id, day) ? <DeviceAttendanceCell day={getDevice(dealer.id, day)!} />
+                    : source === "auto" ? <span className="font-mono text-xs">{val}</span>
+                    : <CellPicker
                     value={val || null}
                     display={val || (isScheduled && isEmpty ? rotaShift! : "·")}
                     title={cellTitle}
@@ -1289,12 +1305,12 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
                           ? `${UNIFIED_SHIFT_TINTS[rotaShift] || "bg-muted/30 text-muted-foreground"} ${isExtraShift(rotaShift) ? "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset" : ""}`
                           : "bg-transparent text-muted-foreground/40 hover:text-muted-foreground"
                     }`}
-                  />
+                  />}
                 </td>
               );
             })}
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">{totals.shifts || ""}</span></td>
-            <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours || ""}</span></td>
+            <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">{totals.absent || ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">{totals.sick || ""}</span></td>
           </tr>
@@ -1303,26 +1319,30 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
     </>
   );
 
-  const importPeople = [...activeDealers, ...pitBosses].map((d: any) => ({ id: d.id, name: d.name }));
+  const importPeople = [...dealersInUnit, ...bossesInUnit].map(dealer => ({ id: dealer.id, name: dealer.name }));
 
   return (
     <>
+      <AttendanceToolbar title="Live Game Attendance" month={monthControl} actions={<>
+        {!readOnly && <AttendanceImportDialog people={importPeople} month={month} compact
+          onApply={async rows => {
+            if (rows.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
+              throw new Error("Edit attendance from a device through Corrections.");
+            }
+            for (const row of rows) {
+              await setAttendanceRaw.mutateAsync({ dealer_id: row.id, date: row.date, value: row.value });
+            }
+          }} />}
+        <ShiftCodesDialog defaultDept="pit" short />
+      </>} />
       <div className="print-title hidden">{`Live Game Attendance — ${month}`}</div>
-      <PitUnitTabs value={pitUnit} onChange={setPitUnit} />
-      {!readOnly && (
-        <div className="flex justify-end mb-2 no-print">
-          <AttendanceImportDialog
-            people={importPeople}
-            month={month}
-            label="Import Attendance"
-            onApply={async (rows) => {
-              for (const r of rows) {
-                await setAttendanceRaw.mutateAsync({ dealer_id: r.id, date: r.date, value: r.value } as any);
-              }
-            }}
-          />
-        </div>
-      )}
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <AttendanceDepartmentSelect />
+        <PitUnitTabs value={pitUnit} onChange={setPitUnit} compact />
+        <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
+      </div>
+      {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
+        empty={activeDealers.length + pitBosses.length === 0} />}
        <div className="cms-panel overflow-x-auto print-target">
        <table className="w-full min-w-max border-collapse table-fixed">
         <thead>
@@ -1391,6 +1411,7 @@ const AttendanceGrid = ({ month, readOnly = false }: { month: string; readOnly?:
         </tbody>
       </table>
     </div>
+    <AttendanceLegend>{legend}</AttendanceLegend>
     </>
   );
 };
@@ -1403,9 +1424,9 @@ const PIT_UNIT_OPTIONS: { key: PitUnitView; label: string }[] = [
   { key: "dealers", label: "Dealers" },
   { key: "pit_bosses", label: "Pit Bosses" },
 ];
-function PitUnitTabs({ value, onChange }: { value: PitUnitView; onChange: (v: PitUnitView) => void }) {
+function PitUnitTabs({ value, onChange, compact = false }: { value: PitUnitView; onChange: (v: PitUnitView) => void; compact?: boolean }) {
   return (
-    <div className="flex gap-1 mb-2 no-print">
+    <div className={cn("flex gap-1 no-print", !compact && "mb-2")}>
       {PIT_UNIT_OPTIONS.map(o => (
         <button
           key={o.key}

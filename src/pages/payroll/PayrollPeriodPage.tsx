@@ -132,7 +132,7 @@ const PayrollPeriodPage = () => {
         </TabsContent>
 
         <TabsContent value="checklist">
-          {validate?<ChecklistPanel key={period.id} periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} />:<LegacyChecklist periodId={period.id}/>}
+          {validate?<ChecklistPanel key={period.id} periodId={period.id} year={period.year} month={period.month} site={period.casino_id} entries={entries} status={period.status} />:<LegacyChecklist periodId={period.id}/>}
         </TabsContent>
 
         <TabsContent value="taxes">
@@ -283,7 +283,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
 
   const empDeptMap = useMemo(() => {
     const m = new Map<string, string>();
-    employees.forEach(emp => m.set(emp.id, emp.department || ""));
+    employees.forEach(emp => m.set(emp.id, emp.department_name || emp.department || ""));
     return m;
   }, [employees]);
 
@@ -369,7 +369,7 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
           {list.rows.map(e => (
             <DTRow key={e.id}>
               <DTCell className="font-medium"><PersonLabel id={e.employee_id} name={e.snapshot_full_name} photo={photos.get(e.employee_id)}/></DTCell>
-              <DTCell><PayrollBankCell entry={e} editable={period.status==="draft"}/></DTCell>
+              <DTCell><PayrollBankCell entry={e}/></DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.tax_id || "·"}</DTCell>
               <DTCell>{empDeptMap.get(e.employee_id) || "—"}</DTCell>
               <DTCell className="font-mono text-xs text-muted-foreground">{statIds.get(e.employee_id)?.nssf_number || "·"}</DTCell>
@@ -458,7 +458,7 @@ const TaxesPanel = ({ entries }: { entries: PayrollEntry[] }) => {
   );
 };
 
-const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;year:number;month:number;site:string;entries:PayrollEntry[] }) => {
+const ChecklistPanel = ({ periodId,year,month,site,entries,status }: { periodId:string;year:number;month:number;site:string;entries:PayrollEntry[];status:string }) => {
   const {activeCasinoId}=useCasino();
   const checklist=usePayrollChecklist(periodId);
   const advances=useStaffAdvances(year,month);
@@ -487,7 +487,7 @@ const ChecklistPanel = ({ periodId,year,month,site,entries }: { periodId:string;
   for(const entry of entries){
     const ids=new Set(loans.data?.filter(l=>l.casino_id===site&&l.employee_id===entry.employee_id).map(l=>l.id));
     const payment=source.data?.payments.filter(p=>ids.has(p.loan_id)).reduce((v,p)=>v+Number(p.amount),0)??0;
-    rows.push(...payrollCheck({entry,month:first,bank:bank.data||[],sheet:sheet.data||[],person:staff.data?.find(p=>p.id===entry.employee_id),settings:source.data?.settings,payment,actual:actual.isError?undefined:actual.data}));
+    rows.push(...payrollCheck({entry,draft:status==="draft",month:first,bank:bank.data||[],sheet:sheet.data||[],person:staff.data?.find(p=>p.id===entry.employee_id),settings:source.data?.settings,payment,actual:actual.isError?undefined:actual.data}));
     const items=(advances.data||[]).filter(a=>a.employee_id===entry.employee_id&&a.casino_id===site);
     const paid=items.filter(a=>a.paid_out).reduce((total,a)=>total+Number(a.amount),0);
     const who={entry_id:entry.id,employee_id:entry.employee_id,full_name:entry.snapshot_full_name};
