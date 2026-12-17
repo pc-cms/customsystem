@@ -86,6 +86,8 @@ const rows = cases.map(([w,h,n]) => {
   return { draft, slug: "screen-" + w + "-" + h + "-" + n, player_key: crypto.randomUUID(), revision: 1, published_revision: 1,
     updated_at: new Date().toISOString() };
 });
+delete rows[0].draft.layers[0].badges;
+delete rows[0].draft.layers[0].frame;
 const foreignBinding = { sourceId:"studio-mwanza-ace", namespace:"ace.raw.v1", jackpotId:"12" };
 const contribution = make(1920,1080,1);
 contribution.layers[0].binding = foreignBinding;
@@ -168,6 +170,13 @@ try {
   await page.getByRole("heading",{name:"Jackpot Studio",exact:true}).waitFor();
   const screenName = page.getByLabel("Screen name", { exact: true });
   assert.equal(await screenName.evaluate(field => field.tagName), "TEXTAREA");
+  await page.getByRole("button", { name: "Grand 1", exact: true }).click();
+  const legacyMin = page.getByRole("textbox", { name: "MIN", exact: true });
+  assert.equal(await legacyMin.inputValue(), "");
+  await legacyMin.fill("123");
+  assert.equal(await legacyMin.inputValue(), "123");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByRole("button", { name: "Screen and background", exact: true }).click();
   await screenName.fill("TEST 05 · Arusha + Mwanza · Independent · Full HD · Premier · Local display");
   assert(await screenName.evaluate(field => field.scrollHeight <= field.clientHeight + 1));
   assert.equal(await page.getByRole("button", { name: "Upload file", exact: true }).count(), 1);
