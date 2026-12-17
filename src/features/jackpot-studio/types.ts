@@ -37,7 +37,7 @@ export type Screen = {
 };
 export type Draft = {
   draft: Screen; slug: string; revision: number; published_revision: number | null;
-  player_key: string; last_player_seen?: string | null; updated_at: string;
+  player_key: string; tv_name?: string | null; last_player_seen?: string | null; updated_at: string;
 };
 export type Release = { revision: number; screen: Screen; published_at: string };
 export type FeedRecord = {

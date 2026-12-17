@@ -15,7 +15,7 @@ const id = "00000000-0000-4000-8000-000000000005";
 await db.exec(
   "create role anon; create role authenticated; create role service_role; " +
   "create schema auth; create schema storage; " +
-  "create table public.casinos(id uuid primary key); " +
+  "create table public.casinos(id uuid primary key,slug text unique); " +
   "create table public.profiles(user_id uuid, casino_id uuid, disabled_at timestamptz); " +
   "create table public.user_roles(user_id uuid, role text); " +
   "create table auth.sessions(id uuid,user_id uuid,not_after timestamptz); " +
@@ -28,7 +28,7 @@ await db.exec(
   "create function auth.jwt() returns jsonb language sql as $$ select jsonb_build_object('session_id','" + sess + "') $$; " +
   "create function public.effective_module_perms(uuid) returns table(module_key text,can_view boolean,can_write boolean) " +
   "language sql as $$ select 'finance_review',p.can_view,p.can_write from public.permissions p $$; " +
-  "insert into public.casinos values('" + aru + "'),('" + mwz + "'); " +
+  "insert into public.casinos values('" + aru + "','arusha'),('" + mwz + "','mwanza'); " +
   "insert into public.profiles values('" + user + "','" + aru + "',null); " +
   "insert into auth.sessions values('" + sess + "','" + user + "',null); " +
   "insert into public.user_roles values('" + user + "','finance_manager'); " +
@@ -151,6 +151,44 @@ await assert.rejects(archive(aru, restored.updated_at, true), { code: "42501" })
 await assert.rejects(rpc("jp_native_archived", [aru]), { code: "42501" });
 await db.exec("update public.user_roles set role='super_admin'");
 assert.equal((await rpc("jp_native_list", [aru])).writable, true);
+
+await db.exec(await readFile(new URL("../../drizzle/migrations/0107_jackpot_named_tv_links.sql", import.meta.url), "utf8"));
+const named = (casino, name) => rpc("jp_native_named_player", [casino, name], "anon");
+const checkNamedRelease = async name => {
+  const expected = await player();
+  const actual = await named("arusha", name);
+  assert.deepEqual(actual.release, expected.release);
+  assert.deepEqual(actual.feed.sources, expected.feed.sources);
+};
+assert.equal((await rpc("jp_native_list", [aru])).screens[0].tv_name, "arusha-1920");
+await checkNamedRelease("arusha-1920");
+assert.equal(await named("mwanza", "arusha-1920"), null);
+assert.equal(await named("arusha", "changed-name"), null);
+await assert.rejects(as("anon", "select * from jackpot_studio.tv_names"), { code: "42501" });
+await assert.rejects(as("anon", "select jackpot_studio.named_player_key('arusha','arusha-1920')"), { code: "42501" });
+const renamed = await rpc("jp_native_publish", [aru, id, 2]);
+assert.equal(renamed.tv_name, "changed-name");
+await checkNamedRelease("changed-name");
+await checkNamedRelease("arusha-1920");
+const copy = await rpc("jp_native_save", [aru, 0, { ...draft, id: crypto.randomUUID(), name: "Changed name" }]);
+assert.equal(copy.tv_name, null);
+assert.equal((await rpc("jp_native_publish", [aru, copy.draft.id, 1])).tv_name, "changed-name-2");
+await db.query("update public.profiles set casino_id=$1", [mwz]);
+const other = await rpc("jp_native_save", [mwz, 0, { ...draft, id: crypto.randomUUID(), name: "Changed name", width: 2000 }]);
+assert.equal((await rpc("jp_native_publish", [mwz, other.draft.id, 1])).tv_name, "changed-name");
+assert.equal((await named("mwanza", "changed-name")).release.screen.width, 2000);
+assert.equal((await named("arusha", "changed-name")).release.screen.width, 1920);
+await db.query("update public.profiles set casino_id=$1", [aru]);
+const archivedByName = await archive(aru, renamed.updated_at, true);
+assert.equal(await named("arusha", "changed-name"), null);
+assert.equal(await named("arusha", "arusha-1920"), null);
+assert.ok(await named("mwanza", "changed-name"));
+await archive(aru, archivedByName.updated_at, false);
+await rpc("jp_native_named_player_seen", ["arusha", "changed-name", 2], "anon");
+assert.ok((await rpc("jp_native_list", [aru])).screens.find(item => item.draft.id === id).last_player_seen);
+await checkNamedRelease("changed-name");
+console.log("PASS named TV links, backfill, rename, collision, deletion, and casino scope");
+
 await db.exec("update auth.sessions set not_after=now()-interval '1 second'");
 await assert.rejects(rpc("jp_native_list", [aru]), { code: "42501" });
 console.log("PASS CMS session, role, scope, compare-and-save, immutable TV snapshot, stable URL, filtered feed and media isolation");
