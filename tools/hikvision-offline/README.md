@@ -12,7 +12,9 @@ alias, shortened UUID, stripped zeros, removed hyphens or numeric conversion.
 
 The assignment form validates the visible exact value. It does not silently trim or
 uppercase it. Current storage allows 1–24 characters matching
-^[A-Z0-9][A-Z0-9_-]{0,23}$. Existing IDs are not changed by this candidate.
+^[A-Z0-9][A-Z0-9_-]{0,23}$. For new Arusha IDs the form limits input to
+uppercase letters and digits, the shared format used by Staff Master and the
+verified firmware. Existing stored IDs are displayed verbatim.
 If the actual firmware does not accept an ID, preflight reports
 unsupported_employee_id. It never invents a replacement identifier.
 Any real correction must be made once in the authoritative Staff Master with
