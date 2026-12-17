@@ -76,19 +76,23 @@ BEGIN
     JOIN public.casinos c ON c.id = h.casino_id AND c.code = 'ARU'
     JOIN people_private.flags f ON f.casino_id = h.casino_id AND f.reception_staff
     JOIN people_private.staff_actual_sites a ON a.casino_id = h.casino_id AND a.enabled
-    WHERE h.collector_user = auth.uid() FOR SHARE OF h;
+    WHERE h.collector_user = auth.uid()
+      AND NOT EXISTS (SELECT FROM public.user_roles r WHERE r.user_id = h.collector_user)
+      AND NOT EXISTS (SELECT FROM public.user_casino_access a WHERE a.user_id = h.collector_user)
+      AND NOT EXISTS (SELECT FROM public.profiles p WHERE p.user_id = h.collector_user)
+    FOR SHARE OF h;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Arusha terminal authorization required' USING ERRCODE = '42501';
     END IF;
-    IF NOT source.enabled THEN
-        RETURN jsonb_build_object('status', 'disabled');
-    END IF;
     IF p_event IS NULL THEN
         RETURN jsonb_build_object(
-            'status', 'ready',
+            'status', CASE WHEN source.enabled THEN 'ready' ELSE 'disabled' END,
             'terminal_serial', source.terminal_serial,
             'first_live_at', to_char(source.first_live_at AT TIME ZONE zone, 'YYYY-MM-DD"T"HH24:MI:SS') || '+03:00'
         );
+    END IF;
+    IF NOT source.enabled THEN
+        RETURN '{"status":"disabled"}'::jsonb;
     END IF;
 
     IF jsonb_typeof(p_event) IS DISTINCT FROM 'object' THEN
