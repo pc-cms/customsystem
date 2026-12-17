@@ -6,10 +6,31 @@ import {Directory} from "./Directory";
 import type {Employee} from "@/hooks/use-payroll";
 
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({user:{id:"demo"},roles:["hr"]})}));
-vi.mock("@/hooks/use-module-permissions",()=>({useMyEffectivePerms:()=>({data:[]})}));
+const mock = vi.hoisted(()=>({live:false}));
+vi.mock("@/hooks/use-module-permissions",()=>({useMyEffectivePerms:()=>({data:mock.live?[{module_key:"staff_presence",can_view:true}]:[]})}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{}}));
-vi.mock("../people/people-api",()=>({peopleRpc:async()=>{throw Error("No source")}}));
-afterEach(cleanup);
+vi.mock("../people/people-api",()=>({peopleRpc:async(name:string)=>{
+  if(mock.live&&name==="cms_people_capabilities")return {staff_actual:true};
+  if(mock.live&&name==="cms_hr_number")return {one:"100001",two:"100002"};
+  throw Error("No source")
+}}));
+afterEach(()=>{mock.live=false;cleanup()});
+
+it("finds the right employee by permanent number and shows it on the profile",async()=>{
+ mock.live=true;
+ const staff=["one","two"].map(id=>({id,full_name:"Sample "+id,casino_id:"number-lab",department:"Pit",position:"Dealer",payroll_status:"active"})) as Employee[];
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<MemoryRouter initialEntries={["/staff/master"]}><QueryClientProvider client={client}>
+   <Directory employees={staff} site="number-lab" photo={()=>null} canEdit={true}/>
+ </QueryClientProvider></MemoryRouter>);
+ const input=await screen.findByPlaceholderText("Search staff or employee no.");
+ fireEvent.change(input,{target:{value:"100002"}});
+ expect(screen.queryByText("Sample one")).toBeNull();
+ fireEvent.click(screen.getByText("100002"));
+ expect(screen.getByRole("heading",{name:"Sample two"})).toBeTruthy();
+ expect(screen.getByText("100002").parentElement?.textContent).toContain("Employee ID");
+ client.clear();
+});
 
 it("distinguishes contract dates and preserves the filtered list when returning from a profile",async()=>{
   const day = (delta:number)=>new Date(Date.now()+10800000+delta*86400000).toISOString().slice(0,10);

@@ -15,4 +15,5 @@ export const invalidateEmployeeCaches = (qc: QueryClient) => {
   qc.invalidateQueries({ queryKey: ["employees"] });
   qc.invalidateQueries({ queryKey: ["dealers"] });
   qc.invalidateQueries({ queryKey: ["staff_members"] });
+  qc.invalidateQueries({ queryKey: ["hr-numbers"] });
 };

@@ -293,6 +293,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
     {canEdit&&<Button asChild className="hr-primary" size="compact"><Link to={"/staff/master?view=sheet&focus="+id}><Pencil/>Edit employee</Link></Button>}
   </div>
   <div className="ep-person"><div className="ep-face">{photo}</div><div><h1>{p.full_name}</h1>
+    {numberValue && <p>Employee ID <strong>{numberValue}</strong></p>}
     <p>{[p.position,p.department,p.employment_date&&"Joined "+showDate(p.employment_date)].filter(Boolean).join(" · ")}</p></div>
     <div className="ep-state"><b className="ep-tag" data-ink={p.payroll_status==="active"?"good":"warn"}>{label(p.payroll_status||"unknown")}</b>
     {r.live&&<b data-ink={presence?.state==="inside"&&!presence.review_required?"good":presence?"warn":""}>{liveText}</b>}</div>
