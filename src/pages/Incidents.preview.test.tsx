@@ -1,0 +1,71 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import Incidents from "./Incidents";
+import { JournalPhoto } from "../components/people/DraftPhoto";
+
+const s = vi.hoisted(() => ({ site:"ARU", actor:"synthetic", upload:vi.fn(), read:vi.fn(), revoke:vi.fn() }));
+vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:["surveillance"], user:{id:s.actor}, casinoId:s.site})}));
+vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:s.site,code:s.site}})}));
+vi.mock("@/components/people/PeopleFeatures",()=>({DisciplinaryCasesFeature:()=>null}));
+vi.mock("@/components/people/ReportInbox",()=>({EvidenceAccess:()=>null,useReportOptions:()=>({})}));
+vi.mock("@/components/people/CctvWorkspace",()=>({CctvWorkspace:({legacy}:any)=>legacy}));
+vi.mock("@/components/layout/PageShell",()=>({PageShell:({children}:any)=>children,PageSection:({children}:any)=>children}));
+vi.mock("@/components/layout/PageHeader",()=>({PageHeader:()=>null}));
+vi.mock("@/hooks/use-dealers",()=>({useDealers:()=>({}),usePitRota:()=>({})}));
+vi.mock("@/hooks/use-staff",()=>({useStaffMembers:()=>({})}));
+vi.mock("@/hooks/use-tables",()=>({useGamingTables:()=>({})}));
+vi.mock("@/hooks/use-incidents",()=>({
+  useIncidents:()=>({data:[{id:"test",casino_id:s.site,incident:"Synthetic",incident_date:"2026-12-16",incident_time:"12:00",department:"game"}]}),
+  useCreateIncident:()=>({}),useUpdateIncidentFollowup:()=>({})
+}));
+vi.mock("@/lib/image-compress",()=>({compressImage:async(f:File)=>({thumbnail:f,thumbnailUrl:"blob:compressed"})}));
+vi.mock("@/integrations/supabase/client",()=>({supabase:{storage:{from:(bucket:string)=>({
+ upload:async (key:string)=>{s.upload(bucket,key);return {error:null}},
+ getPublicUrl:(key:string)=>({data:{publicUrl:"https://example.test/storage/v1/object/public/"+bucket+"/"+key}})
+})}}}));
+vi.mock("@/components/SignedImage",()=>({SignedImage:({src,bucket,...attrs}:any)=>{
+ s.read(bucket,src);return <img src="https://example.test/old" {...attrs}/>;
+}}));
+
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.clearAllMocks();s.actor="synthetic";s.site="ARU"});
+function urls(){
+ vi.stubGlobal("URL",class extends URL {
+  static createObjectURL=()=>"blob:synthetic";
+  static revokeObjectURL=s.revoke;
+ });
+}
+for(const site of ["ARU","MWZ"]) for(const edit of [false,true]) {
+ it(site+" journal "+(edit?"replace":"attach")+" and open preview",async()=>{
+  urls();s.site=site;
+  const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+  if(edit)fireEvent.click(screen.getByTitle(/Edit \(audit/));
+  const files=container.querySelectorAll('input[type=file]');
+  fireEvent.change(edit?files[0]:files[files.length-1],{target:{files:[new File(["test"],"same.jpg",{type:"image/jpeg"})]}});
+  const img=await waitFor(()=>{const el=container.querySelector('img[alt=""]');expect(el).toBeTruthy();return el!});
+  expect(s.upload).toHaveBeenCalledWith("incident-photos",expect.stringMatching(/^\d{4}-\d\d-\d\d\/\d+\.jpg$/));
+  fireEvent.click(img);
+  const preview=within(await screen.findByRole("dialog")).getByAltText("Incident photo");
+  if(site==="ARU"){
+   await waitFor(()=>expect(preview.getAttribute("src")).toBe("blob:synthetic"));
+   expect(s.read).not.toHaveBeenCalled();
+   cleanup();expect(s.revoke).toHaveBeenCalledWith("blob:synthetic");
+  }else{
+   expect(s.read).toHaveBeenCalledWith("incident-photos",expect.stringMatching(/^https:\/\/example.test\/storage\/v1\/object\/public\/incident-photos\//));
+   expect(preview.getAttribute("src")).toBe("https://example.test/old");
+  }
+ });
+}
+it("drops the draft on user or site switch and keeps persisted refs on the original viewer",()=>{
+ urls();
+ const draft={ref:"a/same.jpg",image:new Blob(),actor:s.actor,site:s.site};
+ const photo=<JournalPhoto draft={draft} src={draft.ref}/>;
+ const r=render(photo);
+ s.actor="different";r.rerender(<JournalPhoto draft={draft} src={draft.ref}/>);
+ expect(r.container.querySelector("img")).toBeNull();
+ s.actor=draft.actor;s.site="MWZ";r.rerender(<JournalPhoto draft={draft} src={draft.ref}/>);
+ expect(r.container.querySelector("img")).toBeNull();
+ expect(s.read).not.toHaveBeenCalled();
+ s.site="ARU";r.rerender(<JournalPhoto draft={draft} src="b/same.jpg"/>);
+ expect(s.read).toHaveBeenCalledWith("incident-photos","b/same.jpg");
+});
