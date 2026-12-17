@@ -1,0 +1,80 @@
+.review-panel,.register {font-size:13px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.review-tools,.review-counts,.review-month,.review-note {display:flex;align-items:center;gap:7px;min-width:0}
+.review-tools,.review-counts {flex-wrap:wrap}
+.review-tools .people-controls {margin:0;flex:1 1 520px}
+.review-tools :is(button,select,input),.review-note :is(input,button),.review-counts span,.review-month {
+ border:1px solid hsl(var(--border));background:hsl(var(--background));border-radius:6px;font-size:13px;min-height:34px;min-width:0;max-width:100%;padding:0 9px}
+.review-tools select {max-width:min(215px,100%)}
+.review-tools .review-month {padding:0 2px;gap:0;flex:none}
+.review-month :is(button,input) {border:0;background:none;min-height:32px;padding:0 6px}
+.review-month label {position:relative;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:600;width:106px}
+.review-month label:focus-within {outline:2px solid currentColor}
+.review-month input {position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;margin:auto}
+.review-tools .review-month button:disabled {opacity:.4;cursor:default}
+.review-tools .review-month button {padding-inline:7px}
+.review-counts {margin-left:auto;font-variant-numeric:tabular-nums}
+.review-counts span,.review-counts button {display:inline-flex;align-items:center;gap:6px}
+.review-counts b {font-size:14px}
+.review-panel :is(button,summary):hover,.review-counts button[aria-pressed=true],.review-note button:hover {color:hsl(var(--primary));background:hsl(var(--primary)/.09)}
+.review-counts button[aria-pressed=true] {border-color:currentColor}
+.review-panel summary,.review-tasks summary {cursor:pointer;font-size:13px;font-weight:600;padding-block:6px}
+.review-tasks {border-bottom:1px solid hsl(var(--border));font-size:13px;overflow-wrap:anywhere}
+.review-tasks details {padding:4px 10px 8px}
+.review-tasks .review-note {margin-top:6px}
+.review-table {width:100%;text-align:left;border-collapse:collapse;font-size:13px;line-height:1.35}
+.review-table th,.register .register-head {font-weight:600;background:hsl(var(--muted)/.6)}
+.review-table :is(th,td) {padding:6px 9px;overflow-wrap:anywhere;height:36px}
+.review-table th button {display:flex;align-items:center;gap:5px}
+.review-table tr {border-bottom:1px solid hsl(var(--border)/.65)}
+.review-table tbody tr:hover {background:hsl(var(--muted)/.3)}
+.review-table td:first-child,.review-number {font-variant-numeric:tabular-nums;white-space:nowrap}
+.review-number,.review-result small {display:block}
+.review-result small {color:hsl(var(--muted-foreground));font-size:12px}
+.review-result b {color:#047857}
+.dark .review-result b {color:#6ee7b7}
+.review-table tr[data-resolved=true] {background:rgba(16,185,129,.045)}
+.review-note input {flex:1;min-width:75px;width:100%}
+.review-chip {display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;font-weight:600;font-size:12px}
+:is(.review-counts,.review-table,.register) [data-kind] {color:var(--ink);background:var(--wash)}
+:is(.review-counts,.review-table,.register) [data-kind] {--ink:#075985;--wash:rgba(14,165,233,.13)}
+:is(.review-counts,.review-table) :is([data-kind=absent],[data-kind=suspend]) {--ink:#be123c;--wash:rgba(244,63,94,.12)}
+:is(.review-counts,.review-table) :is([data-kind=action],[data-kind=late]) {--ink:#92400e;--wash:rgba(245,158,11,.14)}
+.register [data-kind=done] {--ink:#047857;--wash:rgba(16,185,129,.12)}
+.dark :is(.review-counts,.review-table,.register) [data-kind] {--ink:#7dd3fc}
+.dark :is(.review-counts,.review-table) :is([data-kind=absent],[data-kind=suspend]) {--ink:#fda4af}
+.dark :is(.review-counts,.review-table) :is([data-kind=action],[data-kind=late]) {--ink:#fcd34d}
+.dark .register [data-kind=done] {--ink:#6ee7b7}
+.register {--facts:140px minmax(120px,1.15fr) 94px minmax(135px,2fr) minmax(90px,1.25fr);--tools:72px}
+.register[data-history=true] {--tools:72px 126px}
+.register .register-row,.register .register-head {display:grid;grid-template-columns:var(--facts) var(--tools);align-items:center}
+.register .register-row>.ir-column {grid-column:1/6;grid-template-columns:var(--facts);padding:0;min-height:41px}
+.register .register-row>.ir-column>span {padding:0 10px}
+.register .register-head>span {padding:0;text-align:center}
+.register .register-row>:not(.ir-column) {justify-self:center}
+.register .register-row button.ir-create,.register button.ir-photo {color:hsl(var(--primary));border:1px solid hsl(var(--primary)/.42);font-size:12px;font-weight:600;min-height:30px}
+.register button.ir-photo {display:grid;place-items:center}
+@media(max-width:960px) {
+ .review-tools .people-controls {flex-basis:100%}
+ .review-tools select {flex:1 1 126px;max-width:100%}
+ .review-counts {margin-left:0}
+ .review-table,.review-table tbody {display:block}
+ .review-table thead {display:none}
+ .review-table tbody tr {display:grid;gap:4px;padding:9px 4px}
+ .review-table tbody td {padding:1px 0;height:auto;display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;white-space:normal}
+ .review-table tbody td::before {content:attr(data-label);font-size:12px;color:hsl(var(--muted-foreground))}
+ .review-table tbody td>* {grid-column:2}
+ .review-table tbody td>.review-chip,.review-table tbody td>button {justify-self:start}
+ .review-table .review-note {flex-wrap:wrap}
+ .review-tools :is(input,button,select),.review-note input {min-height:40px}
+ .register .register-head {display:flex;flex-wrap:wrap;gap:2px;overflow:visible;padding:0}
+ .register .register-head>span {display:none}
+ .register .register-head>button {font-size:12px;padding-inline:5px}
+ .register .register-row {grid-template-columns:auto 1fr;gap:6px;padding-bottom:6px}
+ .register .register-row>.ir-column {grid-column:1/-1;grid-template-columns:1fr auto;row-gap:4px;padding:4px 0}
+ .register .register-row>.ir-column>span {white-space:normal;overflow-wrap:anywhere;padding:0}
+ .register .register-row>.ir-column>span:nth-child(2) {grid-row:1;grid-column:1/-1}
+ .register .register-row>.ir-column>span:nth-child(n+4) {grid-column:1/-1}
+ .register .register-row>.ir-column>span:last-child::before {content:"Comment · "}
+ .register .register-row>:last-child {justify-self:end}
+ .register .register-row button.ir-create,.register .register-row button.ir-photo {min-height:40px}
+}

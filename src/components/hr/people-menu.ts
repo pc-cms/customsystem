@@ -49,9 +49,9 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/incidents", "CCTV Reports", Video, office || has("shift_manager","surveillance"));
   const arusha = siteCode==="ARU";
   add(cases, arusha && has("hr") ? "HR Inbox" : "Case inbox", Briefcase, has("manager","hr"));
-  add(cases+"?view=inbox", arusha ? "CCTV review" : "CCTV inbox", ClipboardList, has("hr"));
+  add(cases+"?view=inbox", arusha ? "CCTV archive" : "CCTV inbox", ClipboardList, has("hr"));
   add(issues, "Attendance issues", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
-  add(cases+"?view=reports", "Warnings & reports", BarChart3, has("manager","hr"));
+  add(cases+"?view=reports", "Warnings", BarChart3, has("manager","hr"));
   add(cases+"?view=policy", "HR policy", FileText, has("hr"));
   const departments: {name:string; rows:string[]}[] = [];
   for (const name of ["Live","Floor","Security","Office","Management"]) {

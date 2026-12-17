@@ -102,7 +102,7 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
   </>
 }
 
-export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=>void}) {
+export function ReportInbox({site,box}:{site:string;box:Box}) {
   const {user,roles}=useAuth();
   const [page,move]=useState(0);
   const [expanded,toggle]=useState("");
@@ -117,8 +117,8 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   const shared=rows.some(j=>j.shared);
   return <section className="ri-list" aria-label={box+" reports"}>
     {shared && box==="manager" && <div className="ri-tools"><strong>Casino inbox</strong><span>All duty managers · Business day ends at 07:00 EAT</span></div>}
-    {(history || page>0 || rows.length===50) && <div className="ri-tools">
-      {history && <><strong>HR Inbox</strong><button onClick={history}>Historical reports</button></>}
+    {(box==="hr" || page>0 || rows.length===50) && <div className="ri-tools">
+      {box==="hr" && <strong>Report actions</strong>}
       {box==="hr" && <button aria-label="Refresh inbox" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/></button>}
       {page>0&&<button onClick={()=>move(page-1)}>Previous</button>}
       {rows.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
@@ -156,14 +156,11 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   </section>
 }
 
-export function HrReports({site,children}:{site:string;children:ReactNode}) {
+export function HrReports({site}:{site:string}) {
   const access=useReportOptions(site);
-  const [archive,set]=useState(false);
   if(access.isLoading)return <p role="status">Opening inbox…</p>;
   if(access.isError)return <p role="alert">HR Inbox unavailable. <button onClick={()=>void access.refetch()}>Retry</button></p>;
-  if(!access.data?.hr)return <>{children}</>;
-  return archive?<><div className="ri-tools"><button onClick={()=>set(false)}>← HR Inbox</button></div>{children}</>:
-    <ReportInbox site={site} box="hr" history={()=>set(true)}/>;
+  return access.data?.hr?<ReportInbox site={site} box="hr"/>:null;
 }
 
 export function EvidenceAccess({site}:{site:string}){
