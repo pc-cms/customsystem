@@ -18,7 +18,7 @@ END $$;
 -- other casinos. The additional grant below is only for a readable ARU report.
 -- Date/filename is not a site identifier. Require an exact authoritative link.
 CREATE OR REPLACE FUNCTION people_private.aru_photo_scope(object_key text)
-RETURNS TABLE (other_site boolean, report_id uuid)
+RETURNS TABLE (other_site boolean, report_id uuid, grant_via_report boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  WITH matches AS (
    SELECT i.id,i.casino_id,i.business_date,c.code
@@ -33,7 +33,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
    AND (split_part(object_key,'/',1) !~* '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
         OR lower(split_part(object_key,'/',1))=casino_id::text)
  )
- SELECT true,NULL::uuid WHERE EXISTS(SELECT FROM bound WHERE code<>'ARU')
+ SELECT true,NULL::uuid,false WHERE EXISTS(SELECT FROM bound WHERE code<>'ARU')
  OR (NOT EXISTS(SELECT FROM matches) AND EXISTS (
    -- A verified non-ARU UUID folder may be awaiting the original journal save.
    -- Preserve its existing policy only. Never infer an ARU grant from a folder.
@@ -41,14 +41,20 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
      AND lower(split_part(object_key,'/',1))=c.id::text AND position('/' IN object_key)>0
  ))
  UNION ALL
- SELECT false,i.id FROM bound i
+ SELECT false,i.id,acl.admin OR acl.operational FROM bound i
+ CROSS JOIN (SELECT people_private.role_is(auth.uid(),ARRAY['super_admin']) AS admin,
+   people_private.role_is(auth.uid(),ARRAY['surveillance','manager','shift_manager','hr','pit']) AS operational) acl
  WHERE i.code='ARU' AND (SELECT count(*) FROM matches)=1
  AND people_private.local_scope(auth.uid(),i.casino_id)
- AND (people_private.role_is(auth.uid(),ARRAY['super_admin']) OR (
-  people_private.role_is(auth.uid(),ARRAY['surveillance','manager','shift_manager','hr','pit'])
-  AND EXISTS (SELECT FROM public.effective_module_perms(auth.uid()) m WHERE m.module_key='incidents'
-     AND m.can_view AND (m.day_horizon::text='all' OR
-      (m.day_horizon::text='today' AND i.business_date=public.business_date_of(people_private.clock_now()))))
+ AND (acl.admin OR EXISTS (
+   SELECT FROM public.effective_module_perms(auth.uid()) m
+   WHERE m.module_key='incidents' AND m.can_view AND (
+     (acl.operational AND (m.day_horizon::text='all' OR
+       (m.day_horizon::text='today' AND i.business_date=public.business_date_of(people_private.clock_now()))))
+     -- Only pass the restrictive guard for existing finance readers. Caller
+     -- incident RLS and an independent prior Storage grant remain mandatory.
+     OR (m.day_horizon::text='all' AND public.can_finance(auth.uid()))
+   )
  ))
 $$;
 REVOKE ALL ON FUNCTION people_private.aru_photo_scope(text) FROM PUBLIC,anon;
@@ -67,7 +73,7 @@ CREATE POLICY "ARU report photo guard" ON storage.objects AS RESTRICTIVE FOR SEL
 CREATE POLICY "ARU readable report photo" ON storage.objects FOR SELECT TO authenticated
  USING (bucket_id='incident-photos' AND EXISTS (
    SELECT FROM people_private.aru_photo_scope(storage.objects.name) s
-   JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.other_site
+   JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.other_site AND s.grant_via_report
  ));
 
 -- A configuration error must not switch another casino to the ARU workflow.

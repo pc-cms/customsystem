@@ -15,6 +15,16 @@ $$;
 CREATE OR REPLACE FUNCTION storage.foldername(k text) RETURNS text[] LANGUAGE sql AS $$ SELECT string_to_array(k,'/') $$;
 GRANT SELECT ON public.profiles TO authenticated;
 CREATE POLICY lab_self_profile ON public.profiles FOR SELECT TO authenticated USING (user_id=auth.uid());
+-- Keep the capability distinct from the title in this isolated fixture.
+INSERT INTO auth.users SELECT test.id(v) FROM unnest(ARRAY['finance_no_cap','finance_no_module','finance_no_storage','foreign_finance']) v;
+INSERT INTO public.profiles(user_id,casino_id,display_name)
+ SELECT test.id(v),test.id(CASE WHEN v='foreign_finance' THEN 'other' ELSE 'aru' END),'QA'
+ FROM unnest(ARRAY['finance_no_cap','finance_no_module','finance_no_storage','foreign_finance']) v;
+INSERT INTO public.user_roles(user_id,role) VALUES (test.id('finance_no_cap'),'finance_manager'),
+ (test.id('finance_no_module'),'finance_manager'),(test.id('finance_no_storage'),'cashier'),(test.id('foreign_finance'),'finance_manager');
+CREATE FUNCTION public.can_finance(actor uuid) RETURNS boolean LANGUAGE SQL STABLE AS $$
+ SELECT actor IN (test.id('finance'),test.id('finance_no_module'),test.id('finance_no_storage'),test.id('foreign_finance'))
+$$;
 -- @prior-incident-policies
 INSERT INTO auth.users SELECT test.id(v) FROM unnest(ARRAY['foreign_hr','foreign_pit','pit_no_acl','shift_manager']) v;
 INSERT INTO public.profiles(user_id,casino_id,display_name)
@@ -23,7 +33,7 @@ INSERT INTO public.profiles(user_id,casino_id,display_name)
 INSERT INTO public.user_roles(user_id,role) VALUES (test.id('foreign_hr'),'hr'),(test.id('foreign_pit'),'pit'),
  (test.id('pit_no_acl'),'pit'),(test.id('shift_manager'),'shift_manager');
 CREATE OR REPLACE FUNCTION public.effective_module_perms(p_user_id uuid) RETURNS TABLE(module_key text,can_view boolean,can_write boolean,day_horizon public.day_horizon)
-LANGUAGE sql AS $$ SELECT k,p_user_id<>test.id('pit_no_acl'),true,'all'::public.day_horizon FROM unnest(ARRAY['staff_master','disciplinary_cases','incidents','staff_presence']) k $$;
+LANGUAGE sql AS $$ SELECT k,p_user_id NOT IN (test.id('pit_no_acl'),test.id('finance_no_module')),true,'all'::public.day_horizon FROM unnest(ARRAY['staff_master','disciplinary_cases','incidents','staff_presence']) k $$;
 INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,photo_url,business_date)
  SELECT test.id(path),test.id('other'),'Other site','2026-12-14','23:01','2026-12-14 20:00+00',path,'2026-12-14'
  FROM unnest(ARRAY['2026-12-14/other.jpg',test.id('other')::text||'/branch.jpg']) path;
@@ -31,7 +41,7 @@ INSERT INTO storage.objects(name,bucket_id) VALUES('2026-12-14/other.jpg','incid
 CREATE FUNCTION test.other_photo_matrix() RETURNS text[] LANGUAGE plpgsql SECURITY INVOKER AS $$
 DECLARE actor text; result text[]:='{}';
 BEGIN
- FOREACH actor IN ARRAY ARRAY['foreign','foreign_hr','foreign_pit','manager','hr','cctv','shift_manager','pitrole','reception'] LOOP
+ FOREACH actor IN ARRAY ARRAY['finance','foreign_finance','finance_no_cap','finance_no_module','finance_no_storage','foreign','foreign_hr','foreign_pit','manager','hr','cctv','shift_manager','pitrole','reception'] LOOP
    PERFORM set_config('request.jwt.claim.sub',test.id(actor)::text,true);
    result:=result||ARRAY(SELECT actor||'/'||name FROM storage.objects WHERE bucket_id='incident-photos'
      AND name IN ('2026-12-14/other.jpg',test.id('other')::text||'/branch.jpg',test.id('other')::text||'/pending.jpg') ORDER BY name);
@@ -70,6 +80,25 @@ CASE WHEN g=292 THEN 'https://example.test/storage/v1/object/public/incident-pho
 FROM generate_series(1,292) g;
 INSERT INTO storage.objects(name,bucket_id) VALUES('2026-12-14/123.jpg','incident-photos'),('2026-12-14/404.jpg','incident-photos');
 ALTER TABLE public.incidents ENABLE ROW LEVEL SECURITY;
+CREATE POLICY lab_visible ON public.incidents FOR SELECT TO authenticated USING (id<>test.id('invisible'));
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('finance')::text,true);
+SELECT test.ok(EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'existing finance reader retains photo');
+SELECT test.ok(cardinality(public.cms_report_archive_extras(test.id('aru')))=0,'finance does not inherit HR archive');
+SELECT set_config('request.jwt.claim.sub',test.id('finance_no_cap')::text,true);
+SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'title alone insufficient');
+SELECT set_config('request.jwt.claim.sub',test.id('finance_no_module')::text,true);
+SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance without module permission denied');
+SELECT set_config('request.jwt.claim.sub',test.id('finance_no_storage')::text,true);
+SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance capability cannot grant storage');
+SELECT set_config('request.jwt.claim.sub',test.id('foreign_finance')::text,true);
+SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance from another casino denied');
+RESET ROLE;
+DROP POLICY lab_visible ON public.incidents;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('finance')::text,true);
+SELECT test.ok(NOT EXISTS(SELECT FROM storage.objects WHERE name='2026-12-14/123.jpg'),'finance without source row denied');
+RESET ROLE;
 CREATE POLICY lab_visible ON public.incidents FOR SELECT TO authenticated USING (id<>test.id('invisible'));
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,true);

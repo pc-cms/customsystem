@@ -221,13 +221,13 @@ module.exports = async function preview(db, peer) {
  const baseline=await unchanged()
  const [file]=await db.unsafe("SELECT v->>'file_id' AS id FROM test.results WHERE k='newreply'")
  assert.ok(file.id)
- for(const role of ["cctv","manager","hr","shift_manager","pitrole","pit_no_acl","foreign","reception"]){
+ for(const role of ["cctv","manager","hr","shift_manager","pitrole","pit_no_acl","foreign","reception","finance","finance_no_cap","finance_no_module","finance_no_storage","foreign_finance"]){
   await as(role,"/test/photo")
   await click("View photo")
-  const allowed=["cctv","manager","hr","shift_manager","pitrole"].includes(role)
+  const allowed=["cctv","manager","hr","shift_manager","pitrole","finance"].includes(role)
   if(allowed){
    await page.waitForFunction(()=>document.querySelector('[role=dialog] img')?.naturalWidth===360)
-   if(role==="hr")await shot("legacy-hr")
+   if(role==="hr"||role==="finance")await shot("legacy-"+role)
   }else{
    await page.getByText("Photo unavailable",{exact:true}).waitFor()
    assert.equal(await page.locator('[role=dialog] img').count(),0)
