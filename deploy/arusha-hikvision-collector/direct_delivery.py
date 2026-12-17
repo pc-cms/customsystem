@@ -91,13 +91,14 @@ def parse_time(value):
     return stamp
 
 
-def approved_cutover(cms, device):
+def approved_cutover(cms, device, *, check_only=False):
     source = cms.rpc()
-    if source.get("status") != "ready":
+    status = source.get("status")
+    if status != "ready" and not (check_only and status == "disabled"):
         raise DeliveryError("cms_source_disabled")
     if source.get("terminal_serial") != device.verify():
         raise DeliveryError("cms_bound_to_different_device")
-    return parse_time(source.get("first_live_at"))
+    return parse_time(source.get("first_live_at")), status
 
 
 def event_payload(row, excluded):
@@ -188,9 +189,9 @@ def main():
         if not device.config["test_id"]:
             raise DeliveryError("pilot_exclusion_required")
         cms = Cms(BASE["decode"]((directory / "cms").read_bytes()))
-        cutover = approved_cutover(cms, device)
+        cutover, status = approved_cutover(cms, device, check_only=args.check)
         if args.check:
-            print(json.dumps({"cms_source": "ready", "terminal": "verified"}))
+            print(json.dumps({"cms_source": status, "terminal": "verified"}))
             return 0
         path = Path(os.environ["STATE_DIRECTORY"]) / "delivery.sqlite3"
         connection = open_state(path, cutover)
