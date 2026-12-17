@@ -64,36 +64,41 @@ type Props = {
 };
 const fontOptions = Object.entries(fonts as Record<string, [string, string]>).map(([id, [name]]) => [id, name] as [string, string]);
 const fitOptions = choices("cover", "contain", "fill");
+const resolutions = ["1920x1080", "1080x1920", "2000x500", "2500x500"];
+export const ribbonFields = "grid min-w-0 items-end gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))]";
+export type InspectorSection = "screen" | "size" | "background" | "sound" | "layer" | "data" | "safeguards" | "style" | "style-details" | "motion";
 
-export function Inspector({ screen, layer, feed, change, changeLayer, upload }: Props) {
-  if (!layer) {
+export function Inspector({ screen, layer, feed, change, changeLayer, upload, section }: Props & { section: InspectorSection }) {
+  if (section === "screen") {
+    const resolution = screen.width + "x" + screen.height;
+    return <>
+      <Choice label="Resolution preset" value={resolutions.includes(resolution) ? resolution : ""}
+        options={[["", "Custom"], ...choices(...resolutions)]}
+        change={value => { if (value) { const [width, height] = value.split("x").map(Number); change({ width, height }); } }} />
+      <Choice label="Decimal places" value={String(screen.amountDecimals ?? 2)} options={[["0", "None"], ["2", "Two"]]}
+        change={value => change({ amountDecimals: value === "0" ? 0 : 2 })} />
+      <Choice label="Amount alignment" value={screen.amountAlignment ?? "left"} options={choices("left", "center")}
+        change={value => change({ amountAlignment: value === "center" ? "center" : "left" })} />
+    </>;
+  }
+  if (section === "size") {
+    return <div className="space-y-4">
+      <Field label="Screen name">
+        <Textarea aria-label="Screen name" rows={2} maxLength={120} className="max-h-40 min-h-14 resize-y [field-sizing:content]" value={screen.name}
+          onChange={event => change({ name: event.target.value.replace(/[\r\n]+/g, " ") })} />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Width" value={screen.width} change={width => change({ width })} min={64} max={8192} />
+        <NumberField label="Height" value={screen.height} change={height => change({ height })} min={64} max={8192} />
+      </div>
+      <Button variant="outline" size="sm" onClick={() => { const copy = structuredClone(screen); if (arrange(copy)) change({ layers: copy.layers }); }}>
+        Arrange odometers
+      </Button>
+    </div>;
+  }
+  if (section === "background") {
     const background = (patch: Partial<Screen["background"]>) => change({ background: { ...screen.background, ...patch } });
     return <div className="space-y-4">
-      <PageSection title="Screen" bodyClassName="space-y-3">
-        <Field label="Screen name">
-          <Textarea aria-label="Screen name" rows={2} maxLength={120} className="max-h-40 min-h-14 resize-y [field-sizing:content]" value={screen.name}
-            onChange={event => change({ name: event.target.value.replace(/[\r\n]+/g, " ") })} />
-        </Field>
-        <Choice label="Resolution preset" value={[
-          "1920x1080", "1080x1920", "2000x500", "2500x500",
-        ].includes(screen.width + "x" + screen.height) ? screen.width + "x" + screen.height : ""}
-          options={[["", "Custom"], ...choices("1920x1080", "1080x1920", "2000x500", "2500x500")]}
-          change={value => { if (value) { const [width, height] = value.split("x").map(Number); change({ width, height }); } }} />
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField label="Width" value={screen.width} change={width => change({ width })} min={64} max={8192} />
-          <NumberField label="Height" value={screen.height} change={height => change({ height })} min={64} max={8192} />
-        </div>
-        <Button variant="outline" size="sm" onClick={() => { const copy = structuredClone(screen); if (arrange(copy)) change({ layers: copy.layers }); }}>
-          Arrange odometers
-        </Button>
-        <div className="grid grid-cols-2 gap-2">
-          <Choice label="Decimal places" value={String(screen.amountDecimals ?? 2)} options={[["0", "None"], ["2", "Two"]]}
-            change={value => change({ amountDecimals: value === "0" ? 0 : 2 })} />
-          <Choice label="Amount alignment" value={screen.amountAlignment ?? "left"} options={choices("left", "center")}
-            change={value => change({ amountAlignment: value === "center" ? "center" : "left" })} />
-        </div>
-      </PageSection>
-      <PageSection title="Background" bodyClassName="space-y-3">
         <Choice label="Background type" value={screen.background.type} options={choices("color", "image", "video", "html", "web")} change={type => background({ type })} />
         <Color label="Background color" value={screen.background.color} change={color => background({ color })} />
         {screen.background.type !== "color" && <>
@@ -102,16 +107,18 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
             : <Media label="Background URL" url={screen.background.url} change={url => background({ url })} upload={upload} />}
           <Choice label="Fit" value={screen.background.fit} options={fitOptions} change={fit => background({ fit })} />
         </>}
-      </PageSection>
-      <PageSection title="Music and wins" bodyClassName="space-y-3">
+    </div>;
+  }
+  if (section === "sound") {
+    return <div className="space-y-4">
         <Media label="Music URL" url={screen.music.url} change={url => change({ music: { ...screen.music, url } })} upload={upload} />
         <NumberField label="Volume" value={screen.music.volume} min={0} max={1} step={.05} change={volume => change({ music: { ...screen.music, volume } })} />
         <Toggle label="Show jackpot wins" value={screen.winner.enabled} change={enabled => change({ winner: { ...screen.winner, enabled } })} />
         <NumberField label="Win notice, seconds" value={screen.winner.duration} min={1} max={60} change={duration => change({ winner: { ...screen.winner, duration } })} />
-      </PageSection>
     </div>;
   }
 
+  if (!layer) return null;
   const binding = layer.binding;
   const broadcast = !binding && validBroadcast(layer.broadcast) ? layer.broadcast : null;
   const sourceKey = (id: string, namespace: string) => JSON.stringify([id, namespace]);
@@ -121,10 +128,8 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
   const badges = layer.badges ?? emptyBadges();
   const frame = layer.frame ?? newFrame();
   const badge = (patch: Partial<Layer["badges"]>) => changeLayer({ badges: { ...badges, ...patch } });
-  return <div className="space-y-4">
-    <PageSection title="Layer" bodyClassName="space-y-3">
-      <Text label="Layer name" value={layer.name} change={name => changeLayer({ name })} />
-      {layer.type === "odometer" && <>
+  if (section === "data" && layer.type === "odometer") {
+    return <>
         <Choice label="Data source" value={target} options={[
           ["", "Choose source"],
           ...(broadcast ? [["shared-tv", broadcast.label + " · published TV"] as [string, string]] : []),
@@ -135,19 +140,27 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
           const choice = feed.sources.find(item => sourceKey(item.id, item.namespace) === value);
           changeLayer({ broadcast: null, binding: choice ? { sourceId: choice.id, namespace: choice.namespace, jackpotId: "" } : null });
         }} />
-        {broadcast ? <p className="text-xs text-muted-foreground">Shared TV jackpot {broadcast.binding.jackpotId}. Available for display. The source casino controls its publication.</p> : <Choice label="Jackpot" value={binding?.jackpotId || ""} options={[
+        {broadcast ? <p className="self-center text-sm text-muted-foreground">Shared TV jackpot {broadcast.binding.jackpotId}</p> : <Choice label="Jackpot" value={binding?.jackpotId || ""} options={[
           ["", "Choose jackpot"],
           ...(binding?.jackpotId && !source?.records.some(record => record.jackpotId === binding.jackpotId)
             ? [[binding.jackpotId, binding.jackpotId + " · unavailable"] as [string, string]] : []),
           ...(source?.records.map(record => [record.jackpotId, record.name + " · " + record.jackpotId] as [string, string]) ?? []),
         ]} change={jackpotId => { if (binding) changeLayer({ binding: { ...binding, jackpotId } }); }} /> }
         <Text label="Display title" value={layer.title} change={title => changeLayer({ title })} />
+    </>;
+  }
+  if (section === "safeguards" && layer.type === "odometer") {
+    return <div className="space-y-4">
         <Toggle label="Protect against zero" value={layer.guardZero} change={guardZero => changeLayer({ guardZero })} />
         <Choice label="When data is unavailable" value={layer.fallback} options={[
           ["last", "Keep last valid amount"], ["hide", "Hide amount"], ["replace", "Show message"],
         ]} change={fallback => changeLayer({ fallback })} />
         {layer.fallback === "replace" && <Text label="Replacement message" value={layer.replacement} change={replacement => changeLayer({ replacement })} />}
-      </>}
+    </div>;
+  }
+  if (section === "layer") {
+    return <div className="space-y-4">
+      <Text label="Layer name" value={layer.name} change={name => changeLayer({ name })} />
       {(layer.type === "text" || layer.type === "ticker") && <Text label="Text" value={layer.text} change={text => changeLayer({ text })} />}
       {layer.type === "media" && <>
         <Choice label="Media type" value={layer.mediaType} options={choices("image", "video", "html", "web")} change={mediaType => changeLayer({ mediaType })} />
@@ -161,12 +174,20 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
       </div>
       <Toggle label="Hide layer" value={layer.hidden} change={hidden => changeLayer({ hidden })} />
       <Toggle label="Lock position" value={layer.locked} change={locked => changeLayer({ locked })} />
-    </PageSection>
-    <PageSection title="Appearance" bodyClassName="space-y-3">
+    </div>;
+  }
+  if (section === "style") {
+    return <>
       <Choice label={layer.type === "odometer" ? "Number font" : "Font"} value={layer.font} options={fontOptions} change={font => changeLayer({ font })} />
-      {layer.type === "odometer" && <Choice label="Title font" value={layer.titleFont ?? layer.font} options={fontOptions} change={titleFont => changeLayer({ titleFont })} />}
       <NumberField label="Font size" value={layer.fontSize} min={10} max={800} change={fontSize => changeLayer({ fontSize })} />
       <Color label="Text color" value={layer.color} change={color => changeLayer({ color })} />
+      {layer.type === "odometer" && <Choice label="Frame preset" value="" options={[["", "Choose a preset"], ...framePresets.map(p => [p.id, p.name] as [string, string])]}
+        change={id => { const preset = framePresets.find(p => p.id === id); if (preset) changeLayer(structuredClone(preset.style)); }} />}
+    </>;
+  }
+  if (section === "style-details") {
+    return <div className="space-y-4">
+      {layer.type === "odometer" && <Choice label="Title font" value={layer.titleFont ?? layer.font} options={fontOptions} change={titleFont => changeLayer({ titleFont })} />}
       <Color label="Frame color" value={layer.accent} change={accent => changeLayer({ accent })} />
       <Color label="Fill color" value={layer.fill} change={fill => changeLayer({ fill })} />
       <div className="grid grid-cols-2 gap-2">
@@ -174,20 +195,22 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
         <NumberField label="Corner radius" value={layer.radius} min={0} max={200} change={radius => changeLayer({ radius })} />
       </div>
       {layer.type === "odometer" && <>
-        <Choice label="Frame preset" value="" options={[["", "Choose a preset"], ...framePresets.map(p => [p.id, p.name] as [string, string])]}
-          change={id => { const preset = framePresets.find(p => p.id === id); if (preset) changeLayer(structuredClone(preset.style)); }} />
         <Media label="Custom frame URL" url={frame.url} upload={upload} change={url => changeLayer({ frame: { ...frame, url } })} />
         <Toggle label="Draw frame above numbers" value={frame.above} change={above => changeLayer({ frame: { ...frame, above } })} />
-        <Choice label="Digit animation" value={layer.numberAnimation} options={choices("none", "roll", "smooth")} change={numberAnimation => changeLayer({ numberAnimation })} />
-        <NumberField label="Digit animation, ms" value={layer.animationMs} min={0} max={10000} step={50} change={animationMs => changeLayer({ animationMs })} />
         <div className="grid grid-cols-2 gap-2">
           {(["min", "max", "warm", "hot"] as const).map(k => <Text key={k} label={k.toUpperCase()} value={badges[k]} change={v => badge({ [k]: v })} />)}
         </div>
         <Choice label="Temperature effect" value={badges.effect} options={choices("badge", "outline", "glow")} change={effect => badge({ effect })} />
         {badgeError(badges) && <p role="alert" className="text-sm text-destructive">{badgeError(badges)}</p>}
       </>}
-    </PageSection>
-    <PageSection title="Object motion" bodyClassName="space-y-3">
+    </div>;
+  }
+  if (section !== "motion") return null;
+  return <div className="space-y-4">
+      {layer.type === "odometer" && <div className="grid grid-cols-2 gap-2">
+        <Choice label="Digit animation" value={layer.numberAnimation} options={choices("none", "roll", "smooth")} change={numberAnimation => changeLayer({ numberAnimation })} />
+        <NumberField label="Digit animation, ms" value={layer.animationMs} min={0} max={10000} step={50} change={animationMs => changeLayer({ animationMs })} />
+      </div>}
       <Choice label="Motion type" value={layer.motion.type} options={choices("none", "path", "float", "pulse", "fade", "keyframes")} change={type => move({ type })} />
       <Choice label="Motion preset" value="" options={[["", "Choose a preset"], ...motionPresets.map(p => [p.id, p.name] as [string, string])]}
         change={id => { if (id) changeLayer({ motion: motionFromPreset(id, layer.motion) }); }} />
@@ -213,7 +236,6 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload }: 
         <Button variant="outline" size="sm" disabled={layer.motion.points.length >= 60}
           onClick={() => move({ points: [...layer.motion.points, { t: (layer.motion.points[1].t + layer.motion.points[0].t) / 2, x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }].sort((a, b) => a.t - b.t) })}>Add point</Button>
       </>}
-    </PageSection>
   </div>;
 }
 

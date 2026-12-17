@@ -34,6 +34,7 @@ const FULL_WIDTH_ROUTES = [
 
   "/logs",
   "/bank-checks",
+  "/jackpot-studio",
 ];
 
 // Office sub-pages promoted to the left sidebar render full-bleed as well —

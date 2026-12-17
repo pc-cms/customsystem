@@ -36,7 +36,7 @@ const result = await build({
       'import {StudioEditor} from "./src/features/jackpot-studio/Editor";',
       'import JackpotTV from "./src/pages/JackpotTV";',
       'import {JACKPOT_TV_ROUTE,LEGACY_JACKPOT_TV_ROUTE} from "./src/lib/jackpot-tv-path";',
-      'const home=<div style={{display:"grid",gridTemplateColumns:"13rem minmax(0,1fr)",minHeight:"100vh"}}><aside className="border-r bg-sidebar p-4"><strong>PREMIER · ARUSHA</strong><div className="mt-8 text-primary">ANALYTICS</div><Link to="/jackpot-studio">Jackpot Studio</Link></aside><section className="min-w-0 p-4"><Routes><Route path="/" element={<p>Analytics</p>}/><Route path="/jackpot-studio" element={<StudioEditor site="qa" casino="Arusha QA"/>}/></Routes><Toaster/></section></div>;',
+      'const home=<div className="qa-studio-shell grid h-screen overflow-hidden"><aside className="hidden border-r bg-sidebar p-4 md:block"><strong>PREMIER · ARUSHA</strong><div className="mt-8 text-primary">ANALYTICS</div><Link to="/jackpot-studio">Jackpot Studio</Link></aside><main className="min-w-0 overflow-y-auto"><div className="h-full p-4"><Routes><Route path="/" element={<p>Analytics</p>}/><Route path="/jackpot-studio" element={<StudioEditor site="qa" casino="Arusha QA"/>}/></Routes><Toaster/></div></main></div>;',
       'createRoot(document.getElementById("app")).render(<BrowserRouter><Routes><Route path={JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path={LEGACY_JACKPOT_TV_ROUTE} element={<JackpotTV/>}/><Route path="*" element={home}/></Routes></BrowserRouter>);',
     ].join("\n"),
     resolveDir: root,
@@ -126,7 +126,7 @@ const server = createServer(async (request, response) => {
     const name = url.pathname.split("/").at(-1);
     if (/^[a-z0-9-]+\.svg$/.test(name)) return pause("image/svg+xml",await readFile("public/jackpot-assets/" + name));
   }
-  if (!url.pathname.startsWith("/rpc/")) return pause("text/html",'<html class="dark"><head><link rel="stylesheet" href="/cms.css"><link rel="stylesheet" href="/canvas.css"></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>');
+  if (!url.pathname.startsWith("/rpc/")) return pause("text/html",'<html class="dark"><head><link rel="stylesheet" href="/cms.css"><link rel="stylesheet" href="/canvas.css"><style>@media(min-width:768px){.qa-studio-shell{grid-template-columns:13rem minmax(0,1fr)}}</style></head><body><div id="app"></div><script type="module" src="/app.js"></script></body></html>');
   const parts=[];for await(const part of request)parts.push(part);const args = JSON.parse(Buffer.concat(parts));
   let value;
   switch (url.pathname.split("/").at(-1)) {
@@ -168,38 +168,69 @@ try {
   await page.goto(origin);
   await page.getByRole("link",{name:"Jackpot Studio"}).click().catch(async error => { console.log((await page.locator("body").innerText()).slice(0,200)); throw error; });
   await page.getByRole("heading",{name:"Jackpot Studio",exact:true}).waitFor();
-  const screenName = page.getByLabel("Screen name", { exact: true });
-  assert.equal(await screenName.evaluate(field => field.tagName), "TEXTAREA");
-  await page.getByRole("button", { name: "Grand 1", exact: true }).click();
-  const legacyMin = page.getByRole("textbox", { name: "MIN", exact: true });
+  const tools = page.getByRole("tablist", { name: "Editor tools" });
+  const chooseTab = async name => {
+    await tools.getByRole("tab", { name, exact: true }).click();
+    await tools.getByRole("tab", { name, exact: true, selected: true }).waitFor();
+  };
+  await tools.getByRole("tab", { name: "Screen", exact: true }).press("ArrowRight");
+  await page.getByRole("combobox", { name: "Selected layer", exact: true }).selectOption(rows[0].draft.layers[0].id);
+  await chooseTab("Style");
+  await page.getByRole("button", { name: "Style settings", exact: true }).click();
+  const style = page.getByRole("dialog", { name: "Style settings" });
+  const legacyMin = style.getByRole("textbox", { name: "MIN", exact: true });
   assert.equal(await legacyMin.inputValue(), "");
   await legacyMin.fill("123");
   assert.equal(await legacyMin.inputValue(), "123");
+  await style.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await page.getByRole("button", { name: "Screen and background", exact: true }).click();
+  await chooseTab("Data");
+  await page.getByRole("combobox", { name: "Data source", exact: true }).waitFor();
+  await chooseTab("Motion");
+  await page.getByRole("slider", { name: "Timeline", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Motion settings", exact: true }).click();
+  const motion = page.getByRole("dialog", { name: "Motion settings" });
+  await motion.getByRole("combobox", { name: "Motion type", exact: true }).waitFor();
+  await motion.getByRole("button", { name: "Close", exact: true }).click();
+  await chooseTab("Screen");
+  const openScreenSettings = () => page.getByRole("button", { name: "Screen settings", exact: true }).click();
+  await openScreenSettings();
+  const screenName = page.getByLabel("Screen name", { exact: true });
+  assert.equal(await screenName.evaluate(field => field.tagName), "TEXTAREA");
   await screenName.fill("TEST 05 · Arusha + Mwanza · Independent · Full HD · Premier · Local display");
   assert(await screenName.evaluate(field => field.scrollHeight <= field.clientHeight + 1));
-  assert.equal(await page.getByRole("button", { name: "Upload file", exact: true }).count(), 1);
+  await screenName.fill("Arusha Jackpot QA");
+  await page.getByRole("dialog", { name: "Screen settings" }).getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Background", exact: true }).click();
+  await page.getByRole("dialog", { name: "Background" }).getByRole("combobox", { name: "Background type" }).waitFor();
+  await page.getByRole("dialog", { name: "Background" }).getByRole("button", { name: "Close" }).click();
+  const openScreens = () => page.getByRole("button", { name: "Choose screen", exact: true }).click();
+  await openScreens();
   const search = page.getByRole("searchbox", { name: "Find a screen" });
   await search.fill("2500");
   await page.getByRole("button", { name: /Test 2500/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: /Test 1080/ }).count(), 0);
   await search.fill("no-such-screen");
   await page.getByText("No screens match.", { exact: true }).waitFor();
-  await search.clear();
+  await page.getByRole("dialog", { name: "Screens" }).getByRole("button", { name: "Close", exact: true }).click();
+  await chooseTab("Tools");
+  await page.getByRole("button", { name: "Music and wins", exact: true }).click();
+  const music = page.getByRole("dialog", { name: "Music and wins" });
+  assert.equal(await music.getByRole("button", { name: "Upload file", exact: true }).count(), 1);
   await page.locator('input[aria-label="Upload Music URL"]').setInputFiles({
     name: "test-audio.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("fixture"),
   });
   await page.getByText("Working…", { exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: /Test 2500/ }).isDisabled(), true);
-  assert.equal(await page.getByRole("button", { name: "Publish", exact: true }).isDisabled(), true);
+  assert.equal(await page.locator('button[aria-label="Choose screen"]').isDisabled(), true);
+  assert.equal(await page.locator("button").filter({hasText:/^Publish$/}).isDisabled(), true);
   releaseUpload();
   await page.locator('input[value="' + musicUrl + '"]').waitFor();
   assert.equal(await page.getByLabel("Music URL", { exact: true }).inputValue(), musicUrl);
-  console.log("PASS screen search and upload stays on its originating draft");
-  const canvas = await page.locator(".jp-canvas").first().boundingBox();
+  await music.getByRole("button", { name: "Close", exact: true }).click();
+  console.log("PASS keyboard tabs, legacy properties, screen search, and upload stays on its originating draft");
+  const canvas = await page.locator(".jp-canvas .stage").first().boundingBox();
   assert(canvas && Math.abs(canvas.width / canvas.height - 16 / 9) < 0.025);
-  await page.getByLabel("Screen name",{exact:true}).fill("Arusha Jackpot QA");
+  await chooseTab("Screen");
   assert.match(await page.locator(".odometer-number").first().getAttribute("aria-label"), decimalAmount);
   await page.getByRole("combobox", { name: /^Decimal places/ }).selectOption("0");
   await page.getByRole("combobox", { name: /^Amount alignment/ }).selectOption("center");
@@ -221,6 +252,7 @@ try {
   await page.getByText("Screen published",{exact:true}).waitFor();
   assert.equal(published.get(rows[0].player_key).name,"Arusha Jackpot QA");
   monitorUnavailable = true;
+  await chooseTab("Tools");
   await page.getByRole("button",{name:"Monitoring",exact:true}).click();
   const monitor = page.getByRole("dialog",{name:"Jackpot monitoring"});
   await monitor.getByText("Published screens could not be refreshed.", { exact: false }).waitFor();
@@ -234,11 +266,35 @@ try {
   await page.getByRole("dialog").waitFor({state:"hidden"});
   await page.locator("[data-state=closed].fixed").first().waitFor({state:"hidden"});
   await page.setViewportSize({width:1366,height:768});
-  assert(await page.locator("body").evaluate(body => body.scrollWidth <= body.clientWidth));
-  const compactCanvas = await page.locator(".jp-canvas").first().boundingBox();
-  assert(compactCanvas && Math.abs(compactCanvas.width / compactCanvas.height - 16 / 9) < 0.025);
-  await page.setViewportSize({width:1600,height:950});
+  await chooseTab("Screen");
+  await page.waitForFunction(() => {
+    const stage = document.querySelector(".jp-canvas .stage").getBoundingClientRect();
+    return stage.top >= 0 && stage.bottom < innerHeight && Math.abs(stage.width / stage.height - 16 / 9) < .025;
+  }).catch(async error => {
+    console.log(await page.locator(".jp-canvas").evaluate(node => ({
+      viewport: innerHeight, canvas: node.getBoundingClientRect().toJSON(),
+      stage: node.querySelector(".stage").getBoundingClientRect().toJSON(),
+      tabs: [...document.querySelectorAll('[role="tabpanel"]')].map(panel => [panel.hidden, panel.clientHeight]),
+    })));
+    throw error;
+  });
+  for (const name of ["Screen", "Layers", "Data", "Style", "Motion", "Tools"]) {
+    await chooseTab(name);
+    const inside = await page.locator('[aria-label="Canvas workspace"]').evaluate(node => {
+      const scrollable = [...node.closest("section").parentElement.querySelectorAll("*")].some(item =>
+        item.clientHeight > 0 && item.scrollHeight - item.clientHeight > 2 &&
+        ["auto", "scroll"].includes(getComputedStyle(item).overflowY));
+      const main = node.closest("main");
+      return !scrollable && main.scrollHeight <= main.clientHeight + 2 && document.body.scrollWidth <= document.body.clientWidth;
+    });
+    assert(inside, name + " fits without a nested scrollbar");
+  }
+  await chooseTab("Screen");
+  console.log("PASS canvas fits at 1366×768 and all ribbon tabs avoid nested scrolling");
   await page.screenshot({animations:"disabled", path:"../../outputs/Studio-Native-CMS-QA.png"});
+  await page.setViewportSize({width:480,height:800});
+  assert(await page.locator("main").evaluate(main => main.scrollWidth <= main.clientWidth));
+  await tools.getByRole("tab", { name: "Motion", exact: true }).waitFor();
   for(const [index,[width,height,count]] of cases.entries()){
     const row = rows[index];
     await page.setViewportSize({width,height});
@@ -260,6 +316,7 @@ try {
   await page.setViewportSize({width:1600,height:900});
   foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
   await page.goto(origin + "/jackpot-studio");
+  await openScreens();
   await page.getByRole("button", { name: /Mixed broadcast test/ }).click();
   await page.getByRole("button", { name: "Preview", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Screen preview" });
