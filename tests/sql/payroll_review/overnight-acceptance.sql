@@ -17,5 +17,5 @@ WITH planned AS (
 )
 SELECT t.ok(count(*)=0 AND coalesce(sum(extract(epoch FROM ends_at-starts_at)/3600),0)=0,
  '23Dec: future Rota cannot become actual hours or absence') FROM actual;
--- Deliberately no assertion for pay:0099 retains a day-based formula and does not
+-- Deliberately no assertion for pay:0101 retains a day-based formula and does not
 -- split a cross-midnight shift into hourly holiday earnings. Financial acceptance remains open.
