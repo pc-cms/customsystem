@@ -694,6 +694,13 @@
       "when": 1797523668499,
       "tag": "0098_apply_pending_0097",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797537781323,
+      "tag": "0099_jackpot_screen_catalog",
+      "breakpoints": true
     }
   ]
 }
