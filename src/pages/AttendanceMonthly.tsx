@@ -12,7 +12,7 @@ import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Sparkles, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
-import { AttendanceDepartmentSelect, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, AttendanceToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
+import { ScheduleDepartmentLinks, AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
 import { attendanceDate, attendanceDayKey, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
@@ -236,26 +236,22 @@ const AttendanceMonthly = () => {
   if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
   return (
     <PageShell>
-      <AttendanceToolbar title="Monthly Attendance" month={monthControl} actions={<>
+      <ScheduleToolbar title="Attendance" month={monthControl} actions={<>
         {importAction}
         <ShiftCodesDialog short />
-      </>} />
-      <div className="no-print mb-2 flex flex-wrap items-center gap-2">
-        {ready && <Button variant="outline" size="xs" onClick={() => showSheet(false)}>Attendance summary</Button>}
-        <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={employees.length === 0}>
+        <Button variant="outline" size="xs" onClick={handleExportExcel} disabled={employees.length === 0}>
           <Download className="w-4 h-4 mr-1" /> Excel
         </Button>
         {canEdit && (
-          <Button variant="outline" size="sm" onClick={() => setHolidayOpen(true)}>
+          <Button variant="outline" size="xs" onClick={() => setHolidayOpen(true)}>
             <Sparkles className="w-4 h-4 mr-1" /> Mark Holiday
           </Button>
         )}
-      </div>
-
-      <PageSection card={false}>
-        {!isLoading && allEmployees.length > 0 && (
-          <div className="no-print mb-3 flex flex-wrap items-center gap-2">
-            <AttendanceDepartmentSelect />
+      </>} />
+      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+        <ScheduleDepartmentLinks />
+        {ready && <Button variant="outline" size="xs" onClick={() => showSheet(false)}>Attendance summary</Button>}
+        {!isLoading && allEmployees.length > 0 && (<>
             {[{ key: "all", label: "All" }, ...UNIT_FILTERS].map((u) => {
               const count = u.key === "all" ? allEmployees.length : allEmployees.filter((e) => unitOf(e.meta) === u.key).length;
               if (u.key !== "all" && count === 0) return null;
@@ -270,8 +266,9 @@ const AttendanceMonthly = () => {
               );
             })}
             <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
-          </div>
-        )}
+        </>)}
+      </div>
+      <PageSection card={false}>
         {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
           empty={!isLoading && employees.length === 0} />}
         {isLoading ? (
