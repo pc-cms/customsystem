@@ -1,0 +1,23 @@
+[Unit]
+Description=Arusha Hikvision Attendance Collector (read-only pilot)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/arusha-hikvision-collector/device.json
+
+[Service]
+Type=simple
+DynamicUser=yes
+LoadCredential=device:/etc/arusha-hikvision-collector/device.json
+ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/collector.py run
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=192.168.1.17/32
+UMask=0077
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
