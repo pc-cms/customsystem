@@ -17,7 +17,7 @@ const loader = {
       if (args.path === "@/features/jackpot-studio/api" || resolve(args.resolveDir, args.path + ".ts") === actualApi) return { path: "studio-api", namespace: "synthetic" };
     });
     plugin.onLoad({ filter: /.*/, namespace: "synthetic" }, () => ({
-      contents: "export async function studioRpc(name,args){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args)});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>'/api/jackpot-tv/'+row.player_key+'/'+row.slug;export async function uploadMedia(){throw Error('Upload disabled on this fixture')}",
+      contents: "export async function studioRpc(name,args,signal){const r=await fetch('/rpc/'+name,{method:'POST',body:JSON.stringify(args),signal});if(!r.ok)throw Error(await r.text());return r.json()} export const playerPath=row=>'/api/jackpot-tv/'+row.player_key+'/'+row.slug;export async function uploadMedia(_site,file){const r=await fetch('/upload',{method:'POST',body:file});if(!r.ok)throw Error(await r.text());return r.text()}",
     }));
     plugin.onResolve({ filter: /^@\/hooks\/use-business-day-closure$/ }, () => ({
       path: "business-day", namespace: "business",
@@ -90,12 +90,23 @@ const typedFeed = (binding={sourceId:src.id,namespace:src.namespace,jackpotId:"1
 }]}] });
 let foreignFeedGate;
 let releaseForeignFeed;
+let stalledPlayer;
+let releaseStalledPlayer;
+let releaseUpload;
+const uploadGate = new Promise(resolve => { releaseUpload = resolve; });
+let monitorUnavailable = false;
+const musicUrl = "https://qa.example.invalid/test-audio.mp3";
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
   const pause = async (type, content, status=200) => { response.writeHead(status,{"Content-Type":type});response.end(content); };
   if (url.pathname === "/app.js") return pause("text/javascript",appJs);
   if (url.pathname === "/canvas.css") return pause("text/css",canvasCss);
   if (url.pathname === "/cms.css") return pause("text/css",cmsCss);
+  if (url.pathname === "/upload") {
+    request.resume();
+    await uploadGate;
+    return pause("text/plain", musicUrl);
+  }
   if (url.pathname.startsWith("/jackpot-assets/")) {
     const name = url.pathname.split("/").at(-1);
     if (/^[a-z0-9-]+\.svg$/.test(name)) return pause("image/svg+xml",await readFile("public/jackpot-assets/" + name));
@@ -104,7 +115,9 @@ const server = createServer(async (request, response) => {
   const parts=[];for await(const part of request)parts.push(part);const args = JSON.parse(Buffer.concat(parts));
   let value;
   switch (url.pathname.split("/").at(-1)) {
-    case "jp_native_list": value={screens:rows,writable:true};break;
+    case "jp_native_list":
+      if (monitorUnavailable) return pause("text/plain", "Temporarily unavailable", 503);
+      value={screens:rows,writable:true};break;
     case "jp_native_feed": value=typedFeed();break;
     case "jp_native_save": {
       const row=rows.find(row=>row.draft.id===args.scene.id);
@@ -118,6 +131,10 @@ const server = createServer(async (request, response) => {
     case "jp_native_player": {
       const row=[...rows,mwz].find(row=>row.player_key===args.player&&row.slug===args.slug);
       if (row === mwz && foreignFeedGate) await foreignFeedGate;
+      if (stalledPlayer && row === stalledPlayer) {
+        stalledPlayer = null;
+        await new Promise(resolve => { releaseStalledPlayer = resolve; });
+      }
       value=row?{release:{revision:row.published_revision,screen:published.get(row.player_key)},feed:typedFeed(row===mwz?foreignBinding:undefined)}:null;break;
     }
     default: value=[];
@@ -141,6 +158,23 @@ try {
   await screenName.fill("TEST 05 · Arusha + Mwanza · Independent · Full HD · Premier · Local display");
   assert(await screenName.evaluate(field => field.scrollHeight <= field.clientHeight + 1));
   assert.equal(await page.getByRole("button", { name: "Upload file", exact: true }).count(), 1);
+  const search = page.getByRole("searchbox", { name: "Find a screen" });
+  await search.fill("2500");
+  await page.getByRole("button", { name: /Test 2500/ }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /Test 1080/ }).count(), 0);
+  await search.fill("no-such-screen");
+  await page.getByText("No screens match.", { exact: true }).waitFor();
+  await search.clear();
+  await page.locator('input[aria-label="Upload Music URL"]').setInputFiles({
+    name: "test-audio.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("fixture"),
+  });
+  await page.getByText("Working…", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: /Test 2500/ }).isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "Publish", exact: true }).isDisabled(), true);
+  releaseUpload();
+  await page.locator('input[value="' + musicUrl + '"]').waitFor();
+  assert.equal(await page.getByLabel("Music URL", { exact: true }).inputValue(), musicUrl);
+  console.log("PASS screen search and upload stays on its originating draft");
   const canvas = await page.locator(".jp-canvas").first().boundingBox();
   assert(canvas && Math.abs(canvas.width / canvas.height - 16 / 9) < 0.025);
   await page.getByLabel("Screen name",{exact:true}).fill("Arusha Jackpot QA");
@@ -149,18 +183,30 @@ try {
   await page.getByRole("button",{name:"Close",exact:true}).click();
   await page.getByRole("button",{name:"Save",exact:true}).click();
   await page.getByText("Draft saved",{exact:true}).waitFor();
+  await page.getByText("Saved draft · TV v1", { exact: true }).waitFor();
   assert.equal(published.get(rows[0].player_key).name,"Test 1920 × 1080 · 1");
   await page.getByRole("button",{name:"Publish",exact:true}).click();
   await page.getByRole("button",{name:"Publish screen",exact:true}).click();
   await page.getByText("Screen published",{exact:true}).waitFor();
   assert.equal(published.get(rows[0].player_key).name,"Arusha Jackpot QA");
+  monitorUnavailable = true;
   await page.getByRole("button",{name:"Monitoring",exact:true}).click();
-  await page.getByRole("dialog",{name:"Jackpot monitoring"}).getByText("Arusha collector",{exact:true}).waitFor();
+  const monitor = page.getByRole("dialog",{name:"Jackpot monitoring"});
+  await monitor.getByText("Published screens could not be refreshed.", { exact: false }).waitFor();
+  assert.equal(await monitor.getByText("No published screens.", { exact: true }).count(), 0);
+  monitorUnavailable = false;
+  await monitor.getByRole("link", { name: "Arusha Jackpot QA", exact: true }).waitFor({timeout:12000});
+  await monitor.getByText("Arusha collector",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Close",exact:true}).click();
   assert.equal(await page.locator("iframe").count(),0);
   assert.equal(page.url(),origin+"/jackpot-studio");
   await page.getByRole("dialog").waitFor({state:"hidden"});
   await page.locator("[data-state=closed].fixed").first().waitFor({state:"hidden"});
+  await page.setViewportSize({width:1366,height:768});
+  assert(await page.locator("body").evaluate(body => body.scrollWidth <= body.clientWidth));
+  const compactCanvas = await page.locator(".jp-canvas").first().boundingBox();
+  assert(compactCanvas && Math.abs(compactCanvas.width / compactCanvas.height - 16 / 9) < 0.025);
+  await page.setViewportSize({width:1600,height:950});
   await page.screenshot({animations:"disabled", path:"../../outputs/Studio-Native-CMS-QA.png"});
   for(const [index,[width,height,count]] of cases.entries()){
     const row = rows[index];
@@ -181,6 +227,19 @@ try {
   }
   await page.setViewportSize({width:1600,height:900});
   foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
+  await page.goto(origin + "/jackpot-studio");
+  await page.getByRole("button", { name: /Mixed broadcast test/ }).click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Screen preview" });
+  await preview.getByText("Loading shared jackpot data…", { exact: true }).waitFor();
+  assert.equal(await preview.locator(".odometer-number").count(), 0);
+  await preview.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByText("Checking shared jackpot data…", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Publish screen", exact: true }).isDisabled(), true);
+  releaseForeignFeed();
+  await page.getByText("Checking shared jackpot data…", { exact: true }).waitFor({state:"hidden"});
+  foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
   await page.goto(origin + "/jackpot-tv/" + main.player_key + "/" + main.slug);
   await page.getByText("Loading jackpots…", { exact: true }).waitFor();
   assert.equal(await page.locator(".odometer-number").count(), 0);
@@ -189,10 +248,18 @@ try {
   assert.equal(await page.locator('.odometer-number[aria-label$=",99"]').count(),2);
   assert.equal(await page.locator("iframe").count(),0);
   console.log("PASS mixed TV renders only its local jackpot and the single shared Mwanza projection");
+  stalledPlayer = rows[0];
+  await page.goto(origin + "/api/jackpot-tv/" + stalledPlayer.player_key + "/" + stalledPlayer.slug);
+  await page.getByText("Connecting to screen…", { exact: true }).waitFor({ timeout: 10000 });
+  releaseStalledPlayer();
+  await page.locator('.odometer-number[aria-label$=",99"]').waitFor();
+  console.log("PASS direct TV recovers from a stalled initial response");
   assert.deepEqual(errors,[]);
   console.log("PASS CMS page, draft, preview, publish, monitor, clean TV");
 } finally {
+  releaseUpload?.();
   releaseForeignFeed?.();
+  releaseStalledPlayer?.();
   await browser.close();
   server.close();
 }

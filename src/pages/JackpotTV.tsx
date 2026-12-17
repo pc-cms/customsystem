@@ -25,7 +25,7 @@ export default function JackpotTV() {
     let timer: ReturnType<typeof setTimeout>;
     (async function poll() {
       try {
-        const data = await studioRpc("jp_native_player", { player, slug });
+        const data = await studioRpc("jp_native_player", { player, slug }, AbortSignal.timeout(6500));
         if (!active) return;
         if (!data) { setRelease(null); setMessage("Screen unavailable"); return; }
         setRelease(previous => previous?.revision === data.release.revision ? previous : data.release);
@@ -53,7 +53,7 @@ export default function JackpotTV() {
   const revision = broadcastsPending ? undefined : release?.revision;
   useEffect(() => {
     if (!player || !slug || !revision || !online) return;
-    const ping = () => { void studioRpc("jp_native_player_seen", { player, slug, revision }).catch(() => undefined); };
+    const ping = () => { void studioRpc("jp_native_player_seen", { player, slug, revision }, AbortSignal.timeout(6500)).catch(() => undefined); };
     const frame = requestAnimationFrame(ping);
     const interval = setInterval(ping, 15000);
     return () => { cancelAnimationFrame(frame); clearInterval(interval); };
