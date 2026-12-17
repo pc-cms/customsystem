@@ -8,7 +8,8 @@ import "./staff-navigation.css";
 export function StaffNavigation({mobile=false}: {mobile?:boolean}) {
   const { pathname } = useLocation();
   const block = sectionOf(pathname);
-  return block && !pathname.startsWith("/attendance/") ? <Header block={block} mobile={mobile} /> : null;
+  const isSchedule = /^\/(attendance|rota)(\/|$)/.test(pathname);
+  return block && !isSchedule ? <Header block={block} mobile={mobile} /> : null;
 }
 
 function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<typeof sectionOf>>}) {
