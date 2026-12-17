@@ -126,6 +126,11 @@ changes.
 Complete the original pilot before the live cutoff. Finish open Reception shifts
 at Reception. The terminal receiver holds further marks for shifts opened before
 the cutoff, including Break Out and Check Out.
+For a shift opened after cutoff, a terminal Check In takes precedence over
+the sole uncorrected Reception Check In when both match the same approved
+rota shift. The attendance view uses the terminal time and the immutable
+ledger keeps the original Reception mark linked to it. Keep shifts with an
+unmatched plan, additional activity or a pending correction in review.
 
 Store the dedicated account credentials only in a root-readable CMS credential
 file on IBM. The JSON fields are `origin`, `publishable_key`, `email` and

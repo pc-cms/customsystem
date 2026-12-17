@@ -206,3 +206,87 @@ RESET ROLE;
 UPDATE people_private.aru_hikvision_source SET enabled=false;
 SELECT test.ok((SELECT count(*)=2 FROM people_private.aru_hikvision_facts WHERE source_event_id IN ('11','12')),
     'exactly two catch-up facts are retained and the fixture finishes paused');
+
+-- Reception's confirmed synthetic start arrived before the same planned
+-- shift's Hikvision message. Keep both sources and show one effective start.
+INSERT INTO public.staff_rota(id,casino_id,employee_id,date,shift,created_by) VALUES
+(test.id('hik-matched-rota'),test.id('aru'),test.id('hik-employee'),'2026-12-04','N',test.id('manager')),
+(test.id('hik-late-rota'),test.id('aru'),test.id('hik-reception-fallback'),'2026-12-05','N',test.id('manager'));
+INSERT INTO people_private.sessions(id,casino_id,employee_id,state,plan_snapshot)
+SELECT test.id('hik-matched-session'),test.id('aru'),p.employee_id,'inside',to_jsonb(p)
+FROM people_private.plans(test.id('aru'),'2026-12-04') p WHERE p.employee_id=test.id('hik-employee')
+UNION ALL
+SELECT test.id('hik-late-session'),test.id('aru'),p.employee_id,'inside',to_jsonb(p)
+FROM people_private.plans(test.id('aru'),'2026-12-05') p WHERE p.employee_id=test.id('hik-reception-fallback');
+INSERT INTO people_private.presence_events(
+    id,casino_id,employee_id,session_id,actor_id,kind,device_label,method,verification,recorded_at,request_id,request_fingerprint
+) VALUES
+(test.id('hik-matched-manual'),test.id('aru'),test.id('hik-employee'),test.id('hik-matched-session'),
+ test.id('reception'),'start','Synthetic desk','manual_observation','operator_confirmed',
+ '2026-12-04T18:00:00+03:00',test.id('hik-matched-manual-request'),'synthetic-matched'),
+(test.id('hik-late-manual'),test.id('aru'),test.id('hik-reception-fallback'),test.id('hik-late-session'),
+ test.id('reception'),'start','Synthetic desk','manual_observation','operator_confirmed',
+ '2026-12-05T18:05:00+03:00',test.id('hik-late-manual-request'),'synthetic-late');
+
+UPDATE people_private.aru_hikvision_source SET enabled=true;
+SELECT set_config('request.jwt.claim.sub',test.id('hik-collector')::text,false);
+SET ROLE authenticated;
+SELECT test.ok(test.hik_status('20','2026-12-04T17:55:00+03:00','start')='review_plan',
+    'early terminal start still requires review against an already open Reception shift');
+SELECT test.ok(test.hik_status('21','2026-12-04T18:01:00+03:00','start')='accepted',
+    'Hikvision supersedes a same-shift Reception start');
+SELECT test.ok(test.hik_status('21','2026-12-04T18:01:00+03:00','start')='duplicate',
+    'replaying the replacement does not create another attendance mark');
+SELECT test.ok(test.hik_status('22','2026-12-04T18:02:00+03:00','start')='review_order',
+    'a different later terminal start cannot replace the accepted terminal start');
+SELECT test.ok(test.hik_status('23','2026-12-04T20:00:00+03:00','temporary_exit')='accepted',
+    'the existing shift accepts a break after the start was superseded');
+SELECT test.ok(test.hik_status('24','2026-12-04T20:10:00+03:00','return')='accepted',
+    'the existing shift accepts the return');
+SELECT test.ok(test.hik_status('25','2026-12-05T02:00:00+03:00','end')='accepted',
+    'the existing shift accepts an overnight checkout');
+SELECT test.ok(test.hik_status('26','2026-12-05T18:00:00+03:00','start',
+    test.hik_id('hik-reception-fallback'))='accepted',
+    'a delayed terminal event can supply the earlier actual start for the same shift');
+RESET ROLE;
+
+SELECT test.ok((SELECT count(*)=1 AND bool_and(h.replaces_manual_start_id=e.id
+    AND e.method='manual_observation' AND e.recorded_at='2026-12-04T18:00:00+03:00')
+    FROM people_private.presence_events e
+    JOIN people_private.aru_hikvision_facts h ON h.replaces_manual_start_id=e.id
+    WHERE e.id=test.id('hik-matched-manual')),
+    'the original Reception observation is preserved and linked in the terminal ledger');
+SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,false);
+SET ROLE authenticated;
+SELECT test.ok((SELECT count(*)=1 AND bool_and(
+    item->>'status'='closed' AND (item->>'seconds')::numeric=28740
+    AND jsonb_array_length(item->'events')=4
+    AND item#>>'{events,0,method}'='hikvision'
+    AND (item#>>'{events,0,time}')::timestamptz='2026-12-04T18:01:00+03:00')
+    FROM jsonb_array_elements(public.cms_staff_actual_month(test.id('aru'),'2026-12-01')) item
+    WHERE item->>'id'=test.id('hik-matched-session')::text),
+    'one monthly row and one terminal check-in, with hours from the terminal time');
+INSERT INTO test.results VALUES('hik-stale-closure',public.cms_staff_correction_propose(
+    test.id('aru'),test.id('hik-reception-fallback'),test.id('hik-late-session'),
+    '[{"operation":"append_manual","event_kind":"end","occurred_at":null}]',
+    'Synthetic stale shift closure, actual exit time unknown',
+    'Synthetic Reception open shift and available record',test.id('hik-stale-closure-request')));
+SELECT test.reject($q$ SELECT public.cms_staff_correction_review(
+    (SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='hik-stale-closure'),
+    true,true,'Synthetic same-person review',test.id('hik-stale-self-review')) $q$,
+    'different','the proposer cannot approve their own stale-shift closure');
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,false);
+SET ROLE authenticated;
+SELECT public.cms_staff_correction_review(
+    (SELECT (v->>'proposal_id')::uuid FROM test.results WHERE k='hik-stale-closure'),
+    true,true,'The shift is open and the exit time remains unknown',test.id('hik-stale-closure-review'));
+SELECT test.ok((SELECT count(*)=1 AND bool_and(item->>'status'='review' AND item->>'seconds' IS NULL
+    AND item#>>'{events,1,kind}'='end' AND item#>>'{events,1,time}' IS NULL)
+    FROM jsonb_array_elements(public.cms_staff_actual_month(test.id('aru'),'2026-12-01')) item
+    WHERE item->>'id'=test.id('hik-late-session')::text),
+    'approved unknown checkout closes presence without recording elapsed hours');
+RESET ROLE;
+SELECT test.ok((SELECT state='ended' FROM people_private.sessions WHERE id=test.id('hik-late-session')),
+    'approved unknown checkout clears the open status on the Reception desk');
+UPDATE people_private.aru_hikvision_source SET enabled=false;
