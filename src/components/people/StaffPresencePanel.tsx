@@ -1,3 +1,5 @@
+import {BusinessDesk} from "./BusinessDesk";
+import {businessStaff} from "./business-staff";
 import {createPortal} from "react-dom";
 import {StaffView,useStaffHeaderSlot} from "../hr/staff-view";
 import {useCasino} from "@/lib/casino-context";
@@ -45,7 +47,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
    b.attendance=b.attendance.map(s=>{
     const match=keyed.get(s.session_id);
     return match&&match.employee_id===s.employee_id
-     ?{...s,plan_key:match.plan_snapshot?.plan_key??null}
+     ?{...s,plan_key:match.plan_snapshot?.plan_key??s.plan_key??null}
      :s;
    });
    if(live.current&&ticket===serial.current){setBoard(b);setContext(c);setError("");return b;}
@@ -58,34 +60,38 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  },[casinoId]);
  async function saved(action?:StaffAction,recordedAt?:string){setSelected(null);setNotice(action&&recordedAt?STAFF_ACTIONS[action]+" recorded · "+eat(recordedAt):"Staff attendance updated.");await refresh(true);}
  const rows=board&&context?staffRows(board,context.employees):[],selectedRow=selected?rows.find(r=>r.person.id===selected.id):undefined;
+ const daily=route&&board&&context?businessStaff(board,rows,context):null;
  const pending=context?.proposals.filter(p=>!p.review)||[];
  function open(row:StaffRow,requested?:StaffPlan){setSelected({id:row.person.id,action:primaryStaffAction(row.presence?.state),requested});setNotice("");}
- const subview=useStaffHeaderSlot("staff-subview",!!route&&tab!=="rota");
  const clockHost=useStaffHeaderSlot("staff-clock",!!route);
  const clock=<div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-xs font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{clockHost ? <span>{displayDay(board.date)} &middot; </span> : displayDay(board.date)+" \u00b7 "}{staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>;
  const Heading=standalone?"h1":"h2";
  return <section aria-label="Staff roster and presence" className="space-y-2">
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
-  <Tabs value={tab} onValueChange={v=>{setTab(v);setSelected(null);setNotice("");}}>
-   <div className={clockHost&&(subview||tab==="rota")?"contents":"flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2"}>
+  <Tabs value={route&&tab==="confirmations"?"desk":tab} onValueChange={v=>{setTab(v);setSelected(null);setNotice("");}}>
+   <div className={clockHost?"contents":"flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2"}>
     <Heading className={route?"sr-only":"text-lg font-semibold tracking-tight shrink-0"}>{standalone&&tab==="rota"?"Today’s rota":"Staff check-in"}</Heading>
-    {subview ? createPortal(
-      <select aria-label="Check-in views" aria-current="page" value={tab} onChange={e=>{
-        setSelected(null); setNotice(""); setTab(e.target.value);
-      }}>
-        <option value="desk">Check-in</option>
-        {canManage&&<option value="cards">Staff cards</option>}
-        <option value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length?" ("+pending.length+")":""}</option>
-      </select>,subview
-    ) : <TabsList className={route&&tab==="rota"?"hidden":"flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"}><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">{route?"Check-in / out":"Today"}</TabsTrigger>{!route&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>}{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>}
+    {!route&&<TabsList className={"flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"}><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Today</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger>{canManage&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger>}<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>}
     {clockHost ? createPortal(clock,clockHost) : clock}
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
    {board&&context&&<>
+    {daily&&tab!=="cards"?<BusinessDesk key={(tab==="rota"?"rota":"desk")+daily.day.date} board={board} daily={daily} rows={rows}
+      rota={tab==="rota"} corrections={()=>setTab("confirmations")} pending={pending.length} open={open}/>:<>
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
     <RotaList key={"rota-"+board.date} board={board} rows={rows} open={open}/>
-    <TabsContent value="cards">{canManage?<StaffCardPanel tableView employees={context.employees.map(p=>({...rows.find(r=>r.person.id===p.id)?.person||p,employee_no:numbers[p.id]||p.employee_no}))} initialUid={registrationUid} onSaved={async()=>{setRegistrationUid("");await refresh(true);}}/>:<div className="cms-panel p-5"><h3 className="font-semibold">Staff card registration</h3><p className="text-sm text-muted-foreground mt-2">A manager or HR registers or revokes personal staff cards. Check-in is available with manual confirmation.</p><Button variant="outline" className="mt-3" onClick={()=>setScan(true)}>Check a staff card</Button></div>}</TabsContent>
+    </>}
+    {route&&tab==="confirmations"&&<Dialog open onOpenChange={v=>{if(!v)setTab("desk")}}>
+      <DialogContent className="max-w-3xl max-h-[88dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Attendance corrections</DialogTitle>
+          <DialogDescription>Review earlier shifts and requests. Recorded hours stay unchanged until approval.</DialogDescription></DialogHeader>
+        <StaffManualRequests actual={actual} context={context} casinoId={casinoId} canManage={canManage}
+          previous={daily?.prior}
+          onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/>
+      </DialogContent>
+    </Dialog>}
+    <TabsContent value="cards">{route&&<Button variant="outline" onClick={()=>setTab("desk")}>Return to Check-in</Button>}{canManage?<StaffCardPanel tableView employees={context.employees.map(p=>({...rows.find(r=>r.person.id===p.id)?.person||p,employee_no:numbers[p.id]||p.employee_no}))} initialUid={registrationUid} onSaved={async()=>{setRegistrationUid("");await refresh(true);}}/>:<div className="cms-panel p-5"><h3 className="font-semibold">Staff card registration</h3><p className="text-sm text-muted-foreground mt-2">A manager or HR registers or revokes personal staff cards. Check-in is available with manual confirmation.</p><Button variant="outline" className="mt-3" onClick={()=>setScan(true)}>Check a staff card</Button></div>}</TabsContent>
     <TabsContent value="confirmations"><StaffManualRequests actual={actual} context={context} casinoId={casinoId} canManage={canManage} onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/></TabsContent>
    </>}
   </Tabs>
@@ -94,7 +100,8 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  </section>;
 }
 
-function StaffManualRequests({context,casinoId,canManage,onSaved,actual}:{actual:boolean;context:StaffContext;casinoId:string;canManage:boolean;onSaved:()=>Promise<void>}){
+function StaffManualRequests({context,casinoId,canManage,onSaved,actual,previous=[]}:{previous?:StaffRow[];actual:boolean;context:StaffContext;casinoId:string;canManage:boolean;onSaved:()=>Promise<void>}){
+ const [prior,choosePrior]=useState<StaffRow>();
  const [editor,setEditor]=useState<StaffProposal|"new"|null>(null);
  const [query,setQuery]=useState(""),[department,setDepartment]=useState("");
  const employees=new Map(context.employees.map(e=>[e.id,e]));
@@ -112,6 +119,17 @@ function StaffManualRequests({context,casinoId,canManage,onSaved,actual}:{actual
    departments={context.employees.map(staffDepartment)}>
    {canManage&&<Button size="sm" className="sm:ml-auto col-span-2 h-9" onClick={()=>setEditor("new")}>New correction</Button>}
   </StaffToolbar>
+  {!!previous.length&&<details><summary className="cursor-pointer font-medium">Open shifts from earlier days ({previous.length})</summary>
+    {previous.filter(r=>(!department||department===staffDepartment(r.person))&&r.person.label.toLowerCase().includes(term)).map(r=>
+      <div key={r.person.id} className="flex items-center gap-2 py-2 border-b">
+        <span className="flex-1">{r.person.full_name||r.person.label}</span>
+        <span className="text-sm">{r.presence?.effective_opened_at?eat(r.presence.effective_opened_at)+" EAT":"Time unknown"}</span>
+        {canManage&&r.presence&&context.sessions.some(s=>s.id===r.presence?.session_id&&s.employee_id===r.person.id)&&
+          <Button size="sm" variant="outline" onClick={()=>choosePrior(r)}>Correct</Button>}
+      </div>)}
+  </details>}
+  {prior&&canManage&&<StaffCorrectionEditor searchHistory={actual} context={context} casinoId={casinoId} initialEmployee={prior.person.id}
+    initialSession={prior.presence?.session_id} close={()=>choosePrior(undefined)} saved={async()=>{choosePrior(undefined);await onSaved()}}/>}
   {!pending.length&&<div className="cms-panel p-6 text-center text-sm text-muted-foreground">{term||department?"No pending corrections match these filters.":"No corrections awaiting confirmation."}</div>}
   {!!pending.length&&<div className="cms-panel divide-y">{pending.map(p=>
    <div key={p.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">

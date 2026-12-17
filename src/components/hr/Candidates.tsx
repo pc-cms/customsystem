@@ -1,3 +1,7 @@
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
+import {Button} from "@/components/ui/button";
+import {StaffTable} from "./StaffTable";
+import {PersonLabel} from "./PeopleList";
 import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Search, UserPlus, Mail, RefreshCw, FileDown, ChevronRight } from "lucide-react";
@@ -156,6 +160,63 @@ export function CityInbox({site,city}:{site:string;city:string}) {
   </section>;
 }
 
+const candidateColumns = {name:"Name",position:"Position",stage:"Status",phone:"Phone"};
+const stageTone:Record<string,string>={"New":"info","Interview Invited":"warn","Interview Scheduled":"good","Waiting List":"warn","Not Suitable":"bad","Internship Started":"good"};
+
+function ApplicationStatus({row,site,close,saved}:{row:Row;site:string;close:()=>void;saved:()=>Promise<void>}){
+  const [profile,setProfile]=useState<Detail>();
+  const [selection,choose]=useState(""),[next,pick]=useState("");
+  const [error,fail]=useState(""),[busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  useEffect(()=>{
+    let active=true;
+    peopleRpc<Detail>("cms_candidates",{p_casino:site,p_action:"Profile",p_data:{id:row.id}}).then(p=>{
+      if(!active)return;
+      if(p.id!==row.id||!p.applications?.length||!Number.isInteger(p.revision))throw Error();
+      setProfile(p);
+      if(p.applications.length===1)choose(p.applications[0].id);
+    }).catch(()=>{if(active)fail("Unable to load applications. Close and refresh the list.")});
+    return ()=>{active=false};
+  },[row.id,site]);
+  const job=profile?.applications.find(j=>j.id===selection);
+  async function submit(){
+    if(!profile||!job||!next||next===job.stage||lock.current||error)return;
+    lock.current=true;setBusy(true);
+    try{
+      await peopleRpc("cms_candidates",{p_casino:site,p_action:"Application",p_data:{
+        id:row.id,revision:profile.revision,application:job.id,position:job.position,stage:next
+      }});
+      await saved();
+    }catch{
+      fail("Status could not be confirmed. Close and refresh before trying again.");
+    }finally{lock.current=false;setBusy(false)}
+  }
+  return <Dialog open onOpenChange={v=>{if(!v&&!lock.current)close()}}>
+    <DialogContent className="max-w-md">
+      <DialogHeader><DialogTitle>Change status</DialogTitle>
+        <DialogDescription>{row.name||"Unverified"} · #{row.ref}</DialogDescription>
+      </DialogHeader>
+      {error?<p role="alert">{error}</p>:!profile?<p role="status">Loading applications…</p>:<>
+        <label className="grid gap-1 text-sm">Application
+          <select className="h-10 w-full min-w-0 px-2 bg-background border rounded-md" value={selection}
+            onChange={e=>{choose(e.target.value);pick("")}} disabled={busy||profile.applications.length===1}>
+            {!selection&&<option value="">Select application</option>}
+            {profile.applications.map((j,i)=><option key={j.id} value={j.id}>{i+1}. {j.position} · {eat(j.received)} EAT · {j.stage}</option>)}
+          </select>
+        </label>
+        {job&&<label className="grid gap-1 text-sm">Status
+          <select className="h-10 px-2 bg-background border rounded-md" disabled={busy} value={next||job.stage} onChange={e=>pick(e.target.value)}>
+            {stages.map(s=><option key={s}>{s}</option>)}
+          </select></label>}
+      </>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" disabled={busy} onClick={close}>Cancel</Button>
+        <Button onClick={()=>void submit()} disabled={!!error||busy||!job||!next||next===job.stage}>{busy?"Saving…":"Save status"}</Button>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function Candidates({
   site,
   employees,
@@ -175,7 +236,8 @@ export function Candidates({
     [position, pick] = useState(""),
     [stage, filter] = useState(""),
     [only, review] = useState(false);
-  const [sort, order] = useState("Last contact"),
+  const [target,setTarget]=useState<Row>();
+  const [sort, order] = useState<keyof typeof candidateColumns|"last">("last"),
     [desc, reverse] = useState(true),
     [mail, settings] = useState(false);
   const [available, setAvailable] = useState<boolean>();
@@ -213,6 +275,7 @@ export function Candidates({
   }
   useEffect(() => {
     show(undefined);
+    setTarget(undefined);
     settings(false);
     setMailError(false);
     request.current = crypto.randomUUID();
@@ -289,12 +352,12 @@ export function Candidates({
   const positions = [
     ...new Set([...(board?.rows ?? []).flatMap((r) => r.jobs.map((j) => j.position)), ...titles]),
   ].sort();
-  const columns = ["Candidate", "Position", "Stage", "Phone", "Last contact", "Applications"];
+  const columns = ["name","position","stage","phone","last"];
   const match = (r: Row) =>
     r.jobs.find((j) => (!position || j.position === position) && (!stage || j.stage === stage))!;
   const key = (r: Row, col: string) =>
     String(
-      [r.name, match(r).position, match(r).stage, r.phone, r.last, r.jobs.length][columns.indexOf(col)] || "",
+      [r.name, match(r).position, match(r).stage, r.phone, r.last][columns.indexOf(col)] || "",
     );
   const rows = (board?.rows || [])
     .filter(
@@ -344,7 +407,7 @@ export function Candidates({
   }
   const candidate = p || id === "new";
   return (
-    <section className="recruit">
+    <section className={!id&&board?"grid gap-3 min-w-0":"recruit"}>
       <div className={!id && board ? "sr-only" : "rc-line"}>
         {id && (
           <button disabled={busy} onClick={() => open()}>
@@ -362,7 +425,7 @@ export function Candidates({
       {error && <p role="alert">{error}</p>}
       {!error && !board && <p>Loading…</p>}
       {!id && board && mail && (
-        <section id="candidate-inbox" aria-label="Recruitment inbox">
+        <section className="recruit" id="candidate-inbox" aria-label="Recruitment inbox">
             <div className="rc-line rc-section">
               <div className="rc-mail-info">
                 <strong>{board.mailbox}</strong>
@@ -390,8 +453,8 @@ export function Candidates({
         ))}
       </datalist>
       {board && !id && (
-        <>
-          <div className="rc-line hr-toolbar">
+        <section className="hr-dir staff-list candidate-list">
+          <div className="recruit"><div className="rc-line hr-toolbar">
             <label className="rc-find">
               <Search />
               <input
@@ -407,8 +470,8 @@ export function Candidates({
                 <option key={k}>{k}</option>
               ))}
             </select>
-            <select aria-label="Stage" value={stage} onChange={(e) => filter(e.target.value)}>
-              <option value="">All stages</option>
+            <select aria-label="Status" value={stage} onChange={(e) => filter(e.target.value)}>
+              <option value="">All statuses</option>
               {stages.map((k) => (
                 <option key={k}>{k}</option>
               ))}
@@ -446,66 +509,40 @@ export function Candidates({
           <RefreshCw />
         </button>
           </div>
-          <div className="rc-sort">
-            <select aria-label="Sort candidates" value={sort} onChange={(e) => order(e.target.value)}>
-              {columns.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-            <button onClick={() => reverse(!desc)}>{desc ? "Descending" : "Ascending"}</button>
           </div>
-          <table>
-            <thead>
-              <tr>
-                {columns.map((c) => (
-                  <th key={c} aria-sort={sort !== c ? "none" : desc ? "descending" : "ascending"}>
-                    <button
-                      onClick={() => {
-                        order(c);
-                        reverse(sort === c ? !desc : false);
-                      }}
-                    >
-                      {c} {sort !== c ? "↕" : desc ? "↓" : "↑"}
-                    </button>
-                  </th>
-                ))}
+          <StaffTable label="Candidates" columns={candidateColumns} extraSort={{key:"last",label:"Last contact"}} sort={sort} desc={desc} action
+            order={(k,d)=>{order(k);reverse(d)}} empty={rows.length?undefined:"No candidates match this view."}>
+            {rows.map(r=>{
+              const job=match(r);
+              return <tr key={r.id}>
+                <td><div className="hr-name">
+                  <button onClick={()=>open(r.id)}>
+                    {r.name?<PersonLabel id={r.id} name={r.name}/>:<span className="people-avatar"><span aria-hidden="true" className="people-letter">?</span><span>Unverified #{r.ref}</span></span>}
+                    {r.name&&<small className="text-muted-foreground">#{r.ref}</small>}
+                    <ChevronRight aria-hidden className="ml-auto"/>
+                  </button>
+                </div>
+                  {(r.review||r.employee_id||r.hrm_number)&&<div className="candidate-flags flex gap-1 flex-wrap pl-9 text-xs text-muted-foreground">
+                    {r.review&&<span className="hr-tag" data-tone="warn">Review</span>}
+                    {r.employee_id&&<span>Staff linked</span>}
+                    {r.hrm_number&&<span>HRM #{r.hrm_number}</span>}
+                  </div>}
+                </td>
+                <td data-field="Position">{job.position}
+                  {r.jobs.length>1&&<small className="ml-1 text-muted-foreground">+{r.jobs.length-1}</small>}
+                </td>
+                <td className="hr-status"><span className="hr-tag" data-tone={stageTone[job.stage]}>{job.stage}</span></td>
+                <td data-field="Phone" className="tabular-nums">{r.phone||"—"}</td>
+                <td className="staff-actions"><div className="flex items-center flex-wrap gap-1">
+                  <Button className={write?"open-candidate":""} size="sm" variant="ghost" onClick={()=>open(r.id)}>Open</Button>
+                  {write&&<Button variant="outline" size="sm" onClick={()=>setTarget(r)}>Change status</Button>}
+                </div></td>
               </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const job = match(r);
-                return (
-                  <tr key={r.id}>
-                    <td>
-                      <button className="rc-name" onClick={() => open(r.id)}>
-                        {r.name || "Unverified"} · #{r.ref}
-                        {r.hrm_number && <small> · HRM #{r.hrm_number}</small>}
-                        <ChevronRight />
-                      </button>
-                      {r.review && <em>Review</em>}
-                      {r.employee_id && <small>Staff linked</small>}
-                    </td>
-                    <td>
-                      {job.position}
-                      {r.jobs.length > 1 ? " +" + (r.jobs.length - 1) : ""}
-                    </td>
-                    <td>
-                      <b className="rc-tag" data-stage={job.stage}>
-                        {job.stage}
-                      </b>
-                    </td>
-                    <td>{r.phone || "—"}</td>
-                    <td>{eat(r.last)} EAT</td>
-                    <td>
-                      {r.jobs.length} {r.jobs.length === 1 ? "application" : "applications"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!rows.length && <p>No candidates match this view.</p>}
-        </>
+            })}
+          </StaffTable>
+          {write&&target&&<ApplicationStatus key={site+target.id} site={site} row={target} close={()=>setTarget(undefined)}
+            saved={async()=>{setTarget(undefined);await load()}}/>}
+        </section>
       )}
       {candidate && board && (
         <div className="rc-grid" key={id}>
