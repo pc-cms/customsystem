@@ -40,6 +40,7 @@ interface Props {
   onApply: (rows: ParsedAttRow[]) => void | Promise<void>;
   disabled?: boolean;
   label?: string;
+  compact?: boolean;
 }
 
 const norm = (s: string) =>
@@ -76,7 +77,7 @@ const readSheet = async (file: File): Promise<string[][]> => {
   return out;
 };
 
-export const AttendanceImportDialog = ({ exactOnly, people, month, onApply, disabled, label = "Import" }: Props) => {
+export const AttendanceImportDialog = ({ exactOnly, people, month, onApply, disabled, label = "Import", compact = false }: Props) => {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<ParsedAttRow[]>([]);
   const [unmatched, setUnmatched] = useState<string[]>([]);
@@ -257,7 +258,7 @@ export const AttendanceImportDialog = ({ exactOnly, people, month, onApply, disa
       />
       <Button
         variant="outline"
-        size="sm"
+        size={compact ? "xs" : "sm"}
         className="gap-1 text-xs no-print"
         disabled={disabled || busy}
         onClick={() => fileRef.current?.click()}
