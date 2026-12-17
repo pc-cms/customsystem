@@ -93,3 +93,57 @@ The synthetic round trip on the terminal verified exact ID retention, repeat
 preflight and removal of the temporary profile.
 Transfer the snapshot through the authorized private IBM administration path.
 Keep it out of source control, chat, and the service journal.
+
+## Direct delivery to the working Arusha CMS
+
+IBM reads the authenticated Hikvision ISAPI over the existing LAN route. The
+collector posts an Employee ID, EAT timestamp, attendance action and terminal
+event identifier to the existing CMS Data API over HTTPS. The CMS site uses
+the Supabase project pinned in `supabase/config.toml`. The browser hostname is
+the frontend. The collector never sends names, images or biometric data.
+
+The CMS receiver is in `cms/receiver.sql`. Apply it transactionally after
+verifying the production project and the deployed Staff Attendance schema.
+The SQL creates no source and moves no attendance during installation.
+Verify the release on a disposable database with the existing people-release
+fixtures through 0074 and `cms/receiver.test.sql`. Run the sender checks with
+`python3 -B check_direct_delivery.py`.
+
+Register an Arusha source in `people_private.aru_hikvision_source` for a dedicated
+Supabase Auth account with no staff or administrative roles. Bind the actual
+terminal serial, set a future `first_live_at` in whole seconds, and register the
+existing pilot ID in `pilot_employee_id`. Keep the source disabled while
+validating the roster and finishing the pilot. Update the IBM device
+configuration and the CMS source together if the designated pilot changes.
+Close any original pilot sequence before the live cutoff.
+
+Store the dedicated account credentials only in a root-readable CMS credential
+file on IBM. The JSON fields are `origin`, `publishable_key`, `email` and
+`password`. The origin is the verified CMS Supabase URL, the key is the
+project's publishable or anon key and the account is the dedicated source.
+Allow only the approved CMS API destination through the collector's existing
+egress rules. Keep the default certificate validation for the CMS API.
+
+When the routes, roster and cutoff are verified, set the source enabled and
+add an override to the existing IBM service:
+
+```ini
+[Service]
+LoadCredential=cms:/etc/arusha-hikvision-collector/cms.json
+StateDirectory=arusha-hikvision-delivery
+ExecStartPre=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/direct_delivery.py --check
+ExecStart=
+ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/direct_delivery.py
+```
+
+The startup check validates the CMS source and device binding without writing
+attendance. The sender keeps a local SQLite checkpoint and queue in the
+protected service state directory. A response lost after a successful write is
+replayed with the same identifier. Items requiring staff, shift or time review
+remain in the queue and are counted in the journal. Inspect these items within
+the approved private administration path.
+
+Staff Master provides the exact Employee ID. The receiver uses the existing
+shift plan and corrections ledger. It records the four attendance statuses and
+uses the current CMS elapsed-hours rule. To pause direct delivery, disable the
+source. The existing Reception Staff Check-In remains available.
