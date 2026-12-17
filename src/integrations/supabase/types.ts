@@ -15164,6 +15164,7 @@ export type Database = {
         Args: { p_casino: string; p_employee: string; p_month: string }
         Returns: Json
       }
+      cms_archive_names: { Args: { p_casino: string }; Returns: Json }
       cms_archive_staff: {
         Args: {
           p_action?: string
@@ -15186,6 +15187,10 @@ export type Database = {
           op: string
           part: number
         }
+        Returns: Json
+      }
+      cms_attendance_review: {
+        Args: { p_casino: string; p_data?: Json; p_mode: string }
         Returns: Json
       }
       cms_candidates: {
@@ -15313,6 +15318,16 @@ export type Database = {
           p_retention_days: number
           p_source: string
           p_written_months: number
+        }
+        Returns: Json
+      }
+      cms_people_warning_register: {
+        Args: {
+          p_as_of?: string
+          p_casino: string
+          p_department?: string
+          p_employee?: string
+          p_month: string
         }
         Returns: Json
       }
