@@ -1,22 +1,24 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, Search } from "lucide-react";
+import { ArrowRightLeft } from "lucide-react";
 import { invalidateEmployeeCaches } from "@/lib/invalidate-employees";
 import { peopleRpc } from "../people/people-api";
 import "./candidates.css";
+import { PersonLabel } from "./PeopleList";
+import { StaffSearch, StaffTable } from "./StaffTable";
+import { Button } from "@/components/ui/button";
 const rpc = <T,>(site: string, action: string, data: object = {}) =>
   peopleRpc<T>("cms_staff_mobility", { p_casino: site, p_action: action, p_data: data });
 const columns = {
   name: "Employee",
-  number: "Employee No.",
-  site: "Last casino",
   department: "Department",
   position: "Position",
+  site: "Last casino",
   left: "Left on",
 };
 type Key = keyof typeof columns;
-type Previous = Record<Key, string | null>;
+type Previous = Record<Key | "number", string | null>;
 const date = (d: string | null) =>
   d
     ? new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", {
@@ -31,10 +33,12 @@ export function FormerEmployees({ site }: { site: string }) {
     [failed, fail] = useState(false);
   const [q, setQ] = useState(""),
     [branch, pick] = useState(""),
+    [department, choose] = useState(""),
     [by, sort] = useState<Key>("left"),
     [desc, reverse] = useState(true);
   useEffect(() => {
     let alive = true;
+    setRows(undefined); fail(false);
     rpc<Previous[]>(site, "Former")
       .then((x) => {
         if (alive) setRows(x);
@@ -52,7 +56,7 @@ export function FormerEmployees({ site }: { site: string }) {
   const matches = rows
     .filter(
       (r) =>
-        (!branch || r.site === branch) &&
+        (!branch || r.site === branch) && (!department || r.department === department) &&
         Object.values(r).join(" ").toLowerCase().includes(q.trim().toLowerCase()),
     )
     .sort((a, b) => {
@@ -63,87 +67,33 @@ export function FormerEmployees({ site }: { site: string }) {
             String(a.name).localeCompare(String(b.name))
         : Number(!x) - Number(!y);
     });
-  const keys = Object.keys(columns) as Key[];
-  const order = (k: Key) => {
-    reverse(k === by ? !desc : k === "left");
-    sort(k);
-  };
   return (
-    <section className="recruit">
-      <div className="rc-line hr-toolbar">
-        <label className="rc-find">
-          <Search />
-          <input
-            type="search"
-            placeholder="Search name, employee no. or department"
-            aria-label="Search former employees"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
-        <select aria-label="Last casino" value={branch} onChange={(e) => pick(e.target.value)}>
+    <section className="hr-dir staff-list">
+      <div className="hr-tools hr-toolbar">
+        <StaffSearch value={q} change={setQ} label="Search former employees" hint="Search staff or employee no."/>
+        <select aria-label="Department" value={department} onChange={e=>choose(e.target.value)}>
+          <option value="">All departments</option>
+          {[...new Set(rows.map(r=>r.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
+        </select>
+        <select aria-label="Last casino" value={branch} onChange={e=>pick(e.target.value)}>
           <option value="">All casinos</option>
-          {[...new Set(rows.map((r) => r.site))].sort().map((b) => (
-            <option key={b}>{b}</option>
-          ))}
+          {[...new Set(rows.map(r=>r.site).filter(Boolean))].sort().map(b=><option key={b}>{b}</option>)}
         </select>
-        {(branch || q) && (
-          <button
-            onClick={() => {
-              pick("");
-              setQ("");
-            }}
-          >
-            Reset
-          </button>
-        )}
-        <small>{matches.length} former employees</small>
+        {(branch||department||q)&&<Button variant="ghost" size="compact" onClick={()=>{pick("");choose("");setQ("")}}>Reset</Button>}
+        <small className="ml-auto text-muted-foreground">{matches.length} of {rows.length} former employees</small>
       </div>
-      <div className="rc-sort">
-        <select aria-label="Sort by" value={by} onChange={(e) => order(e.target.value as Key)}>
-          {keys.map((k) => (
-            <option key={k} value={k}>
-              {columns[k]}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => reverse(!desc)}>{desc ? "Descending ↓" : "Ascending ↑"}</button>
-      </div>
-      {matches.length ? (
-        <table aria-label="Former employees">
-          <thead>
-            <tr>
-              {keys.map((k) => (
-                <th key={k} aria-sort={by === k ? (desc ? "descending" : "ascending") : "none"}>
-                  <button onClick={() => order(k)}>
-                    {columns[k]} {by === k ? (desc ? "↓" : "↑") : "↕"}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {matches.map((r, i) => (
-              <tr key={i}>
-                {keys.map((k) => (
-                  <td key={k} className="break-words">
-                    {k === "name" ? (
-                      <strong>{r.name}</strong>
-                    ) : (
-                      <>
-                        <small className="md:hidden">{columns[k]} · </small>
-                        {k === "left" ? date(r.left) : r[k] || "—"}
-                      </>
-                    )}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p>No former employees match this search.</p>
-      )}
+      <StaffTable label="Former employees" columns={columns} sort={by} desc={desc}
+        order={(k,d)=>{sort(k);reverse(d)}} empty={matches.length?undefined:"No former employees match this search."}>
+        {matches.map((r,i)=><tr key={i}>
+          <td><div className="hr-name"><PersonLabel id={String(i)} name={r.name||"—"}/>
+            {r.number&&<small className="text-muted-foreground">{r.number}</small>}</div></td>
+          <td data-field="Department">{r.department||"—"}</td>
+          <td data-field="Position">{r.position||"—"}</td>
+          <td data-field="Last casino">{r.site||"—"}</td>
+          <td className="hr-contract" data-field="Left on"><div><time dateTime={r.left||undefined}>{date(r.left)}</time>
+            <span className="hr-tag">Former</span></div></td>
+        </tr>)}
+      </StaffTable>
     </section>
   );
 }

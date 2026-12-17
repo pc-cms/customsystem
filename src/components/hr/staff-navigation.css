@@ -35,12 +35,10 @@
 }
 .staff-section svg {color:hsl(var(--tone));}
 .staff-section:is(:hover,[data-state=open]) {background:hsl(var(--tone)/.12);}
-.staff-shell .staff-tab,.staff-shell #staff-subview {display:flex;flex:none;height:100%;}
-.staff-shell .staff-tab[data-page="/people/staff"] {width:128px;}
-.staff-shell .staff-tab > a,.staff-shell #staff-subview,.staff-shell #staff-subview select {width:100%;}
+.staff-shell .staff-tab {display:flex;flex:none;height:100%;}
+.staff-shell .staff-tab > a {width:100%;}
 .staff-shell #incident-navigation .staff-tab[data-page$="view=policy"] {margin-left:auto;}
-.staff-shell .staff-tab:has(#staff-subview:not(:empty)) > a {display:none;}
-.staff-shell #staff-subview:empty,.staff-shell #staff-clock:empty {display:none;}
+.staff-shell #staff-clock:empty {display:none;}
 .staff-shell #staff-clock {flex:none;white-space:nowrap;}
 .staff-shell nav select {field-sizing:content;min-width:0;max-width:205px;}
 .staff-shell nav {scrollbar-width:none;}
@@ -84,7 +82,6 @@
  @media(max-width:385px){
    .staff-shell #staff-clock time {width:32px;}
    .staff-shell #staff-clock time span {display:none;}
-   .staff-shell #staff-subview select {font-size:12px;padding-left:5px;}
  }
  .staff-shell ~ main .hr-toolbar > label:first-child {flex-basis:100%;max-width:none;}
  .staff-shell ~ main .hr-toolbar > :is(label,button,a,select) {min-height:40px;}
