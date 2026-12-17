@@ -160,7 +160,7 @@ export function CityInbox({site,city}:{site:string;city:string}) {
   </section>;
 }
 
-const candidateColumns = {name:"Name",position:"Position",stage:"Status",phone:"Phone",review:"Review"};
+const candidateColumns = {name:"Name",phone:"Phone",position:"Position",stage:"Status",review:"Review"};
 const stageTone:Record<string,string>={"New":"info","Interview Invited":"warn","Interview Scheduled":"good","Waiting List":"warn","Not Suitable":"bad","Internship Started":"good"};
 
 function ApplicationStatus({row,site,job,saved}:{row:Row;site:string;job:Job;saved:()=>Promise<void>}) {
@@ -405,7 +405,7 @@ export function Candidates({
           name={k}
           required={k === "name"}
           maxLength={6000}
-          type={k === "email" ? "email" : "text"}
+          type={k === "email" ? "email" : k === "phone" || k === "whatsapp" ? "tel" : "text"}
         />
       </label>
     ));
@@ -540,6 +540,9 @@ export function Candidates({
                   </button>
                 </div>
                 </td>
+                <td data-field="Phone" className="tabular-nums">
+                  {r.phone?.trim() || <span className="hr-tag" data-tone="warn">Phone missing</span>}
+                </td>
                 <td data-field="Position">{job.position}
                   {r.jobs.length>1&&<small className="ml-1 text-muted-foreground">+{r.jobs.length-1}</small>}
                 </td>
@@ -547,7 +550,6 @@ export function Candidates({
                   {write ? <ApplicationStatus key={site+r.id+job.position+job.stage} row={r} site={site} job={job} saved={load}/> :
                     <span className="hr-tag" data-tone={stageTone[job.stage]}>{job.stage}</span>}
                 </td>
-                <td data-field="Phone" className="tabular-nums">{r.phone||"—"}</td>
                 <td data-field="Review"><span className="hr-tag" data-tone={r.review ? "warn" : undefined}>{r.review ? "Needs review" : "No review needed"}</span></td>
               </tr>
             })}
@@ -577,6 +579,7 @@ export function Candidates({
                 </small>
               )}
               <fieldset className="rc-fields" disabled={!write || busy}>
+                {p && !p.fields.phone?.trim() && <p className="text-amber-400">Phone missing · Check the application or CV.</p>}
                 {fields(["name", "phone", "email", "city"])}
                 {p && (
                   <details className="rc-more">

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes, randomUUID } from "node:crypto";
-import { poll } from "../supabase/functions/recruitment/poll.mjs";
+import { application, poll } from "../supabase/functions/recruitment/poll.mjs";
 
 function build(
   { foreign = false, denied = false, drift = false, missing = false } = {},
@@ -134,3 +134,55 @@ for (const opt of ["foreign", "drift", "denied", "missing"]) {
     }
   });
 }
+
+function message(body, attachments = [], html = false) {
+  return {
+    id: "synthetic",
+    internalDate: String(Date.parse("2026-12-03")),
+    payload: {
+      headers: [{ name: "Subject", value: "Application for Casino Dealer" }],
+      parts: [{
+        mimeType: html ? "text/html" : "text/plain",
+        body: { data: Buffer.from(body).toString("base64url") },
+      }, ...attachments],
+    },
+  };
+}
+const textCv = (text) => ({
+  filename: "CV.txt", mimeType: "text/plain",
+  body: { size: Buffer.byteLength(text), data: Buffer.from(text).toString("base64url") },
+});
+const noRemote = () => { throw Error("No attachment request expected"); };
+test("keeps labelled phone in the profile and ignores quoted contact", async () => {
+  const input = message(
+    "<div>Mobile no. +255 700 123 456</div><blockquote>Phone: 0712 000 111</blockquote>",
+    [textCv("Contact: +255 700 000 000")],
+    true,
+  );
+  const candidate = await application(input, { mailbox: "hr@example.invalid" }, noRemote);
+  assert.equal(candidate.fields.phone, "+255700123456");
+  assert.equal(candidate.review, true);
+  assert.equal(candidate.docs.length, 1);
+});
+test("uses an unambiguous CV contact and ignores referees", async () => {
+  const input = message("Please see attached.", [
+    textCv("Synthetic Applicant\nWhatsApp: 0700 123 456\nReferences:\nPhone: 0712 000 111"),
+  ]);
+  const candidate = await application(input, { mailbox: "hr@example.invalid" }, noRemote);
+  assert.equal(candidate.fields.phone, "0700123456");
+});
+test("retains the application and files when the phone is ambiguous or the CV is unreadable", async () => {
+  const ambiguous = await application(message("Mobile: +255 700 123 456 / +255 700 123 789", [
+    textCv("Phone: 0700123456"),
+  ]), { mailbox: "hr@example.invalid" }, noRemote);
+  assert.equal(ambiguous.fields.phone, undefined);
+  assert.equal(ambiguous.docs.length, 1);
+
+  const bad = await application(message("References only", [{
+    ...textCv("bad PDF"),
+    filename: "cv.pdf",
+    mimeType: "application/pdf",
+  }]), { mailbox: "hr@example.invalid" }, noRemote, () => { throw Error("Corrupt PDF"); });
+  assert.equal(bad.fields.phone, undefined);
+  assert.equal(bad.docs[0].kind, "pdf");
+});

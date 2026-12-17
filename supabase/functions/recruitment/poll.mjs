@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createDecipheriv } from "node:crypto";
+import { contactNumbers } from "./contact.mjs";
 const api = "https://gmail.googleapis.com/gmail/v1/users/me/";
 const scope = "https://www.googleapis.com/auth/gmail.readonly";
 const kinds = new Map([
@@ -38,7 +39,7 @@ function flatten(p, depth = 0) {
   if (/^message\//i.test(p.mimeType)) return [];
   return [p, ...(p.parts || []).flatMap((x) => flatten(x, depth + 1))];
 }
-export async function application(msg, context, get) {
+export async function application(msg, context, get, readCv) {
   if (
     msg.labelIds?.some((l) =>
       ["SPAM", "TRASH", "DRAFT", "SENT", "CHAT"].includes(l)
@@ -69,7 +70,9 @@ export async function application(msg, context, get) {
     ? decode(body.body.data).toString("utf8").slice(0, 12000)
     : "";
   if (body?.mimeType === "text/html") {
-    text = text.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ");
+    text = text.replace(/<blockquote\b[^>]*>[\s\S]*?<\/blockquote>/gi, "")
+      .replace(/<br\b[^>]*>|<\/(?:p|div|li|tr)>/gi, "\n")
+      .replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&plus;|&#43;/gi, "+");
   }
   const files = parts.filter((p) =>
     p.filename &&
@@ -92,15 +95,14 @@ export async function application(msg, context, get) {
     const [field, pattern] of [
       ["name", /^(?:full name|name|jina)\s*[:=]\s*([^\r\n<>]{2,100})$/im],
       ["email", /^e-?mail\s*[:=]\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})\s*$/im],
-      [
-        "phone",
-        /^(?:phone|mobile|simu|tel)\s*[:=]\s*(\+?[\d ()-]{7,23})\s*$/im,
-      ],
     ]
   ) {
     const m = text.match(pattern);
     if (m) fields[field] = m[1].trim();
   }
+  const emailPhones = contactNumbers(text);
+  const cvPhones = new Set();
+  let checkedCv = 0;
   const docs = [];
   let size = 0;
   for (const f of files) {
@@ -123,7 +125,18 @@ export async function application(msg, context, get) {
     ) continue;
     size += data.length;
     docs.push({ kind, data: data.toString("base64") });
+    if (!emailPhones.size && checkedCv < 2 && ["txt", "pdf", "docx"].includes(kind) && data.length <= 2097152) {
+      checkedCv++;
+      try {
+        const content = kind === "txt" ? data.subarray(0, 20000).toString("utf8") : await readCv?.(kind, data);
+        if (content) for (const phone of contactNumbers(content)) cvPhones.add(phone);
+      } catch {
+        // Keep the application and original CV if text extraction fails.
+      }
+    }
   }
+  const phones = emailPhones.size ? emailPhones : cvPhones;
+  if (phones.size === 1) fields.phone = [...phones][0];
   return {
     ...context,
     key: msg.id,
@@ -137,7 +150,7 @@ export async function application(msg, context, get) {
 }
 
 export async function poll(
-  { rpc, remote, siteList, key, clientId, clientSecret, now = Date.now },
+  { rpc, remote, siteList, key, clientId, clientSecret, readCv, now = Date.now },
 ) {
   const sites = await rpc("Sites", {});
   requireOK(Array.isArray(sites));
@@ -207,7 +220,7 @@ export async function poll(
               msg.id === id && Number.isFinite(Number(msg.internalDate)),
             );
             if (Number(msg.internalDate) >= since) {
-              const input = await application(msg, context, get);
+              const input = await application(msg, context, get, readCv);
               if (input) {
                 const result = await rpc("Import", input);
                 requireOK(result?.id || result?.duplicate === true);

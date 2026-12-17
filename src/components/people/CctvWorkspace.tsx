@@ -386,7 +386,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   const canStartReport = canWrite && (!aru || view === "Reports" && (admin || roles.includes("surveillance")));
   const canStartIncident = canWrite && view === "Manager Inbox" && !!directManager && options.data.managers.some(m => m.id === directManager);
   const inCctv = aru && view !== "Manager Inbox";
-  const canOpenOld = inCctv && (admin || roles.includes("hr"));
+  const canOpenOld = aru && (admin || roles.includes("hr"));
   const rows = records.data ?? [];
   const visible = rows
     .filter(
@@ -415,11 +415,57 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     filter("");
     select("");
   };
+  const inlineWorkspace = aru && ["Reports", "Manager Inbox"].includes(view);
+  const actions = (
+    <div className="ct-actions">
+      {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
+        <RefreshCw size={15} />
+      </button>}
+      {canOpenOld && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}
+      {canStartIncident && !handoff && !creating && (
+        <button className="ct-main" disabled={routing.isLoading || routing.isError} onClick={() => {
+          setDirect(true); setAt(localNow()); start(view); saved("");
+        }}><Plus size={16}/> New incident</button>
+      )}
+      {canStartReport && !creating && (
+        <button className="ct-main" disabled={routing.isLoading || routing.isError}
+          onClick={() => { setDirect(false); setAt(localNow()); start(view); saved(""); }}>
+          <Plus size={16} /> New report
+        </button>
+      )}
+    </div>
+  );
+  const entry = creating && (!direct || directManager) && (
+    <CctvEntry
+      key={routing.data ? "routed" : "legacy"}
+      inline={inlineWorkspace}
+      directManager={direct ? directManager : undefined}
+      inbox={routing.data}
+      site={site}
+      list={options.data}
+      at={at}
+      setAt={(v) => {
+        if (v) setAt(v);
+      }}
+      initial={area === "all" ? "game" : area}
+      loading={!at || options.isFetching || options.isError}
+      close={() => start(undefined)}
+      done={(key, employee) => {
+        navigate(direct ? "Manager Inbox" : "Reports");
+        if (direct && directManager) setHandoff({id:key, employee, manager:directManager, at});
+        saved("Saved " + ref(key) + (direct ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
+        start(undefined);
+        reset();
+        through(business(at));
+        void refresh();
+      }}
+    />
+  );
   return (
     <>
       <section className="ct-work" data-journal={!creating && view === "Journal"}>
         <h1 className="sr-only">CCTV Reports</h1>
-        {!creating && (
+        {!inlineWorkspace && !creating && (
           <nav className="ct-switch" aria-label="CCTV views">
             {!aru && <>
               <div className="ct-views">
@@ -440,23 +486,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
               </select>
             </>}
             {inCctv && view !== "Reports" && <Link className="ct-reports-link" to="/incidents" onClick={()=>{select("");saved("");}}>Reports</Link>}
-            {canOpenOld && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}
-            <div className="ct-actions">
-              {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
-                <RefreshCw size={15} />
-              </button>}
-              {canStartIncident && !handoff && (
-                <button className="ct-main" disabled={routing.isLoading || routing.isError} onClick={() => {
-                  setDirect(true); setAt(localNow()); start(view); saved("");
-                }}><Plus size={16}/> New incident</button>
-              )}
-              {canStartReport && (
-                <button className="ct-main" disabled={routing.isLoading || routing.isError}
-                  onClick={() => { setDirect(false); setAt(localNow()); start(view); saved(""); }}>
-                  <Plus size={16} /> New report
-                </button>
-              )}
-            </div>
+            {actions}
           </nav>
         )}
         {routing.isError && <p role="alert">Cannot verify report routing. <button onClick={() => routing.refetch()}>Retry</button></p>}
@@ -473,30 +503,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
             saved(linked ? "Sent to HR · " + ref(handoff.id) : "Incident saved · Continue in Manager Inbox");
             void refresh();
           }}/>}
-        {creating && direct && !directManager ? <button onClick={()=>start(undefined)}>Routing changed · Return to reports</button> : creating ? (
-          <CctvEntry
-            key={routing.data ? "routed" : "legacy"}
-            directManager={direct ? directManager : undefined}
-            inbox={routing.data}
-            site={site}
-            list={options.data}
-            at={at}
-            setAt={(v) => {
-              if (v) setAt(v);
-            }}
-            initial={area === "all" ? "game" : area}
-            loading={!at || options.isFetching || options.isError}
-            close={() => start(undefined)}
-            done={(key, employee) => {
-              navigate(direct ? "Manager Inbox" : "Reports");
-              if (direct && directManager) setHandoff({id:key, employee, manager:directManager, at});
-              saved("Saved " + ref(key) + (direct ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
-              start(undefined);
-              reset();
-              through(business(at));
-              void refresh();
-            }}
-          />
+        {creating && direct && !directManager ? <button onClick={()=>start(undefined)}>Routing changed · Return to reports</button> : creating && !inlineWorkspace ? (
+          entry
         ) : view === "Types" && admin ? (
           <Catalogue site={site} list={options.data} refresh={refresh} />
         ) : view === "Manager Inbox" && routing.isLoading ? <p role="status">Opening Manager Inbox…</p> :
@@ -513,7 +521,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           />
         ) : (
           <>
-            <div className="ct-bar">
+            <div className={"ct-bar" + (inlineWorkspace ? " ct-inline-tools" : "")} role="group" aria-label="Report controls">
               <label className="ct-search">
                 <Search size={16} />
                 <input
@@ -552,15 +560,15 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                 />
               </label>
               {(area !== "all" || status || search) && <button onClick={reset}>Reset</button>}
+              {inlineWorkspace && actions}
             </div>
             <p>{new Set(visible.map((r) => r.id)).size} reports · {visible.length} participants · EAT</p>
-            {records.isError ? (
-              <p role="alert">{aru ? "Could not load reports. Refresh to try again." : "Could not load reviews. Refresh or use All records."}</p>
-            ) : records.isLoading ? (
+            {records.isError && <p role="alert">{aru ? "Could not load reports. Refresh to try again." : "Could not load reviews. Refresh or use All records."}</p>}
+            {records.isError && !creating ? null : records.isLoading && !creating ? (
               <p>Loading reports…</p>
             ) : view === "Analytics" ? (
               <Analysis rows={visible} />
-            ) : !visible.length ? (
+            ) : !visible.length && !creating ? (
               <p>{feedView === "Queue" ? "No pending reports match these filters." : "No staff reports match these filters."}</p>
             ) : (
               <>
@@ -593,6 +601,9 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                     </tr>
                   </thead>
                   <tbody>
+                    {inlineWorkspace && creating && <tr className="ct-draft-row">
+                      <td colSpan={Object.keys(columns).length + 1}>{entry}</td>
+                    </tr>}
                     {visible.map((r) => (
                       <Fragment key={r.id + r.employee}>
                         <tr className="ct-report-row" onClick={event=>{
