@@ -1,16 +1,18 @@
+import { CctvHistory } from "./CctvHistory";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { StaffNavigation } from "../hr/StaffNavigation";
 import { CctvWorkspace } from "./CctvWorkspace";
-const state = vi.hoisted(() => ({ roles: ["manager"], write: true, rpc: vi.fn() }));
+const state = vi.hoisted(() => ({ roles: ["manager"], write: true, rpc: vi.fn(), source:vi.fn(), all:false }));
 vi.mock("./people-api", () => ({ peopleRpc: state.rpc }));
 vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ roles: state.roles, user: { id: "operator" }, casinoId: "aru" }),
 }));
 vi.mock("@/hooks/use-module-permissions", () => ({
   useModuleWrite: () => state.write,
+  useMyEffectivePerms: () => ({data:state.all?[{module_key:"incidents",can_view:true,day_horizon:"all"}]:[]}),
   useMyModulePermissions: () => ({
     data: new Set(["staff_presence", "employee_playlist", "incidents", "disciplinary_cases"]),
   }),
@@ -20,7 +22,7 @@ vi.mock("@/lib/casino-context", () => ({
 }));
 vi.mock("@/hooks/use-license", () => ({ useLicense: () => ({}), hasModule: () => true }));
 vi.mock("@/components/SignedImage", () => ({ SignedImage: () => null }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {from:state.source} }));
 vi.mock("./CaseQueuePanel", () => ({ CaseQueuePanel: () => null }));
 const list = {
   managers: [{ id: "m", label: "Manager A" }],
@@ -41,7 +43,7 @@ function mount() {
 }
 beforeEach(() => {
   state.roles = ["manager"];
-  state.write = true;
+  state.write = true; state.all=false; state.source.mockReset();
   state.rpc
     .mockReset()
     .mockImplementation(async (name) =>
@@ -52,20 +54,22 @@ afterEach(cleanup);
 it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
   mount();
   expect((await screen.findByRole("button",{name:"All records"})).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("button", {name:"Staff reports"}))
+  fireEvent.change(screen.getByLabelText("More CCTV views"),{target:{value:"Reports"}})
   fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
   fireEvent.click(screen.getByRole("button", { name: "New report" }));
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
   fireEvent.change(screen.getByLabelText(/^Participants/), { target: { value: "p" } });
   fireEvent.change(screen.getByLabelText(/^Observed facts/), { target: { value: "Synthetic observation" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+  await waitFor(()=>expect(screen.getByRole("button", {name:"Send to manager"})).toHaveProperty("disabled",false));
+  fireEvent.click(screen.getByRole("button", { name: "Send to manager" }));
+  await waitFor(()=>expect(state.rpc.mock.calls.map(([name])=>name)).toContain("cms_cctv_write"));
   await waitFor(() => expect(screen.getByText(/Saved #DEMO1/)).toBeTruthy());
   const calls = state.rpc.mock.calls.filter(([name]) => name === "cms_cctv_write");
   expect(calls).toHaveLength(1);
   expect(calls[0][1]).toMatchObject({
     p_casino: "aru",
     p_action: "Record",
-    p_data: { type: "f", area: "floor", manager: "m", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
+    p_data: { type: "f", area: "floor", kind: "Observation", manager: "", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
   });
 });
 it("keeps the journal available without the site feature", async () => {
@@ -77,7 +81,7 @@ it("keeps the journal available without the site feature", async () => {
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
   mount();
-  await screen.findByRole("button",{name:"Staff reports"});
+  await screen.findByLabelText("More CCTV views");
   expect(screen.queryByText("New report")).toBeNull();
   expect(screen.queryByText("Types")).toBeNull();
 });
@@ -94,7 +98,7 @@ it("retains the selected Rota tab without exposing employee or case links to Rec
 
 it("restores the journal from its URL and keeps report tools separate",async()=>{
  mount();
- fireEvent.click(await screen.findByRole("button",{name:"Journal"}));
+ fireEvent.change(await screen.findByLabelText("More CCTV views"),{target:{value:"Journal"}});
  expect(screen.getByText("Original journal")).toBeTruthy();
  expect(screen.getByLabelText("CCTV view")).toHaveProperty("value","Journal");
  expect(screen.getByRole("button",{name:"All records"}).getAttribute("aria-pressed")).toBe("false");
@@ -103,5 +107,24 @@ it("restores the journal from its URL and keeps report tools separate",async()=>
  fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
  expect(screen.getByText("Original journal")).toBeTruthy();
  fireEvent.change(screen.getByLabelText("CCTV view"),{target:{value:"Reports"}});
- expect(screen.getByRole("button",{name:"Staff reports"}).getAttribute("aria-pressed")).toBe("true");
+ expect(screen.getByLabelText("More CCTV views")).toHaveProperty("value","Reports");
+});
+
+it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{
+  state.all=allowed;
+  const eq=vi.fn().mockReturnThis();
+  state.source.mockReturnValue({select:vi.fn().mockReturnThis(),eq,maybeSingle:async()=>({data:{incident:"Synthetic facts"}})});
+  const report={employee:"p",id:"source",at:"2026-12-16T12:00",state:"Logged",type:"Table check",matter:"case"};
+  state.rpc.mockResolvedValue([report,{...report,employee:"another",type:"Other employee"}]);
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><CctvHistory id="p" site="aru" actor="operator" month="2026-12"/></QueryClientProvider></MemoryRouter>);
+  const summary=await screen.findByText(/Table check/);
+  expect(screen.queryByText(/Other employee/)).toBeNull();
+  expect(state.source).not.toHaveBeenCalled();
+  fireEvent.click(summary);
+  await waitFor(()=>expect(summary.parentElement).toHaveProperty("open",true));
+  if(allowed){
+    expect(await screen.findByText("Synthetic facts")).toBeTruthy();
+    expect(eq.mock.calls).toEqual([["casino_id","aru"],["id","source"]]);
+  } else expect(state.source).not.toHaveBeenCalled();
+  expect(screen.getByRole("link",{name:/Case history/}).getAttribute("href")).toContain("employee=p&matter=case&section=history");
 });

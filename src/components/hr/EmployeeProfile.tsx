@@ -168,6 +168,24 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
    ...(data.details.data?.leave??[]).flatMap(l=>l.log.map(step=>({at:step.at_time,title:l.kind+" leave · "+step.action}))),
    {at:joined,title:"Employment started"},{at:p.contract_start,title:"Contract started"},{at:p.termination_date,title:"End of employment"}
  ].filter(i=>i.at).sort((a,b)=>Date.parse(b.at!)-Date.parse(a.at!));
+ const caseHistory=r.cases ? <>
+   <Panel title="Disciplinary cases" action={<Link to={"/people/cases?employee="+id}>Employee cases →</Link>}>
+    {matters?.length?matters.map(m=>{
+      const url="/people/cases?employee="+id+"&matter="+encodeURIComponent(m.id);
+      return <div key={m.id} className="border-b border-border pb-2">
+       <Link className="ep-item" to={url}><span><b>{m.referred?"CMA / court hold":HUMAN_STATES[m.state]||label(m.state)}</b>
+        <small>{showDate(m.created_at)} · {m.incident_ids.length} linked incident{m.incident_ids.length===1?"":"s"}</small></span><ChevronRight size={16}/></Link>
+       <div className="flex flex-wrap gap-x-4 text-sm text-primary">
+        <Link className="py-2 underline" to={url+"&section=history"}>Facts & history</Link>
+        <Link className="py-2 underline" to={url+"&section=documents"}>Documents</Link>
+        <Link className="py-2 underline" to={url+"&section=files"}>Attachments</Link>
+       </div>
+      </div>
+    }):<small>{matters?"No visible cases":"Case list unavailable"}</small>}
+    <p className="ep-note">Reports are allegations until reviewed. Private documents stay in each case.</p>
+   </Panel>
+   {r.history&&<Panel title="Reports & incidents"><CctvHistory actor={actor} site={p.casino_id} id={p.id} month={month}/></Panel>}
+ </> : null;
  const timeline=<Panel title={tab==="Overview"?"Recent activity":"Employment & activity"} action={tab==="Overview"?go("History","History"):null}>
    {history.slice(0,tab==="Overview"?3:history.length).map((h,i)=><Line key={i} name={showDate(h.at)+(h.at!.includes("T")?" · "+staffClock(h.at):"")}>{h.title}</Line>)}
    {!history.length&&<small>No history available</small>}
@@ -251,13 +269,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
    </Panel>
    <Panel title="Documents & equipment" action={reviewLicence&&<span data-ink="warn">Check licence</span>}>{fields("Documents & equipment")}</Panel>
  </>:tab==="Cases"&&r.cases?<>
-   <Panel title="Disciplinary cases" action={<Link to={"/people/cases?employee="+id}>Employee cases →</Link>}>
-    {matters?.length?matters.map(m=><Link className="ep-item" key={m.id} to={"/people/cases?employee="+id+"&matter="+encodeURIComponent(m.id)}>
-      <span><b>{m.referred?"CMA / court hold":HUMAN_STATES[m.state]||label(m.state)}</b>
-      <small>{showDate(m.created_at)} · {m.incident_ids.length} linked incident{m.incident_ids.length===1?"":"s"}</small></span><ChevronRight size={16}/></Link>):<small>{matters?"No visible cases":"Case list unavailable"}</small>}
-    <p className="ep-note">Reports are allegations until reviewed. Private documents stay in each case.</p>
-   </Panel>
-   {r.history&&<Panel title="Performance & discipline"><CctvHistory actor={actor} site={p.casino_id} id={p.id} month={month}/></Panel>}
+   {caseHistory}
    <Panel title="Findings & warnings">{stats?<><Line name="Reported this month">{value(stats.registered_episodes)}</Line><Line name="Confirmed findings">{value(stats.confirmed_findings)}</Line>
    <Line name="Hearings held">{value(stats.hearings_held)}</Line><Line name="Accepted decisions">{value(stats.decisions_accepted)}</Line>
    <Line name="Active warnings">{value(stats.warnings_active)}</Line><Line name="Expired warnings">{value(stats.warnings_expired)}</Line>
@@ -272,7 +284,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
     <Line name="Uniform issued">{value(p.uniform_issued)}</Line>
   </Panel>}
   {r.notes&&!!data.notes.data?.length&&<Panel title="Staff notes">{data.notes.data.map((n,i)=><p key={i}>{n.note}</p>)}</Panel>}</div>
- </>:timeline;
+ </>:<>{timeline}{caseHistory}</>;
 
  return <div className={"ep "+(tab==="Overview"?"ep-overview":"")}>
   <div className="ep-top"><Button variant="outline" size="compact" onClick={back}>← Employees</Button>

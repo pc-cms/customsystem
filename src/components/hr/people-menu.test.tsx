@@ -39,10 +39,10 @@ it("keeps the monthly controls on the sheet without duplicate tabs",()=>{
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","Cases","Warnings & reports","Attendance issues"]);
+  expect(labels()).toEqual(["CCTV Reports","Cases"]);
   expect(current()).toBe("Cases");
-  fireEvent.click(screen.getByText("Warnings & reports"));
-  expect(current()).toBe("Warnings & reports");
+  fireEvent.change(screen.getByLabelText("More incident tools"),{target:{value:"/people/cases?view=reports"}});
+  expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/people/cases?view=reports");
 });
 it("keeps the CCTV entry for surveillance without HR access",()=>{
   state.roles=["surveillance"]; open("/incidents");
@@ -77,8 +77,8 @@ it("keeps fallback access and hides management and denied destinations",()=>{
 
 it("returns to the previous screen and handles a direct deep link",()=>{
   open("/incidents");
-  fireEvent.click(screen.getByText("Attendance issues"));
-  expect(current()).toBe("Attendance issues");
+  fireEvent.change(screen.getByLabelText("More incident tools"),{target:{value:"/hr/warnings"}});
+  expect(screen.getByLabelText("More incident tools")).toHaveProperty("value","/hr/warnings");
   fireEvent.click(screen.getByRole("button",{name:"Back to CCTV Reports"}));
   expect(current()).toBe("CCTV Reports");
   cleanup();open("/payroll/settings");

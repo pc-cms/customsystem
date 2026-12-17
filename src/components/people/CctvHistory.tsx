@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { useAuth } from "@/lib/auth-context";
+import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
+import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { peopleRpc } from "./people-api";
@@ -13,10 +17,13 @@ export function CctvHistory({
   actor: string;
   month: string;
 }) {
+  const {roles,user,casinoId}=useAuth();
+  const {data:perms}=useMyEffectivePerms();
+  const [opened,open]=useState("");
   const until = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 1)).toISOString().slice(0, 10);
   const result = useQuery({
     queryKey: ["hr-cctv", site, actor, id, month],
-    gcTime: 0,
+    gcTime: 0, meta: {persist:false},
     retry: false,
     queryFn: () =>
       peopleRpc<Report[]>("cms_cctv_feed", {
@@ -25,6 +32,18 @@ export function CctvHistory({
         p_from: month + "-01",
         p_until: until,
       }),
+  });
+  const source = result.data?.find(row => row.employee === id && row.id === opened);
+  const canRead = !!source && casinoId === site && user?.id === actor && (roles.includes("super_admin") ||
+    !!perms?.some(p=>p.module_key==="incidents" && p.can_view && p.day_horizon==="all"));
+  const facts = useQuery({
+    queryKey: ["hr-cctv", site, actor, roles, "source", id, opened],
+    enabled: canRead, retry: false, gcTime: 0, meta: {persist:false},
+    queryFn: async () => {
+      const {data,error}=await supabase.from("incidents").select("incident").eq("casino_id",site).eq("id",opened).maybeSingle();
+      if(error || !data) throw Error("Report unavailable");
+      return data.incident;
+    },
   });
   if (result.isLoading) return <p>Loading reports…</p>;
   if (!result.data || result.isError) return <p>Staff report history unavailable.</p>;
@@ -36,19 +55,20 @@ export function CctvHistory({
         {observed} observations · {rows.length - observed} incidents · {month}
       </p>
       {rows.map((r) => (
-        <details className="py-2 border-b" key={r.id}>
+        <details className="py-2 border-b" key={r.id} open={opened===r.id} onToggle={e=>{if(e.currentTarget.open)open(r.id);else open(prev=>prev===r.id?"":prev);}}>
           <summary className="cursor-pointer">
             {r.at.slice(5, 16).replace("T", " ")} · {r.type} · {r.state}
           </summary>
           <p>
             {ref(r.id)} · {r.kind} · {r.duty} · {r.shift || "No assigned shift"}
           </p>
+          {opened===r.id && canRead && <p className="my-2 whitespace-pre-wrap break-words">{facts.isError ? "Report unavailable" : facts.data || "Loading facts…"}</p>}
           {r.matter && (
             <Link
               className="text-primary underline"
-              to={"/people/cases?employee=" + id + "&matter=" + r.matter}
+              to={"/people/cases?employee=" + id + "&matter=" + r.matter + "&section=history"}
             >
-              Open case →
+              Case history →
             </Link>
           )}
         </details>

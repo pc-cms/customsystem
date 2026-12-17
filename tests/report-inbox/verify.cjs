@@ -25,6 +25,7 @@ module.exports = async function preview(db, peer) {
  page.setDefaultTimeout(4500)
  page.on("pageerror",e=>{console.error("Browser issue",e.message);issues.push(e.message)})
  await page.addInitScript(id=>{window.fixtureSite=id},site)
+ await page.addInitScript(id=>{window.fixtureManager=id},scope[0].actor)
  await page.addInitScript(()=>{window.actor=sessionStorage.getItem('actor')||'surveillance';window.print=()=>{window.requested=true}})
  // The browser never supplies an identity. Bind each request to this test's
  // selected synthetic principal and return bytes only after PostgreSQL RLS.
@@ -55,7 +56,7 @@ module.exports = async function preview(db, peer) {
   (SELECT md5(string_agg(row_to_json(o)::text,'|' ORDER BY name)) FROM storage.objects o) AS files`))[0]
  let loseReply=true
  await page.exposeFunction("labRPC",async (rpc,args)=>{
-  if (!/^cms_(report_(submit|step|board|photo|context)|people_capabilities|cctv_(feed|options)|case_(file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
+  if (!/^cms_(report_(submit|step|board|photo|context)|people_capabilities|cctv_(feed|options|write)|case_(open_v2|file_download|link_options|inbox_v2|workflow|detail_v2|document_access))$/.test(rpc)) throw Error("Unsupported mock RPC "+rpc)
   const keys=Object.keys(args)
   if(!keys.every(k=>/^p_[a-z_]+$/.test(k))) throw Error("Bad key")
   try {
@@ -78,7 +79,7 @@ module.exports = async function preview(db, peer) {
  })
  const button=(name)=>page.getByRole('button',{name,exact:true})
  const click=async name=>button(name).click()
- const as=async (role,path)=>{who=role;await page.evaluate(r=>sessionStorage.setItem("actor",r),role);await page.goto(root+path)}
+ const as=async (role,path)=>{who=role;await page.evaluate(r=>sessionStorage.setItem("actor",r),role==="cctv"?"surveillance":role);await page.goto(root+path)}
  const checkWidth=async()=>assert.equal(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('main,.ri-list,.ri-detail,.ri-form')].every(x=>x.scrollWidth<=x.clientWidth+2)),true)
  const shot=async name=>{await checkWidth();await page.screenshot({animations:'disabled',path:'dist-report-lab/'+name+'.png'})}
  try{
@@ -94,7 +95,7 @@ module.exports = async function preview(db, peer) {
  })
  await db.unsafe("UPDATE storage.objects SET lab_png=decode($1,'base64') WHERE bucket_id='incident-photos'",[fixture])
  await page.goto(root+'/incidents')
- await click("Journal")
+ await page.getByLabel("More CCTV views").selectOption("Journal")
  await page.getByText("Table check 1",{exact:true}).first().waitFor()
  await page.getByLabel("Journal period").selectOption("month")
  await page.getByRole('searchbox',{name:"Search journal"}).fill('Table check 8')
@@ -163,7 +164,8 @@ module.exports = async function preview(db, peer) {
    who=role
    await page.evaluate(a=>sessionStorage.setItem("actor",a),role==='pitrole'?'pit':role==='cctv'?'surveillance':role)
    await page.goto(root+'/incidents')
-   await page.getByText("Report photos",{exact:true}).filter({visible:true}).first().click()
+   if(role==="cctv")await page.getByLabel("More CCTV views").selectOption("Report photos")
+   else await page.getByText("Report photos",{exact:true}).filter({visible:true}).first().click()
    await page.locator('.ri-list article').first().waitFor()
    const options=await page.locator('.ri-list article').allTextContents()
    const hit=options.findIndex(x=>x.toLowerCase().includes(target.key.slice(0,8).toLowerCase()))
@@ -330,7 +332,58 @@ module.exports = async function preview(db, peer) {
  console.log("PASS prior viewers in Arusha and other site, same basename")
  assert.deepEqual(await unchanged(),baseline)
  console.log("PASS read-only review: no new cases, events, evidence, tasks or changes to reports/files")
+ // Use the deployed, non-routed mode and verify both manual handoffs separately.
+ await db.unsafe("RESET ROLE; RESET ALL; UPDATE people_private.report_rules SET enabled=false WHERE casino_id=test.id('aru'); INSERT INTO public.employees(id,casino_id,full_name,department,position,basic_salary) SELECT test.id('demo'||g),test.id('aru'),'Test person '||g,'Pit','Dealer',0 FROM generate_series(6,7) g").simple()
+ const [reviewer]=await db.unsafe("SELECT test.id('hr') AS hr")
+ for(const i of [6,7]){
+   const direct=i===7
+   await page.setViewportSize({width:direct?390:1366,height:direct?844:768})
+   await as(direct?'manager':'cctv','/incidents')
+   await button(direct?"New incident":"New report").waitFor()
+   assert.equal(await button(direct?"New report":"New incident").count(),0)
+   await shot(direct?'direct-manager-phone':'report-cctv')
+   await click(direct?"New incident":"New report")
+   const entry=page.locator('.ct-form')
+   await entry.locator('input[type=datetime-local]').fill('2026-10-12T00:10')
+   await entry.getByLabel(/^\s*Type/).selectOption({label:'Wrong payout'})
+   const person=entry.getByLabel(/Participants/)
+   const employee=await person.locator('option').filter({hasText:'Test person '+i}).getAttribute('value')
+   await person.selectOption(employee)
+   await entry.locator('textarea').fill('Test description '+i)
+   const initial=await unchanged()
+   await click(direct?'Save & choose HR':'Send to manager')
+   if(!direct){
+     await page.getByText(/Sent for manager review/).waitFor()
+     await as('manager','/incidents')
+     await click('Manager Inbox')
+     await page.getByLabel(/Through/).fill('2026-10-12')
+     await page.locator('tbody tr').filter({hasText:'Test person '+i}).getByRole('button',{name:/^Review/}).click()
+     await click('Send to HR…')
+   }
+   const dialog=page.getByRole('dialog')
+   await dialog.waitFor()
+   assert.equal(await dialog.getByLabel('Employee',{exact:true}).inputValue(),employee)
+   assert.equal(await dialog.getByLabel('Responsible manager').inputValue(),scope[0].actor)
+   assert.equal((await unchanged()).cases,initial.cases)
+   await dialog.getByLabel('HR controller').selectOption(reviewer.hr)
+   await click('Create case & send to HR')
+   await dialog.waitFor({state:'hidden'})
+   const after=await unchanged()
+   assert.equal(Number(after.cases),Number(initial.cases)+1)
+   assert.equal(Number(after.matters),Number(initial.matters)+1)
+   await as('hr','/people/cases')
+   await page.getByText('Test person '+i,{exact:true}).first().click()
+   await page.getByText('Test description '+i,{exact:true}).waitFor()
+   const [link]=await db.unsafe("SELECT matter_id AS m FROM people_private.cases WHERE employee_id=$1",[employee])
+   for(const section of ['history','documents','files']){
+     await as('hr','/people/cases?employee='+employee+'&matter='+link.m+'&section='+section)
+     const current=page.getByRole('tab',{selected:true,name:section==='history'?/History/:section==='documents'?/Documents/:/Attachments/})
+     await current.waitFor()
+     if(section==='history')await page.getByText('Test description '+i,{exact:true}).waitFor()
+   }
+   console.log('PASS',direct?'Manager incident to HR':'CCTV report to Manager to HR','one confirmed case, facts, documents, attachments')
+ }
  assert.deepEqual(issues,[])
- }catch(e){console.log('QA screen', (await page.locator('body').innerText()).slice(0,580),issues.slice(0,2));console.log(e.stack.slice(0,560));throw e}
+ }catch(e){console.log('Alerts',await page.getByRole('alert').allTextContents());console.log('QA screen', (await page.locator('body').innerText()).slice(0,580),issues.slice(0,2));console.log(e.stack.slice(0,560));throw e}
  finally{await browser.close()}
 }

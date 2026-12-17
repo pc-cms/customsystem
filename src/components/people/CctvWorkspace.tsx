@@ -1,3 +1,4 @@
+import { useCasino } from "@/lib/casino-context";
 import { ReportInbox, ReportPhoto } from "./ReportInbox";
 import { useReportOptions } from "./report-options";
 import { useState, type ReactNode } from "react";
@@ -256,8 +257,8 @@ function Review({
               </button>
             ))}
             {canAct(r) && (
-              <button disabled={cmd.busy} onClick={() => setLink(true)}>
-                Open disciplinary case…
+              <button className="ct-main" disabled={cmd.busy} onClick={() => setLink(true)}>
+                Send to HR…
               </button>
             )}
           </div>
@@ -279,8 +280,9 @@ function Review({
             },
           ]}
           selection={{ id: r.id, employee: r.employee, manager: r.manager }}
-          onLinked={() => {
+          onLinked={linked => {
             setLink(false);
+            if (linked) close();
             void refresh();
           }}
         />
@@ -305,17 +307,23 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     [status, filter] = useState(""),
     [creating, start] = useState(false);
   const routing = useReportOptions(site);
+  const {activeCasino} = useCasino();
+  const aru = activeCasino?.code === "ARU" && activeCasino.id === site;
+  const manager = admin || roles.includes("manager");
+  const [direct, setDirect] = useState(false);
+  const [handoff, setHandoff] = useState<{id:string;employee:string;manager:string;at:string}>();
+  const directManager = aru && manager && !routing.data ? user?.id : undefined;
   const [params, setParams] = useSearchParams();
-  const primary = ["All", "Reports", "Journal", ...(routing.data?.manager ? ["Manager Inbox"] : []),
+  const primary = aru ? ["All", ...(routing.data?.manager ? ["Manager Inbox"] : !routing.data && manager ? ["Queue"] : [])] : ["All", "Reports", "Journal", ...(routing.data?.manager ? ["Manager Inbox"] : []),
     ...(!routing.data ? ["Queue"] : []), ...(routing.data ? ["Report photos"] : [])];
-  const secondary = [...(routing.data ? ["Queue"] : []), "Analytics", ...(admin ? ["Types"] : [])];
+  const secondary = [...(aru ? ["Reports", "Journal", ...(routing.data ? ["Report photos"] : [])] : []), ...(routing.data || (aru && !manager) ? ["Queue"] : []), "Analytics", ...(admin ? ["Types"] : [])];
   const menu = [...primary, ...secondary];
   const current = params.get("cctv") || "All";
   const view = menu.includes(current) ? current : "All";
   const label = (v: string) => {
     if (v === "All") return "All records";
     if (v === "Reports") return "Staff reports";
-    if (v === "Queue") return routing.data ? "Earlier reviews" : "Pending review";
+    if (v === "Queue") return routing.data ? "Earlier reviews" : aru && manager ? "Manager Inbox" : "Pending review";
     if (v === "Types") return "Report types";
     return v;
   };
@@ -324,6 +332,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     if (v === "All") next.delete("cctv");
     else next.set("cctv", v);
     if (v !== view) setParams(next);
+    if (aru && v === "Queue") {find(""); filter(""); pick("all"); through(business(localNow()));}
     select("");
     saved("");
   }
@@ -358,13 +367,15 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   }
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
   if (!options.data) return <>{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
+  const canStartIncident = canWrite && !!directManager && options.data.managers.some(m => m.id === directManager);
   const rows = records.data ?? [];
   const visible = rows
     .filter(
       (r) =>
         (area === "all" || area === r.area) &&
         (!status || r.state === status) &&
-        (view !== "Queue" || (needsReview(r) && (admin || r.mine || r.author))) &&
+        (view !== "Queue" || (needsReview(r) && (admin || r.mine || r.author)) ||
+          (aru && manager && r.state === "Logged" && r.canReview)) &&
         [r.name, r.type, r.department, r.place, r.duty, r.shift, r.id, r.managerName, ref(r.id)]
           .join(" ")
           .toLowerCase()
@@ -407,13 +418,18 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
               <option value="" disabled>More</option>
               {secondary.map((v) => <option key={v} value={v}>{label(v)}</option>)}
             </select>
-            <div className="ct-actions">
+            <div className="ct-actions" data-both={canStartIncident && (admin || roles.includes("surveillance"))}>
               {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
                 <RefreshCw size={15} />
               </button>}
-              {canWrite && (
-                <button className="ct-main" disabled={routing.isLoading || routing.isError}
-                  onClick={() => { setAt(localNow()); start(true); saved(""); }}>
+              {canStartIncident && (
+                <button className="ct-main" disabled={routing.isLoading || routing.isError} onClick={() => {
+                  setDirect(true); setAt(localNow()); start(true); saved("");
+                }}><Plus size={16}/> New incident</button>
+              )}
+              {canWrite && (!canStartIncident || admin || roles.includes("surveillance")) && (
+                <button className={canStartIncident ? undefined : "ct-main"} disabled={routing.isLoading || routing.isError}
+                  onClick={() => { setDirect(false); setAt(localNow()); start(true); saved(""); }}>
                   <Plus size={16} /> New report
                 </button>
               )}
@@ -427,9 +443,17 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           </p>
         )}
         {success && <p role="status">{success}</p>}
-        {creating ? (
+        {handoff && <CaseQueuePanel key={handoff.id} casinoId={site} embedded canRead
+          incidents={[{id:handoff.id,incident_date:handoff.at.slice(0,10),incident_time:handoff.at.slice(11,16)}]}
+          selection={handoff} onLinked={linked=>{
+            setHandoff(undefined);
+            saved(linked ? "Sent to HR · " + ref(handoff.id) : "Incident saved · Continue in Manager Inbox");
+            void refresh();
+          }}/>}
+        {creating && direct && !directManager ? <button onClick={()=>start(false)}>Routing changed · Return to reports</button> : creating ? (
           <CctvEntry
             key={routing.data ? "routed" : "legacy"}
+            directManager={direct ? directManager : undefined}
             inbox={routing.data}
             site={site}
             list={options.data}
@@ -440,9 +464,10 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
             initial={area === "all" ? "game" : area}
             loading={!at || options.isFetching || options.isError}
             close={() => start(false)}
-            done={(key) => {
-              navigate("Reports");
-              saved("Saved " + ref(key) + (routing.data?.shared ? " · Sent to Manager Inbox" : " · Available in All records"));
+            done={(key, employee) => {
+              navigate(direct ? "Queue" : "Reports");
+              if (direct && directManager) setHandoff({id:key, employee, manager:directManager, at});
+              saved("Saved " + ref(key) + (direct ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
               start(false);
               reset();
               through(business(at));
