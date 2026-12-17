@@ -76,6 +76,7 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
   items:T[], menu:ReturnType<typeof peopleMenu>, current:string, section:T["section"]
 ) {
   if (!menu.office || !menu.tabs.Staff.some(t=>t.to===master)) return items;
+  const onDepartment = menu.departments.some(d => d.rows.includes(current));
   const covered = new Set<string>();
   const grouped:T[] = [];
   for (const block of blocks) {
@@ -83,11 +84,11 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
     const entry = items.find(i=>i.to===tabs[0]?.to);
     if (!entry) continue;
     tabs.forEach(t=>covered.add(t.to));
-    grouped.push({...entry,section,label:block,blockActive:sectionOf(current)===block});
+    grouped.push({...entry,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
   }
   // Team notes is already a direct action on the HR directory.
   if (menu.admin) covered.add(notes);
-  menu.departments.forEach(d=>covered.add("__dept:"+d.name.toLowerCase()+"__"));
+  // Department groups stay in the sidebar with their own Rota and Attendance links.
   const rest = items.filter(i=>!covered.has(i.to));
   const index = rest.findIndex(i=>i.section===section);
   rest.splice(index<0 ? rest.length : index,0,...grouped);

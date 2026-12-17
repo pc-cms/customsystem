@@ -34,7 +34,7 @@ import { useStaffMembers } from "@/hooks/use-staff";
 import { useGamingTables } from "@/hooks/use-tables";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/image-compress";
-import { SignedImage } from "@/components/SignedImage";
+import { JournalPhoto, type DraftPhoto } from "@/components/people/DraftPhoto";
 import { toast } from "sonner";
 
 const DEPARTMENTS = ["game", "cash", "reception", "floor", "bar", "security", "pit"];
@@ -102,13 +102,15 @@ const COLS = {
 const Incidents = () => {
   const {roles,user,casinoId}=useAuth();
   const {activeCasino}=useCasino();
-  const original=<IncidentJournal/>;
+  const original=<IncidentJournal key={activeCasino?.code === "ARU" ? JSON.stringify([casinoId,user?.id,roles]) : undefined}/>;
   return user&&casinoId&&staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))
     ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original}/>
     : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original}</>;
 };
 const IncidentJournal = () => {
-  const { roles, casinoId } = useAuth();
+  const { roles, casinoId, user } = useAuth();
+  const { activeCasino } = useCasino();
+  const [pending, setPending] = useState<DraftPhoto>();
   const routing = useReportOptions(casinoId || "");
   const canPost = roles.some((r) => ["super_admin", "manager", "surveillance"].includes(r));
   // Managers / Shift Managers / Super Admin / Surveillance see the full history by default.
@@ -120,7 +122,7 @@ const IncidentJournal = () => {
   const [search, setSearch] = useSessionState<string>("search", "");
   const [form, setForm] = useState<IncidentInput>(emptyForm());
   const [uploading, setUploading] = useState(false);
-  const [viewPhoto, setViewPhoto] = useState<string | null>(null);
+  const [viewPhoto, setViewPhoto] = useState<{ src: string; draft?: DraftPhoto } | null>(null);
   // Journal view mode — "day" uses business-day window (D 11:00 → D+1 11:00 EAT).
   // Other presets (week/month/year/custom) use a plain calendar-date range.
   const initialPreset: DatePreset = isPrivileged ? "month" : "day";
@@ -266,16 +268,20 @@ const IncidentJournal = () => {
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || (activeCasino?.code === "ARU" && (!user || !casinoId || activeCasino.id !== casinoId))) return;
     setUploading(true);
     try {
       const compressed = await compressImage(file);
+      URL.revokeObjectURL(compressed.thumbnailUrl);
       const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}.jpg`;
       const { error } = await supabase.storage
         .from("incident-photos")
         .upload(path, compressed.thumbnail, { contentType: "image/jpeg", upsert: false });
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from("incident-photos").getPublicUrl(path);
+      if (user && casinoId && activeCasino?.code === "ARU" && activeCasino.id === casinoId) {
+        setPending({ ref: publicUrl, site: casinoId, actor: user.id, image: compressed.thumbnail });
+      }
       setF("photo_url", publicUrl);
       toast.success("Photo attached");
     } catch (err: any) {
@@ -294,6 +300,7 @@ const IncidentJournal = () => {
     try {
       await createMut.mutateAsync(form);
       toast.success("Incident logged");
+      setPending(undefined);
       setForm(emptyForm());
     } catch (e: any) {
       toast.error(e.message || "Failed to log");
@@ -450,7 +457,7 @@ const IncidentJournal = () => {
                     key={i.id}
                     incident={i}
                     canEdit={canPost}
-                    onView={(url) => setViewPhoto(url)}
+                    onView={(src, draft) => setViewPhoto({ src, draft })}
                     stickyDate={stickyDate}
                     stickyTime={stickyTime}
                     stickyDivider={stickyDivider}
@@ -618,16 +625,16 @@ const IncidentJournal = () => {
                     />
                     {form.photo_url ? (
                       <div className="relative inline-block">
-                        <SignedImage
+                        <JournalPhoto
                           src={form.photo_url}
-                          bucket="incident-photos"
+                          draft={pending}
                           alt=""
                           className="h-7 w-7 object-cover rounded cursor-pointer"
-                          onClick={() => setViewPhoto(form.photo_url)}
+                          onClick={() => form.photo_url && setViewPhoto({ src: form.photo_url, draft: pending })}
                         />
                         <button
                           type="button"
-                          onClick={() => setF("photo_url", null)}
+                          onClick={() => { setPending(undefined); setF("photo_url", null); }}
                           className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full w-3.5 h-3.5 flex items-center justify-center"
                         >
                           <X className="w-2 h-2" />
@@ -663,7 +670,7 @@ const IncidentJournal = () => {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => setForm(emptyForm())}
+                        onClick={() => { setPending(undefined); setForm(emptyForm()); }}
                         className="h-7 w-7 p-0"
                         title="Reset"
                       >
@@ -681,9 +688,9 @@ const IncidentJournal = () => {
       <Dialog open={!!viewPhoto} onOpenChange={(o) => !o && setViewPhoto(null)}>
         <DialogContent className="max-w-5xl p-0 bg-background border-border overflow-hidden">
           {viewPhoto && (
-            <SignedImage
-              src={viewPhoto}
-              bucket="incident-photos"
+            <JournalPhoto
+              src={viewPhoto.src}
+              draft={viewPhoto.draft}
               alt="Incident photo"
               className="w-full h-auto max-h-[90vh] object-contain bg-muted"
             />
@@ -703,7 +710,7 @@ export default Incidents;
 interface IncidentRowProps {
   incident: Incident;
   canEdit: boolean;
-  onView: (url: string) => void;
+  onView: (url: string, draft?: DraftPhoto) => void;
   stickyDate: string;
   stickyTime: string;
   stickyDivider: string;
@@ -732,6 +739,9 @@ const IncidentRow = ({
   staffMembers,
 }: IncidentRowProps) => {
   const updateMut = useUpdateIncidentFollowup();
+  const { user, casinoId } = useAuth();
+  const { activeCasino } = useCasino();
+  const [pending, setPending] = useState<DraftPhoto>();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<any>({});
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -776,16 +786,20 @@ const IncidentRow = ({
 
   const handleEditPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || (activeCasino?.code === "ARU" && (!user || !casinoId || activeCasino.id !== casinoId || i.casino_id !== casinoId))) return;
     setUploadingPhoto(true);
     try {
       const compressed = await compressImage(file);
+      URL.revokeObjectURL(compressed.thumbnailUrl);
       const path = `${new Date().toISOString().slice(0, 10)}/${Date.now()}.jpg`;
       const { error } = await supabase.storage
         .from("incident-photos")
         .upload(path, compressed.thumbnail, { contentType: "image/jpeg", upsert: false });
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from("incident-photos").getPublicUrl(path);
+      if (user && casinoId && activeCasino?.code === "ARU" && activeCasino.id === casinoId) {
+        setPending({ ref: publicUrl, site: casinoId, actor: user.id, image: compressed.thumbnail });
+      }
       setD("photo_url", publicUrl);
       toast.success("Photo replaced");
     } catch (err: any) {
@@ -823,6 +837,7 @@ const IncidentRow = ({
         },
       });
       toast.success("Updated · audit logged");
+      setPending(undefined);
       setEditing(false);
     } catch (e: any) {
       toast.error(e.message || "Update failed");
@@ -927,8 +942,8 @@ const IncidentRow = ({
         {editing ? (
           draft.photo_url ? (
             <div className="relative inline-block">
-              <SignedImage src={draft.photo_url} bucket="incident-photos" alt="" className="h-7 w-7 object-cover rounded cursor-pointer" onClick={() => onView(draft.photo_url)} />
-              <button type="button" onClick={() => setD("photo_url", null)} className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full w-3.5 h-3.5 flex items-center justify-center" title="Remove photo">
+              <JournalPhoto src={draft.photo_url} draft={pending} alt="" className="h-7 w-7 object-cover rounded cursor-pointer" onClick={() => onView(draft.photo_url, pending)} />
+              <button type="button" onClick={() => { setPending(undefined); setD("photo_url", null); }} className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full w-3.5 h-3.5 flex items-center justify-center" title="Remove photo">
                 <X className="w-2 h-2" />
               </button>
             </div>
@@ -954,7 +969,7 @@ const IncidentRow = ({
                 <Button size="sm" onClick={save} disabled={updateMut.isPending} className="h-7 w-7 p-0" title="Save">
                   {updateMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditing(false)} className="h-7 w-7 p-0" title="Cancel">
+                <Button size="sm" variant="ghost" onClick={() => { setPending(undefined); setEditing(false); }} className="h-7 w-7 p-0" title="Cancel">
                   <X className="w-3.5 h-3.5" />
                 </Button>
               </>
