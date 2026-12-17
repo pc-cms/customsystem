@@ -50,8 +50,11 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const [panel, setPanel] = useState<Panel | null>(null);
   const [versions, setVersions] = useState<Release[]>([]);
   const [feed, setFeed] = useState(emptyFeed);
-  const [monitorRows, setMonitorRows] = useState<Draft[]>([]);
-  const [online, setOnline] = useState(false);
+  const [monitorRows, setMonitorRows] = useState<Draft[] | null>(null);
+  const [monitorError, setMonitorError] = useState(false);
+  const [screenQuery, setScreenQuery] = useState("");
+  const [feedStatus, setFeedStatus] = useState<"loading" | "online" | "offline">("loading");
+  const online = feedStatus === "online";
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [grid, setGrid] = useState(true);
@@ -59,6 +62,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const [redo, setRedo] = useState<Screen[]>([]);
   const [queue, setQueue] = useState<Screen[]>([]);
   const pendingDrag = useRef<Screen | null>(null);
+  const actionLock = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const dirty = Boolean(screen && JSON.stringify(saved?.draft) !== JSON.stringify(screen));
   const layer = screen?.layers.find(item => item.id === selected);
@@ -67,6 +71,13 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   const shownFeed = displayFeed(feed, tvGrants);
   const health = screenDataHealth(shownScreen, shownFeed, shownFeed.now || Date.now());
   const aspect = screen ? screen.width / screen.height : 16 / 9;
+  const query = screenQuery.trim().toLocaleLowerCase();
+  const visibleRows = rows.filter(({ draft }) => draft.name.toLocaleLowerCase().includes(query));
+  const publishedRevision = saved?.published_revision;
+  const releaseStatus = publishedRevision
+    ? dirty ? `Unsaved changes · TV v${publishedRevision}`
+      : publishedRevision === saved.revision ? "Published" : `Saved draft · TV v${publishedRevision}`
+    : dirty ? "Unsaved changes" : "Draft";
 
   function loadScreen(row: Draft | null, draft: Screen | null = row?.draft ?? null) {
     setActionError("");
@@ -82,7 +93,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
 
   useEffect(() => {
     let active = true;
-    studioRpc("jp_native_list", { site }).then(data => {
+    studioRpc("jp_native_list", { site }, AbortSignal.timeout(6500)).then(data => {
       if (!active) return;
       setRows(data.screens);
       setWritable(data.writable);
@@ -97,10 +108,10 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
     let timer: ReturnType<typeof setTimeout>;
     async function readFeed() {
       try {
-        const data = await studioRpc("jp_native_feed", { site });
-        if (active) { setFeed(data); setOnline(true); }
+        const data = await studioRpc("jp_native_feed", { site }, AbortSignal.timeout(6500));
+        if (active) { setFeed(data); setFeedStatus("online"); }
       } catch {
-        if (active) setOnline(false);
+        if (active) setFeedStatus("offline");
       } finally {
         if (active) timer = setTimeout(readFeed, 3000);
       }
@@ -111,14 +122,22 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
 
   useEffect(() => {
     if (panel !== "monitor") return;
+    setMonitorRows(null);
+    setMonitorError(false);
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const result = await studioRpc("jp_native_list", { site });
-        if (active) setMonitorRows(result.screens);
+        const result = await studioRpc("jp_native_list", { site }, AbortSignal.timeout(6500));
+        if (active) {
+          setMonitorRows(result.screens.filter(row => row.published_revision));
+          setMonitorError(false);
+        }
       } catch {
-        if (active) setMonitorRows([]);
+        if (active) {
+          setMonitorRows(null);
+          setMonitorError(true);
+        }
       } finally {
         if (active) timer = setTimeout(refresh, 10000);
       }
@@ -135,6 +154,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   }, [dirty]);
 
   function open(row: Draft | null, draft?: Screen) {
+    if (actionLock.current) return;
     if (dirty && !window.confirm("Discard unsaved changes to this screen?")) return;
     loadScreen(row, draft);
   }
@@ -180,17 +200,18 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   }
 
   async function run(action: () => Promise<unknown>) {
-    if (busy) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
     setBusy(true);
     setActionError("");
     try { await action(); }
     catch (reason) { const message = errorMessage(reason); setActionError(message); toast.error(message); }
-    finally { setBusy(false); }
+    finally { actionLock.current = false; setBusy(false); }
   }
 
-  async function upload(file: File) {
-    try { return await uploadMedia(site, file); }
-    catch (reason) { toast.error(errorMessage(reason)); return ""; }
+  async function upload(file: File, apply: (url: string) => void) {
+    if (!writable) return;
+    await run(async () => { apply(await uploadMedia(site, file)); });
   }
 
   function exportCurrent() {
@@ -216,7 +237,7 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
   return <PageShell>
     <PageHeader title="Jackpot Studio" subtitle={casino} icon={SlidersHorizontal}
       belowHeader={<>
-        <Button variant="outline" size="sm" onClick={() => setPanel("monitor")}><Monitor className="mr-1 size-4" /> Monitoring</Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => setPanel("monitor")}><Monitor className="mr-1 size-4" /> Monitoring</Button>
         {!!screen && <Button variant="outline" size="sm" onClick={exportCurrent}>Export</Button>}
         {writable && <Button variant="outline" size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>Import</Button>}
         <input hidden ref={fileInput} type="file" accept=".json,application/json" onChange={async event => {
@@ -235,8 +256,8 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         }}>Next imported screen ({queue.length})</Button>}
       </>}>
       {screen && <>
-        <Badge variant="outline">{dirty ? "Unsaved" : saved?.published_revision === saved?.revision ? "Published" : "Draft"}</Badge>
-        <Button variant="outline" size="sm" onClick={() => setPanel("preview")}>Preview</Button>
+        <Badge variant="outline" role="status">{busy ? "Working…" : releaseStatus}</Badge>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => setPanel("preview")}>Preview</Button>
         <Button variant="outline" size="sm" disabled={!dirty || busy || !writable}
           onClick={() => run(async () => { await save(); toast.success("Draft saved"); })}>Save</Button>
         <Button size="sm" disabled={busy || !writable} onClick={() => setPanel("publish")}>Publish</Button>
@@ -249,8 +270,12 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         <PageSection title="Screens" bodyClassName="space-y-2 p-2" titleRight={writable && <Button size="icon" variant="ghost"
           aria-label="Add screen" disabled={busy} onClick={() => open(null, newScreen("Untitled screen"))}><Plus className="size-4" /></Button>}>
           {!rows.length && !screen && <p className="p-2 text-sm text-muted-foreground">No saved screens.</p>}
+          {rows.length > 4 && <Input type="search" aria-label="Find a screen" placeholder="Find a screen"
+            value={screenQuery} onChange={event => setScreenQuery(event.target.value)} />}
+          {query && !visibleRows.length &&
+            <p role="status" className="px-2 text-sm text-muted-foreground">No screens match.</p>}
           <div className="max-h-[min(42dvh,25rem)] space-y-1 overflow-y-auto overscroll-contain pr-1">
-            {rows.map(row => <Button key={row.draft.id} variant="ghost" aria-pressed={screen?.id === row.draft.id}
+            {visibleRows.map(row => <Button key={row.draft.id} variant="ghost" aria-pressed={screen?.id === row.draft.id}
               className={cn("h-auto w-full justify-start whitespace-normal p-2 text-left", screen?.id === row.draft.id && "bg-primary/10 text-primary")}
               disabled={busy} onClick={() => { if (screen?.id !== row.draft.id) open(row); }}>
               <span className="min-w-0"><span className="block break-words">{row.draft.name}</span>
@@ -268,9 +293,9 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
           </div>}
         </PageSection>
         {screen && <PageSection title="Layers" bodyClassName="space-y-2 p-2">
-          <Button size="sm" variant={!selected ? "secondary" : "ghost"} className="w-full justify-start" onClick={() => setSelected(null)}>Screen and background</Button>
+          <Button size="sm" variant={!selected ? "secondary" : "ghost"} className="w-full justify-start" disabled={busy} onClick={() => setSelected(null)}>Screen and background</Button>
           {screen.layers.map(item => <Button key={item.id} variant={selected === item.id ? "secondary" : "ghost"}
-            className="h-auto w-full justify-start whitespace-normal text-left" onClick={() => setSelected(item.id)}>
+            className="h-auto w-full justify-start whitespace-normal text-left" disabled={busy} onClick={() => setSelected(item.id)}>
             {item.name}{item.hidden ? " · hidden" : ""}
           </Button>)}
           <div className="flex flex-wrap gap-1">
@@ -306,8 +331,8 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
             <Button size="sm" variant="ghost" disabled={!redo.length || busy} onClick={() => {
               setUndo([...undo, screen]); setScreen(redo[0]); setRedo(redo.slice(1));
             }}>Redo</Button>
-            <Button size="sm" variant="outline" onClick={() => setPanel("advertising")}>Advertising</Button>
-            {saved && <Button size="sm" variant="ghost" onClick={() => run(async () => {
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setPanel("advertising")}>Advertising</Button>
+            {saved && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(async () => {
               setVersions(await studioRpc("jp_native_versions", { site, screen_id: screen.id })); setPanel("versions");
             })}>Versions</Button>}
           </div>
@@ -316,8 +341,8 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
               aspectRatio: aspect,
               maxWidth: `min(100%, ${aspect * 55}dvh, ${aspect * 48}rem)`,
             }}>
-              <Canvas screen={shownScreen!} feed={shownFeed} online={online} selected={selected} onSelect={setSelected}
-                onDrag={writable ? drag : undefined} playing={playing} time={time} grid={grid} />
+              <Canvas screen={shownScreen!} feed={shownFeed} online={online} selected={selected} onSelect={busy ? undefined : setSelected}
+                onDrag={writable && !busy ? drag : undefined} playing={playing} time={time} grid={grid} />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -355,26 +380,40 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
           <DialogDescription>{panel === "monitor" ? casino : screen?.name}</DialogDescription>
         </DialogHeader>
         {actionError && <Alert variant="destructive"><AlertDescription>{actionError}</AlertDescription></Alert>}
-        {panel === "preview" && screen && <div className="h-[68vh]"><Canvas screen={shownScreen!} feed={shownFeed} online={online} playing clean /></div>}
+        {panel === "preview" && screen && <div className="h-[68vh]">
+          {tvPending ? <p role="status" className="grid h-full place-items-center text-sm text-muted-foreground">Loading shared jackpot data…</p>
+            : <Canvas screen={shownScreen!} feed={shownFeed} online={online} playing clean />}
+        </div>}
         {panel === "advertising" && screen && <fieldset disabled={!writable || busy}><Advertising screen={screen} change={edit} upload={upload} /></fieldset>}
         {panel === "monitor" && <div className="space-y-2">
-          {!feed.sources.length && <p role="status">No live jackpot source has been connected for this casino.</p>}
+          <h3 className="text-sm font-semibold">Sources</h3>
+          {!shownFeed.sources.length && <p role="status" className="text-sm text-muted-foreground">
+            {feedStatus === "offline" ? "Jackpot sources could not be refreshed. Retrying…"
+              : online ? "No live jackpot sources are configured for this casino." : "Loading jackpot sources…"}
+          </p>}
           {shownFeed.sources.map(source => {
             const records = source.records.filter(record => record.updatedAt > 0);
             const connected = online && source.status === "connected";
+            const now = shownFeed.now || Date.now();
             const fresh = connected ? records.filter(record => !record.problem &&
-              shownFeed.now - record.updatedAt <= source.staleMs).length : 0;
+              now - record.updatedAt <= source.staleMs).length : 0;
             const latest = records.reduce((time, record) => Math.max(time, record.updatedAt), 0);
-            const age = latest ? Math.max(0, Math.round((shownFeed.now - latest) / 1000)) : null;
-            return <div className="flex flex-wrap justify-between gap-2 rounded-md border p-3 text-sm" key={source.id + source.namespace}>
-              <strong>{source.name}</strong>
-              <span>{connected ? "Feed connected" : "Feed offline"} · {fresh}/{source.records.length} fresh
+            const age = latest ? Math.max(0, Math.round((now - latest) / 1000)) : null;
+            const status = !source.enabled ? "Feed disabled" : !connected ? "Feed offline"
+              : fresh < source.records.length || !fresh ? "Feed delayed" : "Feed connected";
+            return <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded-md border p-3 text-sm" key={source.id + source.namespace}>
+              <strong className="break-words">{source.name}</strong>
+              <span className="text-muted-foreground tabular-nums">{status} · {fresh}/{source.records.length} fresh
                 {age !== null && " · latest source update " + age + " s ago"}</span>
             </div>;
           })}
-          <h3 className="text-sm font-semibold">Published screens</h3>
-          {monitorRows.filter(r => r.published_revision).map(row => <div key={row.draft.id} className="flex justify-between gap-2 rounded-md border p-3 text-sm">
-            <a href={playerPath(row)} target="_blank" rel="noreferrer">{row.draft.name}</a><span>Version {row.published_revision} · {row.last_player_seen ? "Last seen " + new Date(row.last_player_seen).toLocaleTimeString() : "No TV heartbeat"}</span>
+          <h3 className="pt-2 text-sm font-semibold">Published screens</h3>
+          {monitorError ? <p role="alert" className="text-sm text-destructive">Published screens could not be refreshed. Retrying…</p>
+            : monitorRows === null ? <p role="status" className="text-sm text-muted-foreground">Loading published screens…</p>
+            : !monitorRows.length && <p className="text-sm text-muted-foreground">No published screens.</p>}
+          {monitorRows?.map(row => <div key={row.draft.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded-md border p-3 text-sm">
+            <a className="min-w-0 break-words text-primary underline-offset-4 hover:underline" href={playerPath(row)} target="_blank" rel="noreferrer">{row.draft.name}</a>
+            <span className="text-muted-foreground tabular-nums">Version {row.published_revision} · {row.last_player_seen ? "Last seen " + new Date(row.last_player_seen).toLocaleString() : "No TV heartbeat"}</span>
           </div>)}
         </div>}
         {panel === "versions" && <div className="space-y-2">
@@ -388,7 +427,8 @@ export function StudioEditor({ site, casino }: { site: string; casino: string })
         </div>}
         {panel === "publish" && <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Save the draft and update the screen at its permanent TV link.</p>
-          <Button disabled={busy || !writable} onClick={() => run(async () => {
+          {tvPending && <p role="status" className="text-sm text-muted-foreground">Checking shared jackpot data…</p>}
+          <Button disabled={busy || !writable || tvPending} onClick={() => run(async () => {
             const unavailable = screen?.layers.find(item => {
               if (item.type !== "odometer" || item.hidden) return false;
               if (validBroadcast(item.broadcast) && !item.binding)

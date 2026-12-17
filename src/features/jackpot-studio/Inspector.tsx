@@ -39,21 +39,28 @@ function Color({ label, value, change }: { label: string; value: string; change:
   return <Choice label={label} value={value} change={change}
     options={[...new Set([value, ...palette, "transparent"])].map(color => [color, color === "transparent" ? "Transparent" : color || "Default"])} />;
 }
+type MediaUpload = (file: File, apply: (url: string) => void) => Promise<void>;
+
 function Media({ label, url, change, upload }: {
-  label: string; url: string; change: (value: string) => void; upload: (file: File) => Promise<string>;
+  label: string; url: string; change: (value: string) => void; upload: MediaUpload;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return <div className="space-y-2">
     <Text label={label} value={url} change={change} />
     <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>Upload file</Button>
-    <input hidden ref={input} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
-      onChange={async e => { const file = e.target.files?.[0]; if (!file) return; e.target.value = ""; const uploaded = await upload(file); if (uploaded) change(uploaded); }} />
+    <input hidden ref={input} type="file" aria-label={`Upload ${label}`}
+      accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,audio/mpeg,audio/mp4,audio/ogg,audio/wav"
+      onChange={event => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (file) void upload(file, change);
+      }} />
   </div>;
 }
 
 type Props = {
   screen: Screen; layer?: Layer; feed: Feed; change: (patch: Partial<Screen>) => void;
-  changeLayer: (patch: Partial<Layer>) => void; upload: (file: File) => Promise<string>;
+  changeLayer: (patch: Partial<Layer>) => void; upload: MediaUpload;
 };
 const fontOptions = Object.entries(fonts as Record<string, [string, string]>).map(([id, [name]]) => [id, name] as [string, string]);
 const fitOptions = choices("cover", "contain", "fill");
