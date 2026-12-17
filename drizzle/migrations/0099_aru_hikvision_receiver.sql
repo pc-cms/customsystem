@@ -20,6 +20,8 @@ CREATE TABLE people_private.aru_hikvision_facts (
     session_id uuid NOT NULL REFERENCES people_private.sessions(id),
     kind text NOT NULL CHECK (kind IN ('start', 'temporary_exit', 'return', 'end')),
     occurred_at timestamptz NOT NULL,
+    replaces_manual_start_id uuid UNIQUE REFERENCES people_private.presence_events(id)
+        CHECK (replaces_manual_start_id IS NULL OR kind = 'start'),
     recorded_at timestamptz NOT NULL DEFAULT people_private.clock_now(),
     ledger_order bigint NOT NULL DEFAULT nextval('people_private.staff_ledger_order'),
     UNIQUE (collector_user, source_event_id),
@@ -37,7 +39,13 @@ CREATE OR REPLACE FUNCTION people_private.staff_effective(s uuid) RETURNS TABLE(
  event_id uuid,kind text,occurred_at timestamptz,recorded_at timestamptz,ledger_order bigint,method text,corrected boolean
 ) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  WITH base AS(
- SELECT e.id,e.kind,e.recorded_at AS original_time,e.recorded_at,o.ledger_order,CASE WHEN e.method='manual_observation' THEN 'manual_observation' ELSE 'rfid_unverified' END::text AS method FROM people_private.presence_events e JOIN people_private.staff_original_order o ON o.event_id=e.id WHERE e.session_id=s
+ SELECT e.id,e.kind,e.recorded_at AS original_time,e.recorded_at,o.ledger_order,
+    CASE WHEN e.method='manual_observation' THEN 'manual_observation' ELSE 'rfid_unverified' END::text AS method
+ FROM people_private.presence_events e JOIN people_private.staff_original_order o ON o.event_id=e.id
+ WHERE e.session_id=s AND NOT EXISTS (
+    SELECT FROM people_private.aru_hikvision_facts h
+    WHERE h.session_id=s AND h.replaces_manual_start_id=e.id
+ )
  UNION ALL SELECT e.id,e.kind,e.occurred_at,e.recorded_at,e.ledger_order,'manual_confirmed_record' FROM people_private.staff_manual_events e WHERE e.session_id=s
  UNION ALL SELECT h.id,h.kind,h.occurred_at,h.recorded_at,h.ledger_order,'hikvision'::text FROM people_private.aru_hikvision_facts h WHERE h.session_id=s
  )
@@ -56,7 +64,9 @@ $$;
 
 -- A dedicated Auth identity with no CMS staff privileges is authorized by this exact source row.
 -- A null event checks binding and cutover without creating attendance.
-CREATE FUNCTION public.cms_aru_hikvision_attendance(p_event jsonb DEFAULT NULL)
+CREATE FUNCTION public.cms_aru_hikvision_attendance(
+    p_event jsonb DEFAULT NULL, p_cutover timestamptz DEFAULT NULL
+)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     source people_private.aru_hikvision_source;
@@ -70,25 +80,33 @@ DECLARE
     plan jsonb;
     slots int;
     source_event text;
+    replaced_start uuid;
     zone constant text := 'Africa/Dar_es_Salaam';
 BEGIN
     SELECT h.* INTO source FROM people_private.aru_hikvision_source h
     JOIN public.casinos c ON c.id = h.casino_id AND c.code = 'ARU'
     JOIN people_private.flags f ON f.casino_id = h.casino_id AND f.reception_staff
     JOIN people_private.staff_actual_sites a ON a.casino_id = h.casino_id AND a.enabled
-    WHERE h.collector_user = auth.uid() FOR SHARE OF h;
+    WHERE h.collector_user = auth.uid()
+      AND NOT EXISTS (SELECT FROM public.user_roles r WHERE r.user_id = h.collector_user)
+      AND NOT EXISTS (SELECT FROM public.user_casino_access a WHERE a.user_id = h.collector_user)
+      AND NOT EXISTS (SELECT FROM public.profiles p WHERE p.user_id = h.collector_user)
+    FOR SHARE OF h;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Arusha terminal authorization required' USING ERRCODE = '42501';
     END IF;
-    IF NOT source.enabled THEN
-        RETURN jsonb_build_object('status', 'disabled');
-    END IF;
     IF p_event IS NULL THEN
         RETURN jsonb_build_object(
-            'status', 'ready',
+            'status', CASE WHEN source.enabled THEN 'ready' ELSE 'disabled' END,
             'terminal_serial', source.terminal_serial,
             'first_live_at', to_char(source.first_live_at AT TIME ZONE zone, 'YYYY-MM-DD"T"HH24:MI:SS') || '+03:00'
         );
+    END IF;
+    IF p_cutover IS DISTINCT FROM source.first_live_at THEN
+        RETURN '{"status":"cutover_changed"}'::jsonb;
+    END IF;
+    IF NOT source.enabled THEN
+        RETURN '{"status":"disabled"}'::jsonb;
     END IF;
 
     IF jsonb_typeof(p_event) IS DISTINCT FROM 'object' THEN
@@ -137,29 +155,35 @@ BEGIN
             THEN 'duplicate' ELSE 'conflict' END);
     END IF;
 
-    SELECT e.id INTO emp FROM people_private.hr_numbers n
-    JOIN public.employees e ON e.id = n.employee_id AND e.casino_id = n.casino_id
-    WHERE n.casino_id = source.casino_id AND n.employee_no = number
-      AND e.deleted_at IS NULL AND e.payroll_status = 'active'
-      AND (e.termination_date IS NULL OR e.termination_date >= (mark AT TIME ZONE zone)::date)
-    FOR SHARE OF e, n;
-    IF emp IS NULL THEN
+    BEGIN
+        SELECT e.id INTO STRICT emp FROM people_private.hr_numbers n
+        JOIN public.employees e ON e.id = n.employee_id AND e.casino_id = n.casino_id
+        WHERE n.casino_id = source.casino_id AND n.employee_no = number
+          AND e.deleted_at IS NULL AND e.moved_out_at IS NULL AND e.payroll_status = 'active'
+          AND (e.termination_date IS NULL OR e.termination_date >= (mark AT TIME ZONE zone)::date)
+        FOR SHARE OF e, n;
+    EXCEPTION WHEN no_data_found OR too_many_rows THEN
         RETURN '{"status":"review_mapping"}'::jsonb;
-    END IF;
+    END;
 
     PERFORM pg_advisory_xact_lock(hashtextextended('staff:' || source.casino_id::text || emp::text, 0));
+    SELECT * INTO shift FROM people_private.sessions
+    WHERE casino_id = source.casino_id AND employee_id = emp AND state <> 'ended' FOR UPDATE;
     IF EXISTS (
         SELECT FROM people_private.sessions s JOIN people_private.staff_projections p ON p.session_id = s.id
         WHERE s.casino_id = source.casino_id AND s.employee_id = emp AND NOT p.voided
-        AND (p.effective_last_event_at >= mark OR (s.state <> 'ended' AND (p.has_unknown_times OR s.state <> p.state)))
+        AND (
+            (p.effective_last_event_at >= mark AND (action <> 'start' OR s.id IS DISTINCT FROM shift.id))
+            OR (s.state <> 'ended' AND (p.has_unknown_times OR s.state <> p.state))
+        )
     ) THEN
         RETURN '{"status":"review_order"}'::jsonb;
     END IF;
-    SELECT * INTO shift FROM people_private.sessions
-    WHERE casino_id = source.casino_id AND employee_id = emp AND state <> 'ended' FOR UPDATE;
     local_day := (mark AT TIME ZONE zone)::date;
     IF action = 'start' THEN
-        IF shift.id IS NOT NULL THEN RETURN '{"status":"review_order"}'::jsonb; END IF;
+        IF shift.id IS NOT NULL AND shift.plan_snapshot->>'plan_key' IS NULL THEN
+            RETURN '{"status":"review_order"}'::jsonb;
+        END IF;
         SELECT count(*), (jsonb_agg(to_jsonb(p))->0) INTO slots, plan
         FROM (SELECT * FROM people_private.plans(source.casino_id, local_day)
               UNION ALL SELECT * FROM people_private.plans(source.casino_id, local_day-1)) p
@@ -167,17 +191,43 @@ BEGIN
         IF slots <> 1 OR EXISTS (
             SELECT FROM people_private.sessions s JOIN people_private.staff_projections p ON p.session_id = s.id
             WHERE s.casino_id = source.casino_id AND s.employee_id = emp AND NOT p.voided
-              AND s.plan_snapshot->>'plan_key' = plan->>'plan_key'
-        ) THEN
+              AND s.id IS DISTINCT FROM shift.id AND s.plan_snapshot->>'plan_key' = plan->>'plan_key'
+        ) OR (shift.id IS NOT NULL AND shift.plan_snapshot->>'plan_key' IS DISTINCT FROM plan->>'plan_key') THEN
             RETURN '{"status":"review_plan"}'::jsonb;
         END IF;
-        INSERT INTO people_private.sessions (casino_id, employee_id, plan_snapshot, state)
-        VALUES (source.casino_id, emp, plan, 'inside') RETURNING * INTO shift;
+        IF shift.id IS NULL THEN
+            INSERT INTO people_private.sessions (casino_id, employee_id, plan_snapshot, state)
+            VALUES (source.casino_id, emp, plan, 'inside') RETURNING * INTO shift;
+        ELSE
+            -- Substitute the one uncorrected Reception start for this planned shift in the projection.
+            SELECT e.event_id INTO replaced_start
+            FROM people_private.staff_projections p
+            CROSS JOIN LATERAL people_private.staff_effective(p.session_id) e
+            WHERE p.session_id=shift.id AND p.state='inside' AND p.event_count=1
+              AND e.kind='start' AND e.method='manual_observation' AND NOT e.corrected
+              AND e.occurred_at >= source.first_live_at
+              AND e.occurred_at >= (plan->>'starts_at')::timestamptz
+              AND e.occurred_at < (plan->>'ends_at')::timestamptz
+              AND NOT EXISTS (
+                  SELECT FROM people_private.staff_corrections c
+                  WHERE c.session_id=shift.id
+                  AND NOT EXISTS (SELECT FROM people_private.staff_correction_reviews r WHERE r.proposal_id=c.id)
+              );
+            IF replaced_start IS NULL THEN
+                RETURN '{"status":"review_order"}'::jsonb;
+            END IF;
+        END IF;
     ELSIF shift.id IS NULL OR (action = 'return' AND shift.state <> 'away')
         OR (action = 'temporary_exit' AND shift.state <> 'inside')
     THEN
         RETURN '{"status":"review_order"}'::jsonb;
     ELSE
+        IF EXISTS (
+            SELECT FROM people_private.staff_projections
+            WHERE session_id = shift.id AND effective_opened_at < source.first_live_at
+        ) THEN
+            RETURN '{"status":"review_order"}'::jsonb;
+        END IF;
         IF local_day > coalesce(
             (shift.plan_snapshot->>'ends_at')::timestamptz AT TIME ZONE zone,
             (SELECT effective_opened_at AT TIME ZONE zone FROM people_private.staff_projections WHERE session_id = shift.id)
@@ -192,11 +242,11 @@ BEGIN
     END IF;
 
     INSERT INTO people_private.aru_hikvision_facts (
-        collector_user, source_event_id, employee_no, employee_id, session_id, kind, occurred_at
-    ) VALUES (source.collector_user, source_event, number, emp, shift.id, action, mark);
+        collector_user, source_event_id, employee_no, employee_id, session_id, kind, occurred_at, replaces_manual_start_id
+    ) VALUES (source.collector_user, source_event, number, emp, shift.id, action, mark, replaced_start);
     PERFORM people_private.staff_reproject(shift.id);
     RETURN '{"status":"accepted"}'::jsonb;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.cms_aru_hikvision_attendance(jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.cms_aru_hikvision_attendance(jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.cms_aru_hikvision_attendance(jsonb, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cms_aru_hikvision_attendance(jsonb, timestamptz) TO authenticated;
