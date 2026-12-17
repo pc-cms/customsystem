@@ -37,30 +37,30 @@ function empty(q:{isLoading:boolean;isError:boolean},text="No records returned")
 const tabs=["Overview","Shifts & time","Leave","Pay","Documents","Cases","Job & access","History"] as const;
 type Tab=typeof tabs[number];
 const icons={Overview:UserRound,"Shifts & time":Clock3,Leave:CalendarDays,Pay:Wallet,Documents:FileText,Cases:ClipboardList,"Job & access":UserRound,History:Clock3};
-function NumberForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}) {
+function EmployeeIdForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}) {
  const [busy,save]=useState(false);
  const [message,report]=useState("");
  const [draft,change]=useState("");
  const [saved,done]=useState("");
- if(saved)return <Line name="Employee No.">{saved}</Line>;
+ if(saved)return <Line name="Employee ID">{saved}</Line>;
  return <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={async event=>{
   event.preventDefault();
-  const value=draft.trim().toUpperCase();
+  const value=draft;
   if(busy||!/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(value))return;
-  if(!window.confirm("Assign permanent number "+value+" to "+person.full_name+"? It cannot be reassigned here."))return;
+  if(!window.confirm("Assign Employee ID "+value+" to "+person.full_name+"? It cannot be reassigned here."))return;
   save(true);report("");
   try{
     const result=await peopleRpc<Record<string,string>>("cms_hr_number",{p_casino:person.casino_id,p_employee:person.id,p_number:value});
-    if(result[person.id]!==value)throw Error("Number mismatch");
+    if(result[person.id]!==value)throw Error("Employee ID mismatch");
     done(value);
-  }catch{report("Number unavailable. Check the current assignment before retrying.")}
+  }catch{report("Employee ID unavailable. Check the existing Employee ID before retrying.")}
   finally{try{await refresh()}finally{save(false)}}
  }}>
-  <label className="flex flex-wrap items-center gap-2">Employee No.
-   <input required maxLength={24} pattern={"[A-Za-z0-9][A-Za-z0-9_\\-]{0,23}"} className="w-40 h-9 border bg-background rounded px-2"
-     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title="Letters and digits, then optional hyphens or underscores"/>
+  <label className="flex flex-wrap items-center gap-2">Employee ID
+   <input required maxLength={24} pattern={"[A-Z0-9][A-Z0-9_\\-]{0,23}"} className="w-40 h-9 border bg-background rounded px-2"
+     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title="Uppercase letters and digits; hyphens and underscores are allowed. Preserve leading zeros."/>
   </label>
-  <Button size="sm" type="submit" disabled={busy||!draft.trim()}>Assign number</Button>
+  <Button size="sm" type="submit" disabled={busy||!draft.trim()}>Assign Employee ID</Button>
   {message&&<p role="alert">{message}</p>}
  </form>;
 }
@@ -268,7 +268,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
   </div><div><Panel title="Contact">{fields("Contact")}</Panel>
   {r.live&&<Panel title="Staff access" action={<Link to="/people/staff?view=cards">Staff cards →</Link>}>
     <Line name="Staff card">{card==null?"Unknown":card?"Registered":"Not registered"}</Line>
-    {numberValue||employee?.employee_no?<Line name="Employee No.">{numberValue||employee?.employee_no}</Line>:canAssign&&reloadNumbers?<NumberForm person={p} refresh={reloadNumbers}/>:null}
+    {numberValue||employee?.employee_no?<Line name="Employee ID">{numberValue||employee?.employee_no}</Line>:canAssign&&reloadNumbers?<EmployeeIdForm person={p} refresh={reloadNumbers}/>:null}
     <Line name="Uniform issued">{value(p.uniform_issued)}</Line>
   </Panel>}
   {r.notes&&!!data.notes.data?.length&&<Panel title="Staff notes">{data.notes.data.map((n,i)=><p key={i}>{n.note}</p>)}</Panel>}</div>
