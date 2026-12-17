@@ -139,7 +139,7 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
       </PageHeader>
 
       {view === "schedule" ? (
-        <ManagementGrid month={month} mode={mode} canEdit={canEdit} cctvOnly={cctvOnly} canEditBlock={canEditBlock} />
+        <ManagementGrid month={month} mode={mode} businessToday={businessToday} canEdit={canEdit} cctvOnly={cctvOnly} canEditBlock={canEditBlock} />
       ) : (
         <VacationPlanner year={Number(month.slice(0, 4))} />
       )}

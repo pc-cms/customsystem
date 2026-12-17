@@ -17,6 +17,8 @@ import BreaklistGrid, { type BreaklistGridRef } from "@/components/pit/Breaklist
 import ActivePlayers from "@/components/pit/ActivePlayers";
 import TableTracker from "@/pages/TableTracker";
 import { getBusinessDate, isBusinessToday } from "@/lib/business-day";
+import { cn } from "@/lib/utils";
+import { currentBusinessDayInMonth, ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
 import { useClosedBusinessDates, useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
 import { UNIFIED_SHIFT_COLORS, UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift, getShiftColor } from "@/lib/shift-colors";
 import { predictedShiftHours } from "@/lib/shift-hours";
@@ -388,7 +390,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
 
       <Suspense fallback={<><CardSkeleton count={2} /><TableSkeleton rows={5} cols={4} /></>}>
         {activeTab === "employee" && <DealerEmployeeList />}
-        {activeTab === "rota" && <RotaGrid month={month} readOnly={(isPast && !canEditRota) || !!pitLock} />}
+        {activeTab === "rota" && <RotaGrid month={month} businessToday={businessToday} readOnly={(isPast && !canEditRota) || !!pitLock} />}
         {activeTab === "attendance" && <AttendanceGrid month={month} readOnly={isPast && !canEditRota} />}
         {activeTab === "breaklist" && (
           <BreaklistGrid
@@ -668,7 +670,7 @@ const DealerEmployeeList = () => {
 };
 
 // =================== MONTHLY ROTA GRID ===================
-const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boolean }) => {
+const RotaGrid = ({ month, businessToday, readOnly = false }: { month: string; businessToday: string; readOnly?: boolean }) => {
   const [y, m] = month.split("-").map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
@@ -740,9 +742,9 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
   const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && !d.is_pit_boss), rotaSort);
   const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(dealersForMonth.filter((d: any) => d.is_active && d.is_pit_boss), rotaSort);
 
-  const today = new Date();
-  const todayDay = today.getDate();
-  const isCurrentMonth = today.getFullYear() === y && today.getMonth() + 1 === m;
+  const currentBusinessDay = currentBusinessDayInMonth(month, businessToday);
+  const todayDay = currentBusinessDay ?? -1;
+  const isCurrentMonth = currentBusinessDay !== null;
 
   const getRotaEntry = (dealerId: string, day: number) => {
     const dateStr = `${month}-${String(day).padStart(2, "0")}`;
@@ -921,7 +923,7 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
               const dateObj = new Date(y, m - 1, day);
               const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
               return (
-                <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? "bg-primary/25" : isWeekend ? "bg-muted/15" : ""}`}>
+                <td key={day} className={cn("px-0.5 py-0.5 text-center", isToday ? ROTA_CURRENT_DAY_CELL : cn("border-l border-border/25", isWeekend && "bg-muted/15"))}>
                   <CellPicker
                     value={display?.shift ?? null}
                     display={display?.shift || "·"}
@@ -977,7 +979,7 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
               const isToday = isCurrentMonth && day === todayDay;
               const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
               return (
-                <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? "bg-primary/40" : isWeekend ? "bg-muted/30" : ""}`}>
+                <th key={day} className={cn("text-center px-0 py-1", isToday ? ROTA_CURRENT_DAY_HEADER : cn("border-l border-border/25", isWeekend && "bg-muted/30"))}>
                    <div className="text-[10px] text-muted-foreground leading-tight">{weekday}</div>
                   <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
                 </th>
@@ -997,7 +999,7 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
                   const shift = getDisplayShift(d.id, day)?.shift;
                   return code === "All" ? !!shift && shiftsForUnit("dealers").includes(shift) : shift === code;
                 }).length;
-                 return <td key={day} className="text-center px-0.5 py-1"><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
+                 return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
               })}
               <td colSpan={summaryShifts.length + 1} />
             </tr>
@@ -1013,7 +1015,7 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
                   const isToday = isCurrentMonth && day === todayDay;
                   const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
                   return (
-                    <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? "bg-primary/40" : isWeekend ? "bg-muted/30" : ""}`}>
+                    <th key={day} className={cn("text-center px-0 py-1", isToday ? ROTA_CURRENT_DAY_HEADER : cn("border-l border-border/25", isWeekend && "bg-muted/30"))}>
                        <div className="text-[10px] text-muted-foreground leading-tight">{weekday}</div>
                       <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
                     </th>
@@ -1031,7 +1033,7 @@ const RotaGrid = ({ month, readOnly = false }: { month: string; readOnly?: boole
                       const shift = getDisplayShift(d.id, day)?.shift;
                       return code === "All" ? !!shift && shiftsForUnit("pit_bosses").includes(shift) : shift === code;
                     }).length;
-                     return <td key={day} className="text-center px-0.5 py-1"><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
+                     return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
                   })}
                   <td colSpan={summaryShifts.length + 1} />
                 </tr>

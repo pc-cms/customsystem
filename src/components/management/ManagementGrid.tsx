@@ -18,6 +18,8 @@ import { Plus } from "lucide-react";
 import { CellPicker } from "@/components/grids/CellPicker";
 import { useAllShiftCodes, SHIFT_CODES_FROM, sortShiftsByTime } from "@/hooks/use-shift-codes";
 import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_COLORS, getShiftColor } from "@/lib/shift-colors";
+import { cn } from "@/lib/utils";
+import { ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
 import {
   CCTV_HOURS,
   CITY_CODES,
@@ -58,6 +60,7 @@ const useAllCasinos = () =>
 interface Props {
   month: string;
   mode: "rota" | "attendance";
+  businessToday: string;
   canEdit: boolean;
   /** Surveillance users may only edit the CCTV block. */
   cctvOnly?: boolean;
@@ -74,7 +77,7 @@ export const parseAttHours = (tok: string): string | undefined => {
 };
 const isHours = (v: string | null | undefined) => !!v && /^[0-9]/.test(v);
 
-export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false, canEditBlock }: Props) {
+export default function ManagementGrid({ month, mode, businessToday, canEdit, cctvOnly = false, canEditBlock }: Props) {
   const blockEditable = (block: MgmtBlock, casinoId: string | null) =>
     canEditBlock ? canEditBlock(block, casinoId) : canEdit && (!cctvOnly || block === "cctv");
   const { data: allCodes = [] } = useAllShiftCodes();
@@ -418,8 +421,9 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
               const dt = new Date(d + "T12:00:00Z");
               const dow = WEEKDAYS[dt.getUTCDay()];
               const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
+              const isToday = mode === "rota" && d === businessToday;
               return (
-                <th key={d} className={`border-b border-border px-0.5 py-1 font-mono font-normal min-w-[30px] ${weekend ? "bg-muted/40" : ""}`}>
+                <th key={d} className={cn("border-b border-border px-0.5 py-1 font-mono font-normal min-w-[30px]", isToday ? ROTA_CURRENT_DAY_HEADER : weekend && "bg-muted/40")}>
                   <div className="text-[11px] font-bold">{d.slice(-2)}</div>
                   <div className="text-[9px] text-muted-foreground">{dow}</div>
                 </th>
@@ -490,8 +494,9 @@ export default function ManagementGrid({ month, mode, canEdit, cctvOnly = false,
                       {dates.map((d) => {
                         const dt = new Date(d + "T12:00:00Z");
                         const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
+                        const isToday = mode === "rota" && d === businessToday;
                         return (
-                          <td key={d} className={`border-b border-border p-0.5 ${weekend ? "bg-muted/20" : ""}`}>
+                          <td key={d} className={cn("border-b border-border p-0.5", isToday ? ROTA_CURRENT_DAY_CELL : weekend && "bg-muted/20")}>
                             {person ? cellFor(slot, d, isCctv) : <div className="h-6" />}
                           </td>
                         );

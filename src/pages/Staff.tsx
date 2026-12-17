@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import AttendanceImportDialog from "@/components/attendance/AttendanceImportDialog";
 import { UserPlus, ChevronLeft, ChevronRight, ArrowUpDown, Printer, Building2, Lock } from "lucide-react";
 import { getBusinessDate } from "@/lib/business-day";
+import { cn } from "@/lib/utils";
+import { currentBusinessDayInMonth, ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/lib/auth-context";
@@ -281,7 +283,7 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
           Management rota is restricted to floor manager level and above.
         </div>
       )}
-      {isRotaTab && rotaGroupKey && (rotaGroupKey !== "management" || canSeeManagementRota) && <StaffRotaGrid month={month} groupKey={rotaGroupKey} monthLabel={monthLabel} readOnly={(isPast && !canEditRota) || !canManagePersonnel || isLocked} />}
+      {isRotaTab && rotaGroupKey && (rotaGroupKey !== "management" || canSeeManagementRota) && <StaffRotaGrid month={month} businessToday={businessToday} groupKey={rotaGroupKey} monthLabel={monthLabel} readOnly={(isPast && !canEditRota) || !canManagePersonnel || isLocked} />}
 
       {activeTab === "attendance" && attGroupKey === "management" && !canSeeManagementRota && (
         <div className="p-8 text-center text-sm text-muted-foreground border border-dashed rounded-md">
@@ -545,7 +547,7 @@ const EmployeeList = () => {
 
 
 // =================== STAFF ROTA GRID ===================
-const StaffRotaGrid = ({ month, groupKey, monthLabel, readOnly = false }: { month: string; groupKey: RotaGroupKey; monthLabel: string; readOnly?: boolean }) => {
+const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = false }: { month: string; businessToday: string; groupKey: RotaGroupKey; monthLabel: string; readOnly?: boolean }) => {
   const { activeCasino } = useCasino();
   const group = useMemo(() => getRotaGroup(groupKey, activeCasino), [groupKey, activeCasino]);
   const unitCodeHours = useUnitHoursMaps(activeCasino?.id, groupKey as ShiftDept);
@@ -582,9 +584,9 @@ const StaffRotaGrid = ({ month, groupKey, monthLabel, readOnly = false }: { mont
     [staff, group.departments]
   );
 
-  const today = new Date();
-  const todayDay = today.getDate();
-  const isCurrentMonth = today.getFullYear() === y && today.getMonth() + 1 === m;
+  const currentBusinessDay = currentBusinessDayInMonth(month, businessToday);
+  const todayDay = currentBusinessDay ?? -1;
+  const isCurrentMonth = currentBusinessDay !== null;
 
   const getRotaEntry = (staffId: string, day: number) => {
     const dateStr = `${month}-${String(day).padStart(2, "0")}`;
@@ -747,7 +749,7 @@ const StaffRotaGrid = ({ month, groupKey, monthLabel, readOnly = false }: { mont
           const isToday = isCurrentMonth && day === todayDay;
           const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
           return (
-            <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? "bg-primary/40" : isWeekend ? "bg-muted/30" : ""}`}>
+            <th key={day} className={cn("text-center px-0 py-1", isToday ? ROTA_CURRENT_DAY_HEADER : cn("border-l border-border/25", isWeekend && "bg-muted/30"))}>
               <div className="text-[9px] text-muted-foreground leading-tight">{weekday}</div>
               <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
             </th>
@@ -893,7 +895,7 @@ const StaffRotaGrid = ({ month, groupKey, monthLabel, readOnly = false }: { mont
                 {days.map(day => {
                   const filteredStaff = filterDept === "all" ? activeStaff : activeStaff.filter(s => s.department === filterDept);
                   const count = filteredStaff.filter(s => isWorking(shiftKey, s.department) && getDisplayShift(s.id, day)?.shift === shiftKey).length;
-                   return <td key={day} className="text-center px-0.5 py-1"><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
+                   return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
                 })}
                 <td colSpan={summaryShifts.length + 1} />
               </tr>
@@ -906,7 +908,7 @@ const StaffRotaGrid = ({ month, groupKey, monthLabel, readOnly = false }: { mont
                   const sh = getDisplayShift(s.id, day)?.shift;
                   return sh && isWorking(sh, s.department) && summaryShifts.includes(sh);
                 }).length;
-                 return <td key={day} className="text-center px-0.5 py-1"><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
+                 return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
               })}
               <td colSpan={summaryShifts.length + 1} />
             </tr>
@@ -961,7 +963,7 @@ const DepartmentBlock = ({
             const dateObj = new Date(y, m - 1, day);
             const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
             return (
-              <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? "bg-primary/25" : isWeekend ? "bg-muted/15" : ""}`}>
+              <td key={day} className={cn("px-0.5 py-0.5 text-center", isToday ? ROTA_CURRENT_DAY_CELL : cn("border-l border-border/25", isWeekend && "bg-muted/15"))}>
                 <CellPicker
                   value={display?.shift ?? null}
                   display={display?.shift || "·"}
