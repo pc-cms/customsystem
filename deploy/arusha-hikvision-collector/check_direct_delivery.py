@@ -60,3 +60,23 @@ assert delivery["deliver"](queue, UnknownEmployee()) == {"review_mapping": 1}
 assert queue.execute("SELECT status FROM delivery WHERE event_id='5'").fetchone()[0] == "review_mapping"
 assert delivery["deliver"](queue, UnknownEmployee()) == {}
 print("PASS reduced payload, pilot exclusion, four statuses, lost response replay and persistent review status")
+
+
+class PausedSource:
+    def rpc(self):
+        return {"status": "disabled", "terminal_serial": "SYNTHETIC", "first_live_at": start.isoformat()}
+
+
+class VerifiedDevice:
+    def verify(self):
+        return "SYNTHETIC"
+
+
+assert delivery["approved_cutover"](PausedSource(), VerifiedDevice(), check_only=True) == (start, "disabled")
+try:
+    delivery["approved_cutover"](PausedSource(), VerifiedDevice())
+except delivery["DeliveryError"] as error:
+    assert str(error) == "cms_source_disabled"
+else:
+    raise AssertionError("A paused source must not start delivery")
+print("PASS checks a paused CMS binding without enabling delivery")
