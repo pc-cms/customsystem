@@ -111,7 +111,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit}:Props){
      <span className="text-muted-foreground text-xs ml-auto hidden sm:block">{visible.length} employees · EAT</span>
    </>}
    <Button size="sm" variant="outline" onClick={timesheet}>Timesheet & holidays</Button>
-   {!person&&mode!=="Leave"&&<Button size="sm" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Export Excel</Button>}
+   {!person&&mode!=="Leave"&&<Button size="sm" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Export Excel</Button>}
   </div>
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
   {notice&&<p role="status">{notice}</p>}
