@@ -70,7 +70,7 @@ export function FormerEmployees({ site }: { site: string }) {
   };
   return (
     <section className="recruit">
-      <div className="rc-line">
+      <div className="rc-line hr-toolbar">
         <label className="rc-find">
           <Search />
           <input

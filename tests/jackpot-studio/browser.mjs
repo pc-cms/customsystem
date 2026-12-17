@@ -51,6 +51,19 @@ const appJs = result.outputFiles.find(output => output.path.endsWith(".js")).tex
 const assetFiles = await readdir("dist/assets");
 const cmsCss = await readFile("dist/assets/" + assetFiles.find(name => /^index-.*\.css$/.test(name)));
 const long = "90071992547409919999";
+const wholeAmount = /^900.719.925.474.099.199$/u;
+const decimalAmount = /^900.719.925.474.099.199,99$/u;
+async function checkCenteredAmount(number) {
+  await number.waitFor();
+  const position = await number.evaluate(node => {
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    const glyphs = text.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    return Math.abs((glyphs.left + glyphs.right - box.left - box.right) / 2);
+  });
+  assert(position < 2, "Expected the amount to be horizontally centered");
+}
 const src = { id: "arusha-collector", namespace: "collector.normalized.v1", name: "Arusha collector", currency: "TZS",
   status: "connected", staleMs: 15000, enabled: true, adapter: "collector" };
 const make = (width, height, count) => {
@@ -178,13 +191,22 @@ try {
   const canvas = await page.locator(".jp-canvas").first().boundingBox();
   assert(canvas && Math.abs(canvas.width / canvas.height - 16 / 9) < 0.025);
   await page.getByLabel("Screen name",{exact:true}).fill("Arusha Jackpot QA");
+  assert.match(await page.locator(".odometer-number").first().getAttribute("aria-label"), decimalAmount);
+  await page.getByRole("combobox", { name: /^Decimal places/ }).selectOption("0");
+  await page.getByRole("combobox", { name: /^Amount alignment/ }).selectOption("center");
+  const editorNumber = page.locator(".odometer-number").first();
+  assert.match(await editorNumber.innerText(), wholeAmount);
+  await checkCenteredAmount(editorNumber);
   await page.getByRole("button",{name:"Preview",exact:true}).click();
-  await page.getByRole("dialog",{name:"Screen preview"}).locator(".odometer-number[aria-label$=\",99\"]").waitFor();
+  const previewNumber = page.getByRole("dialog",{name:"Screen preview"}).locator(".odometer-number");
+  assert.match(await previewNumber.innerText(), wholeAmount);
+  await checkCenteredAmount(previewNumber);
   await page.getByRole("button",{name:"Close",exact:true}).click();
   await page.getByRole("button",{name:"Save",exact:true}).click();
   await page.getByText("Draft saved",{exact:true}).waitFor();
   await page.getByText("Saved draft · TV v1", { exact: true }).waitFor();
   assert.equal(published.get(rows[0].player_key).name,"Test 1920 × 1080 · 1");
+  assert.equal(published.get(rows[0].player_key).amountDecimals,undefined);
   await page.getByRole("button",{name:"Publish",exact:true}).click();
   await page.getByRole("button",{name:"Publish screen",exact:true}).click();
   await page.getByText("Screen published",{exact:true}).waitFor();
@@ -212,17 +234,18 @@ try {
     const row = rows[index];
     await page.setViewportSize({width,height});
     await page.goto(origin+"/api/jackpot-tv/"+row.player_key+"/"+row.slug);
-    await page.locator('.odometer-number[aria-label$=",99"]').first().waitFor();
+    await page.locator(index === 0 ? ".odometer-number[aria-label$='199']" : '.odometer-number[aria-label$=",99"]').first().waitFor();
     const measurements = await page.locator(".odometer-number").evaluateAll(nodes=>nodes.map(node=>{
       const range=document.createRange();range.selectNodeContents(node);
       return {text:node.getAttribute("aria-label"),width:range.getBoundingClientRect().width,box:node.getBoundingClientRect().width};
     }));
     assert.equal(measurements.length,count);
     for(const m of measurements){
-      assert.match(m.text,/^900.719.925.474.099.199,99$/u);
+      assert.match(m.text, index === 0 ? wholeAmount : decimalAmount);
       assert.ok(m.width <= m.box+2, JSON.stringify(m));
     }
     assert.equal(await page.locator(".odometer-status:visible").count(),0);
+    if (index === 0) await checkCenteredAmount(page.locator(".odometer-number"));
     console.log("PASS clean TV and long amount",width,height,count);
   }
   await page.setViewportSize({width:1600,height:900});
@@ -252,7 +275,7 @@ try {
   await page.goto(origin + "/api/jackpot-tv/" + stalledPlayer.player_key + "/" + stalledPlayer.slug);
   await page.getByText("Connecting to screen…", { exact: true }).waitFor({ timeout: 10000 });
   releaseStalledPlayer();
-  await page.locator('.odometer-number[aria-label$=",99"]').waitFor();
+  await page.locator(".odometer-number[aria-label$='199']").waitFor();
   console.log("PASS direct TV recovers from a stalled initial response");
   assert.deepEqual(errors,[]);
   console.log("PASS CMS page, draft, preview, publish, monitor, clean TV");

@@ -13,6 +13,7 @@
 .jp-canvas .resize-handle { display:none;position:absolute;right:-12px;bottom:-12px;width:18px;height:18px;background:#8ce8cb;border:2px solid #0a1420;cursor:nwse-resize;z-index:20 }
 .jp-canvas .odometer-title { font-size:25px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
 .jp-canvas .odometer-number { font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;letter-spacing:-2px;font-weight:600;display:flex;align-items:center;min-height:1.15em }
+.jp-canvas [data-amount-alignment=center] .odometer-number { justify-content:center;text-align:center }
 .jp-canvas .odometer-currency { position:absolute;right:28px;top:28px;font-size:20px;color:#c1cbd7 }
 .jp-canvas .odometer-status { font:14px "Segoe UI",sans-serif;letter-spacing:.5px;margin-top:20px;color:#91adab }
 .jp-canvas .odometer-status[data-state=warning] { color:#f4c17c }

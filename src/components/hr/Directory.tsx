@@ -1,5 +1,6 @@
+import {DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem} from "@/components/ui/dropdown-menu";
 import {useListPosition,useStaffMemory} from "./staff-view";
-import { Users, Menu, ChevronDown, ChevronRight, Search, UserPlus, LogIn, CalendarDays, Clock3, ListChecks, Briefcase, BarChart3, Wallet, Table2, Check, X, ArrowUpDown, ArrowUp, ArrowDown, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
+import { Users, ChevronDown, ChevronRight, Search, UserPlus, ListChecks, Briefcase, Table2, Check, X, ArrowUpDown, ArrowUp, ArrowDown, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
 import "./directory.css";
 import {EmployeeProfile} from "./EmployeeProfile";
 import {profileAccess} from "./profile-model";
@@ -78,13 +79,6 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const [filtersOpen, toggleFilters] = useState(false);
  const filtered = Boolean(dept || query || due || subset);
  const reset = () => { pick(""); find(""); showDue(false); pickSet(""); };
- const nav=<div className="hr-links">
-    <Link to="/staff/master?view=sheet"><Table2/>All fields</Link>
-    {roles.includes("super_admin")&&<Link to="/staff/playlist"><Users/>Team notes</Link>}
-    {operator&&rights.live&&<Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link>}
-    {operator&&rights.cases&&<Link to="/people/cases"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link>}
-    <button className="hr-toggle !flex lg:!hidden" type="button" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}><SlidersHorizontal/>Filters</button>
- </div>;
  if(params.has("profile"))return <PageShell className="hr-dir">
    {selected && hr && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
      numberValue={numberMap?.[selected.id]} canAssign={canEdit&&!!numberMap} reloadNumbers={async()=>{await numbers.refetch()}}
@@ -102,15 +96,35 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir">
-   <header className="staff-tools flex flex-wrap items-center justify-between gap-3">
-     <h1 className="sr-only">Employee List</h1>
-     {nav}
+   <h1 className="sr-only">Employee List</h1>
+   <div className="hr-tools hr-toolbar">
+     <label className="relative">
+       <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
+       <input className={field+" pl-9 w-full"} placeholder={numberMap?"Search staff or employee no.":"Search staff"} aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
+     </label>
+     <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
+       <option value="">All departments</option>
+       {[...new Set(roster.map(e=>e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
+     </select>
+     <Button variant="outline" size="compact" aria-controls="employee-filters" aria-expanded={filtersOpen} onClick={()=>toggleFilters(!filtersOpen)}>
+       <SlidersHorizontal/>Filters{(due||subset) ? " ("+(Number(due)+Number(!!subset))+")" : ""}
+     </Button>
+     {filtered && <Button variant="ghost" size="compact" onClick={reset}><X/>Reset</Button>}
+     <span role="status" className="ml-auto text-sm text-muted-foreground">{visible.length} of {roster.length} employees</span>
+     <DropdownMenu>
+       <DropdownMenuTrigger asChild><Button variant="outline" size="compact">More<ChevronDown/></Button></DropdownMenuTrigger>
+       <DropdownMenuContent align="end" className="min-w-44">
+         <DropdownMenuItem asChild><Link to="/staff/master?view=sheet"><Table2/>All fields</Link></DropdownMenuItem>
+         {roles.includes("super_admin")&&<DropdownMenuItem asChild><Link to="/staff/playlist"><Users/>Team notes</Link></DropdownMenuItem>}
+         {operator&&rights.live&&<DropdownMenuItem asChild><Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link></DropdownMenuItem>}
+         {operator&&rights.cases&&<DropdownMenuItem asChild><Link to="/people/cases"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link></DropdownMenuItem>}
+       </DropdownMenuContent>
+     </DropdownMenu>
      {canEdit && <Button size="compact" asChild className="hr-primary">
        <Link to="/staff/master?view=sheet&focus=new"><UserPlus/>Add employee</Link>
      </Button>}
-   </header>
-   
-   <div className="hr-filters" data-open={filtersOpen} role="group" aria-label="Filter employees">
+   </div>
+   <div id="employee-filters" className="hr-filters" data-open={filtersOpen} role="group" aria-label="Filter employees">
      {quick("active","Active",roster.filter(e=>e.payroll_status==="active").length,"good","Active employees")}
      {operator && rights.live && <>
        {quick("inside","Checked in",stats?.loaded?stats.inside.size:undefined,"good","Currently on site")}
@@ -120,18 +134,6 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
      </>}
      {quick("license","Licence review",roster.filter(missingLicense).length,"warn","Missing licence or renewal date within 30 days. Verify the licence.",<BadgeCheck/>)}
      {quick("contracts","Contract review",roster.filter(expiring).length,"warn","Active staff with expired contracts or contracts ending within 30 days",<FileText/>)}
-   </div>
-   <div className="hr-tools">
-     <label className="relative">
-       <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
-       <input className={field+" pl-9 w-full"} placeholder={numberMap?"Search staff or employee no.":"Search staff"} aria-label="Search staff" value={query} onChange={e=>find(e.target.value)}/>
-     </label>
-     <select aria-label="Department" className={field} value={dept} onChange={e=>pick(e.target.value)}>
-       <option value="">All departments</option>
-       {[...new Set(roster.map(e=>e.department).filter(Boolean))].sort().map(d=><option key={d}>{d}</option>)}
-     </select>
-     {filtered && <Button variant="ghost" size="compact" onClick={reset}><X/>Reset</Button>}
-     <span role="status" className="ml-auto text-sm text-muted-foreground">{visible.length} of {roster.length} employees</span>
    </div>
    {subset && !filtersOpen && <p className="hr-mobile-selected">Filtered by {({active:"Active",inside:"Checked in",expected:"No check-in",open:"Review shifts",late:"Late",license:"Licence review"} as Record<string,string>)[subset]}</p>}
    {due && <p className="text-sm text-muted-foreground">Active employees with expired contracts or contracts ending in the next 30 days.</p>}

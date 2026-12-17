@@ -27,6 +27,10 @@ it("distinguishes contract dates and preserves the filtered list when returning 
     const row = screen.getByText("Sample "+i).closest("tr")!;
     expect(within(row).getByText(status)).toBeTruthy();
   }
+  const filters = screen.getByRole("button",{name:"Filters"});
+  expect(filters.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(filters);
+  expect(filters.getAttribute("aria-expanded")).toBe("true");
   const contracts = screen.getByRole("button",{name:/Contract review/});
   fireEvent.click(contracts);
   expect(contracts.getAttribute("aria-pressed")).toBe("true");

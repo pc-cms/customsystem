@@ -69,13 +69,31 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
   const log=[["Employee","Shift date","Action","Time EAT","Source","Corrected"],...visible.flatMap(r=>r.days.flatMap(d=>d.shifts.flatMap(s=>s.events.map(e=>[r.name,d.source.d,STAFF_ACTIONS[e.kind],e.time?eat(e.time):"Unknown",attendanceSource(e.method),e.corrected?"Yes":"No"]))))];
   void downloadXlsx("Attendance-"+month.slice(0,7)+".xlsx",[{name:"Summary",rows:summary},{name:"Days",rows:details},{name:"Events",rows:log}]);
  }
- const navigation=<>{modes.filter(m=>m!=="Rota preview"||admin).map(m=><Button key={m} size="sm" aria-current={mode===m?"page":undefined} aria-pressed={mode===m} variant={mode===m?"secondary":"ghost"} onClick={()=>{select("");focusDay("");if(m!=="Rota preview"){stay?.("");copy?.(null)}daySort("");setMode(m)}}>{m}</Button>)}</>;
+ const availableModes=modes.filter(m=>m!=="Rota preview"||admin);
+ const changeMode=(m:string)=>{
+   select("");focusDay("");
+   if(m!=="Rota preview"){stay?.("");copy?.(null)}
+   daySort("");setMode(m);
+ };
+ const navigation=<>
+   {host && <select aria-label="Monthly attendance view" aria-current="page" value={mode} onChange={e=>changeMode(e.target.value)}>
+     {availableModes.map(m=><option key={m}>{m}</option>)}
+   </select>}
+   {availableModes.map(m=><Button key={m} size="sm" aria-current={mode===m?"page":undefined} aria-pressed={mode===m} variant={mode===m?"secondary":"ghost"} onClick={()=>changeMode(m)}>{m}</Button>)}
+ </>;
  return <PageShell>
   {host ? createPortal(navigation,host) : <nav className="flex flex-wrap gap-1">{navigation}</nav>}
   <div className="people-controls">
    <h1 className="sr-only">Monthly attendance</h1>
    <input type="month" aria-label="Attendance month" className="h-9 w-44 border rounded px-1 bg-background" value={month.slice(0,7)} onChange={e=>{if(e.target.value){stay?.(mode==="Rota preview"?e.target.value+"-01":"");setMonth(e.target.value+"-01")}}}/>
    <Button size="sm" variant="outline" aria-label="Refresh" title="Refresh" onClick={()=>void refetch()} disabled={isFetching}>↻</Button>
+   {!person&&data&&!error&&mode!=="Leave"&&mode!=="Rota preview"&&<>
+     <Input type="search" className="h-9 w-44 sm:w-60" placeholder="Search staff" aria-label="Search staff" value={search} onChange={e=>find(e.target.value)}/>
+     <select aria-label="Department" className="h-9 border rounded px-2 bg-background" value={dept} onChange={e=>department(e.target.value)}><option value="">All departments</option>{[...new Set(all.map(r=>r.department))].sort().map(d=><option key={d}>{d}</option>)}</select>
+     <Button variant={issues?"secondary":"outline"} size="sm" aria-pressed={issues} onClick={()=>filterIssues(!issues)}>Needs review · {all.filter(r=>r.check).length}</Button>
+     {(dept||issues||search)&&<Button variant="ghost" size="sm" onClick={()=>{find("");department("");filterIssues(false)}}>Reset</Button>}
+     <span className="text-muted-foreground text-xs ml-auto hidden sm:block">{visible.length} employees · EAT</span>
+   </>}
    <Button size="sm" variant="outline" onClick={timesheet}>Timesheet & holidays</Button>
    {!person&&mode!=="Leave"&&mode!=="Rota preview"&&<Button size="sm" disabled={!visible.length} onClick={exportMonth}>Export Excel</Button>}
   </div>
@@ -103,13 +121,6 @@ export function HrMonth({preview,clipboard,copy,stay,casino,month,rows,setMonth,
   </section>:<>
 
    {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:mode==="Rota preview"&&admin?<RotaPreview clipboard={clipboard||null} copy={copy!} site={casino} month={month} people={all} days={days}/>:<>
-    <div className="people-controls">
-     <Input className="h-9 w-44 sm:w-60" placeholder="Search staff" aria-label="Search staff" value={search} onChange={e=>find(e.target.value)}/>
-     <select aria-label="Department" className="h-9 border rounded px-2 bg-background" value={dept} onChange={e=>department(e.target.value)}><option value="">All departments</option>{[...new Set(all.map(r=>r.department))].sort().map(d=><option key={d}>{d}</option>)}</select>
-     <Button variant={issues?"secondary":"outline"} size="sm" aria-pressed={issues} onClick={()=>filterIssues(!issues)}>Needs review · {all.filter(r=>r.check).length}</Button>
-     {(dept||issues||search)&&<Button variant="ghost" size="sm" onClick={()=>{find("");department("");filterIssues(false)}}>Reset</Button>}
-     <span className="text-muted-foreground text-xs ml-auto hidden sm:block">{visible.length} employees · EAT</span>
-    </div>
     <div className="overflow-x-auto border rounded-md">
      <table className="w-full text-sm tabular-nums" aria-label="Monthly attendance">
       <thead className="bg-muted text-xs"><tr>{(grid?keys.slice(0,2):keys).map(k=><th key={k} className={cell+(k==="department"?" hidden sm:table-cell":"")} aria-sort={!sortDay&&order===k?(desc?"descending":"ascending"):"none"}>
