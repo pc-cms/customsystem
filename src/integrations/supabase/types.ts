@@ -15108,6 +15108,24 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_archive_history: {
+        Args: { p_casino: string; p_employee: string; p_month: string }
+        Returns: Json
+      }
+      cms_archive_staff: {
+        Args: {
+          p_action?: string
+          p_casino: string
+          p_duty?: string
+          p_employee?: string
+          p_incident: string
+          p_link?: string
+          p_reason?: string
+          p_request?: string
+          p_version?: string
+        }
+        Returns: Json
+      }
       cms_aru_snapshot: {
         Args: {
           b: string
