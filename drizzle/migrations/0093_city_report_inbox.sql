@@ -14,18 +14,89 @@ DO $$ BEGIN
  END IF;
 END $$;
 
+-- Bind legacy evidence to a complete Storage identity. A later unlink, replacement
+-- or cross-casino reuse must never silently turn it back into a shared object.
+CREATE TABLE IF NOT EXISTS people_private.aru_photo_bindings (
+ object_id uuid NOT NULL,
+ object_key text NOT NULL,
+ casino_id uuid NOT NULL,
+ report_id uuid NOT NULL,
+ PRIMARY KEY (object_id,report_id,object_key)
+);
+ALTER TABLE people_private.aru_photo_bindings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON people_private.aru_photo_bindings FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION people_private.incident_photo_key(ref text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog,pg_temp AS $$
+ SELECT CASE
+   WHEN ref ~ '^https://[^/?#]+/storage/v1/object/public/incident-photos/[^?#%]+$'
+     THEN substring(ref FROM '^https://[^/?#]+/storage/v1/object/public/incident-photos/(.+)$')
+   WHEN ref !~ '(^/|://|[?#%]|(^|/)[.]{1,2}(/|$)|//)' THEN nullif(ref,'')
+ END
+$$;
+REVOKE ALL ON FUNCTION people_private.incident_photo_key(text) FROM PUBLIC,anon,authenticated;
+
+CREATE OR REPLACE FUNCTION people_private.remember_aru_photo()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NEW.photo_url IS NULL OR NOT EXISTS (SELECT FROM public.casinos WHERE id=NEW.casino_id AND code='ARU')
+ THEN RETURN NEW; END IF;
+ INSERT INTO people_private.aru_photo_bindings
+ SELECT o.id,o.name,NEW.casino_id,NEW.id FROM storage.objects o
+ WHERE o.bucket_id='incident-photos' AND o.name=people_private.incident_photo_key(NEW.photo_url)
+ ON CONFLICT DO NOTHING;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION people_private.remember_aru_photo() FROM PUBLIC,anon,authenticated;
+DROP TRIGGER IF EXISTS aru_photo_binding ON public.incidents;
+CREATE TRIGGER aru_photo_binding AFTER INSERT OR UPDATE OF photo_url,casino_id ON public.incidents
+ FOR EACH ROW WHEN (NEW.photo_url IS NOT NULL) EXECUTE FUNCTION people_private.remember_aru_photo();
+INSERT INTO people_private.aru_photo_bindings
+ SELECT o.id,o.name,i.casino_id,i.id FROM public.incidents i
+ JOIN public.casinos c ON c.id=i.casino_id AND c.code='ARU'
+ JOIN storage.objects o ON o.bucket_id='incident-photos' AND o.name=people_private.incident_photo_key(i.photo_url)
+ ON CONFLICT DO NOTHING;
+
+-- Previously replaced Arusha photos must remain protected after installation.
+-- Store references only. Historical association alone never grants a read.
+INSERT INTO people_private.aru_photo_bindings
+ SELECT o.id,o.name,a.casino_id,a.incident_id
+ FROM public.incidents_audit a JOIN public.casinos c ON c.id=a.casino_id AND c.code='ARU'
+ CROSS JOIN LATERAL (VALUES(a.changes#>>'{photo_url,old}'),(a.changes#>>'{photo_url,new}')) v(ref)
+ JOIN storage.objects o ON o.bucket_id='incident-photos' AND o.name=people_private.incident_photo_key(v.ref)
+ WHERE a.changes?'photo_url'
+ ON CONFLICT DO NOTHING;
+
+-- The journal uploads before it can save a source row. Preserve the old
+-- uploader's own preview only for an object created AFTER the first install.
+-- Never allow a pre-existing orphan to acquire a new attribution on replay.
+CREATE TABLE IF NOT EXISTS people_private.aru_photo_cutover (
+ singleton boolean PRIMARY KEY CHECK (singleton),
+ installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE people_private.aru_photo_cutover ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON people_private.aru_photo_cutover FROM PUBLIC,anon,authenticated;
+INSERT INTO people_private.aru_photo_cutover(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+
 -- Keep all existing Storage policies, including the permissive policies for
 -- other casinos. The additional grant below is only for a readable ARU report.
 -- Date/filename is not a site identifier. Require an exact authoritative link.
-CREATE OR REPLACE FUNCTION people_private.aru_photo_scope(object_key text)
-RETURNS TABLE (other_site boolean, report_id uuid, grant_via_report boolean)
+CREATE OR REPLACE FUNCTION people_private.aru_photo_scope(object_key text, storage_id uuid, uploader text, uploaded timestamptz)
+RETURNS TABLE (prior_only boolean, report_id uuid, grant_via_report boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  WITH matches AS (
    SELECT i.id,i.casino_id,i.business_date,c.code
    FROM public.incidents i LEFT JOIN public.casinos c ON c.id=i.casino_id
-   WHERE object_key<>'' AND (i.photo_url=object_key OR
-      (i.photo_url LIKE 'https://%/storage/v1/object/public/incident-photos/%'
-       AND split_part(i.photo_url,'/storage/v1/object/public/incident-photos/',2)=object_key))
+   WHERE object_key<>'' AND people_private.incident_photo_key(i.photo_url)=object_key
+ ), pins AS (
+   SELECT b.* FROM people_private.aru_photo_bindings b
+   WHERE b.object_id=storage_id OR b.object_key=$1
+ ), former AS (
+   SELECT DISTINCT a.casino_id,c.code FROM public.incidents_audit a
+   LEFT JOIN public.casinos c ON c.id=a.casino_id
+   WHERE a.changes?'photo_url' AND
+     (people_private.incident_photo_key(a.changes#>>'{photo_url,old}')=$1 OR
+      people_private.incident_photo_key(a.changes#>>'{photo_url,new}')=$1)
  ), bound AS (
    SELECT * FROM matches
    WHERE (SELECT count(DISTINCT casino_id)=1 AND bool_and(code IS NOT NULL AND casino_id IS NOT NULL)
@@ -33,18 +104,32 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
    AND (split_part(object_key,'/',1) !~* '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$'
         OR lower(split_part(object_key,'/',1))=casino_id::text)
  )
- SELECT true,NULL::uuid,false WHERE EXISTS(SELECT FROM bound WHERE code<>'ARU')
- OR (NOT EXISTS(SELECT FROM matches) AND EXISTS (
+ SELECT true,NULL::uuid,false WHERE NOT EXISTS(SELECT FROM pins) AND (EXISTS(SELECT FROM bound WHERE code<>'ARU')
+ OR (NOT EXISTS(SELECT FROM matches) AND (SELECT count(*)=1 FROM former)
+   AND EXISTS(SELECT FROM former WHERE code<>'ARU' AND
+     (split_part($1,'/',1) !~* '^[a-f0-9-]{36}$' OR lower(split_part($1,'/',1))=casino_id::text)))
+ OR (NOT EXISTS(SELECT FROM matches) AND NOT EXISTS(SELECT FROM former) AND EXISTS (
    -- A verified non-ARU UUID folder may be awaiting the original journal save.
    -- Preserve its existing policy only. Never infer an ARU grant from a folder.
    SELECT FROM public.casinos c WHERE c.code<>'ARU'
      AND lower(split_part(object_key,'/',1))=c.id::text AND position('/' IN object_key)>0
+ ))
+ OR (NOT EXISTS(SELECT FROM matches)
+   AND NOT EXISTS(SELECT FROM former) AND uploader=auth.uid()::text
+   AND object_key ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}/[0-9]{13}[.]jpg$'
+   AND uploaded>(SELECT installed_at FROM people_private.aru_photo_cutover WHERE singleton)
+   AND EXISTS(SELECT FROM public.profiles p WHERE p.user_id=auth.uid() AND p.disabled_at IS NULL)
+   AND people_private.role_is(auth.uid(),ARRAY['super_admin','manager','surveillance'])
  ))
  UNION ALL
  SELECT false,i.id,acl.admin OR acl.operational FROM bound i
  CROSS JOIN (SELECT people_private.role_is(auth.uid(),ARRAY['super_admin']) AS admin,
    people_private.role_is(auth.uid(),ARRAY['surveillance','manager','shift_manager','hr','pit']) AS operational) acl
  WHERE i.code='ARU' AND (SELECT count(*) FROM matches)=1
+ AND NOT EXISTS(SELECT FROM former h WHERE h.casino_id IS DISTINCT FROM i.casino_id)
+ AND (SELECT count(*) FROM pins)=1
+ AND EXISTS(SELECT FROM pins b WHERE b.object_id=storage_id AND b.object_key=$1
+            AND b.report_id=i.id AND b.casino_id=i.casino_id)
  AND people_private.local_scope(auth.uid(),i.casino_id)
  AND (acl.admin OR EXISTS (
    SELECT FROM public.effective_module_perms(auth.uid()) m
@@ -57,8 +142,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
    )
  ))
 $$;
-REVOKE ALL ON FUNCTION people_private.aru_photo_scope(text) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION people_private.aru_photo_scope(text) TO authenticated;
+REVOKE ALL ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION people_private.aru_photo_scope(text,uuid,text,timestamptz) TO authenticated;
 
 -- An identified non-ARU object passes through without receiving a grant.
 -- Missing, conflicting or orphaned identifiers are quarantined. Check these
@@ -67,13 +152,13 @@ DROP POLICY IF EXISTS "ARU report photo guard" ON storage.objects;
 DROP POLICY IF EXISTS "ARU readable report photo" ON storage.objects;
 CREATE POLICY "ARU report photo guard" ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated
  USING (bucket_id<>'incident-photos' OR EXISTS (
-   SELECT FROM people_private.aru_photo_scope(storage.objects.name) s
-   WHERE s.other_site OR EXISTS (SELECT FROM public.incidents i WHERE i.id=s.report_id)
+   SELECT FROM people_private.aru_photo_scope(storage.objects.name,storage.objects.id,storage.objects.owner_id,storage.objects.created_at) s
+   WHERE s.prior_only OR EXISTS (SELECT FROM public.incidents i WHERE i.id=s.report_id)
  ));
 CREATE POLICY "ARU readable report photo" ON storage.objects FOR SELECT TO authenticated
  USING (bucket_id='incident-photos' AND EXISTS (
-   SELECT FROM people_private.aru_photo_scope(storage.objects.name) s
-   JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.other_site AND s.grant_via_report
+   SELECT FROM people_private.aru_photo_scope(storage.objects.name,storage.objects.id,storage.objects.owner_id,storage.objects.created_at) s
+   JOIN public.incidents i ON i.id=s.report_id WHERE NOT s.prior_only AND s.grant_via_report
  ));
 
 -- A configuration error must not switch another casino to the ARU workflow.

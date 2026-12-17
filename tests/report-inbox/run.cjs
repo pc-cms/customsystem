@@ -23,6 +23,7 @@ console.log('Legacy assertions',notices.length)
 name='workflow'
 {
 const originals=[
+ ['20260608145609_1f252d52-fb19-4a57-98f9-578dc02fb1ca','Incident photos staff upload scoped'],
  ['20260608145609_1f252d52-fb19-4a57-98f9-578dc02fb1ca','Incident photos staff read scoped'],
  ['20260612161831_30e8c61d-03ff-4528-814c-71b5f8700d0f','Role-gated cross-casino select incident photos']
 ].map(([file,policy])=>{
@@ -33,8 +34,12 @@ const originals=[
 const query=(read('tests/sql/people-release/report-route.sql')+'\n'+read('tests/sql/people-release/report-city.sql')).replace('-- @prior-incident-policies',originals).replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))
 await db.unsafe('RESET ROLE; RESET ALL;'+query).simple()
 console.log('All assertions',notices.length,notices.at(-1))
+const [previewGate]=await db.unsafe('SELECT b.allowed as prior, a.allowed as candidate FROM preview_before b CROSS JOIN preview_after a')
+console.log('Date-only draft access before and after SQL',previewGate)
+const blocked=previewGate.prior!==previewGate.candidate
 const peer=postgres({host:'127.0.0.1',port,username:'lab',password:pw,database:'postgres',ssl:false,max:1})
 try{await require('./verify.cjs')(db,peer)}finally{await peer.end()}
+if(blocked){console.error("RELEASE BLOCKED: pre-save access changed for an unscoped date-only key");process.exitCode=2}
 }
 } catch(e){console.error(name,e.message,e.where||'',e.position||'',e.detail||'');process.exitCode=1}
 finally{await db.end();ctl(['stop','-m','fast'])}})()
