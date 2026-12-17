@@ -763,7 +763,7 @@ const App = () => (
       persistOptions={{
         persister,
         maxAge: 1000 * 60 * 60 * 24, // 24h
-        buster: "v10-swr-focus-revalidation",
+        buster: "v11-private-payroll-bank-cache",
         dehydrateOptions: {
           // Skip queries whose data is a Map/Set — JSON dehydration loses them.
           // Also skip high-churn live tables: persisting these to IndexedDB on
@@ -772,6 +772,7 @@ const App = () => (
           shouldDehydrateQuery: (q) => {
             const key = q.queryKey[0];
             if (typeof key === "string" && [
+              "employees", "payroll_entries", "payroll_bank_export", "pay-check", "pay-check-actual", "payroll-plan-review",
               "hr-profile", "hr-overview", "hr-month", "hr-enabled", "hr-numbers", "hr-cctv",
               "chip-snapshots", "chip-snapshots-full", "table-tracker",
               "breaklist", "casino-visits-live", "casino_visits",

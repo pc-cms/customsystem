@@ -8,5 +8,5 @@ export function staffUiAtSite(site:Site, assigned:string|null|undefined) {
 
 export function isStaffDirectoryEnabled(site:Site, activeId:string|null|undefined, assigned:string|null|undefined, roles:readonly string[], userId?:string) {
   return !!userId && activeId===assigned && staffUiAtSite(site,assigned) &&
-    roles.some(role => ["hr","super_admin"].includes(role));
+    roles.some(role => ["hr","super_admin","finance_manager"].includes(role));
 }

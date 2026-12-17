@@ -48,12 +48,17 @@ export default function PayrollSettingsPage() {
 
   const saveSettings = async () => {
     if (!s || !activeCasinoId) return;
+    if (s.nssf_employee_pct < 0 || s.nssf_employee_pct > 10 || s.nssf_employer_pct < 0 || Number(s.nssf_employee_pct) + Number(s.nssf_employer_pct) < 20) {
+      toast.error("Review NSSF: employee 0–10%, combined at least 20%"); return;
+    }
     const { error } = await supabase.from("payroll_settings").insert({
       casino_id: activeCasinoId,
       effective_from: new Date().toISOString().slice(0, 10),
       hours_per_month: s.hours_per_month,
       gepf_pct: s.gepf_pct,
       nssf_employee_pct: s.nssf_employee_pct,
+      nssf_employee_multiplier: 1,
+      holiday_multiplier: s.holiday_multiplier ?? 2,
       nssf_employer_pct: s.nssf_employer_pct,
       wcf_pct: s.wcf_pct,
       sdl_pct: s.sdl_pct,
@@ -91,7 +96,7 @@ export default function PayrollSettingsPage() {
   return (
     <PageShell>
       <PageHeader icon={Settings} title="Payroll Settings"
-        subtitle={`Effective from ${settings?.effective_from ?? "—"}. New saves never alter past periods.`}>
+        subtitle={`Effective from ${settings?.effective_from ?? "—"}. Rates apply by payroll month start; draft recalculation uses that month’s effective settings.`}>
         {isSuper && (
           <Button size="sm" onClick={saveSettings}><Save className="w-4 h-4 mr-1" /> Save Settings</Button>
         )}
@@ -100,6 +105,7 @@ export default function PayrollSettingsPage() {
       <PageSection card title="Calculation Rates">
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {NUM("Hours per Month",    s.hours_per_month,    v => setS({ ...s, hours_per_month: v }),    "h",  !isSuper)}
+          {NUM("Public Holiday Multiplier", s.holiday_multiplier ?? 2, v => setS({ ...s, holiday_multiplier: v }), "×", !isSuper)}
           {NUM("Off-Day Multiplier", s.off_day_multiplier, v => setS({ ...s, off_day_multiplier: v }), "×",  !isSuper)}
           {NUM("Working Days",       s.working_days,       v => setS({ ...s, working_days: v }),       "d",  !isSuper)}
           {NUM("GEPF",               s.gepf_pct,           v => setS({ ...s, gepf_pct: v }),           "%",  !isSuper)}

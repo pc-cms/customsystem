@@ -1,3 +1,4 @@
+import {departmentName,type HrDepartment} from "./use-hr-departments";
 /**
  * Payroll module hooks — employees master, periods, entries, approvals.
  * Data flow: HR edits drafts → HR Approve → Manager (Finance) Approve = locked.
@@ -57,6 +58,8 @@ export interface Employee {
   license_available: boolean;
   license_pass_date: string | null;
   uniform_issued: boolean;
+  hr_department_id?: string|null;
+  department_name?: string;
   bank?: BankAccount | null;
 }
 export interface BankAccount {
@@ -71,15 +74,19 @@ export interface BankAccount {
 
 export const useEmployees = () => {
   const { activeCasinoId } = useCasino();
+  const {user,roles,casinoId}=useAuth();
   return useQuery({
-    queryKey: ["employees", activeCasinoId],
+    queryKey: ["employees", activeCasinoId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<Employee[]> => {
       let q = supabase.from("employees").select("*, employee_bank_accounts(*)").is("deleted_at", null).order("full_name");
       if (activeCasinoId) q = q.eq("casino_id", activeCasinoId);
       const { data, error } = await q;
       if (error) throw error;
+      const catalogue=await supabase.from("hr_departments" as never).select("id,casino_id,name,rota_group,is_default").eq("casino_id",activeCasinoId!);
+      if(catalogue.error)throw Error("Departments unavailable");
       return (data || []).map((e: any) => ({
         ...e,
+        department_name:departmentName(e,catalogue.data as unknown as HrDepartment[]),
         bank: e.employee_bank_accounts?.find((b: BankAccount) => b.is_primary) ?? e.employee_bank_accounts?.[0] ?? null,
       })) as Employee[];
     },
@@ -348,6 +355,7 @@ export interface PayrollEntry {
   snapshot_full_name: string;
   snapshot_position: string;
   snapshot_basic_salary: number;
+  snapshot_bank_name?: string;
   snapshot_account_number: string;
   snapshot_bank_code: string;
   snapshot_branch_code: string;
@@ -479,16 +487,19 @@ export const useDeleteStaffLoan = () => {
 };
 
 
-export const usePayrollEntries = (periodId: string | undefined) =>
-  useQuery({
-    queryKey: ["payroll_entries", periodId],
+export const usePayrollEntries = (periodId: string | undefined) => {
+  const {user,roles,casinoId}=useAuth();
+  return useQuery({
+    queryKey: ["payroll_entries", periodId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<PayrollEntry[]> => {
-      const { data, error } = await supabase.from("payroll_entries").select("*").eq("period_id", periodId!).order("snapshot_full_name");
+      const { data, error } = await supabase.rpc("payroll_entries_for_period" as any, { _period: periodId! });
       if (error) throw error;
       return (data || []) as PayrollEntry[];
     },
     enabled: !!periodId,
   });
+
+};
 
 export const useUpdatePayrollEntry = () => {
   const qc = useQueryClient();
@@ -608,9 +619,10 @@ export interface BankExportRow {
   warning: "missing_account" | "negative_salary" | "zero_salary" | "duplicate_account" | null;
 }
 
-export const useBankExport = (periodId: string | undefined) =>
-  useQuery({
-    queryKey: ["payroll_bank_export", periodId],
+export const useBankExport = (periodId: string | undefined) => {
+  const {user,roles,casinoId}=useAuth();
+  return useQuery({
+    queryKey: ["payroll_bank_export", periodId,user?.id,casinoId,[...roles].sort().join(",")],
     queryFn: async (): Promise<BankExportRow[]> => {
       const { data, error } = await supabase
         .from("payroll_bank_export_v" as any).select("*")
@@ -620,6 +632,8 @@ export const useBankExport = (periodId: string | undefined) =>
     },
     enabled: !!periodId,
   });
+
+};
 
 // ============= SETTINGS =============
 export interface PayrollSettings {

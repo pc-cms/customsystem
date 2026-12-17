@@ -135,13 +135,13 @@ export const exportSalarySlipsPrint = (entries: PayrollEntry[], period: PayrollP
         <tr><td>TIN / NSSF No.</td><td>${esc(num(ids, e.employee_id, "tax_id") || "—")} / ${esc(num(ids, e.employee_id, "nssf_number") || "—")}</td></tr>
         <tr><td>Basic Salary</td><td>${fmt(e.snapshot_basic_salary)}</td></tr>
         ${Number(e.prorata_factor ?? 1) < 1 ? `<tr><td>Pro-rata (paid days)</td><td>${e.prorata_days}</td></tr>` : ""}
-        <tr><td>Public Holiday Earned</td><td>${fmt(e.public_holiday_earned)}</td></tr>
+        <tr><td>Public Holiday Earned (${fmt(e.public_holiday_worked)} day(s), ${fmt(e.hrs_worked_on_holiday)} recorded hours)</td><td>${fmt(e.public_holiday_earned)}</td></tr>
         <tr><td>Off Days Total</td><td>${fmt(e.off_days_total)}</td></tr>
         ${Number(e.overtime_amount ?? 0) > 0 ? `<tr><td>Overtime (${e.overtime_hours} h)</td><td>${fmt(e.overtime_amount)}</td></tr>` : ""}
         ${Number(e.night_allowance ?? 0) > 0 ? `<tr><td>Night Allowance (${e.night_allowance_hours} h)</td><td>${fmt(e.night_allowance)}</td></tr>` : ""}
         <tr><th>Gross Salary</th><th>${fmt(e.gross_salary)}</th></tr>
         <tr><td>GEPF</td><td>(${fmt(e.gepf_employee)})</td></tr>
-        <tr><td>NSSF</td><td>(${fmt(e.nssf_employee)})</td></tr>
+        <tr><td>NSSF Employee</td><td>(${fmt(e.nssf_employee)})</td></tr>
         <tr><td>PAYE</td><td>(${fmt(e.paye)})</td></tr>
         <tr><td>Salary Advances</td><td>(${fmt(e.salary_advances)})</td></tr>
         <tr><td>Cash Shortage</td><td>(${fmt(e.cash_shortage)})</td></tr>
