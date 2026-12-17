@@ -70,8 +70,6 @@ const AttendanceMonthly = () => {
   const { data: holidays = [] } = useHolidays(monthStr);
   const setHours = useSetAttendanceHours();
   const setCode = useSetAttendanceCode();
-  const [copied,setCopied]=useState<{site:string;owner:string;range:string;values:Record<string,string>}|null>(null);
-  const [previewMonth,stay]=useState("");
   const [sheet,showSheet]=useState(false);
   const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
   const site=activeCasino?.id;
@@ -189,7 +187,7 @@ const AttendanceMonthly = () => {
     }
   },[profileEmployee,isLoading,ready,sheet,monthStr]);
   if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
-  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} preview={previewMonth===site+monthStr} clipboard={roles.includes("super_admin")&&copied?.site===site&&copied?.owner===user?.id?copied:null} copy={v=>setCopied(v&&user?{...v,site,owner:user.id}:null)} stay={s=>stay(s?site+s:"")} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit}/>;
+  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit}/>;
   return (
     <PageShell>
       <PageHeader

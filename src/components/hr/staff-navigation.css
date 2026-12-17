@@ -36,8 +36,9 @@
 .staff-section svg {color:hsl(var(--tone));}
 .staff-section:is(:hover,[data-state=open]) {background:hsl(var(--tone)/.12);}
 .staff-shell .staff-tab,.staff-shell #staff-subview {display:flex;flex:none;height:100%;}
-.staff-shell .staff-tab:is([data-page="/people/staff"],[data-page="/people/cases"]) {width:128px;}
+.staff-shell .staff-tab[data-page="/people/staff"] {width:128px;}
 .staff-shell .staff-tab > a,.staff-shell #staff-subview,.staff-shell #staff-subview select {width:100%;}
+.staff-shell #incident-navigation .staff-tab[data-page$="view=policy"] {margin-left:auto;}
 .staff-shell .staff-tab:has(#staff-subview:not(:empty)) > a {display:none;}
 .staff-shell #staff-subview:empty,.staff-shell #staff-clock:empty {display:none;}
 .staff-shell #staff-clock {flex:none;white-space:nowrap;}
