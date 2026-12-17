@@ -1,4 +1,4 @@
-import {EvidenceAccess} from "@/components/people/ReportInbox";
+import {EvidenceAccess, useReportOptions} from "@/components/people/ReportInbox";
 import {CctvWorkspace} from "@/components/people/CctvWorkspace";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useCasino} from "@/lib/casino-context";
@@ -50,23 +50,7 @@ const DEPT_STAFF_FILTER: Record<string, string[]> = {
 };
 const VIOLATION_TYPES = ["procedural", "financial", "disciplinary", "technical", "other"];
 
-// Standing managers — always selectable, independent of rota.
-const STANDING_MANAGERS = [
-  "Bakha",
-  "Carol",
-  "Daniyar",
-  "Hussein",
-  "Konstantin",
-  "Oxana",
-  "Peter",
-  "Raushan",
-  "Sergey T",
-  "Sveta",
-  "Taras",
-  "Vadim",
-  "Valeriy",
-  "Yurii",
-];
+import { STANDING_MANAGERS } from "@/components/people/standing-managers";
 
 // Standing CCTV observers — always selectable, independent of rota.
 const STANDING_CCTV = ["Andrew", "Alex", "Vladimir", "Vitalii"];
@@ -124,7 +108,8 @@ const Incidents = () => {
     : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original}</>;
 };
 const IncidentJournal = () => {
-  const { roles } = useAuth();
+  const { roles, casinoId } = useAuth();
+  const routing = useReportOptions(casinoId || "");
   const canPost = roles.some((r) => ["super_admin", "manager", "surveillance"].includes(r));
   // Managers / Shift Managers / Super Admin / Surveillance see the full history by default.
   // Operational roles (pit etc.) default to the current business day.
@@ -481,7 +466,7 @@ const IncidentJournal = () => {
               )}
 
               {/* Draft row — inline entry, always at the bottom */}
-              {canPost && (
+              {canPost && !routing.data?.shared && !routing.isLoading && (
                 <tr className="border-t-2 border-primary bg-muted hover:bg-muted">
                   <td className={`px-1 py-1 ${stickyDate} ${stickyDivider}`}>
                     <Input

@@ -1,3 +1,4 @@
+import { STANDING_MANAGERS } from "./standing-managers";
 import type { ReportOptions } from "./ReportInbox";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,6 +27,7 @@ export function CctvEntry({
   close: () => void;
   loading: boolean;
 }) {
+  const [reportedManager, setReportedManager] = useState("");
   const [code, selectCode] = useState("");
   const hint = inbox?.codes.find(c => c.code === code)?.explanation;
   const [area, change] = useState(initial),
@@ -91,7 +93,8 @@ export function CctvEntry({
         if (!staff.length || loading || uploading || !type) return;
         const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
           p_casino: site,
-          p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog },
+          p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog,
+            ...(inbox.shared ? { manager_label: reportedManager } : {}) },
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
@@ -166,6 +169,13 @@ export function CctvEntry({
           </select>
         </label>
       )}
+      {inbox?.shared && <label>
+        Manager on duty
+        <select required value={reportedManager} onChange={(e) => setReportedManager(e.target.value)}>
+          <option value="">Select manager</option>
+          {STANDING_MANAGERS.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>}
       {!inbox && <label>
         Responsible manager
         <select value={manager} required={kind === "Incident"} onChange={(e) => route(e.target.value)}>
@@ -260,7 +270,7 @@ export function CctvEntry({
         <button
           type="submit"
           className="ct-main"
-          disabled={cmd.busy || uploading || loading || !staff.length || !text.trim()}
+          disabled={cmd.busy || uploading || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
         >
           {inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review"}
         </button>

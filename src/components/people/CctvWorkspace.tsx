@@ -431,7 +431,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             loading={!at || options.isFetching || options.isError}
             close={() => start(false)}
             done={(key) => {
-              saved("Saved " + ref(key) + " · Original in All records");
+              saved("Saved " + ref(key) + (routing.data?.shared ? " · In the casino inbox" : " · Original in All records"));
               start(false);
               reset();
               show("Reports");

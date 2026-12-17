@@ -9,6 +9,7 @@ import { localNow, ref } from "./cctv-model";
 import "./report-inbox.css";
 
 export type ReportOptions = {
+  shared?: boolean;
   manager: boolean;
   hr: boolean;
   catalog?: string;
@@ -26,7 +27,7 @@ type Option = { id: string; name: string };
 type Box = "manager" | "hr" | "photos";
 type Job = Option & {
   incident: string; employee: string; facts: string; at: string; label: string; photo: boolean;
-  stage: string; due: string; late: boolean; waiting: boolean; release: string; boundary: string;
+  shared?: boolean; reportedManager?: string; stage: string; due: string | null; late: boolean; waiting: boolean; release: string; boundary: string;
   finished: boolean; hold: boolean; owner?: string; unassigned: boolean; mine: boolean; controller: boolean;
   manager: string; version: number; action?: keyof typeof guides; state?: string; matter?: string;
   catalog?: string; code?: string; explanation?: string; files?: Option[];
@@ -36,6 +37,7 @@ type Job = Option & {
 export function useReportOptions(site: string) {
   const {user, roles} = useAuth();
   return useQuery({
+    meta: { persist: false },
     queryKey: ["report-options",site,user?.id,roles],
     queryFn: () => peopleRpc<ReportOptions|null>("cms_report_board",{p_casino:site}),
     enabled: import.meta.env.VITE_CCTV_REPORT_INBOX === "true" && !!site && !!user, retry:false, staleTime:30000,
@@ -46,6 +48,7 @@ export function ReportPhoto({site,incident}:{site:string;incident:string}) {
   const [open,set] = useState(false);
   const {user,roles} = useAuth();
   const photo = useQuery({
+    meta: { persist: false },
     queryKey:["report-photo",site,user?.id,roles,incident],
     queryFn:()=>peopleRpc<string>("cms_report_photo",{p_casino:site,p_incident:incident}),
     enabled:open, gcTime:0, retry:false, refetchOnWindowFocus:false,
@@ -82,12 +85,12 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
     {j.action && <p><strong>{j.action}</strong> · {guides[j.action]}</p>}
     {j.matter && <a className="text-primary underline" href={"/people/cases?employee="+j.employee+"&matter="+j.matter}>Open case · {j.state?.replace(/_/g," ")}</a>}
     {j.hold?<p role="status">CMA / Court hold</p>:j.finished?null:j.waiting?<p>Next Action opens {eat(j.release)}</p>:<>
-      {review && !j.matter && (managerTurn || j.stage==="HR") && <details open={j.unassigned}>
+      {review && !j.shared && !j.matter && (managerTurn || j.stage==="HR") && <details open={j.unassigned}>
         <summary>{j.unassigned?"Assign manager":"Change manager"}</summary>
         {form("Assign",<label>Manager<select name="manager" required defaultValue=""><option value="">Choose manager</option>
           {managers.filter(m=>m.id!==j.manager).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>)}
       </details>}
-      {box==="manager" && j.mine && managerTurn && <>
+      {box==="manager" && (j.mine || j.shared) && managerTurn && <>
         <p>Select one route for HR review. This does not issue a sanction.</p>
         {form("Make Action",<>
           <label>Action<select name="action" required value={action} onChange={e=>choose(e.target.value)}>
@@ -114,15 +117,18 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
   const [page,move]=useState(0);
   const [expanded,toggle]=useState("");
   const board=useQuery({
+    meta: { persist: false },
     queryKey:["report-inbox",site,user?.id,roles,box,page],
     queryFn:()=>peopleRpc<{rows:Job[];managers:Option[]}|null>("cms_report_board",{p_casino:site,p_box:box,p_page:page}),
     refetchInterval:30000,retry:false,
   });
   const refresh=async()=>{await board.refetch({throwOnError:true})};
   const rows=board.data?.rows??[];
+  const shared=rows.some(j=>j.shared);
   return <section className="ri-list" aria-label={box+" reports"}>
+    {shared && box==="manager" && <div className="ri-tools"><strong>Casino inbox</strong><span>All duty managers · Business day ends at 07:00 EAT</span></div>}
     {(history || page>0 || rows.length===50) && <div className="ri-tools">
-      {history && <><strong>HR Inbox</strong><button onClick={history}>Historical reports</button></>}
+      {history && <><strong>HR Inbox</strong><button onClick={history}>Review past reports</button></>}
       {box==="hr" && <button aria-label="Refresh inbox" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/></button>}
       {page>0&&<button onClick={()=>move(page-1)}>Previous</button>}
       {rows.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
@@ -137,22 +143,23 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
           <button className="ri-toggle" aria-expanded={open} onClick={()=>toggle(open?"":j.id)}>
             <ChevronRight aria-hidden size={15} className={open?"rotate-90":""}/>
             <strong>{j.name}</strong><span>{j.action||j.label} · {j.facts}</span>
-            <span>{j.unassigned?"HR assignment":j.owner}</span>
+            <span>{j.shared ? j.reportedManager : j.unassigned?"HR assignment":j.owner}</span>
             <b className={j.unassigned||j.late?"text-amber-400":"text-primary"}>{status}</b>
-            <span>{j.finished||j.stage==="Case"?ref(j.incident):(j.late?"Overdue · ":"")+eat(j.due)}</span>
+            <span>{j.finished||j.stage==="Case"?ref(j.incident):!j.due?"No deadline":j.shared&&j.late?"Carried over · "+eat(j.due):(j.late?"Overdue · ":"Due · ")+eat(j.due)}</span>
           </button>}
           {j.photo && <ReportPhoto site={site} incident={j.incident}/>}
         </div>
         {open&&<div className="ri-detail">
           <strong>{j.name} · Report {ref(j.incident)} · {j.label} · {j.at.replace("T"," ").slice(0,16)} EAT</strong>
+          {j.shared && <p>On duty · {j.reportedManager}{j.owner && <> · Action recorded by {j.owner}</>}</p>}
           <p className="whitespace-pre-wrap">{j.facts}</p>
           {j.code&&<details><summary title={j.explanation}>{j.code} · {j.catalog}</summary>{j.explanation}</details>}
           <ReviewSteps key={j.version} site={site} job={j} box={box} managers={board.data?.managers??[]} refresh={refresh}/>
-          <details><summary>History · {j.boundary}</summary>{j.history.map((h,i)=><p key={i}>
+          {!!j.history.length && <details><summary>History · {j.boundary}</summary>{j.history.map((h,i)=><p key={i}>
             {eat(h.at)} · {h.by} · {h.event} {h.data.action} {h.data.reason}
             {h.data.spoken&&" · Conversation "+eat(h.data.spoken)}
             {h.data.start&&" · "+eat(h.data.start)+" – "+eat(h.data.end)}
-          </p>)}</details>
+          </p>)}</details>}
         </div>}
       </article>
     })}
@@ -180,6 +187,7 @@ export function EvidenceAccess({site}:{site:string}){
 export function CaseReport({site,matter}:{site:string;matter:string}) {
   const {user,roles}=useAuth();
   const context=useQuery({
+    meta: { persist: false },
     queryKey:["case-report",site,matter,user?.id,roles],
     enabled:import.meta.env.VITE_CCTV_REPORT_INBOX==="true",
     queryFn:()=>peopleRpc<{id:string;code?:string;catalog?:string;explanation?:string;action:string;by:string;at:string;reason:string;photo:boolean}|null>(

@@ -3,11 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
 import { useAuth } from "@/lib/auth-context";
+import { peopleRpc } from "./people-api";
+import { LegacyPhoto } from "./LegacyPhoto";
 import { topic, cutoff, rules } from "./incident-routing";
 import { Search, RefreshCw } from "lucide-react";
 import "./incident-register.css";
 export type Source = {
   id: string;
+  manualOnly?: boolean;
+  photo_url?: string | null;
   incident_date: string;
   incident_time: string;
   department: string | null;
@@ -30,12 +34,11 @@ const columns = {
 type Column = keyof typeof columns;
 async function readSources(site: string, history: boolean) {
   const result = new Map<string, Source>();
+  const fields = "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type,photo_url" as const;
   for (let start = 0; ; start += 250) {
     let q = supabase
       .from("incidents")
-      .select(
-        "id,incident_date,incident_time,department,incident,comments,outcome,dealer_name,inspector_name,employees,table_name,violation_type",
-      )
+      .select(fields)
       .eq("casino_id", site);
     if (history) q = q.lte("created_at", cutoff);
     const { data, error } = await q
@@ -49,7 +52,21 @@ async function readSources(site: string, history: boolean) {
     if (data.length < 250) break;
     if (result.size === before) throw Error("Page did not advance");
   }
-  return [...result.values()];
+  let incomplete = false;
+  if (history) try {
+    // Only fetch unlinked legacy sources. Use the same row policies as the Journal.
+    const ids = await peopleRpc<string[]>("cms_report_archive_extras", { p_casino: site });
+    for (let offset = 0; offset < ids.length; offset += 25) {
+      const {data, error} = await supabase.from("incidents").select(fields)
+        .eq("casino_id", site).in("id", ids.slice(offset, offset + 25));
+      if (error || !data) throw Error("Past reports unavailable");
+      for (const row of data) if (!result.has(row.id)) result.set(row.id, {...row, manualOnly: true});
+    }
+  } catch {
+    // A rolling deployment must not hide the original journal.
+    incomplete = true;
+  }
+  return { sources: [...result.values()], incomplete };
 }
 type Props = { site: string; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
 export function HistoricalInbox(props: Props) {
@@ -92,7 +109,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
   });
   const rows = useMemo(
     () =>
-      (data || []).map((r) => {
+      (data?.sources || []).map((r) => {
         const d = r.department?.trim().toLowerCase();
         return {
           r,
@@ -117,7 +134,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
         (!area || x.area === area) &&
         (!tag || x.tag === tag) &&
         (!status || x.state === status) &&
-        (!term || [...Object.values(x.r), x.tag, x.area].join(" ").toLowerCase().includes(term)),
+        (!term || [...Object.entries(x.r).filter(([key])=>key!=="photo_url").map(([,v])=>v), x.tag, x.area].join(" ").toLowerCase().includes(term)),
     )
     .sort(
       (a, b) =>
@@ -210,6 +227,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
           <RefreshCw size={14} />
         </button>
       </div>
+      {data?.incomplete && <p role="alert">Additional reports unavailable. Showing a partial archive. Reload to retry.</p>}
       {isError ? (
         <p role="alert">Reports unavailable. Check location access and reload.</p>
       ) : isLoading ? (
@@ -248,7 +266,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                   <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>
                   <span>
                     {history && x.state === "Linked" ? "Linked · " : ""}
-                    {x.fact}
+                    {r.manualOnly && "Manual review · "}{x.fact}
                   </span>
                 </button>
                 {id === r.id && (
@@ -256,6 +274,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                     <b>
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
+                    {r.photo_url && <LegacyPhoto site={site} source={r.photo_url} />}
+                    {r.manualOnly && <p>Review the original outcome and notes. No new case or warning is created.</p>}
                     <p>{r.incident}</p>
                     <p>{r.comments}</p>
                     {r.outcome && <p>Recorded outcome · {r.outcome}</p>}
@@ -268,7 +288,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                         .filter(Boolean)
                         .join(" / ")}
                     </p>
-                    {review && x.state === "Pending" && x.tag !== "Check date" && (
+                    {review && !r.manualOnly && x.state === "Pending" && x.tag !== "Check date" && (
                       <button disabled={disabled} onClick={() => review(r)}>
                         Verify staff &amp; link incident
                       </button>
