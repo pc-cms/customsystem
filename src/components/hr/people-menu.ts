@@ -68,7 +68,7 @@ export function usePeopleMenu() {
     const key = moduleKeyForRoute(path);
     return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key));
   });
-  return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
+  return {...menu, incidentRoles: activeCasino?.code==="ARU" && activeCasino.id===casinoId ? roles : undefined, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }
 
 // Only collapse destinations which can still be reached from the section.

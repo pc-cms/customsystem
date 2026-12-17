@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Image, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
 import { eat, peopleRpc } from "./people-api";
 import { usePeopleCommand } from "./use-people-command";
@@ -113,12 +114,14 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
     refetchInterval:30000,retry:false,
   });
   const refresh=async()=>{await board.refetch({throwOnError:true})};
+  const {activeCasino}=useCasino();
+  const simple=activeCasino?.code==="ARU" && activeCasino.id===site;
   const rows=board.data?.rows??[];
   const shared=rows.some(j=>j.shared);
-  return <section className="ri-list" aria-label={box+" reports"}>
-    {shared && box==="manager" && <div className="ri-tools"><strong>Casino inbox</strong><span>All duty managers · Business day ends at 07:00 EAT</span></div>}
+  return <section className="ri-list" data-simple={simple||undefined} aria-label={box+" reports"}>
+    {shared && box==="manager" && <div className="ri-tools">{!simple && <strong>Casino inbox</strong>}<span>All duty managers · Business day ends at 07:00 EAT</span></div>}
     {(history || page>0 || rows.length===50) && <div className="ri-tools">
-      {history && <><strong>HR Inbox</strong><button onClick={history}>Historical reports</button></>}
+      {history && <>{!simple && <strong>HR Inbox</strong>}<button onClick={history}>Historical reports</button></>}
       {box==="hr" && <button aria-label="Refresh inbox" disabled={board.isFetching} onClick={()=>void board.refetch()}><RefreshCw size={15}/></button>}
       {page>0&&<button onClick={()=>move(page-1)}>Previous</button>}
       {rows.length===50&&<button onClick={()=>move(page+1)}>Next</button>}
@@ -135,13 +138,14 @@ export function ReportInbox({site,box,history}:{site:string;box:Box;history?:()=
             <strong>{j.name}</strong><span>{j.action||j.label} · {j.facts}</span>
             <span>{j.shared ? j.reportedManager : j.unassigned?"HR assignment":j.owner}</span>
             <b className={j.unassigned||j.late?"text-amber-400":"text-primary"}>{status}</b>
-            <span>{j.finished||j.stage==="Case"?ref(j.incident):!j.due?"No deadline":j.shared&&j.late?"Carried over · "+eat(j.due):(j.late?"Overdue · ":"Due · ")+eat(j.due)}</span>
+            <span>{j.finished||j.stage==="Case"?ref(j.incident):!j.due && simple ? j.at.slice(0,10).split("-").reverse().join("/")+" · "+j.at.slice(11,16)+" EAT" : !j.due?"No deadline":j.shared&&j.late?"Carried over · "+eat(j.due):(j.late?"Overdue · ":"Due · ")+eat(j.due)}</span>
           </button>}
           {j.photo && <ReportPhoto site={site} incident={j.incident}/>}
         </div>
         {open&&<div className="ri-detail">
           <strong>{j.name} · Report {ref(j.incident)} · {j.label} · {j.at.replace("T"," ").slice(0,16)} EAT</strong>
           {j.shared && <p>On duty · {j.reportedManager}{j.owner && <> · Action recorded by {j.owner}</>}</p>}
+          {simple && !j.due && <p>No deadline</p>}
           <p className="whitespace-pre-wrap">{j.facts}</p>
           {j.code&&<details><summary title={j.explanation}>{j.code} · {j.catalog}</summary>{j.explanation}</details>}
           <ReviewSteps key={j.version} site={site} job={j} box={box} managers={board.data?.managers??[]} refresh={refresh}/>

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMyEffectivePerms } from "@/hooks/use-module-permissions";
@@ -27,6 +27,7 @@ const columns = {
   area: "Area",
   type: "Original type",
   tag: "Suggested topic",
+  staff: "Staff",
   fact: "Report",
 };
 type Column = keyof typeof columns;
@@ -53,7 +54,7 @@ async function readSources(site: string, history: boolean, end: string) {
   }
   return [...result.values()];
 }
-type Props = { site: string; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
+type Props = { tools?: ReactNode; site: string; linked?: Set<string>; review?: (r: Source) => void; disabled?: boolean };
 export function HistoricalInbox(props: Props) {
   const { roles } = useAuth();
   const { data, isLoading } = useMyEffectivePerms();
@@ -72,10 +73,12 @@ export function HistoricalInbox(props: Props) {
   }
   return <IncidentRegister {...props} />;
 }
-export function IncidentRegister({ site, linked, review, disabled }: Props) {
+export function IncidentRegister({ site, tools, linked, review, disabled }: Props) {
   const { user } = useAuth();
   const history = !!review;
   const { activeCasino } = useCasino();
+  const simple=activeCasino?.code==="ARU" && activeCasino.id===site;
+  const [expanded,expand]=useState(false);
   const end = archiveEnd(activeCasino?.id===site && activeCasino.code==="ARU");
   const [query, find] = useState(""),
     [area, choose] = useState(""),
@@ -108,6 +111,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               : "Other",
           type: r.violation_type || "—",
           tag: topic(r),
+          staff: [r.dealer_name,r.inspector_name,r.employees].filter(Boolean).join(" · ") || "—",
           fact: r.incident || "—",
           state: linked?.has(r.id) ? "Linked" : "Pending",
         };
@@ -139,10 +143,12 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
     sort(k);
     reset();
   };
+  const count=Number(!!area)+Number(!!tag)+Number(status!==(history?"Pending":""));
+  const headers=(Object.keys(columns) as Column[]).filter(k=>k!==(simple?"tag":"staff"));
   const pending = rows.filter((x) => x.state === "Pending").length;
   return (
-    <section className="ir-list" aria-label={history ? "Historical CCTV inbox" : "All CCTV reports"}>
-      <div className="ir-controls">
+    <section className="ir-list" data-simple={simple || undefined} aria-label={history ? "Historical CCTV inbox" : "All CCTV reports"}>
+      <div className="ir-controls" data-simple={simple || undefined}>
         <label>
           <Search size={15} />
           <input
@@ -156,6 +162,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             placeholder="Search report, staff or table"
           />
         </label>
+        {simple && <button aria-expanded={expanded} onClick={()=>expand(!expanded)}>Filters{count ? " · "+count:""}</button>}
+        {(!simple || expanded) && <>
         {["", "Live Game", "Floor", "Other"].map((x) => (
           <button
             key={x}
@@ -197,6 +205,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
             <option>Linked</option>
           </select>
         )}
+        </>}
         {(area || tag || query || status !== (history ? "Pending" : "")) && (
           <button
             onClick={() => {
@@ -213,6 +222,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
         <button aria-label="Reload register" disabled={isFetching} onClick={() => void refetch()}>
           <RefreshCw size={14} />
         </button>
+        {tools}
       </div>
       {isError ? (
         <p role="alert">Reports unavailable. Check location access and reload.</p>
@@ -225,18 +235,24 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               {visible.length} of {rows.length} reports
               {history ? " · " + pending + " without a case link" : ""}
             </b>
-            <span>
+            {!simple && <span>
               {history ? "Historical reports · Staff history and cases are separate" : "All dates"} · Topic
               suggestions require review
-            </span>
+            </span>}
           </div>
-          <div className="ir-column">
-            {(Object.keys(columns) as Column[]).map((k) => (
+          {simple && !!visible.length && <div className="ir-mobile-order">
+            <select aria-label="Sort reports" value={col} onChange={e=>order(e.target.value as Column)}>
+              {headers.map(k=><option key={k} value={k}>{columns[k]}</option>)}
+            </select>
+            <button onClick={()=>order(col)} aria-label={desc?"Sort ascending":"Sort descending"}>{desc?"↓":"↑"}</button>
+          </div>}
+          {!!visible.length && <div className="ir-column">
+            {headers.map((k) => (
               <button key={k} aria-pressed={col===k} title={"Sort by "+columns[k]} onClick={() => order(k)}>
                 {columns[k]} {col === k ? (desc ? "↓" : "↑") : "↕"}
               </button>
             ))}
-          </div>
+          </div>}
           {visible.slice(curr * 30, curr * 30 + 30).map((x) => {
             const r = x.r;
             return (
@@ -248,8 +264,8 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                 >
                   <span>{x.at}</span>
                   <span>{x.area}</span>
-                  <span>{x.type}</span>
-                  <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>
+                  <span className={simple && x.type==="—"?"ir-empty-type":undefined}>{x.type}</span>
+                  {simple ? <span className="font-medium">{x.staff}</span> : <span className={x.tag === "Check date" ? "text-amber-400" : "text-primary"}>{x.tag}</span>}
                   <span>
                     {history && <span className="text-muted-foreground">{x.state === "Linked" ? "Linked" : r.outcome?.trim() ? "Outcome recorded" : "Unlinked"} · </span>}
                     {x.fact}
@@ -261,6 +277,7 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
                       #{r.id.slice(0, 8)} · {r.department} · {r.table_name || "—"}
                     </b>
                     <p>{r.incident}</p>
+                    {simple && x.tag!=="Check date" && <p className="text-muted-foreground">Suggested topic · {x.tag}</p>}
                     <p>{r.comments}</p>
                     {r.outcome && <p>Recorded outcome · {r.outcome}</p>}
                     <p>
@@ -299,14 +316,14 @@ export function IncidentRegister({ site, linked, review, disabled }: Props) {
               </button>
             </div>
           )}
-          <details>
+          {(!simple || expanded) && <details>
             <summary>Review guide · {rules.length} topics</summary>
             {rules.map(([key, title]) => (
               <div key={key}>
                 {key} · {title}
               </div>
             ))}
-          </details>
+          </details>}
         </>
       )}
     </section>

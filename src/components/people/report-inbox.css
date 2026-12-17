@@ -28,3 +28,10 @@
  .ri-list :is(button,input,select),.ri-tools button {min-height:44px}
  .ri-form label {width:100%}
 }
+
+.ri-list[data-simple] .ri-toggle b {font-weight:600;}
+@media(max-width:960px){
+ .ri-list[data-simple] .ri-toggle > span:nth-of-type(2) {display:none;}
+ .ri-list[data-simple] .ri-toggle > span:last-of-type {color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums;}
+ .ri-list[data-simple] .ri-toggle > span:first-of-type {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+}
