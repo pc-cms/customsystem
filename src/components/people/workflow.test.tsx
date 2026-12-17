@@ -3,6 +3,8 @@ import {afterEach,beforeEach,describe,it,expect,vi} from "vitest";
 import {cleanup,render,screen,fireEvent,waitFor} from "@testing-library/react";
 const m=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock("./people-api",()=>({peopleRpc:(...args:unknown[])=>m.rpc(...args),eat:(v:string|null)=>v||"Unknown"}));
+// These cases have no CCTV report. The report integration runs in tests/report-inbox.
+vi.mock("./ReportInbox",()=>({CaseReport:()=>null}));
 import {CaseWorkspace} from "./CaseWorkspace";
 import {MonthlyDashboard} from "./PeopleReports";
 import {StaffCorrectionPanel} from "./StaffCorrectionPanel";
@@ -60,12 +62,16 @@ describe("full workflow UI with synthetic data",()=>{
   fireEvent.change(screen.getByLabelText(/Formal hearing required/),{target:{value:"false"}});fireEvent.click(screen.getByRole("button"));await waitFor(()=>expect(save).toHaveBeenCalledWith({hearing_required:false}));
  });
  it("shows independent monthly measures and sends month / as-of EAT scope",async()=>{
+  // Start after the fixture month. Future monthly reports are unavailable.
+  const clock=vi.spyOn(Date,"now").mockReturnValue(Date.parse("2027-02-02T06:00Z"));
+  try {
   m.rpc.mockResolvedValue({month:"2027-01-01",as_of:"2027-01-31T09:00:00Z",registered_distinct_source_episodes:2,unlinked_source_episodes:0,rows:[{employee_id:"employee",full_name:"Synthetic Employee",department:"Floor",counts:{registered_episodes:2,confirmed_findings:0,warnings_active:0}}],definitions:{registered_episodes:"Allegations, not findings"}});
   render(<MonthlyDashboard casinoId="aru"/>);
   fireEvent.change(screen.getByLabelText("Month"),{target:{value:"2027-01"}});fireEvent.change(screen.getByLabelText("As-of EAT (optional)"),{target:{value:"2027-01-31T12:00"}});
   await screen.findByText("Synthetic Employee");
   expect(m.rpc).toHaveBeenCalledWith("cms_people_month_dashboard",expect.objectContaining({p_month:"2027-01-01",p_as_of:"2027-01-31T12:00:00+03:00",p_casino:"aru"}));
   expect(screen.getAllByText("Confirmed human findings").length).toBeGreaterThan(0);expect(screen.getByText("Allegations, not findings")).toBeInTheDocument();
+  } finally {clock.mockRestore();}
  });
  it("proposes unknown manual time as null; proposal leaves facts pending",async()=>{
   m.rpc.mockImplementation(async(n:string)=>n==="cms_staff_correction_context"?{actor_id:"reception",can_review:false,employees:[{id:"employee",label:"Synthetic Employee"}],sessions:[],events:[],proposals:[]}:{proposal_id:"proposal"});

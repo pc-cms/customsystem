@@ -48,7 +48,7 @@ export function ArchiveStaff({ site, actor, report, disabled }: {
         ...(remove ? {p_link:remove.id,p_reason:reason.trim()} : {p_duty:duty}),
       });
       select(""); role(""); explain(""); confirm(undefined);
-      await Promise.all([refetch(),client.invalidateQueries({queryKey:["hr-cctv",site]})]);
+      await Promise.all([refetch(),client.invalidateQueries({queryKey:["archive-names",site]}),client.invalidateQueries({queryKey:["hr-cctv",site]})]);
       notify(remove ? "Link removed. Original report unchanged." : "Added to employee history.");
     } catch {
       notify("Could not confirm the change. Check the refreshed list and assignment.");
