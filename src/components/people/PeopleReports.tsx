@@ -11,7 +11,7 @@ const primary=["registered_episodes","confirmed_findings","warnings_active","war
 const short:Record<string,string>={registered_episodes:"Episodes",confirmed_findings:"Confirmed",warnings_active:"Active warnings",warnings_expired:"Expired warnings",open_overdue:"Overdue",hearings_held:"Hearings held",decisions_accepted:"Decisions"};
 function Measures({rows}:{rows:Report["rows"]}) {
  const labels:Record<string,string>={name:"Employee",department:"Department",...short};
- const sort=useTableOrder(labels,"name");
+ const sort=useTableOrder<string>(labels,"name");
  const value=(row:Report["rows"][number])=>sort.key==="name"?row.full_name:
    sort.key==="department"?row.department:row.counts[sort.key]||0;
  const ordered=[...rows].sort((a,b)=>{

@@ -1,3 +1,4 @@
+import { ReportInbox, ReportPhoto, useReportOptions } from "./ReportInbox";
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -213,6 +214,7 @@ function Review({
       <h2 className="font-semibold">Reported observation</h2>
       <p className="whitespace-pre-wrap">{r.facts}</p>
       <p className="text-muted-foreground">A report records an observation. Any finding requires separate review.</p>
+      {"privatePhoto" in r && !!r.privatePhoto && <ReportPhoto site={site} incident={r.id}/>}
       {r.photo && (
         <SignedImage className="max-h-64" alt="Incident evidence" bucket="incident-photos" src={r.photo} />
       )}
@@ -306,6 +308,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     [shift, setShift] = useState(""),
     [status, filter] = useState(""),
     [creating, start] = useState(false);
+  const routing = useReportOptions(site);
   const query = ["hr-cctv", site, user?.id, roles];
   const options = useQuery({
     queryKey: [...query, "options", at],
@@ -332,6 +335,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
   async function refresh() {
     await client.invalidateQueries({ queryKey: ["hr-cctv", site] });
     await client.invalidateQueries({ queryKey: ["incidents", site] });
+    await client.invalidateQueries({ queryKey: ["report-inbox", site] });
   }
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
   if (!options.data) return <>{legacy}</>;
@@ -369,7 +373,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
     filter("");
     select("");
   };
-  const menu = ["All","Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
+  const menu = ["All", ...(routing.data?.manager ? ["Manager Inbox"] : []), ...(routing.data ? ["Report photos"] : []),"Reports", "Queue", "Analytics", ...(admin ? ["Types"] : []), "Journal"];
   const count = rows.filter((r) => needsReview(r) && (admin || r.mine || r.author)).length;
   return (
     <>
@@ -389,7 +393,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
                   }}
                 >
                   {v === "Queue"
-                    ? (records.data ? "Queue · " + count : "Queue")
+                    ? (routing.data ? "Legacy queue" : (records.data ? "Queue · " + count : "Queue"))
                     : v === "Journal"
                       ? "Journal"
                       : v === "All" ? "All records" : v === "Reports"
@@ -403,6 +407,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
               {canWrite && (
                 <button
                   className="ct-main"
+                  disabled={routing.isLoading || routing.isError}
                   onClick={() => {
                     setAt(localNow());
                     start(true);
@@ -416,6 +421,7 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
             </>
           )}
         </div>
+        {routing.isError && <p role="alert">Cannot verify report routing. <button onClick={() => routing.refetch()}>Retry</button></p>}
         {options.isError && (
           <p role="alert">
             Staff options unavailable. <button onClick={() => options.refetch()}>Try again</button>
@@ -424,6 +430,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
         {success && <p role="status">{success}</p>}
         {creating ? (
           <CctvEntry
+            key={routing.data ? "routed" : "legacy"}
+            inbox={routing.data}
             site={site}
             list={options.data}
             at={at}
@@ -444,6 +452,8 @@ export function CctvWorkspace({ site, legacy }: { site: string; legacy: ReactNod
           />
         ) : view === "Types" && admin ? (
           <Catalogue site={site} list={options.data} refresh={refresh} />
+        ) : view === "Manager Inbox" || view === "Report photos" ? (
+          <ReportInbox key={view} site={site} box={view === "Manager Inbox" ? "manager" : "photos"}/>
         ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected ? (
           <Review
             r={selected}
