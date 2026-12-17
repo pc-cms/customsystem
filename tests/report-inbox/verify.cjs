@@ -255,7 +255,12 @@ module.exports = async function preview(db, peer) {
    SELECT test.id('testIssue'||g),test.id('aru'),test.id('ui'||g),date '2026-12-01'+g,'sick','2026-12-12T08:00Z' FROM generate_series(1,3)g
    RETURNING id,employee_id,casino_id,business_date::text,kind,comment,updated_at::text`)
  await page.addInitScript(rows=>{window.myIssues=rows},sample)
- await as("manager","/hr/warnings?y=2026&m=12")
+ await page.setViewportSize({width:1366,height:768})
+ await as("manager","/people/cases")
+ await page.getByText("Attendance issues",{exact:true}).first().click()
+ await page.waitForURL("**/hr/warnings")
+ await page.getByLabel("Month",{exact:true}).fill("2026-12")
+ await page.setViewportSize({width:390,height:844})
  await page.locator(".review-table tbody tr").nth(2).waitFor()
  const firstIssue=page.locator(".review-table tbody tr").first()
  await firstIssue.getByRole("textbox").fill("Synthetic reason")

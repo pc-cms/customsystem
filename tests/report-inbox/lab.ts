@@ -4,7 +4,7 @@ const foreign=window.actor.startsWith("foreign");
 const site=foreign?"other-site":(window as Window & {fixtureSite:string}).fixtureSite;
 const actor={casinoId:site,roles:[window.actor],user:{id:window.actor==="manager" ? (window as Window & {fixtureManager:string}).fixtureManager : window.actor}};
 export const useAuth=()=>actor,useCasino=()=>({activeCasinoId:site,activeCasino:{name:"Synthetic",code:foreign?"SYN-OTHER":"ARU",id:site}}),
- useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","staff_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
+ useLicense=()=>({}),hasModule=()=>true,useMyModulePermissions=()=>({data:new Set(["incidents","disciplinary_cases","hr_warnings"])}),useMyEffectivePerms=()=>({data:["incidents","disciplinary_cases","hr_warnings"].map(module_key=>({module_key,can_view:true,can_write:true,day_horizon:"all"}))}),useModuleWrite=()=>true;
 // Paged fixture for historical identifiers. This adapter never contacts a hosted database.
 const historical=Array.from({length:292},(_,i)=>({
  id:i===291?(window as Window & {fixtureArchived:string}).fixtureArchived:"history-"+i,incident:"Archive observation "+(i+1),department:"game",dealer_name:"QA Dealer 1",
