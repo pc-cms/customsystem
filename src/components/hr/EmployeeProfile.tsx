@@ -5,7 +5,6 @@ import {Link} from "react-router-dom";
 import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil} from "lucide-react";
 import type {Employee} from "@/hooks/use-payroll";
 import {Button} from "@/components/ui/button";
-import {useCasino} from "@/lib/casino-context";
 import {parseAttValue} from "@/lib/attendance-code";
 import {HUMAN_STATES} from "../people/people-types";
 import {staffClock,staffTime,shiftHours,attendanceSource,STAFF_ACTIONS,type StaffSession} from "../people/staff-desk";
@@ -38,35 +37,30 @@ function empty(q:{isLoading:boolean;isError:boolean},text="No records returned")
 const tabs=["Overview","Shifts & time","Leave","Pay","Documents","Cases","Job & access","History"] as const;
 type Tab=typeof tabs[number];
 const icons={Overview:UserRound,"Shifts & time":Clock3,Leave:CalendarDays,Pay:Wallet,Documents:FileText,Cases:ClipboardList,"Job & access":UserRound,History:Clock3};
-function EmployeeIdForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}) {
+function NumberForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}) {
  const [busy,save]=useState(false);
  const [message,report]=useState("");
  const [draft,change]=useState("");
  const [saved,done]=useState("");
- const {accessibleCasinos}=useCasino();
- const isArusha=accessibleCasinos.some(casino=>casino.id===person.casino_id&&casino.code==="ARU");
- const idPattern=isArusha?"[A-Z0-9]{1,24}":"[A-Z0-9][A-Z0-9_\\-]{0,23}";
- const idHint=isArusha?"Use 1–24 uppercase letters or digits. Keep leading zeros.":"Use 1–24 characters. Uppercase letters, digits, hyphens and underscores are allowed.";
- const valid=new RegExp("^"+idPattern+"$").test(draft);
- if(saved)return <Line name="Employee ID">{saved}</Line>;
+ if(saved)return <Line name="Employee No.">{saved}</Line>;
  return <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={async event=>{
   event.preventDefault();
-  const value=draft;
-  if(busy||!valid)return;
-  if(!window.confirm("Assign Employee ID "+value+" to "+person.full_name+"? It cannot be reassigned here."))return;
+  const value=draft.trim().toUpperCase();
+  if(busy||!/^[A-Z0-9][A-Z0-9_-]{0,23}$/.test(value))return;
+  if(!window.confirm("Assign permanent number "+value+" to "+person.full_name+"? It cannot be reassigned here."))return;
   save(true);report("");
   try{
     const result=await peopleRpc<Record<string,string>>("cms_hr_number",{p_casino:person.casino_id,p_employee:person.id,p_number:value});
-    if(result[person.id]!==value)throw Error("Employee ID mismatch");
+    if(result[person.id]!==value)throw Error("Number mismatch");
     done(value);
-  }catch{report("Employee ID unavailable. Check the existing Employee ID before retrying.")}
+  }catch{report("Number unavailable. Check the current assignment before retrying.")}
   finally{try{await refresh()}finally{save(false)}}
  }}>
-  <label className="flex flex-wrap items-center gap-2">Employee ID
-   <input required maxLength={24} pattern={idPattern} className="w-40 h-9 border bg-background rounded px-2"
-     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title={idHint}/>
+  <label className="flex flex-wrap items-center gap-2">Employee No.
+   <input required maxLength={24} pattern={"[A-Za-z0-9][A-Za-z0-9_\\-]{0,23}"} className="w-40 h-9 border bg-background rounded px-2"
+     value={draft} disabled={busy} onChange={e=>change(e.target.value)} title="Letters and digits, then optional hyphens or underscores"/>
   </label>
-  <Button size="sm" type="submit" disabled={busy||!valid}>Assign Employee ID</Button>
+  <Button size="sm" type="submit" disabled={busy||!draft.trim()}>Assign number</Button>
   {message&&<p role="alert">{message}</p>}
  </form>;
 }
@@ -274,7 +268,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
   </div><div><Panel title="Contact">{fields("Contact")}</Panel>
   {r.live&&<Panel title="Staff access" action={<Link to="/people/staff?view=cards">Staff cards →</Link>}>
     <Line name="Staff card">{card==null?"Unknown":card?"Registered":"Not registered"}</Line>
-    {numberValue||employee?.employee_no?<Line name="Employee ID">{numberValue||employee?.employee_no}</Line>:canAssign&&reloadNumbers?<EmployeeIdForm person={p} refresh={reloadNumbers}/>:null}
+    {numberValue||employee?.employee_no?<Line name="Employee No.">{numberValue||employee?.employee_no}</Line>:canAssign&&reloadNumbers?<NumberForm person={p} refresh={reloadNumbers}/>:null}
     <Line name="Uniform issued">{value(p.uniform_issued)}</Line>
   </Panel>}
   {r.notes&&!!data.notes.data?.length&&<Panel title="Staff notes">{data.notes.data.map((n,i)=><p key={i}>{n.note}</p>)}</Panel>}</div>
