@@ -201,7 +201,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
  </>:tab==="Shifts & time"?<>
    <div>{month===today.slice(0,7)&&todayBlock}
     {records.length>1&&month===today.slice(0,7)&&<Panel title="Other desk sessions">{records.filter(s=>s!==latest).map(log)}</Panel>}
-    {r.history&&<Panel title="Rota & timesheet" action={<Link to={"/attendance/monthly?employee="+id+"&month="+month}>Monthly attendance →</Link>}>
+    {r.history&&<Panel title="Rota & timesheet" action={<Link to={"/attendance/monthly?employee="+id+"&month="+month}>Attendance →</Link>}>
       {!rowDates.length&&empty(data.sheet,"No shifts or hours returned")}
       {rowDates.map(day=>{
         const d=sheet?.find(e=>e.d===day);

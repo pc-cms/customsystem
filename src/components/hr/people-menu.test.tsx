@@ -21,11 +21,11 @@ it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff a
   state.code=code;
   open("/staff/master");
   expect(labels()).not.toContain("Attendance issues");
-  expect(labels()).toContain("Rota");
-  for(const title of ["Payroll","Advances","Cases","CCTV Reports","Monthly Attendance"]) expect(labels()).not.toContain(title);
+  expect(labels()).not.toContain("Rota");
+  for(const title of ["Payroll","Advances","Cases","CCTV Reports","Attendance"]) expect(labels()).not.toContain(title);
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.click(screen.getByText("Rota"));
-  expect(current()).toBe("Rota");
+  fireEvent.click(screen.getByText("Check-in"));
+  expect(current()).toBe("Check-in");
   fireEvent.click(screen.getByText("Employee List"));
   expect(current()).toBe("Employee List");
 });
@@ -36,7 +36,8 @@ it("keeps the Reception Rota navigation",async ()=>{
     expect(screen.queryByLabelText("Department rota and attendance")).toBeNull();
     if(mobile){
       fireEvent.keyDown(screen.getByRole("button",{name:"Staff pages"}),{key:"Enter"});
-      await screen.findByRole("menuitem",{name:"Rota"});
+      await screen.findByRole("menuitem",{name:"Check-in"});
+      expect(screen.queryByRole("menuitem",{name:"Rota"})).toBeNull();
       expect(screen.queryByRole("menuitem",{name:"Incidents"})).toBeNull();
     }
     expect(screen.queryByText("Departments")).toBeNull();
@@ -129,22 +130,22 @@ it("shows independent Auto and Device filters and respects device availability",
 });
 it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV Reports","HR Inbox","CCTV archive","Attendance issues","Warnings","HR policy"]);
-  expect(current()).toBe("CCTV archive");
+  expect(labels()).toEqual(["CCTV Reports","Manager Inbox","HR Inbox","Attendance","Cases","HR policy"]);
+  expect(current()).toBe("CCTV Reports");
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.click(screen.getByText("Warnings"));
-  expect(current()).toBe("Warnings");
+  fireEvent.click(screen.getByText("Cases"));
+  expect(current()).toBe("Cases");
 });
 it("keeps manager cases separate from HR review and policy",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
-    "CCTV Reports","Case inbox","Attendance issues","Warnings"
+    "CCTV Reports","Manager Inbox","Attendance","Cases"
   ]);
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
-    .toEqual(["CCTV Reports","Attendance issues"]);
+    .toEqual(["CCTV Reports","Attendance"]);
 });
 it("keeps the CCTV entry for surveillance without HR access",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["CCTV Reports"]);
+  expect(labels()).toEqual(["CCTV Reports","Attendance"]);
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
@@ -164,7 +165,7 @@ it("keeps all five department groups beside the four HR entries",()=>{
 });
 it("keeps fallback access and hides management and denied destinations",()=>{
   const menu=peopleMenu(["hr"],p=>!["/incidents","/payroll/bank-export","/attendance/floor"].includes(p));
-  expect(menu.tabs.Incidents[0].to).toBe("/people/cases");
+  expect(menu.tabs.Incidents[0].to).toBe("/people/cases?view=hr");
   expect(menu.tabs.Payroll.some(t=>t.label==="Bank export")).toBe(false);
   expect(menu.departments.some(d=>d.name==="Management")).toBe(false);
   expect(menu.departments.flatMap(d=>d.rows)).not.toContain("/attendance/floor");
@@ -175,8 +176,8 @@ it("keeps fallback access and hides management and denied destinations",()=>{
 
 it("returns via local tabs without duplicating the sidebar",()=>{
   open("/incidents");
-  fireEvent.click(screen.getByText("Attendance issues"));
-  expect(current()).toBe("Attendance issues");
+  fireEvent.click(screen.getByText("Attendance"));
+  expect(current()).toBe("Attendance");
   fireEvent.click(screen.getByRole("link",{name:"CCTV Reports"}));
   expect(current()).toBe("CCTV Reports");
   cleanup();open("/payroll/settings");
@@ -185,12 +186,12 @@ it("returns via local tabs without duplicating the sidebar",()=>{
 });
 it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
   const menu=peopleMenu(["hr"],p=>["/people/cases","/hr/warnings","/staff/master"].includes(p));
-  expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["Case inbox","CCTV inbox","Attendance issues","Warnings","HR policy"]);
+  expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["HR Inbox","CCTV archive","Attendance","Cases","HR policy"]);
 });
 
 it("keeps HR-only review and policy out of the manager menu",()=>{
-  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Case inbox","Attendance issues","Warnings"]);
-  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Attendance issues"]);
+  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Manager Inbox","Attendance","Cases"]);
+  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV Reports","Attendance"]);
 });
 it("keeps manager inbox controls independent of HR records",()=>{
   vi.stubEnv("VITE_CANDIDATES","true");
@@ -217,7 +218,7 @@ it("keeps a single plain title on desktop across sidebar transitions",()=>{
 });
 it("keeps the correct tab for a trailing slash",()=>{
   open("/people/staff/?view=rota");
-  expect(current()).toBe("Rota");
+  expect(current()).toBe("Check-in");
 });
 it("returns a candidate deep link to the candidate list",async()=>{
   vi.stubEnv("VITE_CANDIDATES","true");
@@ -230,7 +231,6 @@ it("returns a candidate deep link to the candidate list",async()=>{
 it("offers the staff pages but no office shortcuts to reception on mobile",async()=>{
   state.roles=["reception"];
   render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation mobile/></MemoryRouter>);
-  fireEvent.keyDown(screen.getByRole("button",{name:"Staff pages"}),{key:"Enter"});
-  await screen.findByRole("menuitem",{name:"Rota"});
-  expect(screen.getAllByRole("menuitem").map(item=>item.textContent)).toEqual(["Check-in","Rota"]);
+  expect(screen.queryByRole("button",{name:"Staff pages"})).toBeNull();
+  expect(screen.queryByRole("link",{name:"Rota"})).toBeNull();
 });

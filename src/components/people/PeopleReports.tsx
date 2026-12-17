@@ -10,7 +10,7 @@ import {BUTTON,CONTROL,type Choice} from "./people-types";
 import {usePeopleCommand} from "./use-people-command";
 type Report={register?:WarningRow[];month:string;as_of:string;registered_distinct_source_episodes:number;unlinked_source_episodes:number;rows:{employee_id:string;full_name:string;department:string;counts:Record<string,number>}[];definitions:Record<string,string>};
 const metrics:Record<string,string>={registered_episodes:"Registered episodes (allegations)",confirmed_findings:"Confirmed human findings",warnings_active:"Active warnings (as of)",warnings_expired:"Expired warnings (as of)",warnings_issued_unserved:"Warnings pending service",open_overdue:"Open overdue actions",open_without_deadline:"Open without deadline",hearings_scheduled:"Hearings scheduled in month",hearings_held:"Hearings held in month",decisions_accepted:"Accepted human decisions",decisions_superseded:"Superseded decisions",judicial_holds:"CMA / Court holds",retention_review_due:"Manual retention reviews due"};
-export function MonthlyDashboard({casinoId,employees=[],register=false}:{casinoId:string;register?:boolean;employees?:Choice[]}){
+export function MonthlyDashboard({casinoId,employees=[],register=false,summaryOnly=false}:{casinoId:string;register?:boolean;summaryOnly?:boolean;employees?:Choice[]}){
  const [month,setMonth]=useState(nowMonth()),[asOf,setAsOf]=useState(""),[employee,setEmployee]=useState(""),[department,setDepartment]=useState(""),[report,setReport]=useState<Report|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{let live=true;setBusy(true);setError("");setReport(null);
   const args={p_casino:casinoId,p_month:month+"-01",p_as_of:asOf?asOf+":00+03:00":null,p_employee:employee||null,p_department:department||null};
@@ -44,16 +44,16 @@ export function MonthlyDashboard({casinoId,employees=[],register=false}:{casinoI
    </select>
    <button aria-label="Refresh monthly report" disabled={busy} onClick={()=>setRevision(v=>v+1)}><RefreshCw size={15}/></button>
    {report?.register&&<div className="review-counts">
-    {stats.map(([key,label,n])=>key?<button key={key} data-kind={key} aria-pressed={scope===key}
+    {stats.map(([key,label,n])=>key&&!summaryOnly?<button key={key} data-kind={key} aria-pressed={scope===key}
       onClick={()=>filter(scope===key?"":key)}>{label} <b>{n}</b></button>:
-      <span key="monthly">{label} <b>{n}</b></span>)}
+      <span key={label} data-kind={key}>{label} <b>{n}</b></span>)}
     {scope&&<button onClick={()=>filter("")}>Show all</button>}
    </div>}
   </div>
   {error&&<p role="alert">{error}</p>}{busy&&<p role="status">Loading…</p>}
   {report&&<>
-   {register&&!report.register&&<p role="status">Case register unavailable. Showing monthly totals.</p>}
-   {report.register?<>{visible.length?<table className="review-table">
+   {!summaryOnly&&register&&!report.register&&<p role="status">Case register unavailable. Showing monthly totals.</p>}
+   {!summaryOnly&&(report.register?<>{visible.length?<table className="review-table">
     <thead><tr>{["Incident #","Employee","Department","Status","Warnings","Expires","Action"].map(k=><th key={k}>{k}</th>)}</tr></thead>
     <tbody>{visible.map(r=><tr key={r.id}>
      <td data-label="Incident #">{r.incidents?.map(i=><span className="review-number" key={i} title={i}>#{i.slice(0,8)}</span>)||"—"}</td>
@@ -71,7 +71,7 @@ export function MonthlyDashboard({casinoId,employees=[],register=false}:{casinoI
    report.rows.length?<table className="review-table"><thead><tr><th>Employee</th><th>Department</th><th>Active warnings</th><th>Pending service</th><th>Overdue</th><th>Incidents</th></tr></thead>
     <tbody>{report.rows.map(r=><tr key={r.employee_id+r.department}><td data-label="Employee">{r.full_name}</td>
      <td data-label="Department">{r.department}</td>{["warnings_active","warnings_issued_unserved","open_overdue","registered_episodes"].map(k=>
-     <td key={k} data-label={metrics[k]}>{r.counts[k]||0}</td>)}</tr>)}</tbody></table>:<p>No visible matters in this reporting scope.</p>}
+     <td key={k} data-label={metrics[k]}>{r.counts[k]||0}</td>)}</tr>)}</tbody></table>:<p>No visible matters in this reporting scope.</p>)}
    <small className="text-muted-foreground">As of {eat(report.as_of)} · {report.unlinked_source_episodes} reports without a case</small>
   </>}
   <details><summary>Monthly statistics and reporting time</summary>

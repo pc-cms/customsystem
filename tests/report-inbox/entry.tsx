@@ -1,3 +1,4 @@
+import {Candidates} from "@/components/hr/Candidates";
 import HrWarnings from "@/pages/hr/Warnings";
 import { ReportPhoto } from "@/components/people/ReportInbox";
 import { SignedImage } from "@/components/SignedImage";
@@ -19,6 +20,7 @@ createRoot(document.getElementById("root")!).render(
    <Route path="/test/other" element={<SignedImage bucket="incident-photos" src="2026-12-14/other.jpg" alt="Other site"/>}/>
    <Route path="/hr/warnings" element={<HrWarnings/>}/>
    <Route path="/people/cases" element={<DisciplinaryCasesPage/>}/>
+   <Route path="/test/candidates" element={<Candidates site={(window as any).fixtureSite} employees={[]} canEdit/>}/>
    <Route path="/incidents" element={<PageShell><Incidents/></PageShell>}/>
   </Routes></main>
  </BrowserRouter></QueryClientProvider>

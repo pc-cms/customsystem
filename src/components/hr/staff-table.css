@@ -55,3 +55,23 @@
   .candidate-list .hr-table .hr-status {max-width:116px}
   .candidate-list .hr-table .hr-name button svg {display:none}
 }
+
+.candidate-list .hr-table td { padding-block:3px; }
+.candidate-status-form { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.candidate-status-form select, .candidate-status-form button {
+  border:1px solid hsl(var(--border)); border-radius:5px; background:hsl(var(--background)); min-height:28px;
+  padding:0 6px; font-size:12px; max-width:100%;
+}
+.candidate-status-form select {min-width:0;}
+.candidate-status-form button:enabled {color:hsl(var(--primary));border-color:hsl(var(--primary)/.65);}
+.candidate-status-form small {flex-basis:100%;color:hsl(var(--destructive));}
+@media(max-width:800px) {
+  .candidate-list .hr-table td:first-child {grid-column:1/-1;}
+  .candidate-list .hr-table td.hr-status {grid-column:1/-1;grid-row:auto;max-width:none;}
+  .candidate-list .hr-table td[data-field]::before {min-width:73px;}
+  .candidate-status-form {min-width:0;}
+  .candidate-status-form select, .candidate-status-form button {min-height:36px;}
+}
+
+.former-profile-row {cursor:pointer}
+.former-profile-row:focus-within,.former-profile-row:hover {background:hsl(var(--muted)/.35)}

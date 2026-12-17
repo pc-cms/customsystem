@@ -33,7 +33,7 @@ function setup(write=true){
     if(name==="cms_people_capabilities")return {presence:true,staff_actual:true};
     if(name==="cms_staff_actual_desk")return board;
     if(name==="cms_staff_correction_context")return context;
-    if(name==="cms_staff_mobility")return former;
+    if(name==="cms_staff_mobility"||name==="cms_former_staff")return former.map((row,index)=>({...row,profile:index===0?"former-0":null}));
     if(args.p_action==="List")return {write,rows:[candidate]};
     if(args.p_action==="Profile")return profile;
     if(args.p_action==="enabled"||args.p_action==="Application")return true;
@@ -84,13 +84,15 @@ it("keeps scheduled shifts and actual visits separate",async()=>{
 it("requires explicit application selection and saves only the chosen status with the revision",async()=>{
   setup();
   render(<MemoryRouter><Candidates site="demo" employees={[]} canEdit/></MemoryRouter>);
-  fireEvent.click(await screen.findByRole("button",{name:"Change status"}));
-  const dialog=within(await screen.findByRole("dialog"));
-  expect(dialog.getByRole("button",{name:"Save status"})).toBeDisabled();
-  fireEvent.change(await dialog.findByRole("combobox",{name:/Application/}),{target:{value:"app1"}});
-  fireEvent.change(dialog.getByRole("combobox",{name:/Status/}),{target:{value:"Waiting List"}});
-  fireEvent.click(dialog.getByRole("button",{name:"Save status"}));
-  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  const application=await screen.findByRole("combobox",{name:"Application"});
+  expect(screen.getByRole("button",{name:"OK"})).toBeDisabled();
+  fireEvent.focus(application);
+  await within(application).findByRole("option",{name:/Dealer/});
+  fireEvent.change(application,{target:{value:"app1"}});
+  fireEvent.change(screen.getByRole("combobox",{name:/Status for/}),{target:{value:"Waiting List"}});
+  expect(rpc.mock.calls.some(([,args])=>args.p_action==="Application")).toBe(false);
+  fireEvent.click(screen.getByRole("button",{name:"OK"}));
+  await waitFor(()=>expect(rpc.mock.calls.some(([,args])=>args.p_action==="Application")).toBe(true));
   expect(rpc.mock.calls.filter(([,a])=>a.p_action==="Application")).toEqual([["cms_candidates",{
     p_casino:"demo",p_action:"Application",p_data:{id:"demo",revision:12,application:"app1",position:"Dealer",stage:"Waiting List"}
   }]]);
@@ -102,7 +104,7 @@ it("hides status editing without permission and uses the same directory layout f
     const table=await screen.findByRole("table",{name});
     expect(table.closest(".hr-dir .hr-table")).toBeTruthy();
   }
-  expect(screen.queryByRole("button",{name:"Change status"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"OK"})).toBeNull();
 });
 
 it("hides old open visits and does not copy a status to the next plan",()=>{
@@ -119,4 +121,16 @@ it("counts an exit at the boundary without showing yesterday's arrival",()=>{
   const view=businessStaff(b,staffRows(b,people),context);
   expect(view.entries).toHaveLength(1);
   expect(view.entries[0]).toMatchObject({entry:null,exit:b.observed_at,state:"out"});
+});
+
+it("opens the permitted former employee by row and supports return to the list",async()=>{
+  setup();
+  render(<MemoryRouter initialEntries={["/staff/master?view=former"]}><FormerEmployees site="demo"/></MemoryRouter>);
+  const link=await screen.findByRole("link",{name:people[0].label});
+  fireEvent.click(link.closest("tr")!);
+  expect(await screen.findByRole("heading",{name:people[0].label})).toBeTruthy();
+  expect(screen.getByText("Former employee",{exact:true})).toBeTruthy();
+  fireEvent.click(screen.getByRole("link",{name:/^Former employees$/}));
+  expect(await screen.findByRole("table",{name:"Former employees"})).toBeTruthy();
+  expect(screen.queryByRole("link",{name:people[1].label})).toBeNull();
 });
