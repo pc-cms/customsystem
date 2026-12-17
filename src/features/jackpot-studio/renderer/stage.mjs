@@ -1,9 +1,10 @@
 import {fonts,heat,minorUnits,badgeError} from './design.mjs';
 import {urlFor} from './media-url.mjs';
-export const money = value => {
+export const money = (value, decimals = 2) => {
   if (value == null) return '—';
   const n = BigInt(value);
-  return `${(n / 100n).toLocaleString('ru-RU')},${(n % 100n).toString().padStart(2, '0')}`;
+  const whole = (n / 100n).toLocaleString('ru-RU');
+  return decimals === 0 ? whole : `${whole},${(n % 100n).toString().padStart(2, '0')}`;
 };
 export const bindingKey = b => b ? JSON.stringify([b.sourceId, b.namespace, String(b.jackpotId)]) : '';
 export function screenDataHealth(screen, feeds, now = Date.now()) {
@@ -63,10 +64,12 @@ export class Stage {
   }
   error(message) { if(this.mediaErrors.size>=100)this.mediaErrors.delete(this.mediaErrors.values().next().value);this.mediaErrors.add(message); this.host.dispatchEvent(new CustomEvent('mediaerror', { detail: message })); }
   setScreen(screen) {
+    const precisionChanged = (this.screen?.amountDecimals ?? 2) !== (screen.amountDecimals ?? 2);
     if(this.screen&&this.screen.id!==screen.id){this.adPreview=null;this.winBaseline=false;clearTimeout(this.winTimer);this.winner.hidden=true;this.motionOffset=0;this.frozenMotion=null;}
     const adKey=JSON.stringify([screen.id,screen.ads]);
     if(this.adConfigKey!==adKey){this.finishAd();this.adConfigKey=adKey;this.adLastTick=null;}
     this.screen = screen;
+    this.host.dataset.amountAlignment = screen.amountAlignment ?? 'left';
     this.host.style.width = `${screen.width}px`; this.host.style.height = `${screen.height}px`;
     this.bg.style.backgroundColor = screen.background.color;
     const bgKey = JSON.stringify([screen.background.type, screen.background.url, screen.background.fit]);
@@ -128,6 +131,7 @@ export class Stage {
       if (layer.type === 'text' || layer.type === 'ticker') entry.text.textContent = layer.text;
       const key = bindingKey(layer.binding);
       if (key !== entry.binding) { entry.binding = key; entry.amount = null; entry.number?.replaceChildren('—'); }
+      if (precisionChanged) entry.amount = null;
     });
     this.updateValues();
   }
@@ -172,6 +176,7 @@ export class Stage {
     this.winBaseline = true;
   }
   updateValues() {
+    const decimals = this.screen?.amountDecimals;
     for (const entry of this.nodes.values()) {
       const layer = entry.layer;
       if (layer.type !== 'odometer') continue;
@@ -216,11 +221,11 @@ export class Stage {
       entry.node.dataset.demo = String(Boolean(demo));
       entry.number.style.visibility = problem && layer.fallback === 'hide' ? 'hidden' : '';
       const replacement = problem && layer.fallback === 'replace' ? layer.replacement : null;
-      const displayed = replacement ?? money(value);
+      const displayed = replacement ?? money(value, decimals);
       entry.number.setAttribute('aria-label',displayed);
       const available=innerW-unit*64-layer.border*2;
       // Reserve the widest digit through a roll or a decreasing smooth transition.
-      const digits=layer.numberAnimation==='smooth'&&entry.amount!=null?Math.max(displayed.length,money(entry.amount).length):displayed.length;
+      const digits=layer.numberAnimation==='smooth'&&entry.amount!=null?Math.max(displayed.length,money(entry.amount,decimals).length):displayed.length;
       const size=Math.min(layer.fontSize,innerH*(entry.chips.childElementCount ? .36 : .46));
       const signature=[available,size,digits,layer.font,!!replacement].join('/');
       if(entry.fitKey!==signature||replacement){
@@ -242,12 +247,14 @@ export class Stage {
   animateValue(entry, value) {
     const previous = entry.amount;
     entry.amount = value; entry.animation?.cancel();
-    const layer = entry.layer; const finalText = money(value);
+    const layer = entry.layer;
+    const decimals = this.screen.amountDecimals;
+    const finalText = money(value, decimals);
     if (previous == null || layer.numberAnimation === 'none' || layer.animationMs === 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       entry.number.textContent = finalText; return;
     }
     if (layer.numberAnimation === 'roll') {
-      const oldText = money(previous).padStart(finalText.length, ' ');
+      const oldText = money(previous, decimals).padStart(finalText.length, ' ');
       entry.number.setAttribute('aria-label', finalText);
       entry.number.replaceChildren(...[...finalText].map((char, index) => {
         if (!/\d/.test(char) || char === oldText[index]) return document.createTextNode(char);
@@ -264,7 +271,7 @@ export class Stage {
         if (cancelled) return;
         const t = Math.min(1, (now - start) / layer.animationMs);
         const n = BigInt(previous)+(BigInt(value)-BigInt(previous))*BigInt(Math.round((1-(1-t)**3)*1e6))/1000000n;
-        entry.number.textContent = t === 1 ? finalText : money(n.toString());
+        entry.number.textContent = t === 1 ? finalText : money(n.toString(), decimals);
         if (t < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);
