@@ -65,3 +65,26 @@ covers exact identity and ID handling, paginated image-free queries, the four
 synthetic statuses, duplicate and conflicting events, invalid replies and
 credential retry behavior. After installation, the live `check` and
 `systemctl is-active` commands supply the missing host and device evidence.
+
+## Staff Master enrollment
+
+`people_import.py` is a separate operator command. It accepts a fresh JSON snapshot
+of active Arusha employees on standard input containing only exact Employee IDs
+and names.
+
+```json
+{"casino":"ARU","source":"Staff Master","active_total":1,"staff":[{"employee_id":"EXAMPLE001","name":"Synthetic Example"}]}
+```
+
+Run it without arguments to perform an inventory and validation pass. It prints
+counts and exception categories. Resolve missing IDs in the authoritative Staff
+Master before proceeding. The importer preserves the spelling and identifier
+verbatim and verifies the terminal's capacity fields at startup.
+
+After the pilot and roster checks are complete, execute with `--apply --limit 1`
+to verify the first new record. Then complete the remaining rows with `--apply`
+using the same complete roster and a fresh preflight. Each new Employee ID is
+queried again before creation. Existing people remain untouched, and the importer
+stops if the device returns an uncertain result or assigns access rights.
+Transfer the snapshot through the authorized private IBM administration path.
+Keep it out of source control, chat, and the service journal.
