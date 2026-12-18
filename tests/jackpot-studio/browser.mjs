@@ -177,7 +177,12 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
 const origin = "http://127.0.0.1:"+server.address().port;
-const browser = await chromium.launch({ channel:"chrome" });
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? { executablePath: process.env.CHROME_PATH }
+  : { channel: "chrome" });
+const withoutNativeTimeout = () => {
+  Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true });
+};
 try {
   const page = await browser.newPage({viewport:{width:1600,height:950}});
   page.setDefaultTimeout(6500);
@@ -208,10 +213,19 @@ try {
   assert.equal(await copied.getByText("Disabled",{exact:true}).count(),1);
   const namedPage = await browser.newPage();
   const casinoOrigin = "https://arusha.casinosystem.app";
+  let namedRequests = 0;
+  let failNextNamedRequest = false;
   await namedPage.route("**/*",async route=>{
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== casinoOrigin) return route.abort();
+    if (url.pathname === "/rpc/jp_native_named_player") {
+      namedRequests++;
+      if (failNextNamedRequest) {
+        failNextNamedRequest = false;
+        return route.fulfill({ status: 503, body: "Temporary fixture failure" });
+      }
+    }
     const response = await fetch(new URL(url.pathname + url.search, origin),
       { method: request.method(), body: request.postDataBuffer() ?? undefined });
     await route.fulfill({
@@ -226,6 +240,18 @@ try {
   await namedPage.goto(casinoOrigin+"/api/tv/main2");
   await namedPage.getByText("Premier Grand",{exact:true}).waitFor();
   await namedPage.getByText(decimalAmount).waitFor();
+
+  const previousNamedRequests = namedRequests;
+  await namedPage.addInitScript(withoutNativeTimeout);
+  failNextNamedRequest = true;
+  await namedPage.reload();
+  await namedPage.getByText("Connecting to screen…", { exact: true }).waitFor();
+  assert.equal(namedRequests, previousNamedRequests + 1,
+    "The reconnect message must follow a real failed request even without AbortSignal.timeout");
+  const namedHeartbeat = namedPage.waitForResponse(r => new URL(r.url()).pathname === "/rpc/jp_native_named_player_seen");
+  await Promise.all([namedPage.getByText(decimalAmount).waitFor(), namedHeartbeat]);
+  assert.equal((await namedHeartbeat).status(), 200);
+  console.log("PASS named TV recovers from a 503 and sends heartbeat without AbortSignal.timeout");
   await namedPage.close();
   const archivedTarget = rows[4], archivedName = archivedTarget.draft.name;
   const archivedShort = jackpotTvPath(archivedTarget.player_key);
@@ -410,6 +436,7 @@ try {
   releaseForeignFeed();
   await page.getByText("Checking shared jackpot data…", { exact: true }).waitFor({state:"hidden"});
   foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
+  await page.addInitScript(withoutNativeTimeout);
   await page.goto(origin + "/jackpot-tv/" + main.player_key + "/" + main.slug);
   await page.getByText("Loading jackpots…", { exact: true }).waitFor();
   assert.equal(await page.locator(".odometer-number").count(), 0);
@@ -423,7 +450,7 @@ try {
   await page.getByText("Connecting to screen…", { exact: true }).waitFor({ timeout: 10000 });
   releaseStalledPlayer();
   await page.locator(".odometer-number[aria-label$='199']").waitFor();
-  console.log("PASS direct TV recovers from a stalled initial response");
+  console.log("PASS direct TV recovers from a stalled initial response without AbortSignal.timeout");
   assert.deepEqual(errors,[]);
   console.log("PASS CMS page, draft, preview, publish, monitor, clean TV");
 } finally {

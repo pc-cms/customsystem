@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { studioRpc } from "./api";
+import { withTvTimeout } from "./tv-timeout";
 import { projectBroadcast, subscriptions, type BroadcastData } from "./broadcast";
 import type { PublishedBroadcast, Screen } from "./types";
 
@@ -16,7 +17,8 @@ export function useBroadcasts(screen: Screen | null | undefined) {
     async function poll() {
       const grants = await Promise.all(refs.map(async ref => {
         try {
-          const data = await studioRpc("jp_native_player", { player: ref.player, slug: ref.slug }, AbortSignal.timeout(4500));
+          const data = await withTvTimeout(4500, signal =>
+            studioRpc("jp_native_player", { player: ref.player, slug: ref.slug }, signal));
           return projectBroadcast(ref, data);
         } catch {
           return null;
