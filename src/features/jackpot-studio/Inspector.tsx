@@ -75,8 +75,6 @@ export function Inspector({ screen, layer, feed, change, changeLayer, upload, se
       <Choice label="Resolution preset" value={resolutions.includes(resolution) ? resolution : ""}
         options={[["", "Custom"], ...choices(...resolutions)]}
         change={value => { if (value) { const [width, height] = value.split("x").map(Number); change({ width, height }); } }} />
-      <Choice label="Decimal places" value={String(screen.amountDecimals ?? 2)} options={[["0", "None"], ["2", "Two"]]}
-        change={value => change({ amountDecimals: value === "0" ? 0 : 2 })} />
       <Choice label="Amount alignment" value={screen.amountAlignment ?? "left"} options={choices("left", "center")}
         change={value => change({ amountAlignment: value === "center" ? "center" : "left" })} />
     </>;
