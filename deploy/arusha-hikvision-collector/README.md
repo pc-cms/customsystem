@@ -102,27 +102,43 @@ event identifier to the existing CMS Data API over HTTPS. The CMS site uses
 the Supabase project pinned in `supabase/config.toml`. The browser hostname is
 the frontend. The collector never sends names, images or biometric data.
 
-The CMS receiver is in `cms/receiver.sql`. Apply it transactionally after
-verifying the production project and the deployed Staff Attendance schema.
-The SQL creates no source and moves no attendance during installation.
-Verify the release on a disposable database with the existing people-release
-fixtures through 0074 and `cms/receiver.test.sql`. Run the sender checks with
-`python3 -B check_direct_delivery.py`.
+The device-key endpoint is introduced by `0111_aru_hikvision_device_key.sql`,
+after the installed 0109 receiver and 0110 journal marker. Verify the release
+and production Drizzle ledgers before using the tracked migrator. The migration
+installs no source and preserves existing source identifiers and facts.
 
-Register an Arusha source in `people_private.aru_hikvision_source` for a dedicated
-Supabase Auth account with no staff or administrative roles. Bind the actual
-terminal serial, set a future `first_live_at` in whole seconds, and register the
-existing pilot ID in `pilot_employee_id`. Keep the source disabled while
-validating the roster and finishing the pilot. Update the IBM device
-configuration and the CMS source together if the designated pilot changes.
-Close any original pilot sequence before the live cutoff.
+Provision only the verified Arusha terminal. Generate a random 32-byte key in
+the approved secret channel and put its lowercase hexadecimal encoding on IBM.
+Store only the SHA-256 digest of those 64 UTF-8 characters in
+`people_private.aru_hikvision_source.device_key_hash` with the verified serial,
+exact EAT cutoff and pilot ID. Leave the source disabled for the startup check.
+Give the sender only the publishable API key and this device credential. The
+device endpoint returns status codes and cannot read staff, sources or events.
 
-Store the dedicated account credentials only in a root-readable CMS credential
-file on IBM. The JSON fields are `origin`, `publishable_key`, `email` and
-`password`. The origin is the verified CMS Supabase URL, the key is the
-project's publishable or anon key and the account is the dedicated source.
-Allow only the approved CMS API destination through the collector's existing
-egress rules. Keep the default certificate validation for the CMS API.
+Run the replay harness from the repo root with local `@electric-sql/pglite`:
+`node deploy/arusha-hikvision-collector/cms/drizzle-replay.mjs`. Run
+`python3 -B check_direct_delivery.py` in this directory for queue checks.
+
+Complete the original pilot before the live cutoff. Finish open Reception shifts
+at Reception. The terminal receiver holds further marks for shifts opened before
+the cutoff, including Break Out and Check Out.
+For a shift opened after cutoff, a terminal Check In takes precedence over
+the sole uncorrected Reception Check In when both match the same approved
+rota shift. The attendance view uses the terminal time and the immutable
+ledger keeps the original Reception mark linked to it. Keep shifts with an
+unmatched plan, additional activity or a pending correction in review.
+
+Store the sender configuration in a root-readable file on IBM (mode 0600).
+The fields are `origin`, `publishable_key`, `device_key`, `terminal_serial`
+and `first_live_at`. Use the verified Arusha CMS API origin and keep its TLS
+validation enabled. Never put the credential in Git, chat, SQL parameters or
+diagnostic logs. At the API gateway keep explicit secret headers and request
+payloads out of logs.
+
+To revoke one device, set its `device_key_revoked_at` and keep its source ID,
+cutoff and queue. Rotate by replacing the hash on the same source and clear
+revocation only after installing the matching secret. Keep the source disabled
+during the next health check. Historic marks stay outside the new cutoff.
 
 When the routes, roster and cutoff are verified, set the source enabled and
 add an override to the existing IBM service:
@@ -137,13 +153,68 @@ ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-collector/direct_delivery
 ```
 
 The startup check validates the CMS source and device binding without writing
-attendance. The sender keeps a local SQLite checkpoint and queue in the
-protected service state directory. A response lost after a successful write is
-replayed with the same identifier. Items requiring staff, shift or time review
-remain in the queue and are counted in the journal. Inspect these items within
-the approved private administration path.
+attendance. Run it with the source disabled before cutover. The sender keeps its
+checkpoint and queue in a protected SQLite database. If a response is lost after
+CMS writes an event, the sender retries with the same event identifier.
 
-Staff Master provides the exact Employee ID. The receiver uses the existing
-shift plan and corrections ledger. It records the four attendance statuses and
-uses the current CMS elapsed-hours rule. To pause direct delivery, disable the
-source. The existing Reception Staff Check-In remains available.
+### First shift and review
+
+1. Confirm the four terminal actions in the pilot and choose a clean EAT cutoff.
+   Reception closes shifts opened before the cutoff and remains available for
+   fallback. After activation, compare the IBM journal's accepted, duplicate,
+   pending and `review_held` counts with Staff Attendance during the first shift.
+2. The journal reports `review_held` every successful cycle, including cycles
+   that accept other events. Fixing a rota or Employee ID does not resend a held
+   event. IT can inspect the original at the authorized IBM console with the
+   read-only query below. Share only the necessary event details with the duty
+   manager using the approved internal path.
+3. The duty manager compares the original Employee ID, time and action with
+   Reception and the rota. In **Reception → Staff Check-In → Corrections**,
+   Reception submits a **New correction** against the existing session when
+   there is one. For a confirmed missed mark, add the missing action only. Use
+   the actual EAT time and put the terminal event ID in **Supporting record**.
+   A different authorized manager or HR verifies the source and approves. Check
+   Staff Attendance for a single shift and the corrected action. Record the CMS
+   correction reference in the handover so the held event is not submitted twice.
+
+For an authorized IBM operator, omit the event ID to list held items by ID,
+time and reason. Supply one exact event ID to read its original record.
+
+```sh
+sudo /usr/bin/python3 -I -B - /var/lib/arusha-hikvision-delivery/delivery.sqlite3 <<'PY'
+import sqlite3
+import sys
+from pathlib import Path
+
+with sqlite3.connect(Path(sys.argv[1]).resolve().as_uri() + "?mode=ro", uri=True) as db:
+    if len(sys.argv) == 3:
+        rows = db.execute(
+            "SELECT status, body FROM delivery WHERE status <> 'pending' AND event_id = ?",
+            (sys.argv[2],),
+        )
+    else:
+        rows = db.execute(
+            "SELECT event_id, occurred_at, status FROM delivery WHERE status <> 'pending' "
+            "ORDER BY occurred_at, length(event_id), event_id"
+        )
+    for row in rows:
+        print(*row, sep="\t")
+PY
+```
+
+### Pause and resume
+
+Disable the specific CMS source by its Arusha casino, collector identity and
+terminal binding. Verify the startup check reports it disabled. Keep the same
+`first_live_at`. If the running collector stays up, it continues scanning and
+queues new terminal marks locally. Pending marks are sent in time order when
+the same source and cutoff resume, including marks recorded during the pause.
+CMS applies its normal shift and duplicate checks. Reconcile pending marks
+against any manual activity before enabling catch-up. If the collector was
+stopped, it also reads the events still retained on the terminal from its
+saved checkpoint after restart. Review items remain held in either case.
+
+A changed cutoff blocks delivery and reopening with the old queue. Keep
+`delivery.sqlite3` and its checkpoint intact. Restore the agreed cutoff to
+resume from that state, or reconcile the preserved queue before approving a
+new cutoff.
