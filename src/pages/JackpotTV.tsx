@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { decodeJackpotTicket, isPlayerKey, isTvName, tvCasinoFromHost } from "@/lib/jackpot-tv-path";
 import { studioRpc } from "@/features/jackpot-studio/api";
+import { withTvTimeout } from "@/features/jackpot-studio/tv-timeout";
 import { broadcastScreen, displayFeed } from "@/features/jackpot-studio/broadcast";
 import { useBroadcasts } from "@/features/jackpot-studio/use-broadcasts";
 import { Canvas } from "@/features/jackpot-studio/Canvas";
@@ -34,20 +35,26 @@ function JackpotTVPlayer({ lookup }: { lookup: Lookup }) {
 
   useEffect(() => {
     let active = true;
+    let warned = false;
     let timer: ReturnType<typeof setTimeout>;
     (async function poll() {
       try {
-        const signal = AbortSignal.timeout(6500);
-        const data = "casino" in lookup
-          ? await studioRpc("jp_native_named_player", lookup, signal)
-          : await studioRpc("jp_native_player", lookup, signal);
+        const data = await withTvTimeout(6500, signal => "casino" in lookup
+          ? studioRpc("jp_native_named_player", lookup, signal)
+          : studioRpc("jp_native_player", lookup, signal));
         if (!active) return;
+        warned = false;
         if (!data) { setRelease(null); setOnline(false); setMessage("Screen unavailable"); return; }
         setRelease(previous => previous?.revision === data.release.revision ? previous : data.release);
         setFeed(data.feed);
         setOnline(true);
       } catch {
-        if (active) { setOnline(false); setMessage("Connecting to screen…"); }
+        if (active) {
+          if (!warned) console.warn("[JackpotTV] Screen request failed. Retrying.");
+          warned = true;
+          setOnline(false);
+          setMessage("Connecting to screen…");
+        }
       } finally {
         if (active) timer = setTimeout(poll, 3000);
       }
@@ -69,11 +76,9 @@ function JackpotTVPlayer({ lookup }: { lookup: Lookup }) {
   useEffect(() => {
     if (!revision || !online) return;
     const ping = () => {
-      const signal = AbortSignal.timeout(6500);
-      const request = "casino" in lookup
+      void withTvTimeout(6500, signal => "casino" in lookup
         ? studioRpc("jp_native_named_player_seen", { ...lookup, revision }, signal)
-        : studioRpc("jp_native_player_seen", { ...lookup, revision }, signal);
-      void request.catch(() => undefined);
+        : studioRpc("jp_native_player_seen", { ...lookup, revision }, signal)).catch(() => undefined);
     };
     const frame = requestAnimationFrame(ping);
     const interval = setInterval(ping, 15000);
