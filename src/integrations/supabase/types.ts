@@ -15179,6 +15179,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_aru_hikvision_attendance: {
+        Args: { p_cutover?: string; p_event?: Json }
+        Returns: Json
+      }
       cms_aru_snapshot: {
         Args: {
           b: string

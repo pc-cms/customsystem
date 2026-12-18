@@ -771,6 +771,13 @@
       "when": 1797556200000,
       "tag": "0109_aru_hikvision_receiver",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797603251623,
+      "tag": "0110_apply_pending_0109",
+      "breakpoints": true
     }
   ]
 }
