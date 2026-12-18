@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import { chromium } from "@playwright/test";
 import { framePresets, adFromPreset } from "../../src/features/jackpot-studio/renderer/presets.mjs";
 import { newLayer, newScreen } from "../../src/features/jackpot-studio/renderer/model.mjs";
+import { money } from "../../src/features/jackpot-studio/renderer/stage.mjs";
 import { jackpotTvPath, decodeJackpotTicket } from "../../src/lib/jackpot-tv-path.ts";
 
 const root = resolve(".");
@@ -53,8 +54,13 @@ const appJs = result.outputFiles.find(output => output.path.endsWith(".js")).tex
 const assetFiles = await readdir("dist/assets");
 const cmsCss = await readFile("dist/assets/" + assetFiles.find(name => /^index-.*\.css$/.test(name)));
 const long = "90071992547409919999";
-const wholeAmount = /^900.719.925.474.099.199$/u;
-const decimalAmount = /^900.719.925.474.099.199,99$/u;
+const wholeAmount = /^900\s719\s925\s474\s099\s199$/u;
+const updatedWhole = /^900\s719\s925\s474\s099\s200$/u;
+assert.equal(money("628437459").replace(/\s/g," "), "6 284 374");
+assert.equal(money("999"), "9");
+assert.equal(money("99"), "0");
+assert.equal(money(null), "—");
+assert.match(money(long), wholeAmount);
 async function checkCenteredAmount(number) {
   await number.waitFor();
   const position = await number.evaluate(node => {
@@ -82,12 +88,17 @@ const make = (width, height, count) => {
   });
   return s;
 };
-const cases = [[1920,1080,1],[1920,1080,3],[1080,1920,5],[2000,500,1],[2500,500,3]];
+const cases = [[1920,1080,1],[1920,1080,3],[1080,1920,5],[2000,500,1],[2500,500,3],[2000,500,3]];
 const rows = cases.map(([w,h,n]) => {
   const draft = make(w,h,n);
   return { draft, slug: "screen-" + w + "-" + h + "-" + n, player_key: crypto.randomUUID(), revision: 1, published_revision: 1,
     updated_at: new Date().toISOString() };
 });
+Object.assign(rows[1].draft.layers[0],{numberAnimation:"roll",animationMs:1800});
+Object.assign(rows[1].draft.layers[1],{numberAnimation:"smooth",animationMs:1800});
+Object.assign(rows[1].draft.layers[2],{numberAnimation:"none"});
+rows[3].draft.amountDecimals = 2; // Existing published layouts still render whole.
+rows[4].draft.amountDecimals = 0;
 delete rows[0].draft.layers[0].badges;
 delete rows[0].draft.layers[0].frame;
 const foreignBinding = { sourceId:"studio-mwanza-ace", namespace:"ace.raw.v1", jackpotId:"12" };
@@ -102,9 +113,10 @@ const main = {draft:mixed, slug:"mixed-screen", player_key:crypto.randomUUID(), 
 rows.push(main);
 const deletedRows = new Set();
 const published = new Map([...rows,mwz].map(row => [row.player_key, row.draft]));
+let fixtureAmount = long;
 const typedFeed = (binding={sourceId:src.id,namespace:src.namespace,jackpotId:"1066"}) => ({ now: Date.now(), wins: [], sources: [{...src, id:binding.sourceId, namespace:binding.namespace, records:[{
-  key: JSON.stringify([binding.sourceId, binding.namespace, binding.jackpotId]), amount: long, name: "Premier", jackpotId: binding.jackpotId,
-  currency: "TZS", updatedAt: Date.now(), problem: null, lastGood: long, lastNonZero: long,
+  key: JSON.stringify([binding.sourceId, binding.namespace, binding.jackpotId]), amount: fixtureAmount, name: "Premier", jackpotId: binding.jackpotId,
+  currency: "TZS", updatedAt: Date.now(), problem: null, lastGood: fixtureAmount, lastNonZero: fixtureAmount,
 }]}] });
 let foreignFeedGate;
 let releaseForeignFeed;
@@ -177,7 +189,9 @@ const server = createServer(async (request, response) => {
 });
 await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
 const origin = "http://127.0.0.1:"+server.address().port;
-const browser = await chromium.launch({ channel:"chrome" });
+const browser = await chromium.launch(process.env.CHROME_PATH
+  ? { executablePath: process.env.CHROME_PATH }
+  : { channel: "chrome" });
 try {
   const page = await browser.newPage({viewport:{width:1600,height:950}});
   page.setDefaultTimeout(6500);
@@ -193,7 +207,7 @@ try {
   const originalName = original.draft.name;
   const activeCatalog = page.getByRole("region", {name:"Screen catalogue",exact:true});
   await activeCatalog.getByRole("heading", {name:originalName,exact:true}).waitFor();
-  assert.equal(await activeCatalog.getByRole("listitem").count(),6);
+  assert.equal(await activeCatalog.getByRole("listitem").count(),cases.length+1);
   assert.match(await screenRow(originalName).innerText(),/1920 × 1080/);
   assert.equal(await screenRow(originalName).getByText("Active",{exact:true}).count(),1);
   assert.doesNotMatch(await screenRow(originalName).innerText(),/\d+ jackpots?|Published ·/);
@@ -225,7 +239,7 @@ try {
   assert.equal(await namedLink.getAttribute("href"),"/api/tv/main2");
   await namedPage.goto(casinoOrigin+"/api/tv/main2");
   await namedPage.getByText("Premier Grand",{exact:true}).waitFor();
-  await namedPage.getByText(decimalAmount).waitFor();
+  await namedPage.getByText(wholeAmount).waitFor();
   await namedPage.close();
   const archivedTarget = rows[4], archivedName = archivedTarget.draft.name;
   const archivedShort = jackpotTvPath(archivedTarget.player_key);
@@ -313,8 +327,8 @@ try {
   const canvas = await page.locator(".jp-canvas .stage").first().boundingBox();
   assert(canvas && Math.abs(canvas.width / canvas.height - 16 / 9) < 0.025);
   await chooseTab("Screen");
-  assert.match(await page.locator(".odometer-number").first().getAttribute("aria-label"), decimalAmount);
-  await page.getByRole("combobox", { name: /^Decimal places/ }).selectOption("0");
+  assert.match(await page.locator(".odometer-number").first().getAttribute("aria-label"), wholeAmount);
+  assert.equal(await page.getByRole("combobox", { name: /^Decimal places/ }).count(),0);
   await page.getByRole("combobox", { name: /^Amount alignment/ }).selectOption("center");
   const editorNumber = page.locator(".odometer-number").first();
   assert.match(await editorNumber.innerText(), wholeAmount);
@@ -381,14 +395,14 @@ try {
     const row = rows[index];
     await page.setViewportSize({width,height});
     await page.goto(origin+"/api/jackpot-tv/"+row.player_key+"/"+row.slug);
-    await page.locator(index === 0 ? ".odometer-number[aria-label$='199']" : '.odometer-number[aria-label$=",99"]').first().waitFor();
+    await page.locator(".odometer-number[aria-label$='199']").first().waitFor();
     const measurements = await page.locator(".odometer-number").evaluateAll(nodes=>nodes.map(node=>{
       const range=document.createRange();range.selectNodeContents(node);
       return {text:node.getAttribute("aria-label"),width:range.getBoundingClientRect().width,box:node.getBoundingClientRect().width};
     }));
     assert.equal(measurements.length,count);
     for(const m of measurements){
-      assert.match(m.text, index === 0 ? wholeAmount : decimalAmount);
+      assert.match(m.text, wholeAmount);
       assert.ok(m.width <= m.box+2, JSON.stringify(m));
     }
     assert.equal(await page.locator(".odometer-status:visible").count(),0);
@@ -396,6 +410,40 @@ try {
     console.log("PASS clean TV and long amount",width,height,count);
   }
   await page.setViewportSize({width:1600,height:900});
+  const checkWhole = async (numbers, count) => {
+    await numbers.nth(count-1).waitFor();
+    assert.equal(await numbers.count(),count);
+    for (const label of await numbers.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("aria-label"))))
+      assert.match(label,wholeAmount);
+  };
+  for (const index of [1,3,5]) {
+    await page.goto(origin + "/jackpot-studio");
+    await screenRow(rows[index].draft.name).getByRole("button",{name:"Edit",exact:true}).click();
+    const count = cases[index][2];
+    await checkWhole(page.locator(".odometer-number"),count);
+    await page.getByRole("button",{name:"Preview",exact:true}).click();
+    await checkWhole(page.getByRole("dialog",{name:"Screen preview"}).locator(".odometer-number"),count);
+    await page.getByRole("button",{name:"Close",exact:true}).click();
+  }
+  console.log("PASS editor and preview in 16:9 and 4:1 with one and three jackpots");
+
+  const animated = rows[1];
+  await page.goto(origin + "/api/jackpot-tv/" + animated.player_key + "/" + animated.slug);
+  const animatedNumbers = page.locator(".odometer-number");
+  await checkWhole(animatedNumbers,3);
+  fixtureAmount = "90071992547409920017";
+  await animatedNumbers.first().locator(".digit-reel .digit-strip").first().waitFor();
+  assert.match(await animatedNumbers.nth(1).innerText(), /^\d+(?:\s\d{3})+$/u);
+  await page.getByText(updatedWhole,{exact:true}).last().waitFor();
+  await page.waitForFunction(() => {
+    const smooth = document.querySelectorAll(".odometer-number")[1];
+    return smooth?.textContent?.endsWith("200");
+  });
+  assert.match(await animatedNumbers.nth(1).innerText(),updatedWhole);
+  assert.match(await animatedNumbers.nth(2).innerText(),updatedWhole);
+  fixtureAmount = long;
+  console.log("PASS rolling, smooth and instant TV transitions use whole TZS across a unit boundary");
+
   foreignFeedGate = new Promise(resolve => { releaseForeignFeed = resolve; });
   await page.goto(origin + "/jackpot-studio");
   await screenRow("Mixed broadcast test").getByRole("button",{name:"Edit",exact:true}).click();
@@ -414,8 +462,8 @@ try {
   await page.getByText("Loading jackpots…", { exact: true }).waitFor();
   assert.equal(await page.locator(".odometer-number").count(), 0);
   releaseForeignFeed();
-  await page.locator('.odometer-number[aria-label$=",99"]').nth(1).waitFor();
-  assert.equal(await page.locator('.odometer-number[aria-label$=",99"]').count(),2);
+  await page.locator(".odometer-number[aria-label$='199']").nth(1).waitFor();
+  assert.equal(await page.locator(".odometer-number[aria-label$='199']").count(),2);
   assert.equal(await page.locator("iframe").count(),0);
   console.log("PASS mixed TV renders only its local jackpot and the single shared Mwanza projection");
   stalledPlayer = rows[0];
