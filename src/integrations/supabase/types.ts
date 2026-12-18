@@ -15183,6 +15183,10 @@ export type Database = {
         Args: { p_cutover?: string; p_event?: Json }
         Returns: Json
       }
+      cms_aru_hikvision_device: {
+        Args: { p_cutover: string; p_event?: Json; p_terminal_serial: string }
+        Returns: Json
+      }
       cms_aru_snapshot: {
         Args: {
           b: string
