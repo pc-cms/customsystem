@@ -189,7 +189,9 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
       ...t,
       shifts: rows.filter((r) => r.hasShift).length,
       avgDrop: rows.length ? t.drop / rows.length : 0,
-      hold: t.drop > 0 ? (t.netWin / t.drop) * 100 : null,
+      // Final Day Closings CashDesk Win already includes Out − In.
+      // Net Win remains a separate displayed figure, not the Hold numerator.
+      hold: t.drop > 0 ? (t.cdr / t.drop) * 100 : null,
     };
   }, [rows]);
 

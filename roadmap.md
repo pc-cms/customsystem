@@ -35,3 +35,4 @@
 - [x] Graphics: read-only monthly SQL aggregation with canonical sources and historical Arusha fallback
 - [x] Graphics: overview plus Slots, Tables, Table details and Players charts
 - [x] Graphics: 36 focused tests, 22 isolated SQL assertions, desktop/mobile chart fixture and build OK; signed-in route not checked (no owner account)
+- [x] Statistics: final Day Closings CashDesk Win for Slots Result / Hold in Total and Hold in Slots; 12 screen tests pass, Graphics unchanged; signed-in browser check unavailable (no matching owner account), financial data unchanged

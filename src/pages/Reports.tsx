@@ -276,11 +276,10 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
         fetchPaged<any>((f, t) => supabase.from("player_day_drop_cache").select("business_date, peak")
           .eq("casino_id", casinoId)
           .gte("business_date", from).lt("business_date", toStr).order("player_id").range(f, t)),
-        // Result Slots canon (closed day): CashDesk Win − Card Balance.
-        // The card balance IS the ACE cashless money difference — never
-        // subtracted twice. Net Win is never used here.
+        // Statistics Result Slots: final Day Closings CashDesk Win.
+        // This already includes Out − In; do not apply them again or subtract Card Balance.
         fetchPaged<any>((f, t) => supabase.from("fin_day_closing")
-          .select("business_date, cashdesk_win, players_card_balance, drop_slots")
+          .select("business_date, cashdesk_win, drop_slots")
           .eq("casino_id", casinoId)
           .gte("business_date", from).lt("business_date", toStr).order("id").range(f, t)),
       ]);
@@ -314,14 +313,11 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
         r.dropSlots += Number(s.manual_drop_slots || 0);
         r.slotsShiftIds.push(s.id);
       });
-      // Result Slots strictly from Close Day figures (never Net Win):
-      // CashDesk Win − Card Balance.
+      // Statistics uses the saved final CashDesk Win (CD WIN − IN + OUT).
       (closingData || []).forEach((c: any) => {
         if (!c.business_date) return;
         const r = row(c.business_date);
-        r.slotsResult =
-          Number(c.cashdesk_win || 0) -
-          Number(c.players_card_balance || 0);
+        r.slotsResult = Number(c.cashdesk_win || 0);
         r.slotsLocked = true;
         // Drop Slots: ACE Collector / Close Day figure wins over the manual
         // cage entry, so Statistics matches Day Closings and the Dashboard.
