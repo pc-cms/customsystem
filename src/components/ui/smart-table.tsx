@@ -84,6 +84,8 @@ export interface SmartTableProps<T> {
   rowClassName?: string | ((row: T) => string | undefined);
   /** Per-row click handler. */
   onRowClick?: (row: T) => void;
+  /** Optional full-width content immediately after a row. Uses the non-virtualized body. */
+  rowDetail?: (row: T) => React.ReactNode;
   /** Sticky first column. */
   stickyFirstColumn?: boolean;
   /**
@@ -159,33 +161,38 @@ function PlainBody<T>({
   rowKey,
   rowClassName,
   onRowClick,
+  rowDetail,
 }: {
   rows: T[];
   visibleCols: ColumnDef<T>[];
   rowKey: SmartTableProps<T>["rowKey"];
   rowClassName?: SmartTableProps<T>["rowClassName"];
   onRowClick?: SmartTableProps<T>["onRowClick"];
+  rowDetail?: SmartTableProps<T>["rowDetail"];
 }) {
   return (
     <DTBody>
       {rows.map((row, idx) => {
         const cls = typeof rowClassName === "function" ? rowClassName(row) : rowClassName;
+        const detail = rowDetail?.(row);
         return (
-          <DTRow
-            key={rowKey(row)}
-            className={cn(onRowClick && "cursor-pointer", cls)}
-            onClick={onRowClick ? () => onRowClick(row) : undefined}
-          >
-            {visibleCols.map((c) => {
-              const cellCls =
-                typeof c.cellClassName === "function" ? c.cellClassName(row) : c.cellClassName;
-              return (
-                <DTCell key={c.key} type={c.type} className={cellCls} style={c.style}>
-                  {c.accessor(row, idx)}
-                </DTCell>
-              );
-            })}
-          </DTRow>
+          <React.Fragment key={rowKey(row)}>
+            <DTRow
+              className={cn(onRowClick && "cursor-pointer", cls)}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+            >
+              {visibleCols.map((c) => {
+                const cellCls =
+                  typeof c.cellClassName === "function" ? c.cellClassName(row) : c.cellClassName;
+                return (
+                  <DTCell key={c.key} type={c.type} className={cellCls} style={c.style}>
+                    {c.accessor(row, idx)}
+                  </DTCell>
+                );
+              })}
+            </DTRow>
+            {detail != null && detail !== false && <DTRow><DTCell colSpan={visibleCols.length}>{detail}</DTCell></DTRow>}
+          </React.Fragment>
         );
       })}
     </DTBody>
@@ -272,6 +279,7 @@ export function SmartTable<T>({
   loadingRows = 6,
   rowClassName,
   onRowClick,
+  rowDetail,
   stickyFirstColumn,
   scroll,
   stickyColumns,
@@ -344,7 +352,7 @@ export function SmartTable<T>({
   // Virtualization decision.
   const threshold =
     typeof virtualize === "number" ? virtualize : virtualize ? DEFAULT_VIRTUAL_THRESHOLD : Infinity;
-  const useVirtual = sortedData.length > threshold && !loading;
+  const useVirtual = sortedData.length > threshold && !loading && !rowDetail;
   const scrollRef = React.useRef<HTMLDivElement>(null);
 
   /** Height of the group header row — column headers stick right below it. */
@@ -532,6 +540,7 @@ export function SmartTable<T>({
         rowKey={rowKey}
         rowClassName={rowClassName}
         onRowClick={onRowClick}
+        rowDetail={rowDetail}
       />
       {footer}
     </DataTable>

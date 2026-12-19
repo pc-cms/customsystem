@@ -91,11 +91,6 @@ describe("corrections page",()=>{
   <Route path="/people/staff/corrections" element={<StaffCorrectionsPage/>}/>
  </Routes></MemoryRouter>);
  const names=(table:HTMLElement)=>within(table).getAllByRole("row").slice(1).map(r=>r.querySelector("td")!.textContent);
- const menu=async(employee:string)=>{
-  fireEvent.keyDown(screen.getByRole("button",{name:"Actions for "+employee}),{key:"Enter"});
-  return screen.findByRole("menu");
- };
-
  it("opens directly as a page with a way back, newest first, and sorts from the headers",async()=>{
   mount("/people/staff/corrections");
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
@@ -103,14 +98,14 @@ describe("corrections page",()=>{
   expect(screen.getByRole("link",{name:"Back to Check-in"})).toHaveAttribute("href","/people/staff");
   expect(names(table)).toEqual(["Avery Example","Cameron Demo","Bailey Sample","Bailey Sample"]);
   expect(within(table).getByRole("columnheader",{name:/Submitted/})).toHaveAttribute("aria-sort","descending");
-  expect(within(table).getAllByRole("columnheader").at(-1)).toHaveTextContent("Actions");
+  expect(within(table).getAllByRole("columnheader").at(-1)).toHaveTextContent("Action");
   expect(within(table).getByText("Unknown")).toBeTruthy();
   fireEvent.click(within(table).getByRole("button",{name:"Employee"}));
   expect(within(table).getByRole("columnheader",{name:"Employee"})).toHaveAttribute("aria-sort","ascending");
   expect(names(table)[3]).toBe("Cameron Demo");
   fireEvent.click(within(table).getByRole("button",{name:"Employee"}));
   expect(names(table)[0]).toBe("Cameron Demo");
-  for(const label of ["Department",/Actual time/,"Status"]){
+  for(const label of ["Department","Requested change",/Actual time/,"Status"]){
    fireEvent.click(within(table).getByRole("button",{name:label}));
    expect(within(table).getByRole("columnheader",{name:label})).toHaveAttribute("aria-sort","ascending");
   }
@@ -122,50 +117,75 @@ describe("corrections page",()=>{
   expect(names(table)).toEqual(["Avery Example","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Requested change"),{target:{value:"end"}});
   expect(names(table)).toEqual(["Avery Example"]);
+  fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Floor"}});
   fireEvent.click(screen.getByText("Reset filters"));
+  expect(names(table)).toEqual(["Avery Example","Cameron Demo","Bailey Sample","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Floor"}});
   expect(names(table)).toEqual(["Bailey Sample","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Search staff"),{target:{value:"nobody"}});
   expect(screen.getByText("No corrections match these filters.")).toBeTruthy();
  });
- it("offers review only to a different reviewer and records one decision",async()=>{
+ it("offers review only to a different reviewer and confirms it below the row",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
-  const own=await menu("Avery Example");
-  expect(within(own).getByRole("menuitem",{name:"Review"})).toHaveAttribute("aria-disabled","true");
-  expect(within(own).getByText("Awaiting another reviewer")).toBeTruthy();
-  fireEvent.keyDown(own,{key:"Escape"});
-  await waitFor(()=>expect(screen.queryByRole("menu")).toBeNull());
-  const reviewed=await menu("Cameron Demo");
-  expect(within(reviewed).queryByRole("menuitem",{name:"Review"})).toBeNull();
-  fireEvent.keyDown(reviewed,{key:"Escape"});
-  await waitFor(()=>expect(screen.queryByRole("menu")).toBeNull());
-  // Two rows belong to Bailey; the pending one is listed first.
-  fireEvent.keyDown(screen.getAllByRole("button",{name:"Actions for Bailey Sample"})[0],{key:"Enter"});
-  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem",{name:"Review"}));
-  const dialog=await screen.findByRole("dialog",{name:"Review correction"});
-  await within(dialog).findByText("Proposed change");
-  const submit=within(dialog).getByRole("button",{name:"Choose a decision"});
-  expect(submit).toBeDisabled();
-  fireEvent.click(within(dialog).getByRole("button",{name:"Approve"}));
-  fireEvent.change(within(dialog).getByLabelText("Review note"),{target:{value:"Checked the signed log"}});
-  expect(within(dialog).getByRole("button",{name:"Confirm approval"})).toBeDisabled();
-  fireEvent.click(within(dialog).getByRole("checkbox"));
-  const form=dialog.querySelector("form")!;
+  const own=screen.getByRole("combobox",{name:"Action for Avery Example"});
+  expect(within(own).queryByRole("option",{name:"Approve"})).toBeNull();
+  expect(within(own.closest("tr")!).getByText("Awaiting another reviewer")).toBeTruthy();
+  const reviewed=screen.getByRole("combobox",{name:"Action for Cameron Demo"});
+  expect(within(reviewed).queryByRole("option",{name:"Reject"})).toBeNull();
+  fireEvent.change(reviewed,{target:{value:"details"}});
+  expect(within(await screen.findByRole("region",{name:"Correction details"})).getByText("Review note · Checked")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  const action=screen.getAllByRole("combobox",{name:"Action for Bailey Sample"})[0];
+  fireEvent.change(action,{target:{value:"approve"}});
+  const editor=await screen.findByRole("region",{name:"Approve correction"});
+  expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.change(within(editor).getByLabelText("Review note"),{target:{value:"Checked the signed log"}});
+  expect(within(editor).getByRole("button",{name:"Confirm approval"})).toBeDisabled();
+  expect(review).not.toHaveBeenCalled();
+  fireEvent.click(within(editor).getByRole("checkbox"));
+  const form=editor.querySelector("form")!;
   fireEvent.submit(form);fireEvent.submit(form);
-  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(()=>expect(screen.queryByRole("region",{name:"Approve correction"})).toBeNull());
   expect(review).toHaveBeenCalledTimes(1);
   expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:true,p_confirmed_actual_record:true,p_note:"Checked the signed log"});
   expect(await screen.findByText("Correction saved.")).toBeTruthy();
  });
- it("shows earlier open shifts on the same page and hides New correction from non-managers",async()=>{
+ it("rejects inline with a note and never claims the record was verified",async()=>{
+  mount("/people/staff/corrections");
+  await screen.findByRole("table",{name:"Attendance corrections"});
+  fireEvent.change(screen.getAllByRole("combobox",{name:"Action for Bailey Sample"})[0],{target:{value:"reject"}});
+  const editor=await screen.findByRole("region",{name:"Reject correction"});
+  const confirm=within(editor).getByRole("button",{name:"Confirm rejection"});
+  expect(confirm).toBeDisabled();
+  expect(within(editor).queryByRole("checkbox")).toBeNull();
+  fireEvent.change(within(editor).getByLabelText("Review note"),{target:{value:"Source differs"}});
+  fireEvent.submit(editor.querySelector("form")!);
+  expect(await screen.findByText("Correction saved.")).toBeTruthy();
+  expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:false,p_confirmed_actual_record:false,p_note:"Source differs"});
+ });
+ it("opens new corrections and earlier shifts without a dialog",async()=>{
+  mount("/people/staff/corrections?tab=open");
+  await screen.findByRole("table",{name:"Open shifts from earlier days"});
+  fireEvent.click(screen.getByRole("button",{name:"New correction"}));
+  expect(await screen.findByRole("region",{name:"New correction"})).toBeTruthy();
+  const shift=screen.getByRole("combobox",{name:"Action for Dorian Sample"});
+  fireEvent.change(shift,{target:{value:"correct"}});
+  const editor=await screen.findByRole("region",{name:"New correction"});
+  expect(editor.closest("tr")?.previousElementSibling).toBe(shift.closest("tr"));
+  expect(within(editor).getByLabelText("Employee",{exact:true})).toHaveValue("d");
+  expect(within(editor).getByLabelText("Shift",{exact:true})).toHaveValue("old");
+  expect(screen.queryByRole("dialog")).toBeNull();
+ });
+ it("shows earlier open shifts to reception without allowing edits",async()=>{
   m.roles=["reception"];
   mount("/people/staff/corrections?tab=open");
   const table=await screen.findByRole("table",{name:"Open shifts from earlier days"});
   expect(names(table)).toEqual(["Dorian Sample"]);
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
-  const actions=await menu("Dorian Sample");
-  expect(within(actions).getByRole("menuitem",{name:"Correct"})).toHaveAttribute("aria-disabled","true");
+  expect(screen.getByRole("combobox",{name:"Action for Dorian Sample"})).toBeDisabled();
  });
  it("replaces the popup: Staff Check-in opens the page",async()=>{
   mount("/people/staff");

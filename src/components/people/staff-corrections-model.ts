@@ -50,27 +50,27 @@ function ordered<T>(rows:T[],value:(row:T)=>string|number|null,desc:boolean,tie:
  });
 }
 
-export const CORRECTION_SORTS=["employee","department","submitted","actual","status"] as const;
+export const CORRECTION_SORTS=["employee","department","submitted","type","actual","status"] as const;
 export type CorrectionSort=typeof CORRECTION_SORTS[number];
 const statusRank:Record<CorrectionStatus,number>={Pending:0,Approved:1,Rejected:2};
 export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boolean){
- const value=(r:CorrectionRow)=>key==="status"?statusRank[r.status]:key==="employee"||key==="department"?r[key]||null:r[key];
+ const value=(r:CorrectionRow)=>key==="status"?statusRank[r.status]:key==="type"?r.changes[0]?.label||null:key==="employee"||key==="department"?r[key]||null:r[key];
  return ordered(rows,value,desc,(a,b)=>b.submitted-a.submitted||byText(a.id,b.id));
 }
 
-export type OpenShiftRow={id:string;row:StaffRow;employee:string;department:string;openedAt:string|null;opened:number|null;
+export type OpenShiftRow={id:string;row:StaffRow;employee:string;department:string;openedAt:string|null;opened:number|null;last:number|null;
  state:"inside"|"away";correctable:boolean};
 export function openShiftRows(prior:StaffRow[],context:StaffContext,canManage:boolean):OpenShiftRow[]{
  return prior.filter(r=>r.presence).map(row=>{
   const p=row.presence!,openedAt=p.effective_opened_at??null;
   return {id:p.session_id,row,employee:row.person.full_name||personName(row.person.label),department:staffDepartment(row.person),
-   openedAt,opened:openedAt?Date.parse(openedAt):null,state:p.state,
+   openedAt,opened:openedAt?Date.parse(openedAt):null,last:p.effective_last_event_at?Date.parse(p.effective_last_event_at):null,state:p.state,
    correctable:canManage&&context.sessions.some(s=>s.id===p.session_id&&s.employee_id===row.person.id)};
  });
 }
-export const OPEN_SORTS=["employee","department","opened","status"] as const;
+export const OPEN_SORTS=["employee","department","opened","last","status"] as const;
 export type OpenSort=typeof OPEN_SORTS[number];
 export function sortOpenShifts(rows:OpenShiftRow[],key:OpenSort,desc:boolean){
- const value=(r:OpenShiftRow)=>key==="status"?r.state:key==="opened"?r.opened:r[key]||null;
+ const value=(r:OpenShiftRow)=>key==="status"?r.state:r[key]??null;
  return ordered(rows,value,desc,(a,b)=>byText(a.employee,b.employee)||byText(a.id,b.id));
 }
