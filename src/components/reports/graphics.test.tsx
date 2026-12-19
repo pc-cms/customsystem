@@ -11,7 +11,8 @@ vi.mock('./GraphicsChart',()=>({GRAPHICS_COLORS:['blue','green','purple','pink',
 const row = {m:8,dropTable:1000,resultTable:-100,dropSlots:2000,resultSlots:400,headCount:12,uniquePlayers:4,newPlayers:2};
 beforeEach(()=>{rpc.mockReset();rpc.mockResolvedValue({data:{monthly:[row],tables:[{m:8,tableId:'t',name:'AR1',game:'Roulette',drop:1000,result:20}]},error:null});});
 describe('Graphics rules',()=>{
- it('subtracts Card Balance once, not Net Win',()=>expect(graphicsSlotsResult({cashdesk_win:100,players_card_balance:20,slots_result:7})).toBe(80));
+ it('uses final CashDesk without subtracting Card Balance or using Net Win',()=>expect(graphicsSlotsResult({cashdesk_win:100,players_card_balance:20,slots_result:7})).toBe(100));
+ it('preserves negative final CashDesk',()=>expect(graphicsSlotsResult({cashdesk_win:-100,players_card_balance:20,slots_result:7})).toBe(-100));
  it('uses saved historic Arusha result when explicitly selected',()=>expect(graphicsSlotsResult({cashdesk_win:0,players_card_balance:0,slots_result:190195970},true)).toBe(190195970));
  it('does not replace legitimate zero cashdesk elsewhere',()=>expect(graphicsSlotsResult({cashdesk_win:0,players_card_balance:0,slots_result:999})).toBe(0));
  it('uses saved result when CashDesk Win is null',()=>expect(graphicsSlotsResult({cashdesk_win:null,players_card_balance:2,slots_result:12})).toBe(12));
@@ -31,6 +32,7 @@ describe('Graphics rules',()=>{
 });
 function mount(path='/reports/graphics?year=2026') { return render(<MemoryRouter initialEntries={[path]}><QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><YearlyGraphicsReport/></QueryClientProvider></MemoryRouter>); }
 describe('Graphics screen',()=>{
+ it('uses the returned final CashDesk result for overview, Slots and Hold',async()=>{mount();const slots=await screen.findByRole('region',{name:'Slots'});const point=JSON.parse(slots.getAttribute('data-points')!)[7];expect(point.resultSlots).toBe(400);expect(point.holdSlots).toBe(20);const overview=screen.getByRole('region',{name:'Yearly overview'});expect(JSON.parse(overview.getAttribute('data-points')!)[7].resultSlots).toBe(400);expect(point.resultTable).toBe(-100);expect(point.headCount).toBe(12);});
  it('loads monthly totals with one RPC and shows all four sections',async()=>{mount();await screen.findByRole('region',{name:'Players'});expect(rpc).toHaveBeenCalledTimes(1);expect(rpc).toHaveBeenCalledWith('graphics_yearly',{_casino_id:'casino',_year:2026});for(const name of ['Slots','Tables','Table details']) expect(screen.getByRole('region',{name})).toBeInTheDocument();});
  it('loads selected year on direct entry and changes year',async()=>{mount('/reports/graphics?year=2025');await screen.findByRole('region',{name:'Players'});expect(rpc).toHaveBeenLastCalledWith('graphics_yearly',{_casino_id:'casino',_year:2025});fireEvent.click(screen.getByRole('button',{name:'Previous year'}));await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith('graphics_yearly',{_casino_id:'casino',_year:2024}));});
  it('switches table grouping and metric',async()=>{mount();await screen.findByRole('region',{name:'Table details'});fireEvent.click(screen.getByRole('button',{name:'By table'}));expect(within(screen.getByRole('region',{name:'Table details'})).getByText('AR1')).toBeInTheDocument();fireEvent.click(screen.getByRole('button',{name:/^Drop$/}));expect(JSON.parse(screen.getByRole('region',{name:'Table details'}).getAttribute('data-points')!)[7].series0).toBe(1000);});

@@ -25,7 +25,7 @@ export default function YearlyGraphicsReport() {
   const [grouping,setGrouping] = useState<'game'|'table'>('game');
   const [metric,setMetric] = useState<'drop'|'result'>('result');
   const query = useQuery({
-    queryKey:['yearly-graphics-v2',casinoId,year], enabled:!!casinoId, staleTime:60_000,
+    queryKey:['yearly-graphics-v3',casinoId,year], enabled:!!casinoId, staleTime:60_000,
     placeholderData:(previous, previousQuery) => previousQuery?.queryKey[1] === casinoId ? previous : undefined,
     queryFn:async ():Promise<GraphicsData> => {
       const {data,error} = await supabase.rpc('graphics_yearly',{_casino_id:casinoId!,_year:year});

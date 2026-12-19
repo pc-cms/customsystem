@@ -841,6 +841,13 @@
       "when": 1797722516889,
       "tag": "0119_graphics_preserve_zero_drop",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1797723847975,
+      "tag": "0120_graphics_slots_final_cashdesk",
+      "breakpoints": true
     }
   ]
 }

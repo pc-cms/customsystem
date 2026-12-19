@@ -9,7 +9,7 @@ CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current
 CREATE FUNCTION public.has_casino_scope(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT $2='00000000-0000-0000-0000-000000000001'::uuid $$;
 CREATE TABLE casinos(id uuid,code text);
 CREATE TABLE player_day_drop_cache(casino_id uuid,business_date date,peak numeric);
-CREATE TABLE fin_day_closing(casino_id uuid,business_date date,tables_result numeric,drop_slots numeric,cashdesk_win numeric,players_card_balance numeric,slots_result numeric);
+CREATE TABLE fin_day_closing(casino_id uuid,business_date date,tables_result numeric,drop_slots numeric,cashdesk_win numeric,players_card_balance numeric,slots_result numeric,cashdesk_win_base numeric,cashdesk_in numeric,cashdesk_out numeric);
 CREATE TABLE cage_slots_shifts(casino_id uuid,business_date date,manual_drop_slots numeric,status text);
 CREATE TABLE casino_visits(casino_id uuid,date date,player_id uuid);
 CREATE TABLE players(casino_id uuid,created_at timestamptz);
@@ -24,7 +24,9 @@ await db.exec(sql);
 const c='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002',t='00000000-0000-0000-0000-000000000010',p='00000000-0000-0000-0000-000000000020';
 await db.exec(`
 INSERT INTO player_day_drop_cache VALUES('${c}','2026-08-01',100),('${c}','2026-08-02',200),('${other}','2026-08-01',999);
-INSERT INTO fin_day_closing VALUES('${c}','2026-06-01',1,0,0,0,190),('${c}','2026-07-01',1,0,0,0,162),('${c}','2026-08-01',20,1000,100,10,999),('${c}','2026-08-02',-5,2000,0,0,777),('${c}','2026-08-03',0,null,null,null,12),('${other}','2026-08-01',999,999,999,0,999);
+INSERT INTO fin_day_closing(casino_id,business_date,tables_result,drop_slots,cashdesk_win,players_card_balance,slots_result) VALUES('${c}','2026-06-01',1,0,0,0,190),('${c}','2026-07-01',1,0,0,0,162),('${c}','2026-08-01',20,1000,100,10,999),('${c}','2026-08-02',-5,2000,0,0,777),('${c}','2026-08-03',0,null,null,null,12),('${other}','2026-08-01',999,999,999,0,999);
+UPDATE fin_day_closing SET cashdesk_win_base=120,cashdesk_in=30,cashdesk_out=10 WHERE casino_id='${c}' AND business_date='2026-08-01';
+INSERT INTO fin_day_closing(casino_id,business_date,tables_result,drop_slots,cashdesk_win,players_card_balance,slots_result) VALUES('${c}','2026-09-01',0,100,-40,900,777),('${c}','2026-10-01',0,100,0,900,777),('${c}','2026-11-01',0,100,null,null,null);
 INSERT INTO cage_slots_shifts VALUES('${c}','2026-08-01',700,'closed'),('${c}','2026-08-03',500,'closed'),('${c}','2026-08-04',600,'closed'),('${c}','2026-08-05',999,'open');
 INSERT INTO casino_visits VALUES('${c}','2026-08-01','${p}'),('${c}','2026-08-02','${p}'),('${other}','2026-08-01','${p}');
 INSERT INTO players VALUES('${c}','2026-07-31T22:00:00Z'),('${c}','2026-08-31T22:00:00Z'),('${other}','2026-07-31T22:00:00Z');
@@ -43,7 +45,10 @@ const august=result.monthly[7];
 assert.equal(august.dropTable,300);
 assert.equal(august.resultTable,15);
 assert.equal(august.dropSlots,4100);
-assert.equal(august.resultSlots,102);
+assert.equal(august.resultSlots,112); // final 100 + zero + saved fallback 12; no repeated IN/OUT or Card Balance
+assert.equal(result.monthly[8].resultSlots,-40);
+assert.equal(result.monthly[9].resultSlots,0);
+assert.equal(result.monthly[10].resultSlots,null);
 assert.equal(august.headCount,2);
 assert.equal(august.uniquePlayers,1);
 assert.equal(august.newPlayers,1);
@@ -59,4 +64,4 @@ await db.exec(`SELECT set_config('test.uid','',false)`);
 await assert.rejects(()=>db.query(`SELECT public.graphics_yearly('${c}',2026)`),/Casino access/);
 const invoker=(await db.query(`SELECT prosecdef FROM pg_proc WHERE proname='graphics_yearly'`)).rows[0];assert.equal(invoker.prosecdef,false);
 await db.close();
-console.log('Graphics SQL: 22 assertions passed; isolated synthetic data only.');
+console.log('Graphics SQL: 25 assertions passed; isolated synthetic data only.');

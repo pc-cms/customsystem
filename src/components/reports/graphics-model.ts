@@ -6,7 +6,8 @@ export function graphicsHold(drop: number | null, result: number | null): number
   return drop != null && drop > 0 && result != null ? result / drop * 100 : null;
 }
 export function graphicsSlotsResult(row: { cashdesk_win: number | null; players_card_balance: number | null; slots_result: number | null }, historicalArusha = false): number | null {
-  return historicalArusha || row.cashdesk_win == null ? row.slots_result : row.cashdesk_win - (row.players_card_balance ?? 0);
+  // Saved final CashDesk already includes Out − In; Card Balance is not deducted for Graphics.
+  return historicalArusha || row.cashdesk_win == null ? row.slots_result : row.cashdesk_win;
 }
 export function graphicsSlotsDrop(closing: number | null, manual: number | null): number | null {
   return closing != null && closing !== 0 ? closing : manual ?? closing;
