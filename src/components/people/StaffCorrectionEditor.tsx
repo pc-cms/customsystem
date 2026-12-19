@@ -135,15 +135,16 @@ export function StaffCorrectionEditor({inline,initialDecision,searchHistory,init
      {employee&&!period&&!initialEmployee&&context.sessions.length>=200&&<p className="text-xs text-muted-foreground">Recent shifts only. Open Attendance for older records. Do not recreate a missing older shift.</p>}
     </>}
     {session&&!events&&!cmd.error&&<p role="status">Loading events…</p>}
-    {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded events</p>
+    {!!events?.length&&<div className="space-y-1"><p className="font-medium">Recorded attendance</p>
      {events.map((ev,i)=><div className="text-xs" key={ev.event_id}>{i+1}. {STAFF_ACTIONS[ev.kind]} · {when(ev.occurred_at)} · {attendanceSource(ev.method)}
       <span className="block text-muted-foreground">Recorded {eat(ev.recorded_at)}{ev.corrected?" · Corrected":""}</span></div>)}
     </div>}
+    {inline&&proposal&&events?.length===0&&<p className="text-muted-foreground">No attendance events recorded for this shift.</p>}
     {proposal?<div className="space-y-2 rounded-md border p-3 break-words">
      <p className="font-medium">Proposed change</p>
      <ChangeList changes={proposal.changes} events={events||[]}/>
      <p>Reason · {proposal.reason}</p><p>Source · {proposal.source_reference}</p>
-     {!canReview?<p role="alert">This request is no longer available for review.</p>:<>
+     {!canReview?<p role="alert">A decision is no longer available for this request.</p>:<>
       {events&&validate(events,proposal.changes)&&<p role="alert">Check the original events. This change can no longer be approved.</p>}
       {!initialDecision&&<div className="flex gap-2">{(["approve","reject"] as const).map(value=>
        <Button type="button" key={value} aria-pressed={decision===value} variant={decision===value?"default":"outline"}
@@ -174,14 +175,14 @@ export function StaffCorrectionEditor({inline,initialDecision,searchHistory,init
      <Button variant="outline" type="button" size="sm" disabled={drafts.length>=50} onClick={()=>setDrafts(ds=>[...ds,blank()])}>+ Add another event</Button>
     </>}
     {(events||proposal)&&<>
-     <label className="block">{proposal?"Review note":"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+     <label className="block">{proposal?(inline?"Decision note":"Review note"):"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
      {!proposal&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
     </>}
     {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
     <div className="flex flex-wrap gap-2 justify-end">
      <Button type="button" variant="outline" onClick={close}>Cancel</Button>
      <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||!source.trim()||!employeeLabel)}>
-      {cmd.busy?"Saving…":!proposal?"Send for review":decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
+      {cmd.busy?"Saving…":!proposal?(inline?"Submit correction":"Send for review"):decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
      </Button>
     </div>
    </fieldset></form>;
