@@ -2,7 +2,7 @@ import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {peopleRpc,eat} from "./people-api";
-import {eatInputIso} from "./people-time";
+import {checkoutTimeFromShift,eatInputIso} from "./people-time";
 import {usePeopleCommand} from "./use-people-command";
 import {attendanceSource,STAFF_ACTIONS,type ManualChange,type StaffAction,type StaffContext,type StaffProposal} from "./staff-desk";
 
@@ -53,8 +53,8 @@ function validate(events:Events,changes:ManualChange[]){
  return "";
 }
 
-type Props={inline?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
-export function StaffCorrectionEditor({inline,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
+type Props={inline?:boolean;missingCheckout?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
+export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
  const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
  const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
  const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
@@ -80,7 +80,12 @@ export function StaffCorrectionEditor({inline,initialDecision,searchHistory,init
  const canReview=!!proposal&&context.can_review&&proposal.actor_id!==context.actor_id&&
   context.proposals.some(p=>p.id===proposal.id&&!p.review);
  const approve=decision==="approve";
- const reviewReady=canReview&&decision&&(!approve||(confirmed&&events&&!validate(events,proposal.changes)));
+ const directDecision=!!(inline&&initialDecision);
+ const reviewReady=canReview&&decision&&(!approve||((confirmed||directDecision)&&events&&!validate(events,proposal.changes)));
+ const checkoutDraft=drafts[0];
+ const shiftAnchor=missingCheckout?events?.find(event=>event.occurred_at)?.occurred_at:undefined;
+ const checkoutAt=missingCheckout&&checkoutDraft?checkoutTimeFromShift(shiftAnchor,checkoutDraft.time):null;
+ const checkoutReady=!!events?.length&&!!(checkoutDraft?.unknown||checkoutAt);
  const people=new Map(context.employees.map(e=>[e.id,e.label]));
  for(const s of context.sessions)if(!people.has(s.employee_id))people.set(s.employee_id,s.full_name);
  const employeeLabel=people.get(employee);
@@ -100,23 +105,71 @@ export function StaffCorrectionEditor({inline,initialDecision,searchHistory,init
  function change(i:number,patch:Partial<Draft>){
   setDrafts(ds=>ds.map((d,j)=>i===j?{...d,...patch}:d));setError("");
  }
- async function submit(e:React.FormEvent){
-  e.preventDefault();
+ async function save(explicitDecision=false){
   if(cmd.busy||!reason.trim())return;
   if(proposal){
-   if(!reviewReady)return;
+   if(!reviewReady||(directDecision&&!explicitDecision))return;
    await cmd.command("cms_staff_correction_review",{p_proposal:proposal.id,p_approve:approve,
-    p_confirmed_actual_record:approve&&confirmed,p_note:reason.trim()},saved);
+    p_confirmed_actual_record:approve&&(confirmed||explicitDecision),p_note:reason.trim()},saved);
    return;
   }
-  if(!events||!source.trim()||!employeeLabel||!session)return;
+  if(!events||(!missingCheckout&&!source.trim())||!employeeLabel||!session)return;
+  if(missingCheckout&&!checkoutReady)return;
   if(session!=="new"&&!sessions.some(s=>s.id===session)){setError("The shift list has changed. Select a shift again.");return;}
-  const changes=drafts.map(encode);
+  const changes:ManualChange[]=missingCheckout
+   ?[{operation:"append_manual",event_kind:"end",occurred_at:checkoutDraft.unknown?null:checkoutAt}]
+   :drafts.map(encode);
   const error=validate(events,changes);
   if(error){setError(error);return;}
   await cmd.command("cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
-   p_changes:changes,p_reason:reason.trim(),p_source_reference:source.trim()},saved);
+   p_changes:changes,p_reason:reason.trim(),p_source_reference:(missingCheckout?reason:source).trim()},saved);
  }
+ function submit(e:React.FormEvent){
+  e.preventDefault();
+  void save();
+ }
+ if(missingCheckout)return <section aria-label="Correct check-out" className="rounded-md border bg-muted/20 p-3">
+  <form onSubmit={submit}>
+   <fieldset disabled={cmd.busy} className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(10rem,1fr)_minmax(14rem,2fr)_auto] sm:items-start">
+    <div>
+     <label className="block">Check-out time (EAT)<input type="time" className={field} value={checkoutDraft.time}
+      disabled={checkoutDraft.unknown||!!events&&!shiftAnchor} required={!checkoutDraft.unknown} onChange={e=>change(0,{time:e.target.value})}/></label>
+     <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+      <input type="checkbox" checked={checkoutDraft.unknown} onChange={e=>change(0,{unknown:e.target.checked,time:""})}/>Time unknown
+     </label>
+     {checkoutAt&&!checkoutDraft.unknown&&<p className="mt-1 text-xs tabular-nums text-muted-foreground">{eat(checkoutAt)}</p>}
+    </div>
+    <label className="block">Reason<input className={field} required value={reason}
+     placeholder="Reason and any source checked" onChange={e=>setReason(e.target.value)}/></label>
+    <div className="flex flex-wrap items-center gap-2 sm:pt-5">
+     <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
+     <Button type="submit" size="compact" disabled={!checkoutReady||!reason.trim()||!employeeLabel}>Submit correction</Button>
+    </div>
+    {!events&&!cmd.error&&<p role="status" className="col-span-full text-xs text-muted-foreground">Loading recorded attendance…</p>}
+    {events?.length===0&&<p role="alert" className="col-span-full text-destructive">No recorded check-in is available for this shift.</p>}
+    {!!events?.length&&!shiftAnchor&&<p className="col-span-full text-xs text-muted-foreground">The shift date is unknown. Use Time unknown.</p>}
+    {cmd.error&&<p role="alert" className="col-span-full text-destructive">{cmd.error}</p>}
+   </fieldset>
+  </form>
+ </section>;
+ if(directDecision&&proposal)return <section aria-label={approve?"Approve correction":"Reject correction"} className="space-y-2 rounded-md border bg-muted/20 p-3 text-sm">
+  {approve&&<div className="break-words">
+   <ChangeList changes={proposal.changes} events={events||[]}/>
+   <p className="whitespace-pre-wrap">{proposal.reason}</p>
+   {proposal.source_reference!==proposal.reason&&<p className="text-muted-foreground whitespace-pre-wrap">Source · {proposal.source_reference}</p>}
+   {events&&validate(events,proposal.changes)&&<p role="alert" className="text-destructive">This correction can no longer be approved.</p>}
+  </div>}
+  <div className="flex flex-wrap items-end gap-2">
+   <label className="min-w-48 flex-1">Reason<input className={field} value={reason} disabled={cmd.busy} onChange={e=>setReason(e.target.value)}/></label>
+   <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Cancel</Button>
+   <Button type="button" size="compact" disabled={cmd.busy||!reason.trim()||!reviewReady} onClick={()=>void save(true)}>
+    {approve?"Confirm source & approve":"Confirm rejection"}
+   </Button>
+  </div>
+  {approve&&!events&&!cmd.error&&<p role="status" className="text-xs text-muted-foreground">Loading recorded attendance…</p>}
+  {!canReview&&<p role="alert">A decision is no longer available for this request.</p>}
+  {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
+ </section>;
  const title=initialDecision==="approve"?"Approve correction":initialDecision==="reject"?"Reject correction":proposal?"Review correction":"New correction";
  const form=<form onSubmit={submit}><fieldset disabled={cmd.busy} className="min-w-0 space-y-3 text-sm">
     {proposal?<div className="font-medium">{employeeLabel||"Staff member"} · {eat(proposal.recorded_at)}</div>:<>

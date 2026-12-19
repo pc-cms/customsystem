@@ -104,7 +104,7 @@ function StaffCorrections({casinoId,actual,canManage}:{casinoId:string;actual:bo
  const close=()=>setPanel(null);
  const saved=async()=>{
   setPanel(current=>current===panel?null:current);
-  setNotice(panel?.kind==="approve"?"Correction approved.":panel?.kind==="reject"?"Correction rejected.":"Correction submitted.");
+  setNotice(panel?.kind==="approve"?"Correction approved.":panel?.kind==="reject"?"Correction rejected.":panel?.kind==="correct"?"Check-out correction submitted.":"Correction submitted.");
   await refresh(true);
  };
  const editorProps=context?{inline:true,searchHistory:actual,context,casinoId,close,saved}:null;
@@ -164,7 +164,7 @@ function StaffCorrections({casinoId,actual,canManage}:{casinoId:string;actual:bo
     </div>
     <ChangeList changes={r.proposal.changes}/>
     <p className="whitespace-pre-wrap">Reason · {r.proposal.reason}</p>
-    {canManage&&<p className="whitespace-pre-wrap">Source · {r.proposal.source_reference}</p>}
+    {canManage&&r.proposal.source_reference!==r.proposal.reason&&<p className="whitespace-pre-wrap">Source · {r.proposal.source_reference}</p>}
     {r.proposal.review&&<p className="whitespace-pre-wrap">Decision note · {r.proposal.review.note}</p>}
    </div>
   </section>;
@@ -174,9 +174,11 @@ function StaffCorrections({casinoId,actual,canManage}:{casinoId:string;actual:bo
  };
  const openColumns:ColumnDef<OpenShiftRow>[]=[
   {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block w-28 truncate font-medium sm:w-48" title={r.employee}>{r.employee}</span>},
-  {key:"actions",header:"Action",style:{width:"1%"},accessor:r=>r.correctable
+  {key:"actions",header:"Action",style:{width:"1%"},accessor:r=>r.checkoutRequested
+   ?<span className="whitespace-nowrap text-xs text-muted-foreground">Check-out pending</span>
+   :r.correctable
    ?<Button type="button" size="compact" variant="outline" disabled={!!error}
-     className="h-7" aria-expanded={activeRow===r.id&&panel?.kind==="correct"} onClick={()=>toggle(r.id,"correct")}>Correct shift</Button>
+     className="h-7" aria-expanded={activeRow===r.id&&panel?.kind==="correct"} onClick={()=>toggle(r.id,"correct")}>Correct</Button>
    :<span className="text-xs text-muted-foreground">{canManage?"Shift unavailable":"Manager or HR only"}</span>},
   {key:"department",...sortable("Department","department"),accessor:r=>r.department||"—"},
   {key:"opened",...sortable("Shift opened (EAT)","opened"),cellClassName:"whitespace-nowrap tabular-nums",accessor:r=>when(r.openedAt)},
@@ -185,8 +187,8 @@ function StaffCorrections({casinoId,actual,canManage}:{casinoId:string;actual:bo
    <Badge variant="outline" className={STAFF_STATUS[r.state].className}>{STAFF_STATUS[r.state].label}</Badge>},
 
  ];
- const openDetail=(r:OpenShiftRow)=>activeRow===r.id&&panel?.kind==="correct"&&editorProps&&r.correctable&&!error
-  ?<div className={detailClass}><StaffCorrectionEditor key={r.id} {...editorProps}
+ const openDetail=(r:OpenShiftRow)=>activeRow===r.id&&panel?.kind==="correct"&&editorProps&&r.correctable&&!r.checkoutRequested&&!error
+  ?<div className={detailClass}><StaffCorrectionEditor key={r.id} {...editorProps} missingCheckout
     initialEmployee={r.row.person.id} initialSession={r.id}/></div>:null;
  const filtered=!!(query||department||status||type);
  return <section aria-labelledby="staff-corrections-title" className="space-y-2">
