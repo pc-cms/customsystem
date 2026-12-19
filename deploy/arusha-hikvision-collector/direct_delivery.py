@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -15,8 +16,10 @@ from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 HARDCODED_ORIGIN = "https://rpehngjvwcnipvkouluu.supabase.co"
-RPC = "/rest/v1/rpc/cms_aru_hikvision_attendance"
-SAMPLE_INTERVAL = 60
+RPC = "/rest/v1/rpc/cms_aru_hikvision_device"
+SAMPLE_INTERVAL = 4
+TERMINAL_SETTLE_SECONDS = 2
+TERMINAL_OVERLAP = timedelta(seconds=30)
 REVIEW = {"conflict", "review_mapping", "review_order", "review_plan", "review_time", "invalid"}
 COMPLETE = {"accepted", "duplicate", "pilot", "before_cutover"}
 EMPLOYEE_ID = re.compile(r"[A-Z0-9]{1,24}")
@@ -33,24 +36,30 @@ class DeliveryError(Exception):
 
 class Cms:
     def __init__(self, config):
-        required = ("publishable_key", "email", "password")
         if (not isinstance(config, dict) or config.get("origin") != HARDCODED_ORIGIN
-                or not all(isinstance(config.get(key), str) and config[key] for key in required)):
+                or not all(isinstance(config.get(key), str) and config[key]
+                           for key in ("publishable_key", "device_key", "terminal_serial", "first_live_at"))
+                or not re.fullmatch(r"[0-9a-f]{64}", config["device_key"])
+                or not 1 <= len(config["terminal_serial"].encode("utf-8")) <= 128):
             raise DeliveryError("cms_credentials_or_origin_invalid")
-        self.config = config
-        self.http = build_opener(ProxyHandler({}), BASE["NoRedirect"]())
-        self.token = None
-        self.refresh_at = 0
-
-    def send(self, path, body, *, auth=False):
-        headers = {
+        self.terminal_serial = config["terminal_serial"]
+        self.cutover = parse_time(config["first_live_at"])
+        self.headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "apikey": self.config["publishable_key"],
+            "apikey": config["publishable_key"],
+            "x-hikvision-key": config["device_key"],
         }
-        if auth:
-            headers["Authorization"] = "Bearer " + self.token
-        request = Request(HARDCODED_ORIGIN + path, json.dumps(body).encode("utf-8"), headers, method="POST")
+        self.http = build_opener(ProxyHandler({}), BASE["NoRedirect"]())
+
+    def rpc(self, event=None, *, cutover=None):
+        body = {
+            "p_terminal_serial": self.terminal_serial,
+            "p_cutover": cutover if cutover is not None else self.cutover.isoformat(timespec="seconds"),
+            "p_event": event,
+        }
+        request = Request(HARDCODED_ORIGIN + RPC, json.dumps(body).encode("utf-8"),
+                          self.headers, method="POST")
         try:
             with self.http.open(request, timeout=8) as response:
                 packet = response.read(65537)
@@ -61,24 +70,6 @@ class Cms:
             raise DeliveryError(f"cms_http_{error.code}") from None
         except (URLError, OSError, CollectorError, ValueError):
             raise DeliveryError("cms_connection_or_response_failed") from None
-
-    def rpc(self, event=None):
-        if time.monotonic() >= self.refresh_at:
-            login = self.send("/auth/v1/token?grant_type=password", {
-                "email": self.config["email"], "password": self.config["password"],
-            })
-            ttl = login.get("expires_in")
-            token = login.get("access_token")
-            if type(ttl) is not int or ttl <= 60 or not isinstance(token, str) or not token:
-                raise DeliveryError("cms_session_invalid")
-            self.token = token
-            self.refresh_at = time.monotonic() + ttl - 60
-        try:
-            return self.send(RPC, {"p_event": event}, auth=True)
-        except DeliveryError as error:
-            if str(error) == "cms_http_401":
-                self.refresh_at = 0
-            raise
 
 
 def parse_time(value):
@@ -91,13 +82,15 @@ def parse_time(value):
     return stamp
 
 
-def approved_cutover(cms, device):
-    source = cms.rpc()
-    if source.get("status") != "ready":
-        raise DeliveryError("cms_source_disabled")
-    if source.get("terminal_serial") != device.verify():
+def approved_cutover(cms, device, *, check_only=False):
+    if cms.terminal_serial != device.verify():
         raise DeliveryError("cms_bound_to_different_device")
-    return parse_time(source.get("first_live_at"))
+    status = cms.rpc().get("status")
+    if status == "cutover_changed":
+        raise DeliveryError("cms_cutover_changed")
+    if status != "ready" and not (check_only and status == "disabled"):
+        raise DeliveryError("cms_source_disabled")
+    return cms.cutover, status
 
 
 def event_payload(row, excluded):
@@ -125,19 +118,25 @@ def open_state(path, cutover):
             event_id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, body TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'pending'
         )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS delivery_receipts (
+            event_id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, fingerprint TEXT NOT NULL
+        )""")
         connection.execute("INSERT OR IGNORE INTO checkpoint VALUES(1, ?, ?)",
                            (cutover.isoformat(), (cutover - timedelta(seconds=1)).isoformat()))
         found = connection.execute("SELECT cutover FROM checkpoint WHERE id=1").fetchone()[0]
-        if found != cutover.isoformat():
-            raise DeliveryError("cms_cutover_changed")
+    if found != cutover.isoformat():
+        connection.close()
+        raise DeliveryError("cms_cutover_changed")
     return connection
 
 
 def scan(connection, device, now):
-    previous = connection.execute("SELECT scanned FROM checkpoint WHERE id=1").fetchone()[0]
-    start = parse_time(previous) + timedelta(seconds=1)
-    end = min(now - timedelta(seconds=15), start + timedelta(minutes=30) - timedelta(seconds=1))
-    if start > end:
+    cutover, previous = connection.execute("SELECT cutover, scanned FROM checkpoint WHERE id=1").fetchone()
+    cursor = parse_time(previous)
+    start = max(parse_time(cutover), cursor + timedelta(seconds=1) - TERMINAL_OVERLAP)
+    end = min(now - timedelta(seconds=TERMINAL_SETTLE_SECONDS),
+              start + timedelta(minutes=30) - timedelta(seconds=1))
+    if end <= cursor or start > end:
         return 0
     count = 0
     with connection:
@@ -150,6 +149,13 @@ def scan(connection, device, now):
                 raise DeliveryError("device_returned_event_outside_window")
             event_id = event["source_event_id"]
             body = json.dumps(event, sort_keys=True, separators=(",", ":"))
+            receipt = connection.execute(
+                "SELECT fingerprint FROM delivery_receipts WHERE event_id=?", (event_id,)
+            ).fetchone()
+            if receipt:
+                if receipt[0] != sha256(body.encode("utf-8")).hexdigest():
+                    raise DeliveryError("device_event_conflict")
+                continue
             stored = connection.execute("SELECT body FROM delivery WHERE event_id=?", (event_id,)).fetchone()
             if stored and stored[0] != body:
                 raise DeliveryError("device_event_conflict")
@@ -157,24 +163,45 @@ def scan(connection, device, now):
                                         (event_id, event["occurred_at"], body))
             count += cursor.rowcount
         connection.execute("UPDATE checkpoint SET scanned=? WHERE id=1", (end.isoformat(),))
+        connection.execute("DELETE FROM delivery_receipts WHERE occurred_at <= ?",
+                           ((end - TERMINAL_OVERLAP).isoformat(),))
     return count
 
 
 def deliver(connection, cms):
     rows = connection.execute("""SELECT event_id, body FROM delivery WHERE status='pending'
         ORDER BY occurred_at, length(event_id), event_id LIMIT 100""").fetchall()
+    cutover = connection.execute("SELECT cutover FROM checkpoint WHERE id=1").fetchone()[0]
     results = Counter()
     for event_id, payload in rows:
-        status = cms.rpc(json.loads(payload)).get("status")
+        status = cms.rpc(json.loads(payload), cutover=cutover).get("status")
+        if status == "disabled":
+            results[status] += 1
+            break
+        if status == "cutover_changed":
+            raise DeliveryError("cms_cutover_changed")
         if not isinstance(status, str) or status not in COMPLETE | REVIEW:
             raise DeliveryError("cms_delivery_unconfirmed")
         with connection:
             if status in COMPLETE:
+                # Store an acknowledgement before deleting the pending row. The terminal overlap
+                # may return this event again, even after a worker restart.
+                connection.execute("""INSERT OR IGNORE INTO delivery_receipts(event_id, occurred_at, fingerprint)
+                    SELECT event_id, occurred_at, ? FROM delivery WHERE event_id=?""",
+                    (sha256(payload.encode("utf-8")).hexdigest(), event_id))
                 connection.execute("DELETE FROM delivery WHERE event_id=?", (event_id,))
             else:
                 connection.execute("UPDATE delivery SET status=? WHERE event_id=?", (status, event_id))
         results[status] += 1
     return results
+
+
+def cycle(connection, device, cms, now):
+    scanned = scan(connection, device, now)
+    results = deliver(connection, cms)
+    totals = dict(connection.execute("SELECT status, count(*) FROM delivery GROUP BY status"))
+    pending = totals.pop("pending", 0)
+    return {"queued": scanned, "delivery": dict(results), "pending": pending, "review_held": totals}
 
 
 def main():
@@ -188,9 +215,9 @@ def main():
         if not device.config["test_id"]:
             raise DeliveryError("pilot_exclusion_required")
         cms = Cms(BASE["decode"]((directory / "cms").read_bytes()))
-        cutover = approved_cutover(cms, device)
+        cutover, status = approved_cutover(cms, device, check_only=args.check)
         if args.check:
-            print(json.dumps({"cms_source": "ready", "terminal": "verified"}))
+            print(json.dumps({"cms_source": status, "terminal": "verified"}))
             return 0
         path = Path(os.environ["STATE_DIRECTORY"]) / "delivery.sqlite3"
         connection = open_state(path, cutover)
@@ -198,15 +225,17 @@ def main():
         print(str(error) if isinstance(error, (DeliveryError, CollectorError)) else "direct_configuration_failed", file=sys.stderr)
         return 78
     while True:
+        deadline = time.monotonic() + SAMPLE_INTERVAL
         try:
             now = datetime.now(EAT).replace(microsecond=0)
-            scanned = scan(connection, device, now)
-            results = deliver(connection, cms)
-            print(json.dumps({"queued": scanned, "delivery": dict(results)}), flush=True)
+            print(json.dumps(cycle(connection, device, cms, now)), flush=True)
         except (DeliveryError, CollectorError, sqlite3.Error) as error:
             print(str(error) if isinstance(error, (DeliveryError, CollectorError)) else "direct_queue_unavailable",
                   file=sys.stderr, flush=True)
-        time.sleep(SAMPLE_INTERVAL)
+            if isinstance(error, DeliveryError) and str(error) == "cms_cutover_changed":
+                connection.close()
+                return 78
+        time.sleep(max(0.0, deadline - time.monotonic()))
 
 
 if __name__ == "__main__":
