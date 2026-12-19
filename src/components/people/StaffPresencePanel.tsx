@@ -8,6 +8,7 @@ import {useContext} from "react";
 import {useEffect,useRef,useState} from "react";
 import {RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {reviewEligible} from "./staff-corrections-model";
 import {StaffToolbar} from "./StaffToolbar";
 import {CheckInList,RotaList} from "./StaffLists";
 import {Badge} from "@/components/ui/badge";
@@ -126,8 +127,8 @@ function StaffManualRequests({context,casinoId,canManage,onSaved,actual,previous
    <div key={p.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
     <div className="flex-1 min-w-40 break-words"><h4 className="font-medium">{label(p)}</h4><p className="text-xs text-muted-foreground">{eat(p.recorded_at)} · {p.reason}</p></div>
     <ChangeList changes={p.changes}/>
-    {context.can_review&&p.actor_id!==context.actor_id?<Button size="sm" onClick={()=>setEditor(p)}>Review</Button>:
-     <Badge variant="outline">{context.can_review?"Awaiting another reviewer":"Pending"}</Badge>}
+    {reviewEligible(context,p)?<Button size="sm" onClick={()=>setEditor(p)}>Review</Button>:
+     <Badge variant="outline">Pending</Badge>}
    </div>)}</div>}
   {!!recent.length&&<details><summary className="cursor-pointer py-2 text-sm">Reviewed ({recent.length})</summary>
    {recent.map(p=><div key={p.id} className="border-t py-2 space-y-1 text-sm break-words">

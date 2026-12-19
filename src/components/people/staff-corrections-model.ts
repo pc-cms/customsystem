@@ -11,11 +11,11 @@ export const changeLabel=(c:ManualChange)=>c.operation==="append_manual"?"Add "+
 
 export type CorrectionRow={id:string;proposal:StaffProposal;employee:string;department:string;submitted:number;
  changes:{key:string;label:string;time:string|null|undefined}[];actual:number|null;status:CorrectionStatus;
- reviewable:boolean;waiting:string};
+ reviewable:boolean};
 
-// Approve and reject stay with a different, authorised reviewer. The server enforces the same rule.
-export function reviewEligible(context:Pick<StaffContext,"actor_id"|"can_review">,p:StaffProposal){
- return context.can_review&&!p.review&&p.actor_id!==context.actor_id;
+// Keep the older server rule until the location returns the new decision capability.
+export function reviewEligible(context:Pick<StaffContext,"actor_id"|"can_review"|"can_review_own">,p:StaffProposal){
+ return context.can_review&&!p.review&&(context.can_review_own===true||p.actor_id!==context.actor_id);
 }
 
 export function correctionRows(context:StaffContext):CorrectionRow[]{
@@ -29,8 +29,7 @@ export function correctionRows(context:StaffContext):CorrectionRow[]{
   return {id:p.id,proposal:p,
    employee:person?person.full_name||personName(person.label):context.sessions.find(s=>s.employee_id===p.employee_id)?.full_name||"Staff member",
    department:person?staffDepartment(person):"",submitted:Date.parse(p.recorded_at)||0,changes,
-   actual:times.length?Math.min(...times):null,status,reviewable,
-   waiting:p.review||reviewable?"":p.actor_id===context.actor_id?"Another approver must decide":"Approval access required"};
+   actual:times.length?Math.min(...times):null,status,reviewable};
  });
 }
 
