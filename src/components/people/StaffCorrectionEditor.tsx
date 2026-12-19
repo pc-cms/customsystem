@@ -24,6 +24,15 @@ export function ChangeList({changes,events=[]}:{changes:ManualChange[];events?:E
  })}</ul>;
 }
 
+function RecordedEventSources({events}:{events:Events}){
+ if(!events.length)return null;
+ return <ul aria-label="Recorded attendance sources" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+  {events.map(event=><li key={event.event_id}>
+   {STAFF_ACTIONS[event.kind]} · {when(event.occurred_at)} · {attendanceSource(event.method)}
+  </li>)}
+ </ul>;
+}
+
 function encode(d:Draft):ManualChange {
  return {operation:d.operation,...(d.operation==="append_manual"?{event_kind:d.kind||undefined}:{target_event_id:d.target}),
   ...(d.operation==="void"?{}:{occurred_at:d.unknown?null:eatInputIso(d.time)})};
@@ -148,6 +157,7 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
      <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
      <Button type="submit" size="compact" disabled={!checkoutReady||!reason.trim()||!employeeLabel}>Submit correction</Button>
     </div>
+    {!!events?.length&&<div className="col-span-full"><RecordedEventSources events={events}/></div>}
     {!events&&!cmd.error&&<p role="status" className="col-span-full text-xs text-muted-foreground">Loading recorded attendance…</p>}
     {events?.length===0&&<p role="alert" className="col-span-full text-destructive">No recorded check-in is available for this shift.</p>}
     {!!events?.length&&!shiftAnchor&&<p className="col-span-full text-xs text-muted-foreground">The shift date is unknown. Use Time unknown.</p>}
@@ -159,9 +169,10 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
   {approve&&<div className="break-words">
    <ChangeList changes={proposal.changes} events={events||[]}/>
    <p className="whitespace-pre-wrap">{proposal.reason}</p>
-   {proposal.source_reference!==proposal.reason&&<p className="text-muted-foreground whitespace-pre-wrap">Source · {proposal.source_reference}</p>}
+   {proposal.source_reference!==proposal.reason&&<p className="text-muted-foreground whitespace-pre-wrap">Reference · {proposal.source_reference}</p>}
    {events&&validate(events,proposal.changes)&&<p role="alert" className="text-destructive">This correction can no longer be approved.</p>}
   </div>}
+  {events&&<RecordedEventSources events={events}/>}
   <div className="flex flex-wrap items-end gap-2">
    <label className="min-w-48 flex-1">Reason<input className={compactField} value={reason} disabled={cmd.busy} onChange={e=>setReason(e.target.value)}/></label>
    <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Cancel</Button>

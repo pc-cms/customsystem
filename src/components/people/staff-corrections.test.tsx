@@ -92,7 +92,7 @@ describe("corrections page",()=>{
   m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>)=>{
    if(name==="cms_people_capabilities")return m.roles[0]==="finance_manager"?{presence:false,staff_corrections:true}:{presence:true,staff_actual:true};
    if(name==="cms_staff_actual_desk")return structuredClone(board);
-   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[{event_id:"old-start",kind:"start",occurred_at:"2026-12-16T06:00:00Z",recorded_at:"2026-12-16T06:00:00Z"}]}:context);
+   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[{event_id:"old-start",kind:"start",method:"hikvision",occurred_at:"2026-12-16T06:00:00Z",recorded_at:"2026-12-16T06:00:00Z"}]}:context);
    if(name==="cms_staff_correction_propose"){propose(args);return {id:"new-proposal"};}
    if(name==="cms_staff_correction_review"){review(args);await new Promise(done=>setTimeout(done,20));return {ok:true};}
    throw Error("Unexpected call "+name);
@@ -189,6 +189,8 @@ describe("corrections page",()=>{
   fireEvent.click(shift);
   const editor=await screen.findByRole("region",{name:"Correct check-out"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(shift.closest("tr"));
+  const sources=await within(editor).findByRole("list",{name:"Recorded attendance sources"});
+  expect(within(sources).getByText(/Hikvision terminal/)).toBeTruthy();
   expect(within(editor).queryByRole("combobox")).toBeNull();
   expect(within(editor).queryByRole("searchbox")).toBeNull();
   expect(editor.querySelector('input[type="date"],input[type="month"],input[type="datetime-local"]')).toBeNull();
