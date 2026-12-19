@@ -153,7 +153,7 @@ describe("corrections page",()=>{
   expect(screen.queryByText("View details")).toBeNull();
 
   const row=screen.getByRole("row",{name:/Bailey Sample.*Pending/});
-  const action=within(row).getByRole("button",{name:"Approve",exact:true});
+  const action=within(row).getByRole("button",{name:"Approve"});
   fireEvent.click(action);
   const editor=await screen.findByRole("region",{name:"Approve correction"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
@@ -172,7 +172,7 @@ describe("corrections page",()=>{
  it("rejects inline with a note and never claims the record was verified",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
-  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Reject",exact:true}));
+  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Reject"}));
   const editor=await screen.findByRole("region",{name:"Reject correction"});
   const confirm=within(editor).getByRole("button",{name:"Confirm rejection"});
   expect(confirm).toBeDisabled();
@@ -185,7 +185,7 @@ describe("corrections page",()=>{
  it.each([["06:30","2026-12-17T06:30:00+03:00"],["",null]])("corrects the selected shift with only a reason and time %s",async(time,expected)=>{
   mount("/people/staff/corrections?tab=open");
   await screen.findByRole("table",{name:"Open shifts from earlier days"});
-  const shift=screen.getByRole("button",{name:"Correct",exact:true});
+  const shift=screen.getByRole("button",{name:"Correct"});
   fireEvent.click(shift);
   const editor=await screen.findByRole("region",{name:"Correct check-out"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(shift.closest("tr"));
@@ -212,7 +212,7 @@ describe("corrections page",()=>{
   const table=await screen.findByRole("table",{name:"Open shifts from earlier days"});
   expect(names(table)).toEqual(["Dorian Sample"]);
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
-  expect(screen.queryByRole("button",{name:"Correct",exact:true})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Correct"})).toBeNull();
   expect(within(table).getByText("Dorian Sample")).toBeTruthy();
  });
  it("loads corrections for Finance without loading the Check-in workspace",async()=>{
