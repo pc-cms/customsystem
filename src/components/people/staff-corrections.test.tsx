@@ -3,6 +3,7 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from "@testing-library/r
 import {MemoryRouter,Route,Routes} from "react-router-dom";
 import type {StaffBoard,StaffContext,StaffProposal} from "./staff-desk";
 import {correctionRows,filterCorrections,openShiftRows,reviewEligible,sortCorrections,sortOpenShifts} from "./staff-corrections-model";
+import {checkoutTimeFromShift} from "./people-time";
 import {businessStaff} from "./business-staff";
 import {staffRows} from "./staff-desk";
 
@@ -70,19 +71,29 @@ describe("corrections list rules",()=>{
   const open=openShiftRows(prior,context,true);
   expect(ids(sortOpenShifts(open,"opened",false))).toEqual(["old"]);
   expect(open[0].correctable).toBe(true);
+  expect(open[0].checkoutRequested).toBe(false);
+  const pendingCheckout=proposal("pending-end","d","me","2026-12-18T08:00:00Z",[{operation:"append_manual",event_kind:"end",occurred_at:null}]);
+  expect(openShiftRows(prior,{...context,proposals:[{...pendingCheckout,session_id:"old"}]},true)[0].checkoutRequested).toBe(true);
   expect(openShiftRows(prior,context,false)[0].correctable).toBe(false);
   expect(openShiftRows(prior,{...context,sessions:[]},true)[0].correctable).toBe(false);
  });
 });
 
+it("infers the checkout date in EAT, including month-end and midnight",()=>{
+ expect(checkoutTimeFromShift("2026-12-31T16:00:00Z","23:30")).toBe("2026-12-31T23:30:00+03:00");
+ expect(checkoutTimeFromShift("2026-12-31T16:00:00Z","00:30")).toBe("2027-01-01T00:30:00+03:00");
+ expect(checkoutTimeFromShift("2026-12-31T22:00:00Z","06:00")).toBe("2027-01-01T06:00:00+03:00");
+ expect(checkoutTimeFromShift(null,"06:00")).toBeNull();
+});
 describe("corrections page",()=>{
- let review:ReturnType<typeof vi.fn>;
+ let review:ReturnType<typeof vi.fn>,propose:ReturnType<typeof vi.fn>;
  beforeEach(()=>{
-  m.roles=["manager"];review=vi.fn();
+  m.roles=["manager"];review=vi.fn();propose=vi.fn();
   m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>)=>{
    if(name==="cms_people_capabilities")return {presence:true,staff_actual:true};
    if(name==="cms_staff_actual_desk")return structuredClone(board);
-   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[]}:context);
+   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[{event_id:"old-start",kind:"start",occurred_at:"2026-12-16T06:00:00Z",recorded_at:"2026-12-16T06:00:00Z"}]}:context);
+   if(name==="cms_staff_correction_propose"){propose(args);return {id:"new-proposal"};}
    if(name==="cms_staff_correction_review"){review(args);await new Promise(done=>setTimeout(done,20));return {ok:true};}
    throw Error("Unexpected call "+name);
   });
@@ -150,12 +161,12 @@ describe("corrections page",()=>{
   const editor=await screen.findByRole("region",{name:"Approve correction"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
   expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.change(within(editor).getByLabelText("Decision note"),{target:{value:"Checked the signed log"}});
-  expect(within(editor).getByRole("button",{name:"Confirm approval"})).toBeDisabled();
+  const confirm=within(editor).getByRole("button",{name:"Confirm source & approve"});
+  expect(confirm).toBeDisabled();
+  expect(within(editor).queryByRole("checkbox")).toBeNull();
+  fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Checked the signed log"}});
   expect(review).not.toHaveBeenCalled();
-  fireEvent.click(within(editor).getByRole("checkbox"));
-  const form=editor.querySelector("form")!;
-  fireEvent.submit(form);fireEvent.submit(form);
+  fireEvent.click(confirm);fireEvent.click(confirm);
   await waitFor(()=>expect(screen.queryByRole("region",{name:"Approve correction"})).toBeNull());
   expect(review).toHaveBeenCalledTimes(1);
   expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:true,p_confirmed_actual_record:true,p_note:"Checked the signed log"});
@@ -169,22 +180,33 @@ describe("corrections page",()=>{
   const confirm=within(editor).getByRole("button",{name:"Confirm rejection"});
   expect(confirm).toBeDisabled();
   expect(within(editor).queryByRole("checkbox")).toBeNull();
-  fireEvent.change(within(editor).getByLabelText("Decision note"),{target:{value:"Source differs"}});
-  fireEvent.submit(editor.querySelector("form")!);
+  fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Source differs"}});
+  fireEvent.click(confirm);
   expect(await screen.findByText("Correction rejected.")).toBeTruthy();
   expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:false,p_confirmed_actual_record:false,p_note:"Source differs"});
  });
- it("opens new corrections and earlier shifts without a dialog",async()=>{
+ it.each([["06:30","2026-12-17T06:30:00+03:00"],["",null]])("corrects the selected shift with only a reason and time %s",async(time,expected)=>{
   mount("/people/staff/corrections?tab=open");
   await screen.findByRole("table",{name:"Open shifts from earlier days"});
-  fireEvent.click(screen.getByRole("button",{name:"New correction"}));
-  expect(await screen.findByRole("region",{name:"New correction"})).toBeTruthy();
-  const shift=screen.getByRole("button",{name:"Correct shift"});
+  const shift=screen.getByRole("button",{name:"Correct",exact:true});
   fireEvent.click(shift);
-  const editor=await screen.findByRole("region",{name:"New correction"});
+  const editor=await screen.findByRole("region",{name:"Correct check-out"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(shift.closest("tr"));
-  expect(within(editor).getByLabelText("Employee",{exact:true})).toHaveValue("d");
-  expect(within(editor).getByLabelText("Shift",{exact:true})).toHaveValue("old");
+  expect(within(editor).queryByRole("combobox")).toBeNull();
+  expect(within(editor).queryByRole("searchbox")).toBeNull();
+  expect(editor.querySelector('input[type="date"],input[type="month"],input[type="datetime-local"]')).toBeNull();
+  const save=within(editor).getByRole("button",{name:"Submit correction"});
+  fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Verified exit in Reception register"}});
+  expect(save).toBeDisabled();
+  if(time)fireEvent.change(within(editor).getByLabelText("Check-out time (EAT)"),{target:{value:time}});
+  else fireEvent.click(within(editor).getByLabelText("Time unknown"));
+  await waitFor(()=>expect(save).toBeEnabled());
+  fireEvent.submit(editor.querySelector("form")!);
+  expect(await screen.findByText("Check-out correction submitted.")).toBeTruthy();
+  expect(propose).toHaveBeenCalledTimes(1);
+  expect(propose.mock.calls[0][0]).toMatchObject({p_employee:"d",p_session:"old",
+   p_changes:[{operation:"append_manual",event_kind:"end",occurred_at:expected}],
+   p_reason:"Verified exit in Reception register",p_source_reference:"Verified exit in Reception register"});
   expect(screen.queryByRole("dialog")).toBeNull();
  });
  it("shows earlier open shifts to reception without allowing edits",async()=>{
@@ -193,7 +215,7 @@ describe("corrections page",()=>{
   const table=await screen.findByRole("table",{name:"Open shifts from earlier days"});
   expect(names(table)).toEqual(["Dorian Sample"]);
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
-  expect(screen.queryByRole("button",{name:"Correct shift"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Correct",exact:true})).toBeNull();
   expect(within(table).getByText("Manager or HR only")).toBeTruthy();
  });
  it("replaces the popup: Staff Check-in opens the page",async()=>{

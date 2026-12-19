@@ -65,12 +65,14 @@ export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boo
 }
 
 export type OpenShiftRow={id:string;row:StaffRow;employee:string;department:string;openedAt:string|null;opened:number|null;last:number|null;
- state:"inside"|"away";correctable:boolean};
+ state:"inside"|"away";correctable:boolean;checkoutRequested:boolean};
 export function openShiftRows(prior:StaffRow[],context:StaffContext,canManage:boolean):OpenShiftRow[]{
+ const requested=new Set(context.proposals.filter(p=>!p.review&&p.changes.some(c=>c.operation==="append_manual"&&c.event_kind==="end")).map(p=>p.session_id));
  return prior.filter(r=>r.presence).map(row=>{
   const p=row.presence!,openedAt=p.effective_opened_at??null;
   return {id:p.session_id,row,employee:row.person.full_name||personName(row.person.label),department:staffDepartment(row.person),
    openedAt,opened:openedAt?Date.parse(openedAt):null,last:p.effective_last_event_at?Date.parse(p.effective_last_event_at):null,state:p.state,
+   checkoutRequested:requested.has(p.session_id),
    correctable:canManage&&context.sessions.some(s=>s.id===p.session_id&&s.employee_id===row.person.id)};
  });
 }
