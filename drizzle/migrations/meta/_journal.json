@@ -799,6 +799,20 @@
       "when": 1797624000000,
       "tag": "0113_aru_hikvision_early_checkin",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797624000001,
+      "tag": "0114_apply_pending_0113",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1797624000002,
+      "tag": "0115_aru_hikvision_extra_shift",
+      "breakpoints": true
     }
   ]
 }
