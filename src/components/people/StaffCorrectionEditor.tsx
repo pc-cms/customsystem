@@ -3,13 +3,16 @@ import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {peopleRpc,eat} from "./people-api";
 import {checkoutTimeFromShift,eatInputIso} from "./people-time";
+import {reviewEligible} from "./staff-corrections-model";
 import {usePeopleCommand} from "./use-people-command";
 import {attendanceSource,STAFF_ACTIONS,type ManualChange,type StaffAction,type StaffContext,type StaffProposal} from "./staff-desk";
 
 type Events=StaffContext["events"];
 type Draft={operation:string;target:string;kind:StaffAction|"";time:string;unknown:boolean};
 const blank=(kind:StaffAction|""=""):Draft=>({operation:"append_manual",target:"",kind,time:"",unknown:false});
-const field="w-full min-w-0 bg-background border rounded-md h-10 px-2 text-sm";
+const inputClass="w-full min-w-0 bg-background border rounded-md px-2 text-sm";
+const field=inputClass+" h-10";
+const compactField=inputClass+" h-8";
 const when=(time?:string|null)=>time?eat(time):"Time unknown";
 
 export function ChangeList({changes,events=[]}:{changes:ManualChange[];events?:Events}){
@@ -19,6 +22,15 @@ export function ChangeList({changes,events=[]}:{changes:ManualChange[];events?:E
   return <li key={i}>{c.event_kind?STAFF_ACTIONS[c.event_kind]+" · "+when(c.occurred_at):
    c.operation==="void"?"Void "+label:label+" → "+when(c.occurred_at)}</li>;
  })}</ul>;
+}
+
+function RecordedEventSources({events}:{events:Events}){
+ if(!events.length)return null;
+ return <ul aria-label="Recorded attendance sources" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+  {events.map(event=><li key={event.event_id}>
+   {STAFF_ACTIONS[event.kind]} · {when(event.occurred_at)} · {attendanceSource(event.method)}
+  </li>)}
+ </ul>;
 }
 
 function encode(d:Draft):ManualChange {
@@ -77,7 +89,7 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
  },[period,employee,casinoId,searchHistory]);
  const sessions=period?(older||[]):context.sessions.filter(s=>s.employee_id===employee);
  const events=session==="new"?[]:history?.session===session?history.events:null;
- const canReview=!!proposal&&context.can_review&&proposal.actor_id!==context.actor_id&&
+ const canReview=!!proposal&&reviewEligible(context,proposal)&&
   context.proposals.some(p=>p.id===proposal.id&&!p.review);
  const approve=decision==="approve";
  const directDecision=!!(inline&&initialDecision);
@@ -128,23 +140,24 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
   e.preventDefault();
   void save();
  }
- if(missingCheckout)return <section aria-label="Correct check-out" className="rounded-md border bg-muted/20 p-3">
+ if(missingCheckout)return <section aria-label="Correct check-out" className="rounded-md border bg-muted/20 p-2">
   <form onSubmit={submit}>
    <fieldset disabled={cmd.busy} className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(10rem,1fr)_minmax(14rem,2fr)_auto] sm:items-start">
     <div>
-     <label className="block">Check-out time (EAT)<input type="time" className={field} value={checkoutDraft.time}
+     <label className="block">Check-out time (EAT)<input type="time" className={compactField} value={checkoutDraft.time}
       disabled={checkoutDraft.unknown||!!events&&!shiftAnchor} required={!checkoutDraft.unknown} onChange={e=>change(0,{time:e.target.value})}/></label>
      <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
       <input type="checkbox" checked={checkoutDraft.unknown} onChange={e=>change(0,{unknown:e.target.checked,time:""})}/>Time unknown
      </label>
      {checkoutAt&&!checkoutDraft.unknown&&<p className="mt-1 text-xs tabular-nums text-muted-foreground">{eat(checkoutAt)}</p>}
     </div>
-    <label className="block">Reason<input className={field} required value={reason}
+    <label className="block">Reason<input className={compactField} required value={reason}
      placeholder="Reason and any source checked" onChange={e=>setReason(e.target.value)}/></label>
-    <div className="flex flex-wrap items-center gap-2 sm:pt-5">
+    <div className="flex flex-wrap items-center gap-2 sm:pt-4">
      <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
      <Button type="submit" size="compact" disabled={!checkoutReady||!reason.trim()||!employeeLabel}>Submit correction</Button>
     </div>
+    {!!events?.length&&<div className="col-span-full"><RecordedEventSources events={events}/></div>}
     {!events&&!cmd.error&&<p role="status" className="col-span-full text-xs text-muted-foreground">Loading recorded attendance…</p>}
     {events?.length===0&&<p role="alert" className="col-span-full text-destructive">No recorded check-in is available for this shift.</p>}
     {!!events?.length&&!shiftAnchor&&<p className="col-span-full text-xs text-muted-foreground">The shift date is unknown. Use Time unknown.</p>}
@@ -152,15 +165,16 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
    </fieldset>
   </form>
  </section>;
- if(directDecision&&proposal)return <section aria-label={approve?"Approve correction":"Reject correction"} className="space-y-2 rounded-md border bg-muted/20 p-3 text-sm">
+ if(directDecision&&proposal)return <section aria-label={approve?"Approve correction":"Reject correction"} className="space-y-1.5 rounded-md border bg-muted/20 p-2 text-sm">
   {approve&&<div className="break-words">
    <ChangeList changes={proposal.changes} events={events||[]}/>
    <p className="whitespace-pre-wrap">{proposal.reason}</p>
-   {proposal.source_reference!==proposal.reason&&<p className="text-muted-foreground whitespace-pre-wrap">Source · {proposal.source_reference}</p>}
+   {proposal.source_reference!==proposal.reason&&<p className="text-muted-foreground whitespace-pre-wrap">Reference · {proposal.source_reference}</p>}
    {events&&validate(events,proposal.changes)&&<p role="alert" className="text-destructive">This correction can no longer be approved.</p>}
   </div>}
+  {events&&<RecordedEventSources events={events}/>}
   <div className="flex flex-wrap items-end gap-2">
-   <label className="min-w-48 flex-1">Reason<input className={field} value={reason} disabled={cmd.busy} onChange={e=>setReason(e.target.value)}/></label>
+   <label className="min-w-48 flex-1">Reason<input className={compactField} value={reason} disabled={cmd.busy} onChange={e=>setReason(e.target.value)}/></label>
    <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Cancel</Button>
    <Button type="button" size="compact" disabled={cmd.busy||!reason.trim()||!reviewReady} onClick={()=>void save(true)}>
     {approve?"Confirm source & approve":"Confirm rejection"}
@@ -246,7 +260,7 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
  return <Dialog open onOpenChange={v=>{if(!v&&!cmd.busy)close();}}>
   <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
    <DialogHeader><DialogTitle>{title}</DialogTitle>
-    <DialogDescription>{proposal?"Check the source and the proposed change before deciding.":"Attendance changes only after a different manager or HR approves."}</DialogDescription>
+    <DialogDescription>{proposal?"Check the source and the proposed change before deciding.":"Attendance changes when an authorised user approves."}</DialogDescription>
    </DialogHeader>
    {form}
   </DialogContent>

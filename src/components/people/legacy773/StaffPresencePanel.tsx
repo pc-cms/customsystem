@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useContext,useEffect,useRef,useState} from "react";
 import {Search,CreditCard,RefreshCw,LogIn,LogOut} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -7,6 +7,8 @@ import {Tabs,TabsContent,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {getShiftColor} from "@/lib/shift-colors";
 import {useAuth} from "@/lib/auth-context";
+import {StaffView} from "@/components/hr/staff-view";
+import {reviewEligible} from "../staff-corrections-model";
 import {peopleRpc,eat} from "../people-api";
 import {usePeopleCommand} from "../use-people-command";
 import {StaffCardPanel} from "../StaffCardPanel";
@@ -18,6 +20,7 @@ import {STAFF_ACTIONS,STAFF_STATUS,shiftPeriod,shiftHours,personName,staffDepart
 export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;standalone?:boolean}){
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
  const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[query,setQuery]=useState(""),[department,setDepartment]=useState("all"),[tab,setTab]=useState("desk"),[rota,setRota]=useState("all"),[scope,setScope]=useState("today"),[status,setStatus]=useState("all"),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;cardEntry?:string}|null>(null);
+ const route=useContext(StaffView);
  const serial=useRef(0),live=useRef(true);
  useEffect(()=>{setStation(staffDeskDevice(casinoId));},[casinoId]);
  async function refresh(wasSaved=false){
@@ -45,7 +48,7 @@ export function StaffPresencePanel({casinoId,standalone=false}:{casinoId:string;
  return <section aria-label="Staff roster and presence" className="space-y-2">
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
-  <Tabs value={tab} onValueChange={v=>{setTab(v);setSelected(null);}}>
+  <Tabs value={tab} onValueChange={v=>{if(v==="confirmations"&&route){route.change(v);return;}setTab(v);setSelected(null);}}>
    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border pb-2">
     <Heading className="text-lg font-semibold tracking-tight shrink-0">Staff check-in</Heading>
     <TabsList className="grid grid-cols-2 sm:flex order-2 w-full sm:order-none sm:w-auto h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs"><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="desk">Check-in / out</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="rota">Today's rota</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="cards">Staff cards</TabsTrigger><TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="confirmations">{canManage?"Corrections":"My corrections"}{pending.length>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending.length}</Badge>}</TabsTrigger></TabsList>
@@ -82,10 +85,10 @@ function StaffManualRequests({context,onSaved}:{context:StaffContext;casinoId:st
  const [selected,setSelected]=useState<StaffProposal|null>(null),[approve,setApprove]=useState(true),[note,setNote]=useState(""),[confirmed,setConfirmed]=useState(false),cmd=usePeopleCommand();
  const pending=context.proposals.filter(p=>!p.review),recent=context.proposals.filter(p=>p.review).slice(0,10);
  function open(p:StaffProposal,value:boolean){setSelected(p);setApprove(value);setNote("");setConfirmed(false);}
- return <div className="space-y-3"><div><h3 className="font-semibold">Attendance correction reviews</h3><p className="text-sm text-muted-foreground">Changes to an existing attendance record need a different manager or HR to check the source.</p></div>
+ return <div className="space-y-3"><div><h3 className="font-semibold">Attendance correction reviews</h3><p className="text-sm text-muted-foreground">An authorised user confirms the source before approving.</p></div>
   {pending.length===0&&<div className="cms-panel p-6 text-center text-sm text-muted-foreground">No corrections awaiting confirmation.</div>}
   {pending.map(p=><div key={p.id} className="cms-panel p-4 space-y-2"><div className="flex justify-between gap-3"><h4 className="font-medium">{context.employees.find(e=>e.id===p.employee_id)?.label||"Staff member"}</h4><Badge variant="outline">Awaiting confirmation</Badge></div><p className="text-sm">{p.changes.map(c=>(c.event_kind?STAFF_ACTIONS[c.event_kind]:"Attendance correction")+" · "+(c.occurred_at?eat(c.occurred_at):"Actual time unknown")).join("; ")}</p><p className="text-xs text-muted-foreground">{p.reason} · reported {eat(p.recorded_at)}</p>
-   {context.can_review&&(p.actor_id!==context.actor_id?<div className="flex gap-2"><Button size="sm" onClick={()=>open(p,true)}>Confirm actual record</Button><Button size="sm" variant="outline" onClick={()=>open(p,false)}>Reject report</Button></div>:<p className="text-xs text-muted-foreground">Another manager or HR must confirm your report.</p>)}
+   {(reviewEligible(context,p)?<div className="flex gap-2"><Button size="sm" onClick={()=>open(p,true)}>Confirm actual record</Button><Button size="sm" variant="outline" onClick={()=>open(p,false)}>Reject report</Button></div>:<p className="text-xs text-muted-foreground">Pending</p>)}
   </div>)}
   {recent.length>0&&<details><summary className="text-sm cursor-pointer">Recently reviewed ({recent.length})</summary><div className="mt-2 space-y-2">{recent.map(p=><div key={p.id} className="cms-panel p-3 text-sm"><Badge variant={p.review?.approved?"secondary":"outline"}>{p.review?.approved?"Confirmed":"Rejected"}</Badge><span className="ml-2">{context.employees.find(e=>e.id===p.employee_id)?.label||"Staff member"}</span><p className="text-xs text-muted-foreground mt-2">{p.review?.note}</p></div>)}</div></details>}
   <Dialog open={!!selected} onOpenChange={v=>{if(!v&&!cmd.busy)setSelected(null);}}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{approve?"Approve attendance correction":"Reject correction"}</DialogTitle><DialogDescription>{approve?"Check the actual source before confirming. Original card and manual records are kept.":"Explain why the reported action cannot be accepted."}</DialogDescription></DialogHeader>{cmd.error&&<p role="alert" className="text-sm text-destructive">{cmd.error}</p>}<form className="space-y-3" onSubmit={async e=>{e.preventDefault();if(!selected)return;const r=await cmd.command("cms_staff_correction_review",{p_proposal:selected.id,p_approve:approve,p_confirmed_actual_record:approve&&confirmed,p_note:note.trim()});if(r){setSelected(null);await onSaved();}}}><label className="grid gap-1 text-sm">Review notes<textarea className="border rounded-md bg-background p-3" required value={note} onChange={e=>setNote(e.target.value)}/></label>{approve&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I independently checked the actual supporting record.</label>}<Button disabled={cmd.busy||!note.trim()||(approve&&!confirmed)} className="w-full">{cmd.busy?"Saving…":approve?"Confirm attendance record":"Reject report"}</Button></form></DialogContent></Dialog>

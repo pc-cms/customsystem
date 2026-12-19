@@ -1,7 +1,6 @@
 import { Navigate, useInRouterContext, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
-import { staffUiAtSite } from "@/components/hr/aruDirectory";
 import { StaffCorrectionsFeature } from "@/components/people/StaffCorrectionsPage";
 import { StaffView } from "@/components/hr/staff-view";
 import { PageShell } from "@/components/layout/PageShell";
@@ -17,7 +16,7 @@ function Routed({ children, corrections }: { children: React.ReactNode; correcti
   const { casinoId } = useAuth();
   const { activeCasino } = useCasino();
   // Corrections have their own page wherever the staff workspace is on.
-  const page = corrections && staffUiAtSite(activeCasino, casinoId);
+  const page = corrections && !!casinoId && activeCasino?.id===casinoId;
   if (page && params.get("view") === "confirmations") return <Navigate to={CORRECTIONS} replace />;
   return (
     <StaffView.Provider

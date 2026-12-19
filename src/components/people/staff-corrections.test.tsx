@@ -26,7 +26,7 @@ const proposals=[
  proposal("p3","c","other","2026-12-18T09:00:00Z",[{operation:"change_time",target_event_id:"e1",occurred_at:"2026-12-16T05:00:00Z"}],{approved:true,note:"Checked"}),
  proposal("p4","b","other","2026-12-18T07:00:00Z",[{operation:"void",target_event_id:"e2"}],{approved:false,note:"No record"}),
 ];
-const context:StaffContext={actor_id:"me",can_review:true,employees:people,events:[],proposals,
+const context:StaffContext={actor_id:"me",can_review:true,can_review_own:true,employees:people,events:[],proposals,
  sessions:[{id:"old",employee_id:"d",state:"inside",full_name:"Dorian Sample"}]};
 const board={desk_version:2,date:"2026-12-18",observed_at:"2026-12-18T12:00:00Z",people,plans:[],
  attendance:[{employee_id:"d",session_id:"old",state:"inside",check_in_at:"2026-12-16T06:00:00Z",check_out_at:null,last_event_at:"2026-12-16T06:00:00Z",
@@ -47,24 +47,24 @@ describe("corrections list rules",()=>{
   // Unknown and not-applicable actual times stay last in both directions.
   expect(ids(sortCorrections(rows,"actual",false))).toEqual(["p3","p1","p2","p4"]);
   expect(ids(sortCorrections(rows,"actual",true))).toEqual(["p1","p3","p2","p4"]);
-  expect(ids(sortCorrections(rows,"status",false))).toEqual(["p1","p2","p3","p4"]);
+  expect(ids(sortCorrections(rows,"status",false))).toEqual(["p2","p1","p3","p4"]);
  });
  it("filters by staff, department, status and requested change",()=>{
   const none={term:"",department:"",status:"",type:""};
   expect(ids(filterCorrections(rows,{...none,term:"bailey"}))).toEqual(["p1","p4"]);
   expect(ids(filterCorrections(rows,{...none,department:"Pit"}))).toEqual(["p2"]);
   expect(ids(filterCorrections(rows,{...none,status:"Pending"}))).toEqual(["p1","p2"]);
-  expect(ids(filterCorrections(rows,{...none,status:"mine"}))).toEqual(["p1"]);
-  expect(ids(filterCorrections(rows,{...none,status:"waiting"}))).toEqual(["p2"]);
+  expect(ids(filterCorrections(rows,{...none,status:"mine"}))).toEqual(["p1","p2"]);
+  expect(ids(filterCorrections(rows,{...none,status:"waiting"}))).toEqual([]);
   expect(ids(filterCorrections(rows,{...none,type:"void"}))).toEqual(["p4"]);
   expect(ids(filterCorrections(rows,{...none,type:"end",status:"Approved"}))).toEqual([]);
  });
- it("lets only a different authorised reviewer decide a pending correction",()=>{
+ it("honors scoped decision rights, including the configured rule about the author",()=>{
   expect(reviewEligible(context,proposals[0])).toBe(true);
-  expect(reviewEligible(context,proposals[1])).toBe(false);
+  expect(reviewEligible(context,proposals[1])).toBe(true);
+  expect(reviewEligible({...context,can_review_own:undefined},proposals[1])).toBe(false);
   expect(reviewEligible(context,proposals[2])).toBe(false);
   expect(reviewEligible({actor_id:"me",can_review:false},proposals[0])).toBe(false);
-  expect(rows.find(r=>r.id==="p2")!.waiting).toBe("Another approver must decide");
  });
  it("keeps earlier open shifts visible and correctable only by a manager with the session",()=>{
   const prior=businessStaff(board,staffRows(board,people),context).prior;
@@ -90,9 +90,9 @@ describe("corrections page",()=>{
  beforeEach(()=>{
   m.roles=["manager"];review=vi.fn();propose=vi.fn();
   m.rpc.mockImplementation(async(name:string,args:Record<string,unknown>)=>{
-   if(name==="cms_people_capabilities")return {presence:true,staff_actual:true};
+   if(name==="cms_people_capabilities")return m.roles[0]==="finance_manager"?{presence:false,staff_corrections:true}:{presence:true,staff_actual:true};
    if(name==="cms_staff_actual_desk")return structuredClone(board);
-   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[{event_id:"old-start",kind:"start",occurred_at:"2026-12-16T06:00:00Z",recorded_at:"2026-12-16T06:00:00Z"}]}:context);
+   if(name==="cms_staff_correction_context")return structuredClone(args.p_session?{...context,events:[{event_id:"old-start",kind:"start",method:"hikvision",occurred_at:"2026-12-16T06:00:00Z",recorded_at:"2026-12-16T06:00:00Z"}]}:context);
    if(name==="cms_staff_correction_propose"){propose(args);return {id:"new-proposal"};}
    if(name==="cms_staff_correction_review"){review(args);await new Promise(done=>setTimeout(done,20));return {ok:true};}
    throw Error("Unexpected call "+name);
@@ -109,7 +109,7 @@ describe("corrections page",()=>{
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("link",{name:"Back to Check-in"})).toHaveAttribute("href","/people/staff");
-  expect(names(table)).toEqual(["Bailey Sample","Avery Example","Cameron Demo","Bailey Sample"]);
+  expect(names(table)).toEqual(["Avery Example","Bailey Sample","Cameron Demo","Bailey Sample"]);
   expect(within(table).getByRole("columnheader",{name:"Status"})).toHaveAttribute("aria-sort","ascending");
   expect(within(table).getAllByRole("columnheader")[1]).toHaveTextContent("Decision");
   expect(within(table).getByText("Unknown")).toBeTruthy();
@@ -126,29 +126,25 @@ describe("corrections page",()=>{
  it("filters by staff, department, status and requested change",async()=>{
   mount("/people/staff/corrections");
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
-  fireEvent.change(screen.getByLabelText("Status"),{target:{value:"mine"}});
-  expect(names(table)).toEqual(["Bailey Sample"]);
-  fireEvent.change(screen.getByLabelText("Status"),{target:{value:"waiting"}});
-  expect(names(table)).toEqual(["Avery Example"]);
   fireEvent.change(screen.getByLabelText("Status"),{target:{value:"Pending"}});
-  expect(names(table)).toEqual(["Bailey Sample","Avery Example"]);
+  expect(names(table)).toEqual(["Avery Example","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Requested change"),{target:{value:"end"}});
   expect(names(table)).toEqual(["Avery Example"]);
   fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Floor"}});
   fireEvent.click(screen.getByText("Reset filters"));
-  expect(names(table)).toEqual(["Bailey Sample","Avery Example","Cameron Demo","Bailey Sample"]);
+  expect(names(table)).toEqual(["Avery Example","Bailey Sample","Cameron Demo","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Floor"}});
   expect(names(table)).toEqual(["Bailey Sample","Bailey Sample"]);
   fireEvent.change(screen.getByLabelText("Search staff"),{target:{value:"nobody"}});
   expect(screen.getByText("No corrections match these filters.")).toBeTruthy();
  });
- it("offers review only to a different reviewer and confirms it below the row",async()=>{
+ it("shows a decision for any pending proposal once the server enables it",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
   const own=screen.getByRole("row",{name:/Avery Example/});
-  expect(within(own).queryByRole("button",{name:"Approve"})).toBeNull();
-  expect(within(own).queryByRole("button",{name:"Reject"})).toBeNull();
-  expect(within(own).getByText("Another approver must decide")).toBeTruthy();
+  expect(within(own).getByRole("button",{name:"Approve"})).toBeEnabled();
+  expect(within(own).getByRole("button",{name:"Reject"})).toBeEnabled();
+  expect(screen.queryByText("Another approver must decide")).toBeNull();
   const decided=screen.getByRole("row",{name:/Cameron Demo/});
   expect(within(decided).queryByRole("button",{name:"Reject"})).toBeNull();
   fireEvent.click(within(decided).getByRole("button",{name:"Reason for Cameron Demo"}));
@@ -156,7 +152,8 @@ describe("corrections page",()=>{
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByText("View details")).toBeNull();
 
-  const action=screen.getByRole("button",{name:"Approve",exact:true});
+  const row=screen.getByRole("row",{name:/Bailey Sample.*Pending/});
+  const action=within(row).getByRole("button",{name:"Approve"});
   fireEvent.click(action);
   const editor=await screen.findByRole("region",{name:"Approve correction"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
@@ -175,7 +172,7 @@ describe("corrections page",()=>{
  it("rejects inline with a note and never claims the record was verified",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
-  fireEvent.click(screen.getByRole("button",{name:"Reject",exact:true}));
+  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Reject"}));
   const editor=await screen.findByRole("region",{name:"Reject correction"});
   const confirm=within(editor).getByRole("button",{name:"Confirm rejection"});
   expect(confirm).toBeDisabled();
@@ -188,10 +185,12 @@ describe("corrections page",()=>{
  it.each([["06:30","2026-12-17T06:30:00+03:00"],["",null]])("corrects the selected shift with only a reason and time %s",async(time,expected)=>{
   mount("/people/staff/corrections?tab=open");
   await screen.findByRole("table",{name:"Open shifts from earlier days"});
-  const shift=screen.getByRole("button",{name:"Correct",exact:true});
+  const shift=screen.getByRole("button",{name:"Correct"});
   fireEvent.click(shift);
   const editor=await screen.findByRole("region",{name:"Correct check-out"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(shift.closest("tr"));
+  const sources=await within(editor).findByRole("list",{name:"Recorded attendance sources"});
+  expect(within(sources).getByText(/Hikvision terminal/)).toBeTruthy();
   expect(within(editor).queryByRole("combobox")).toBeNull();
   expect(within(editor).queryByRole("searchbox")).toBeNull();
   expect(editor.querySelector('input[type="date"],input[type="month"],input[type="datetime-local"]')).toBeNull();
@@ -215,8 +214,17 @@ describe("corrections page",()=>{
   const table=await screen.findByRole("table",{name:"Open shifts from earlier days"});
   expect(names(table)).toEqual(["Dorian Sample"]);
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
-  expect(screen.queryByRole("button",{name:"Correct",exact:true})).toBeNull();
-  expect(within(table).getByText("Manager or HR only")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Correct"})).toBeNull();
+  expect(within(table).getByText("Dorian Sample")).toBeTruthy();
+ });
+ it("loads corrections for Finance without loading the Check-in workspace",async()=>{
+  m.roles=["finance_manager"];
+  mount("/people/staff/corrections?tab=open");
+  const table=await screen.findByRole("table",{name:"Attendance corrections"});
+  expect(within(table).getAllByRole("button",{name:"Approve"})).toHaveLength(2);
+  expect(screen.queryByRole("tab",{name:/Open shifts/})).toBeNull();
+  expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
+  expect(m.rpc.mock.calls.map(([name])=>name)).not.toContain("cms_staff_actual_desk");
  });
  it("replaces the popup: Staff Check-in opens the page",async()=>{
   mount("/people/staff");

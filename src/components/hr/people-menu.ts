@@ -34,7 +34,9 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   const hr = has("hr") && can(master);
   add(master, hr ? "Employee List" : "Staff Master", Users, office || has("shift_manager"));
   add(notes, hr ? "Team notes" : "Employee List", Users, !admin && (office || has("shift_manager","surveillance")));
-  add(desk, "Check-in", LogIn, has("manager","hr","reception"));
+  const hasDesk=has("manager","hr","reception")&&can(desk);
+  add(desk, "Check-in", LogIn, hasDesk);
+  add(desk+"/corrections", "Corrections", ClipboardList, roles.includes("finance_manager")&&!hasDesk);
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=inbox", "HR inbox", Mail, roles.includes("manager") && !hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");
@@ -71,7 +73,8 @@ export function usePeopleMenu() {
   const {data: perms} = useMyModulePermissions();
   const menu = peopleMenu(roles, path => {
     const key = moduleKeyForRoute(path);
-    return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key));
+    return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key) ||
+       (path===desk+"/corrections" && roles.includes("finance_manager") && !!perms?.has("staff_master")));
   }, activeCasino?.code);
   return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }

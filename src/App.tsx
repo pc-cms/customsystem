@@ -321,7 +321,9 @@ const RoleGuard = ({ path, children }: { path: string; children: React.ReactNode
   // Still loading → render nothing yet (avoid flicker / wrong redirect)
   if (isLoading || allowedModules === undefined) return <FullScreenLoader />;
 
-  if (!allowedModules.has(moduleKey)) {
+  const financeCorrections = path === "/people/staff/corrections"
+    && roles.includes("finance_manager") && allowedModules.has("staff_master");
+  if (!allowedModules.has(moduleKey) && !financeCorrections) {
     const fallback = roles.includes("boss") ? "/boss-dashboard" : roles.includes("cashier") ? "/cage" : roles.includes("cashier_slots") ? "/cage-slots" : "/";
     const target = path === "/" ? fallback : "/";
     // Prevent infinite redirect loop when the fallback itself is not allowed
