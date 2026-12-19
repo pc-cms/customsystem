@@ -82,15 +82,6 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
     <RotaList key={"rota-"+board.date} board={board} rows={rows} open={open}/>
     </>}
-    {route&&tab==="confirmations"&&<Dialog open onOpenChange={v=>{if(!v)setTab("desk")}}>
-      <DialogContent className="max-w-3xl max-h-[88dvh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Attendance corrections</DialogTitle>
-          <DialogDescription>Review earlier shifts and requests. Recorded hours stay unchanged until approval.</DialogDescription></DialogHeader>
-        <StaffManualRequests actual={actual} context={context} casinoId={casinoId} canManage={canManage}
-          previous={daily?.prior}
-          onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/>
-      </DialogContent>
-    </Dialog>}
     <TabsContent value="cards">{route&&<Button variant="outline" onClick={()=>setTab("desk")}>Return to Check-in</Button>}{canManage?<StaffCardPanel tableView employees={context.employees.map(p=>({...rows.find(r=>r.person.id===p.id)?.person||p,employee_no:numbers[p.id]||p.employee_no}))} initialUid={registrationUid} onSaved={async()=>{setRegistrationUid("");await refresh(true);}}/>:<div className="cms-panel p-5"><h3 className="font-semibold">Staff card registration</h3><p className="text-sm text-muted-foreground mt-2">A manager or HR registers or revokes personal staff cards. Check-in is available with manual confirmation.</p><Button variant="outline" className="mt-3" onClick={()=>setScan(true)}>Check a staff card</Button></div>}</TabsContent>
     <TabsContent value="confirmations"><StaffManualRequests actual={actual} context={context} casinoId={casinoId} canManage={canManage} onSaved={async()=>{setNotice("Correction saved.");await refresh(true);}}/></TabsContent>
    </>}

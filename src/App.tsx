@@ -96,6 +96,7 @@ const OfficePage = lazy(() => import("@/pages/office/OfficePage"));
 const BudgetPage = lazy(() => import("@/pages/budget/BudgetPage"));
 const Reception = lazy(() => import("@/pages/Reception"));
 const StaffPresencePage = lazy(() => import("@/pages/People").then(m => ({ default: m.StaffPresencePage })));
+const StaffCorrectionsPage = lazy(() => import("@/pages/People").then(m => ({ default: m.StaffCorrectionsPage })));
 const DisciplinaryCasesPage = lazy(() => import("@/pages/People").then(m => ({ default: m.DisciplinaryCasesPage })));
 const Guests = lazy(() => import("@/pages/Guests"));
 const Blacklist = lazy(() => import("@/pages/Blacklist"));
@@ -603,6 +604,7 @@ const ProtectedRoutes = () => {
           <Route path="/reports/floor-tips" element={<Navigate to="/tips-and-bonuses?tab=tips" replace />} />
           <Route path="/incidents" element={<RoleGuard path="/incidents"><ErrorBoundary><Incidents /></ErrorBoundary></RoleGuard>} />
           <Route path="/people/staff" element={<RoleGuard path="/people/staff"><ErrorBoundary><StaffPresencePage /></ErrorBoundary></RoleGuard>} />
+          <Route path="/people/staff/corrections" element={<RoleGuard path="/people/staff/corrections"><ErrorBoundary><StaffCorrectionsPage /></ErrorBoundary></RoleGuard>} />
           <Route path="/people/cases" element={<RoleGuard path="/people/cases"><ErrorBoundary><DisciplinaryCasesPage /></ErrorBoundary></RoleGuard>} />
           <Route path="/pitbook" element={<RoleGuard path="/pitbook"><ErrorBoundary><PitBook /></ErrorBoundary></RoleGuard>} />
           <Route path="/staff/master" element={<RoleGuard path="/staff/master"><ErrorBoundary><StaffMaster /></ErrorBoundary></RoleGuard>} />

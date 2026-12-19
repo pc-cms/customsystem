@@ -117,7 +117,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
        <DropdownMenuContent align="end" className="min-w-44">
          <DropdownMenuItem asChild><Link to="/staff/master?view=sheet"><Table2/>All fields</Link></DropdownMenuItem>
          {roles.includes("super_admin")&&<DropdownMenuItem asChild><Link to="/staff/playlist"><Users/>Team notes</Link></DropdownMenuItem>}
-         {operator&&rights.live&&<DropdownMenuItem asChild><Link to="/people/staff?view=confirmations"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link></DropdownMenuItem>}
+         {operator&&rights.live&&<DropdownMenuItem asChild><Link to="/people/staff/corrections"><ListChecks/>Corrections <b>{value(stats?.review)}</b></Link></DropdownMenuItem>}
          {operator&&rights.cases&&<DropdownMenuItem asChild><Link to="/people/cases"><Briefcase/>Open cases <b>{value(stats?.cases)}</b></Link></DropdownMenuItem>}
        </DropdownMenuContent>
      </DropdownMenu>

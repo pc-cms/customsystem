@@ -1,0 +1,76 @@
+import {STAFF_ACTIONS,personName,staffDepartment,type ManualChange,type StaffContext,type StaffProposal,type StaffRow} from "./staff-desk";
+import {byText} from "./staff-list-model";
+
+export type CorrectionStatus="Pending"|"Approved"|"Rejected";
+// Filter values: the requested staff action for added events, otherwise the operation.
+export const CORRECTION_TYPES:Record<string,string>={start:"Check-in",temporary_exit:"Temporary exit",return:"Return",
+ end:"Check-out",change_time:"Correct time",void:"Void event"};
+export const changeKey=(c:ManualChange)=>c.operation==="append_manual"?c.event_kind||"append_manual":c.operation;
+export const changeLabel=(c:ManualChange)=>c.operation==="append_manual"?"Add "+(c.event_kind?STAFF_ACTIONS[c.event_kind]:"event"):
+ CORRECTION_TYPES[c.operation]||c.operation.replace(/_/g," ");
+
+export type CorrectionRow={id:string;proposal:StaffProposal;employee:string;department:string;submitted:number;
+ changes:{key:string;label:string;time:string|null|undefined}[];actual:number|null;status:CorrectionStatus;
+ reviewable:boolean;waiting:string};
+
+// Approve and reject stay with a different, authorised reviewer. The server enforces the same rule.
+export function reviewEligible(context:Pick<StaffContext,"actor_id"|"can_review">,p:StaffProposal){
+ return context.can_review&&!p.review&&p.actor_id!==context.actor_id;
+}
+
+export function correctionRows(context:StaffContext):CorrectionRow[]{
+ const people=new Map(context.employees.map(e=>[e.id,e]));
+ return context.proposals.map(p=>{
+  const person=people.get(p.employee_id);
+  const changes=p.changes.map(c=>({key:changeKey(c),label:changeLabel(c),time:c.operation==="void"?undefined:c.occurred_at??null}));
+  const times=changes.map(c=>c.time?Date.parse(c.time):NaN).filter(Number.isFinite);
+  const status:CorrectionStatus=!p.review?"Pending":p.review.approved?"Approved":"Rejected";
+  return {id:p.id,proposal:p,
+   employee:person?person.full_name||personName(person.label):context.sessions.find(s=>s.employee_id===p.employee_id)?.full_name||"Staff member",
+   department:person?staffDepartment(person):"",submitted:Date.parse(p.recorded_at)||0,changes,
+   actual:times.length?Math.min(...times):null,status,reviewable:reviewEligible(context,p),
+   waiting:p.review?"":p.actor_id===context.actor_id&&context.can_review?"Awaiting another reviewer":"Pending review"};
+ });
+}
+
+export type CorrectionFilter={term:string;department:string;status:string;type:string};
+export function filterCorrections(rows:CorrectionRow[],f:CorrectionFilter){
+ const term=f.term.trim().toLowerCase();
+ return rows.filter(r=>(!f.department||r.department===f.department)&&(!f.status||r.status===f.status)&&
+  (!f.type||r.changes.some(c=>c.key===f.type))&&(!term||(r.employee+" "+r.department).toLowerCase().includes(term)));
+}
+
+// Missing values stay at the end in both directions.
+function ordered<T>(rows:T[],value:(row:T)=>string|number|null,desc:boolean,tie:(a:T,b:T)=>number){
+ return [...rows].sort((a,b)=>{
+  const x=value(a),y=value(b);
+  if(x==null||y==null)return Number(x==null)-Number(y==null)||tie(a,b);
+  const delta=typeof x==="number"&&typeof y==="number"?x-y:byText(String(x),String(y));
+  return (desc?-delta:delta)||tie(a,b);
+ });
+}
+
+export const CORRECTION_SORTS=["employee","department","submitted","actual","status"] as const;
+export type CorrectionSort=typeof CORRECTION_SORTS[number];
+const statusRank:Record<CorrectionStatus,number>={Pending:0,Approved:1,Rejected:2};
+export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boolean){
+ const value=(r:CorrectionRow)=>key==="status"?statusRank[r.status]:key==="employee"||key==="department"?r[key]||null:r[key];
+ return ordered(rows,value,desc,(a,b)=>b.submitted-a.submitted||byText(a.id,b.id));
+}
+
+export type OpenShiftRow={id:string;row:StaffRow;employee:string;department:string;openedAt:string|null;opened:number|null;
+ state:"inside"|"away";correctable:boolean};
+export function openShiftRows(prior:StaffRow[],context:StaffContext,canManage:boolean):OpenShiftRow[]{
+ return prior.filter(r=>r.presence).map(row=>{
+  const p=row.presence!,openedAt=p.effective_opened_at??null;
+  return {id:p.session_id,row,employee:row.person.full_name||personName(row.person.label),department:staffDepartment(row.person),
+   openedAt,opened:openedAt?Date.parse(openedAt):null,state:p.state,
+   correctable:canManage&&context.sessions.some(s=>s.id===p.session_id&&s.employee_id===row.person.id)};
+ });
+}
+export const OPEN_SORTS=["employee","department","opened","status"] as const;
+export type OpenSort=typeof OPEN_SORTS[number];
+export function sortOpenShifts(rows:OpenShiftRow[],key:OpenSort,desc:boolean){
+ const value=(r:OpenShiftRow)=>key==="status"?r.state:key==="opened"?r.opened:r[key]||null;
+ return ordered(rows,value,desc,(a,b)=>byText(a.employee,b.employee)||byText(a.id,b.id));
+}

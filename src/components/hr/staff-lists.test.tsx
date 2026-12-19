@@ -1,9 +1,9 @@
 import {it,expect,vi,afterEach} from "vitest";
 import {render,screen,cleanup,fireEvent,within,waitFor} from "@testing-library/react";
-import {MemoryRouter} from "react-router-dom";
+import {MemoryRouter,Route,Routes} from "react-router-dom";
 import {Candidates} from "./Candidates";
 import {FormerEmployees} from "./StaffMobility";
-import {StaffPresencePage} from "@/pages/People";
+import {StaffCorrectionsPage,StaffPresencePage} from "@/pages/People";
 import {StaffNavigation} from "./StaffNavigation";
 import {staffRows,type StaffBoard,type StaffContext} from "../people/staff-desk";
 import {businessStaff,staffDay} from "../people/business-staff";
@@ -58,15 +58,19 @@ it("keeps a verified earlier departure after midnight and ignores voided shifts"
   expect(view.entries.map(v=>v.row.person.id)).toEqual(["0"]);
   expect(view.entries[0].exit).toBe("2026-12-17T20:00:00Z");
 });
-it("shows actual attendance only and opens corrections without another tab",async()=>{
+it("shows actual attendance only and opens corrections as a page",async()=>{
   setup();
-  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation/><StaffPresencePage/></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation/><Routes>
+    <Route path="/people/staff" element={<StaffPresencePage/>}/>
+    <Route path="/people/staff/corrections" element={<StaffCorrectionsPage/>}/>
+  </Routes></MemoryRouter>);
   const table=await screen.findByRole("table",{name:"Staff check-in list"});
   expect(within(table).getAllByRole("row")).toHaveLength(4);
   expect(screen.queryByText("Staff cards")).toBeNull();
   expect(screen.queryByText("EXPECTED")).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Corrections"}));
-  expect(await screen.findByRole("dialog",{name:"Attendance corrections"})).toBeTruthy();
+  expect(await screen.findByRole("table",{name:"Attendance corrections"})).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button",{name:"New correction"})).toBeTruthy();
   expect(rpc.mock.calls.some(([name])=>name.endsWith("_record"))).toBe(false);
 });

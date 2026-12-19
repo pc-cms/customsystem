@@ -18,7 +18,7 @@ export function sectionOf(path: string): Block | undefined {
   if (path === month) return "Attendance";
   if (path === "/incidents" || path === cases || path === issues) return "Incidents";
   if (path === "/hr/advances" || path === "/payroll" || path.startsWith("/payroll/")) return "Payroll";
-  if ([master, notes, desk, "/staff/employees"].includes(path) ||
+  if ([master, notes, desk, desk + "/corrections", "/staff/employees"].includes(path) ||
     /^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(path)) return "Staff";
 }
 

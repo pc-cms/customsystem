@@ -223,7 +223,7 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
    <div>{monthly}
     {r.issues&&<Panel title="Attendance issues">{issues?.length?issues.map((i,k)=><Line key={k} name={showDate(i.business_date)}>{label(i.kind)}</Line>):empty(data.issues)}
      <p className="ep-note">Attendance codes are separate from disciplinary findings.</p></Panel>}
-    {r.live&&<Panel title="Recent corrections" action={<Link to="/people/staff?view=confirmations">Review →</Link>}>
+    {r.live&&<Panel title="Recent corrections" action={<Link to="/people/staff/corrections">Review →</Link>}>
       {corrections?.length?corrections.map(c=><Line key={c.id} name={showDate(c.recorded_at)}>{c.review?c.review.approved?"Approved":"Rejected":"Pending"}</Line>):<small>{corrections?"No recent requests returned":"Unavailable"}</small>}
     </Panel>}
     {r.tables&&!!data.duties.data?.length&&<Panel title="Break list · Latest 30">{data.duties.data.map((d,i)=><Line key={i} name={showDate(d.date)}>{d.time_slot} · {d.role}</Line>)}</Panel>}

@@ -61,6 +61,8 @@ export interface ColumnDef<T> {
   style?: React.CSSProperties;
   /** Hide column based on context (permissions, role, mode). */
   hidden?: (ctx: TableCtx) => boolean;
+  /** Sort state announced on the header cell when the caller owns sorting. */
+  ariaSort?: "ascending" | "descending" | "none";
 }
 
 export interface SmartTableProps<T> {
@@ -136,6 +138,8 @@ export interface SmartTableProps<T> {
   className?: string;
   /** Render as bare (no border) when embedded in a card. */
   bare?: boolean;
+  /** Accessible name of the table. */
+  label?: string;
 }
 
 const DEFAULT_VIRTUAL_THRESHOLD = 80;
@@ -278,6 +282,7 @@ export function SmartTable<T>({
   rowHeight = 40,
   className,
   bare,
+  label,
 }: SmartTableProps<T>) {
   // Internal sort state (used when uncontrolled).
   const [internalSort, setInternalSort] = React.useState<SortState | null>(defaultSort);
@@ -410,6 +415,7 @@ export function SmartTable<T>({
               type={c.type}
               className={cn(sortable && "cursor-pointer select-none", stickyHeader && "!bg-muted", c.headerClassName)}
               style={style}
+              aria-sort={c.ariaSort}
               onClick={sortable ? () => handleSort(c.key) : undefined}
             >
               <span className="inline-flex items-center gap-1">
@@ -450,6 +456,7 @@ export function SmartTable<T>({
         bare={bare}
         scroll={scroll}
         stickyFirstColumn={stickyFirstColumn}
+        aria-label={label}
       >
         {headerRow}
         <DTBody>
@@ -468,7 +475,7 @@ export function SmartTable<T>({
 
   if (loading) {
     return (
-      <DataTable className={className} bare={bare} scroll={scroll} stickyFirstColumn={stickyFirstColumn}>
+      <DataTable className={className} bare={bare} scroll={scroll} stickyFirstColumn={stickyFirstColumn} aria-label={label}>
         {headerRow}
         <DTBody>
           {Array.from({ length: loadingRows }).map((_, i) => (
@@ -499,7 +506,7 @@ export function SmartTable<T>({
         )}
         style={{ maxHeight: "100%" }}
       >
-        <DataTable scroll={false} bare stickyFirstColumn={stickyFirstColumn}>
+        <DataTable scroll={false} bare stickyFirstColumn={stickyFirstColumn} aria-label={label}>
           {headerRow}
           <VirtualBody
             rows={sortedData}
@@ -517,7 +524,7 @@ export function SmartTable<T>({
   }
 
   return (
-    <DataTable className={className} bare={bare} scroll={scroll} stickyFirstColumn={stickyFirstColumn}>
+    <DataTable className={className} bare={bare} scroll={scroll} stickyFirstColumn={stickyFirstColumn} aria-label={label}>
       {headerRow}
       <PlainBody
         rows={sortedData}

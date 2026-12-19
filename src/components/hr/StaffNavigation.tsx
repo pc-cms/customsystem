@@ -24,6 +24,7 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
     (cctv?links.find(t=>t.to===pathname+"?cctv="+encodeURIComponent(cctv))?.to:undefined) ??
     links.find(t=>t.to===pathname+"?view="+view)?.to ??
     links.find(t=>t.to===pathname)?.to ??
+    (pathname==="/people/staff/corrections" ? "/people/staff" : undefined) ??
     (block==="Payroll" ? "/payroll" : pathname==="/staff/employees" ? links[0]?.to : pathname);
   const strip = useRef<HTMLElement>(null);
   const showPages = mobile && block!=="Attendance" && links.length>1;
