@@ -1,4 +1,5 @@
 import {BusinessDesk} from "./BusinessDesk";
+import {StaffBreaks} from "./StaffBreaks";
 import {businessStaff} from "./business-staff";
 import {createPortal} from "react-dom";
 import {StaffView,useStaffHeaderSlot} from "../hr/staff-view";
@@ -22,7 +23,22 @@ import {StaffCorrectionEditor,ChangeList} from "./StaffCorrectionEditor";
 import {StaffCardScan,StaffCheckInProfile} from "./StaffActionDialogs";
 import {STAFF_ACTIONS,staffDeskDevice,staffDepartment,staffRows,staffClock,primaryStaffAction,type StaffBoard,type StaffContext,type StaffAction,type StaffRow,type StaffPlan,type StaffProposal} from "./staff-desk";
 
-export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{casinoId:string;standalone?:boolean;actual?:boolean}){
+type StaffDeskProps = {casinoId:string;standalone?:boolean;actual?:boolean};
+export function StaffPresencePanel(props:StaffDeskProps){
+ const view=useContext(StaffView),{activeCasino}=useCasino();
+ if(!props.standalone||!view||!staffUiAtSite(activeCasino,props.casinoId))return <StaffDesk {...props}/>;
+ const breaks=view.view==="breaks";
+ const itemClass="h-8 px-3 text-xs aria-pressed:bg-muted aria-pressed:text-primary";
+ return <>
+  <nav aria-label="Check-in views" className="mb-2 flex gap-1 border-b pb-1">
+   <Button type="button" variant="ghost" size="compact" className={itemClass} aria-pressed={!breaks} onClick={()=>view.change("desk")}>Check-in</Button>
+   <Button type="button" variant="ghost" size="compact" className={itemClass} aria-pressed={breaks} onClick={()=>view.change("breaks")}>Breaks</Button>
+  </nav>
+  {breaks?<StaffBreaks key={props.casinoId} casinoId={props.casinoId}/>:<StaffDesk {...props}/>}
+ </>;
+}
+
+function StaffDesk({casinoId,standalone=false,actual=false}:StaffDeskProps){
  const view=useContext(StaffView),{activeCasino}=useCasino();
  const route=staffUiAtSite(activeCasino,casinoId)?view:null;
  const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
