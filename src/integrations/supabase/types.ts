@@ -16278,6 +16278,10 @@ export type Database = {
         Returns: number
       }
       get_user_casino_id: { Args: { _user_id: string }; Returns: string }
+      graphics_yearly: {
+        Args: { _casino_id: string; _year: number }
+        Returns: Json
+      }
       hapa_pos_adapter_v1: {
         Args: {
           p_action: string

@@ -827,6 +827,20 @@
       "when": 1797684052032,
       "tag": "0117_apply_pending_0116",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1797722270796,
+      "tag": "0118_graphics_monthly_aggregates",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1797722516889,
+      "tag": "0119_graphics_preserve_zero_drop",
+      "breakpoints": true
     }
   ]
 }

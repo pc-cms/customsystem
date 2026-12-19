@@ -1,363 +1,60 @@
-/**
- * Statistics → Graphics
- *
- * Yearly overview for the current casino: Jan 1 – Dec 31 of the selected year,
- * 12 monthly points.
- *
- *   Drop Table    — player_day_drop_cache (single Drop source of truth)
- *   Result Table  — fin_day_closing.tables_result
- *   Drop Slots    — cage_slots_shifts.manual_drop_slots
- *   Result Slots  — fin_day_closing.slots_result
- *   HeadCount     — casino_visits rows per day (background bars, right axis)
- */
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, LineChart as LineChartIcon } from "lucide-react";
-import {
-  ComposedChart, Line, Area, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-} from "recharts";
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/lib/auth-context';
+import { PageSection } from '@/components/layout/PageShell';
+import { Button } from '@/components/ui/button';
+import { formatNumberSpaces } from '@/lib/currency';
+import { GraphicsChart, GRAPHICS_COLORS as colors, type GraphicsSeries } from './GraphicsChart';
+import { eatYearMonth, graphicsPoints, graphicsTablePoints, type GraphicsData } from './graphics-model';
 
-import { supabase } from "@/integrations/supabase/client";
-import { fetchPaged } from "@/lib/fetch-paged";
-import { useAuth } from "@/lib/auth-context";
-import { PageSection } from "@/components/layout/PageShell";
-import { Button } from "@/components/ui/button";
-import { formatNumberSpaces } from "@/lib/currency";
-import { cn } from "@/lib/utils";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-type Point = {
-  month: string;
-  dropTable: number | null;
-  resultTable: number | null;
-  dropSlots: number | null;
-  resultSlots: number | null;
-  headCount: number | null;
-};
-
-type SeriesKey = "dropTable" | "resultTable" | "dropSlots" | "resultSlots" | "headCount";
-
-const SERIES: { key: SeriesKey; name: string; color: string }[] = [
-  { key: "dropTable", name: "Drop Table", color: "hsl(var(--chart-blue))" },
-  { key: "resultTable", name: "Result Table", color: "hsl(var(--chart-green))" },
-  { key: "dropSlots", name: "Drop Slots", color: "hsl(var(--chart-violet))" },
-  { key: "resultSlots", name: "Result Slots", color: "hsl(var(--chart-pink))" },
-  { key: "headCount", name: "HeadCount", color: "hsl(var(--chart-gold))" },
+const overview: GraphicsSeries[] = [
+  {key:'dropTable',name:'Drop Table',color:colors[0]}, {key:'resultTable',name:'Result Table',color:colors[1]},
+  {key:'dropSlots',name:'Drop Slots',color:colors[2]}, {key:'resultSlots',name:'Result Slots',color:colors[3]},
+  {key:'headCount',name:'HeadCount',color:colors[4],axis:'right',kind:'bar'},
 ];
-
-const compact = (v: number): string => {
-  const abs = Math.abs(v);
-  if (abs >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(1)}B`;
-  if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${(v / 1_000).toFixed(0)}K`;
-  return String(Math.round(v));
-};
-
-const monthIndex = (d: string) => Number(d.slice(5, 7)) - 1;
-
-const YearlyGraphicsReport = () => {
+export default function YearlyGraphicsReport() {
   const { casinoId } = useAuth();
-  const now = new Date();
-  const [year, setYear] = useState(() => now.getFullYear());
-  const [hidden, setHidden] = useState<Set<SeriesKey>>(new Set());
-  const from = `${year}-01-01`;
-  const to = `${year}-12-31`;
-
-  // Only completed months are plotted — the running month is left blank.
-  const lastMonth = year === now.getFullYear() ? now.getMonth() - 1 : 11;
-
-  const toggle = (k: SeriesKey) =>
-    setHidden(prev => {
-      const next = new Set(prev);
-      next.has(k) ? next.delete(k) : next.add(k);
-      return next;
-    });
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["yearly-graphics", casinoId, year],
-    enabled: !!casinoId,
-    staleTime: 60_000,
-    queryFn: async (): Promise<Point[]> => {
-      const acc = MONTHS.map(m => ({
-        month: m, dropTable: 0, resultTable: 0, dropSlots: 0, resultSlots: 0, headCount: 0,
-      }));
-      if (!casinoId) return acc;
-
-      const [dropRows, closings, slotShifts, visits] = await Promise.all([
-        fetchPaged<{ business_date: string; peak: number | string | null }>((a, b) =>
-          supabase.from("player_day_drop_cache")
-            .select("business_date, peak")
-            .eq("casino_id", casinoId)
-            .gte("business_date", from).lte("business_date", to)
-            .order("business_date", { ascending: true })
-            .order("player_id")
-            .range(a, b)),
-        supabase.from("fin_day_closing")
-          .select("business_date, tables_result, slots_result")
-          .eq("casino_id", casinoId)
-          .gte("business_date", from).lte("business_date", to),
-        supabase.from("cage_slots_shifts")
-          .select("business_date, manual_drop_slots")
-          .eq("casino_id", casinoId)
-          .gte("business_date", from).lte("business_date", to),
-        fetchPaged<{ date: string }>((a, b) =>
-          supabase.from("casino_visits")
-            .select("date")
-            .eq("casino_id", casinoId)
-            .gte("date", from).lte("date", to)
-            .order("date", { ascending: true })
-            .order("id")
-            .range(a, b)),
-      ]);
-
-      for (const r of dropRows) {
-        const i = monthIndex(r.business_date);
-        if (i >= 0 && i < 12) acc[i].dropTable += Number(r.peak || 0);
-      }
-      for (const r of (closings.data || []) as any[]) {
-        const i = monthIndex(r.business_date);
-        if (i < 0 || i > 11) continue;
-        acc[i].resultTable += Number(r.tables_result || 0);
-        acc[i].resultSlots += Number(r.slots_result || 0);
-      }
-      for (const r of (slotShifts.data || []) as any[]) {
-        const i = monthIndex(r.business_date);
-        if (i >= 0 && i < 12) acc[i].dropSlots += Number(r.manual_drop_slots || 0);
-      }
-      for (const r of visits) {
-        const i = monthIndex(r.date);
-        if (i >= 0 && i < 12) acc[i].headCount += 1;
-      }
-      return acc;
+  const [params,setParams] = useSearchParams();
+  const current = eatYearMonth();
+  const requested = Number(params.get('year'));
+  const year = Number.isInteger(requested) && requested >= 2000 && requested <= current.year ? requested : current.year;
+  const setYear = (next: number) => setParams(prev => { const p = new URLSearchParams(prev); p.set('year',String(next)); return p; });
+  const [grouping,setGrouping] = useState<'game'|'table'>('game');
+  const [metric,setMetric] = useState<'drop'|'result'>('result');
+  const query = useQuery({
+    queryKey:['yearly-graphics-v2',casinoId,year], enabled:!!casinoId, staleTime:60_000,
+    placeholderData:(previous, previousQuery) => previousQuery?.queryKey[1] === casinoId ? previous : undefined,
+    queryFn:async ():Promise<GraphicsData> => {
+      const {data,error} = await supabase.rpc('graphics_yearly',{_casino_id:casinoId!,_year:year});
+      if(error) throw error;
+      const payload = data as unknown as Omit<GraphicsData,'year'>;
+      return {...payload,year};
     },
   });
-
-  const raw = data || [];
-
-  // Blank-out future months so lines stop at the current month instead of dropping to zero.
-  const points: Point[] = useMemo(
-    () =>
-      (raw.length ? raw : MONTHS.map(m => ({
-        month: m, dropTable: 0, resultTable: 0, dropSlots: 0, resultSlots: 0, headCount: 0,
-      }))).map((p, i) =>
-        i > lastMonth
-          ? { month: p.month, dropTable: null, resultTable: null, dropSlots: null, resultSlots: null, headCount: null }
-          : p),
-    [raw, lastMonth],
-  );
-
-  const totals = useMemo(() => {
-    const acc: Record<SeriesKey, number> = {
-      dropTable: 0, resultTable: 0, dropSlots: 0, resultSlots: 0, headCount: 0,
-    };
-    for (const p of points) {
-      for (const s of SERIES) acc[s.key] += Number(p[s.key] || 0);
-    }
-    return acc;
-  }, [points]);
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (!active || !payload?.length) return null;
-    const row = payload[0]?.payload as Point;
-    const totalDrop = Number(row.dropTable || 0) + Number(row.dropSlots || 0);
-    const totalResult = Number(row.resultTable || 0) + Number(row.resultSlots || 0);
-    return (
-      <div className="rounded-lg border border-border bg-card/95 backdrop-blur px-3 py-2 shadow-lg text-xs">
-        <div className="font-semibold mb-1.5">{label} {year}</div>
-        <div className="space-y-1">
-          {SERIES.filter(s => !hidden.has(s.key)).map(s => (
-            <div key={s.key} className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: s.color }} />
-              <span className="text-muted-foreground flex-1">{s.name}</span>
-              <span className="font-mono tabular-nums">
-                {s.key === "headCount"
-                  ? formatNumberSpaces(Number(row.headCount || 0))
-                  : formatNumberSpaces(Math.round(Number(row[s.key] || 0)))}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-1.5 pt-1.5 border-t border-border space-y-1">
-          <div className="flex items-center gap-4 justify-between">
-            <span className="text-muted-foreground">Total Drop</span>
-            <span className="font-mono tabular-nums">{formatNumberSpaces(Math.round(totalDrop))}</span>
-          </div>
-          <div className="flex items-center gap-4 justify-between">
-            <span className="text-muted-foreground">Total Result</span>
-            <span className="font-mono tabular-nums">{formatNumberSpaces(Math.round(totalResult))}</span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <PageSection
-      title={`Yearly overview · ${year}`}
-      titleRight={
-        <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setYear(y => y - 1)}>
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <span className="font-mono text-sm w-14 text-center">{year}</span>
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-8 w-8"
-            disabled={year >= now.getFullYear()}
-            onClick={() => setYear(y => y + 1)}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-      }
-    >
-      {isLoading && <p className="text-xs text-muted-foreground mb-2">Loading…</p>}
-
-      {/* Interactive legend */}
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        {SERIES.map(s => {
-          const off = hidden.has(s.key);
-          return (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => toggle(s.key)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
-                off
-                  ? "border-border text-muted-foreground/60 opacity-60"
-                  : "border-border bg-muted/40 text-foreground",
-              )}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-sm"
-                style={{ background: off ? "hsl(var(--muted-foreground))" : s.color, opacity: off ? 0.4 : 1 }}
-              />
-              {s.name}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="h-[480px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={points} margin={{ top: 16, right: 16, bottom: 8, left: 4 }}>
-            <defs>
-              <linearGradient id="gradDropTable" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--chart-blue))" stopOpacity={0.28} />
-                <stop offset="100%" stopColor="hsl(var(--chart-blue))" stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
-
-            <CartesianGrid strokeDasharray="2 6" stroke="hsl(var(--border))" opacity={0.5} vertical={false} />
-            <XAxis
-              dataKey="month"
-              tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-              tickLine={false}
-              axisLine={{ stroke: "hsl(var(--border))" }}
-              dy={4}
-            />
-            <YAxis
-              yAxisId="left"
-              tickFormatter={compact}
-              width={62}
-              tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-              tickLine={false}
-              axisLine={false}
-            />
-            <YAxis
-              yAxisId="right"
-              orientation="right"
-              tickFormatter={(v: number) => compact(v)}
-              width={46}
-              allowDecimals={false}
-              domain={[0, (max: number) => Math.max(10, Math.ceil(max * 2))]}
-              tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
-              tickLine={false}
-              axisLine={false}
-            />
-            <Tooltip content={<CustomTooltip />} cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }} />
-
-            <Bar
-              yAxisId="right"
-              dataKey="headCount"
-              name="HeadCount"
-              fill="hsl(var(--chart-gold))"
-              fillOpacity={0.55}
-              barSize={18}
-              radius={[3, 3, 0, 0]}
-              hide={hidden.has("headCount")}
-              isAnimationActive
-              animationDuration={500}
-            />
-
-            <Area
-              yAxisId="left"
-              type="natural"
-              dataKey="dropTable"
-              name="Drop Table"
-              stroke="hsl(var(--chart-blue))"
-              strokeWidth={2.5}
-              fill="url(#gradDropTable)"
-              dot={false}
-              activeDot={{ r: 5, strokeWidth: 0 }}
-              connectNulls={false}
-              hide={hidden.has("dropTable")}
-              isAnimationActive
-              animationDuration={700}
-            />
-
-            {SERIES.filter(s => s.key !== "headCount" && s.key !== "dropTable").map(s => (
-              <Line
-                key={s.key}
-                yAxisId="left"
-                type="natural"
-                dataKey={s.key}
-                name={s.name}
-                stroke={s.color}
-                strokeWidth={2.5}
-                dot={false}
-                activeDot={{ r: 5, strokeWidth: 0 }}
-                connectNulls={false}
-                hide={hidden.has(s.key)}
-                isAnimationActive
-                animationDuration={700}
-              />
-            ))}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-3">
-        {SERIES.map(s => {
-          const off = hidden.has(s.key);
-          return (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => toggle(s.key)}
-              className={cn("cms-panel p-2.5 text-left transition-opacity", off && "opacity-50")}
-            >
-              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                <span className="w-2.5 h-0.5 rounded" style={{ background: s.color }} />
-                {s.name}
-              </div>
-              <div className="font-mono tabular-nums text-sm font-semibold mt-1">
-                {formatNumberSpaces(Math.round(totals[s.key]))}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <p className="text-[10px] text-muted-foreground mt-2 flex items-center gap-1">
-        <LineChartIcon className="w-3 h-3" />
-        Monthly totals for the selected year · current casino · click legend or tiles to toggle series
-      </p>
+  const displayYear = query.data?.year ?? year;
+  const points = graphicsPoints(query.data?.monthly ?? [],displayYear);
+  const details = graphicsTablePoints(query.data?.tables ?? [],displayYear,grouping,metric);
+  return <>
+    <PageSection title={`Yearly overview · ${displayYear}`} titleRight={<div className="flex items-center gap-1"><Button aria-label="Previous year" variant="outline" size="icon" className="h-8 w-8" disabled={year<=2000} onClick={()=>setYear(year-1)}><ChevronLeft className="h-4 w-4"/></Button><span className="w-14 text-center font-mono text-sm">{year}</span><Button aria-label="Next year" variant="outline" size="icon" className="h-8 w-8" disabled={year>=current.year} onClick={()=>setYear(year+1)}><ChevronRight className="h-4 w-4"/></Button></div>}>
+      {query.isPending && <p role="status" className="text-xs text-muted-foreground">Loading…</p>}
+      {query.isFetching && !query.isPending && <p role="status" className="text-xs text-muted-foreground">Updating…</p>}
+      {query.isError && <div role="alert" className="text-sm text-destructive">Unable to load Graphics. <Button variant="outline" size="sm" onClick={()=>query.refetch()}>Retry</Button></div>}
+      {query.data && <><GraphicsChart title="Yearly overview" points={points} series={overview} rightUnit="count"/>
+        <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-5">{overview.map(s => { const values = points.map(p=>p[s.key as keyof typeof p]).filter((v):v is number=>typeof v==='number'); return <div key={s.key} className="cms-panel p-2.5"><p className="text-[10px] text-muted-foreground">{s.name}</p><p className="mt-1 font-mono text-sm">{values.length ? formatNumberSpaces(Math.round(values.reduce((a,b)=>a+b,0))) : 'Unknown'}</p></div>; })}</div>
+        <p className="mt-2 text-[10px] text-muted-foreground">Monthly totals · current casino · completed months only · click legend to toggle series</p></>}
     </PageSection>
-  );
-};
-
-export default YearlyGraphicsReport;
+    {query.data && <>
+      <div className="grid min-w-0 gap-4 xl:grid-cols-2">
+        <PageSection title="Slots"><GraphicsChart title="Slots" points={points} rightUnit="%" series={[{key:'dropSlots',name:'Drop',color:colors[2],kind:'bar'},{key:'resultSlots',name:'Result',color:colors[3]},{key:'holdSlots',name:'Hold %',color:colors[4],axis:'right'}]}/></PageSection>
+        <PageSection title="Tables"><GraphicsChart title="Tables" points={points} rightUnit="%" series={[{key:'dropTable',name:'Drop',color:colors[0],kind:'bar'},{key:'resultTable',name:'Result',color:colors[1]},{key:'holdTable',name:'Hold %',color:colors[4],axis:'right'}]}/></PageSection>
+      </div>
+      <PageSection title="Table details" titleRight={<div className="flex flex-wrap gap-1"><Button size="sm" variant={grouping==='game'?'secondary':'outline'} aria-pressed={grouping==='game'} onClick={()=>setGrouping('game')}>By game</Button><Button size="sm" variant={grouping==='table'?'secondary':'outline'} aria-pressed={grouping==='table'} onClick={()=>setGrouping('table')}>By table</Button><Button size="sm" variant={metric==='drop'?'secondary':'outline'} aria-pressed={metric==='drop'} onClick={()=>setMetric('drop')}>Drop</Button><Button size="sm" variant={metric==='result'?'secondary':'outline'} aria-pressed={metric==='result'} onClick={()=>setMetric('result')}>Result</Button></div>}>
+        {details.series.length ? <GraphicsChart key={`${grouping}-${metric}`} title="Table details" points={details.points} series={details.series.map((s,i)=>({...s,color:colors[i%colors.length]}))}/> : <p className="text-xs text-muted-foreground">No table data available for this year.</p>}
+      </PageSection>
+      <PageSection title="Players"><GraphicsChart title="Players" count points={points} series={[{key:'headCount',name:'Visits',color:colors[0],kind:'bar'},{key:'uniquePlayers',name:'Unique Players',color:colors[1]},{key:'newPlayers',name:'New Players',color:colors[3],kind:'bar'}]}/></PageSection>
+    </>}
+  </>;
+}

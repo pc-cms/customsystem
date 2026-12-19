@@ -31,3 +31,7 @@
 - [x] Arusha: existing Club renamed to Club Poker 1 (same id/history), Club Poker 2/3 created closed with zero float; CP1–CP3 / CP1i–CP3i positions use existing CP/Pi roles. Database readback and nine focused tests passed; build OK, signed-in screen not checked.
 - [x] Club Poker verification: isolated opening/closing, denomination counts, read-only Closing Check, category and per-table result tests; printed blank has all three names once on one landscape sheet. Live database history retained, new tables have no results. Signed-in screens and live server occupancy enforcement remain unverified (no matching owner account); no live shifts changed.
 - [x] Table Check: added casino-wide hourly Head Count and cumulative cashier Fill/Credit rows via read-only RPC; current/past browser checks matched all values, 400 tests and isolated SQL checks passed, no operational data changed
+
+- [x] Graphics: read-only monthly SQL aggregation with canonical sources and historical Arusha fallback
+- [x] Graphics: overview plus Slots, Tables, Table details and Players charts
+- [x] Graphics: 36 focused tests, 22 isolated SQL assertions, desktop/mobile chart fixture and build OK; signed-in route not checked (no owner account)

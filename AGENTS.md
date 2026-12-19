@@ -28,3 +28,5 @@
 - Morning snapshot `detail` keeps the full balance snapshot plus last counts per wallet; rollback (RPC fin_morning_snapshot_restore, snapshot day only) only adds new wallet count records via fin_save_wallet_count, so operations and earlier counts stay as history.
 - Closing Inbox "Clear all" = RPC closing_inbox_skip_stale (status -> skipped for all ready inboxes of the casino, audited by tg_fin_audit); it never posts or deletes.
 - Weekly Bonus / Monthly Tips take hours straight from Attendance and resolve typed codes/scheduled shifts with the same shift-code helpers as Rota/Attendance (tipsDayHours, normalizeAttInput, isWorkingRotaCode); only locked periods keep the old fixed Pit Boss 11/8 rule so paid amounts never change.
+
+- Graphics uses security-invoker SQL monthly aggregates, not downloads of individual annual events; preserve RLS and keep per-table raw IN independent of total player peak Drop.
