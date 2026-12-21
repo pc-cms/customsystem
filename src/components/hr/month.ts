@@ -55,7 +55,7 @@ export function daily(d:Day){
  return {...d,plan,actual,diff,label:mismatched&&label==="Closed"?"Check slots":label,code,early:spans.some(t=>Number(t.early)>0),late:spans.some(t=>Number(t.late)>0)||/^(?:\d+(?:\.\d+)?)?L$/.test(code),
   sick:/^(?:\d+(?:\.\d+)?)?S$/.test(code),absent:code==="A",suspended:code==="SP"};
 }
-export function monthly(rows:MonthlyAttendanceRow[],month:Month){
+export function monthly(rows:MonthlyAttendanceRow[],month:Month,masterHours=false){
  const index=new Map<string,Day>();
  const byPerson=new Map<string,Day[]>();
  for(const source of rows){
@@ -77,14 +77,20 @@ export function monthly(rows:MonthlyAttendanceRow[],month:Month){
   for(const d of byPerson.get(l.employee_id)||[])if(d.source.d>=l.first_day&&d.source.d<=l.last_day)d.leave=l;
  }
  return Array.from(byPerson,([id,list])=>{
-  const days=list.map(daily).sort((a,b)=>a.source.d.localeCompare(b.source.d));
+  const days=list.map(day=>{
+   const result=daily(day);
+   if(!masterHours)return result;
+   const actual=day.source.effective_hours>0?Math.round(day.source.effective_hours*3600):null;
+   return {...result,actual,diff:actual!=null&&result.diff!=null&&result.plan!=null?actual-result.plan:null};
+  }).sort((a,b)=>a.source.d.localeCompare(b.source.d));
   const matched=days.filter(d=>d.diff!=null);
   const count=(fn:(d:ReturnType<typeof daily>)=>boolean)=>days.filter(fn).length;
   const closed=days.flatMap(d=>d.shifts.filter(s=>s.status==="closed"&&Number(s.seconds)>0));
   const pauses=closed.map(breaks);
   return {id,name:list[0].source.full_name,department:list[0].source.department,days,
    plan:days.every(d=>d.plan!=null)?days.reduce((a,d)=>a+d.plan!,0):null,
-   actual:closed.length?closed.reduce((n,s)=>n+s.seconds!,0):null,
+   actual:masterHours?(days.some(d=>d.actual!=null)?days.reduce((n,d)=>n+(d.actual??0),0):null):
+    closed.length?closed.reduce((n,s)=>n+s.seconds!,0):null,
    pause:closed.length&&pauses.every(t=>t!=null)?pauses.reduce<number>((a,b)=>a+b!,0):null,
    diff:matched.length?matched.reduce((a,d)=>a+d.diff!,0):null,late:count(d=>d.late),early:count(d=>d.early),sick:count(d=>d.sick),
    absent:count(d=>d.absent),suspended:count(d=>d.suspended),leave:count(d=>!!d.leave),

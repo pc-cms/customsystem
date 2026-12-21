@@ -4,7 +4,7 @@ import type { Session } from "@/components/hr/month";
 import { peopleRpc } from "@/components/people/people-api";
 import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
-import { attendanceDayKey, deviceAttendanceDays, type AttendanceSource } from "@/lib/attendance-sources";
+import { attendanceDayKey, deviceAttendanceDays, checkInAttendanceDays, type AttendanceSource } from "@/lib/attendance-sources";
 import { useMonthlyAttendance } from "./use-attendance-monthly";
 
 export function useAttendanceSources(month: string, source: AttendanceSource, enabled = true) {
@@ -23,11 +23,14 @@ export function useAttendanceSources(month: string, source: AttendanceSource, en
   });
   const auto = useMonthlyAttendance(firstDay, enabled && source === "auto");
   const deviceDays = useMemo(() => deviceAttendanceDays(deviceEnabled ? device.data ?? [] : []), [deviceEnabled, device.data]);
+  const checkInDays = useMemo(() => checkInAttendanceDays(deviceEnabled ? device.data ?? [] : []), [deviceEnabled, device.data]);
   const autoDays = useMemo(() => new Map((auto.data ?? []).map(row => [
     attendanceDayKey(row.employee_id, row.d), row,
   ])), [auto.data]);
   return {
-    deviceDays, autoDays, deviceEnabled,
+    deviceDays, checkInDays, autoDays, deviceEnabled,
+    checkInsLoading: deviceEnabled && device.isPending,
+    checkInsUnavailable: !deviceEnabled || device.isError,
     loading: source === "auto" ? auto.isLoading : source === "device" && deviceEnabled && device.isLoading,
     unavailable: source === "auto" ? auto.isError : source === "device" && (!deviceEnabled || device.isError),
   };
