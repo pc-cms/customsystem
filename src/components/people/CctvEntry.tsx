@@ -55,7 +55,8 @@ export function CctvEntry({
     people = candidates(list.staff, area);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
-  const submitLabel = directManager ? "Save & choose HR" : inbox ? "Submit report" : cityReport ? "Send to manager" : kind === "Observation" ? "Save observation" : "Send for review";
+  const submitLabel = directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
+  const managerRequired = !inbox && !directManager && kind === "Incident";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   const staffFull = loading || staff.length >= (directManager ? 1 : 16);
   const available = people.filter(p => !staff.some(s => s.id === p.id) &&
@@ -114,7 +115,7 @@ export function CctvEntry({
       aria-label={directManager ? "New incident" : "New report"}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!staff.length || loading || uploading || photoFailed || !type || invalidStaff) return;
+        if (!staff.length || loading || uploading || photoFailed || !type || !text.trim() || invalidStaff || (managerRequired && !manager)) return;
         const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
           p_casino: site,
           p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog,
@@ -122,7 +123,7 @@ export function CctvEntry({
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
-          p_data: { at, area, kind: cityReport ? "Observation" : kind, type, manager, table, people: staff, description: text, photo },
+          p_data: { at, area, kind, type, manager, table, people: staff, description: text, photo },
         });
         if (result) done(result.id, staff[0].id);
       }}
@@ -136,7 +137,6 @@ export function CctvEntry({
         Event time · EAT
         <input
           type="datetime-local"
-          autoFocus={inline}
           required
           max={localNow()}
           value={at}
@@ -159,8 +159,8 @@ export function CctvEntry({
       </label>}
       {!inbox && !directManager && <label className="ct-draft-manager">
         {cityReport ? "Manager on duty" : "Responsible manager"}
-        <select value={manager} required={!cityReport && kind === "Incident"} onChange={(e) => route(e.target.value)}>
-          <option value="">{cityReport ? "All managers" : "Select manager"}</option>
+        <select value={manager} required={managerRequired} onChange={(e) => route(e.target.value)}>
+          <option value="">{managerRequired ? "Select manager" : "Any manager"}</option>
           {list.managers.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -187,7 +187,7 @@ export function CctvEntry({
           ))}
         </select>
       </label>
-      {!inbox && !cityReport && !directManager && <label>
+      {!inbox && !directManager && <label>
         Record as
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option>Incident</option>
@@ -279,7 +279,7 @@ export function CctvEntry({
             className="ct-main"
             aria-label={submitLabel}
             title={submitLabel}
-            disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !staff.length || !text.trim() || (!!inbox?.shared && !reportedManager)}
+            disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !type || !staff.length || !text.trim() || (managerRequired && !manager) || (!!inbox?.shared && !reportedManager)}
           >
             {inline && !directManager ? "Send" : submitLabel}
           </button>

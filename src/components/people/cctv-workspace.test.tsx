@@ -51,14 +51,17 @@ beforeEach(() => {
     );
 });
 afterEach(cleanup);
-it("uses the selected department and sends one source with stable staff and slot IDs", async () => {
+it.each([false,true])("saves one incident from either entry point (dialog=%s)", async (dialog) => {
   state.roles=["surveillance"];
   mount();
-  await screen.findByRole("button",{name:"New report"});
-  expect(screen.queryByRole("button",{name:"New incident"})).toBeNull();
+  await screen.findByRole("button",{name:"New incident"});
+  expect(screen.getAllByRole("form",{name:"New report"})).toHaveLength(1);
   expect(screen.queryByLabelText("More CCTV views")).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: "Floor" }));
-  fireEvent.click(screen.getByRole("button", { name: "New report" }));
+  if (dialog) {
+    fireEvent.click(screen.getByRole("button", { name: "New incident" }));
+    expect(screen.getByRole("dialog",{name:"New incident"})).toBeTruthy();
+  }
+  fireEvent.change(screen.getByLabelText("Area"),{target:{value:"floor"}});
   fireEvent.change(screen.getByLabelText(/^Type/), { target: { value: "f" } });
   fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"unknown"}});
   expect(screen.queryByRole("option",{name:/Sample/})).toBeNull();
@@ -67,8 +70,8 @@ it("uses the selected department and sends one source with stable staff and slot
   fireEvent.change(screen.getByLabelText("Manager on duty"), { target: { value: "m" } });
   fireEvent.change(screen.getByLabelText(/^Participants/), { target: { value: "p" } });
   fireEvent.change(screen.getByLabelText(/^Observed facts/), { target: { value: "Synthetic observation" } });
-  await waitFor(()=>expect(screen.getByRole("button", {name:"Send to manager"})).toHaveProperty("disabled",false));
-  fireEvent.click(screen.getByRole("button", { name: "Send to manager" }));
+  await waitFor(()=>expect(screen.getByRole("button", {name:"Send for review"})).toHaveProperty("disabled",false));
+  fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
   await waitFor(()=>expect(state.rpc.mock.calls.map(([name])=>name)).toContain("cms_cctv_write"));
   await waitFor(() => expect(screen.getByText(/Saved #DEMO1/)).toBeTruthy());
   const calls = state.rpc.mock.calls.filter(([name]) => name === "cms_cctv_write");
@@ -76,7 +79,7 @@ it("uses the selected department and sends one source with stable staff and slot
   expect(calls[0][1]).toMatchObject({
     p_casino: "aru",
     p_action: "Record",
-    p_data: { type: "f", area: "floor", kind: "Observation", manager: "m", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
+    p_data: { type: "f", area: "floor", kind: "Incident", manager: "m", people: [{ id: "p", plan: "slot1", duty: "Employee" }] },
   });
 });
 it("keeps the journal available without the site feature", async () => {
@@ -110,19 +113,19 @@ it("keeps bookmarked journals readable with one way back to Reports",async()=>{
  expect(screen.queryByLabelText("More CCTV views")).toBeNull();
  expect(screen.queryByRole("button",{name:/New report|New incident/})).toBeNull();
  fireEvent.click(screen.getByRole("link",{name:"Reports"}));
- expect(await screen.findByRole("button",{name:"New report"})).toBeTruthy();
+ expect(await screen.findByRole("button",{name:"New incident"})).toBeTruthy();
  expect(screen.queryByText("Original journal")).toBeNull();
 });
 
-it.each([["/incidents","New report","New incident"],["/incidents?cctv=Manager%20Inbox","New incident","New report"]])(
- "limits even an admin to the current workspace action at %s",async(route,visible,absent)=>{
+it.each(["/incidents","/incidents?cctv=Manager%20Inbox"])(
+ "limits even an admin to the current workspace action at %s",async(route)=>{
  state.roles=["super_admin"];
  state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"
    ? {...list,managers:[{id:"operator",label:"Verified manager"}]} : []);
  mount(route);
- expect(await screen.findByRole("button",{name:visible})).toBeTruthy();
- expect(screen.queryByRole("button",{name:absent})).toBeNull();
- if(visible==="New report") expect(screen.getByRole("link",{name:"Old"})).toHaveAttribute("href","/people/cases?view=inbox");
+ expect(await screen.findByRole("button",{name:"New incident"})).toBeTruthy();
+ expect(screen.queryByRole("button",{name:"New report"})).toBeNull();
+ if(route==="/incidents") expect(screen.getByRole("link",{name:"Old"})).toHaveAttribute("href","/people/cases?view=inbox");
 });
 
 it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{
@@ -142,4 +145,22 @@ it.each([true,false])("opens only a verified participant's source under incident
     expect(eq.mock.calls).toEqual([["casino_id","aru"],["id","source"]]);
   } else expect(state.source).not.toHaveBeenCalled();
   expect(screen.getByRole("link",{name:/Case history/}).getAttribute("href")).toContain("employee=p&matter=case&section=history");
+});
+
+it("unlocks only the author's pending report and relocks after one scoped update", async()=>{
+  state.roles=["surveillance"];
+  const own={id:"own",employee:"p",author:true,at:"2026-12-16T12:00",area:"floor",name:"Sample",
+    kind:"Incident",state:"To review",type:"Service",facts:"Original description"};
+  state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"?list:
+    name==="cms_cctv_note"?{history:[]}:name==="cms_cctv_feed"?[own,{...own,id:"peer",author:false},{...own,id:"reviewed",state:"Reviewed"}]:[]);
+  const eq=vi.fn().mockReturnThis(),update=vi.fn().mockReturnThis();
+  state.source.mockReturnValue({update,eq,select:vi.fn().mockReturnThis(),single:async()=>({data:{id:"own"}})});
+  mount();
+  expect(await screen.findAllByRole("button",{name:"Unlock"})).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button",{name:"Unlock"}));
+  fireEvent.change(screen.getByLabelText("Incident description"),{target:{value:"Revised description"}});
+  fireEvent.click(screen.getByRole("button",{name:"Save & lock"}));
+  await waitFor(()=>expect(screen.queryByLabelText("Incident description")).toBeNull());
+  expect(update).toHaveBeenCalledExactlyOnceWith({incident:"Revised description"});
+  expect(eq.mock.calls).toEqual([["id","own"],["casino_id","aru"],["created_by","operator"],["incident","Original description"]]);
 });
