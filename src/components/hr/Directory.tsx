@@ -96,7 +96,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
      {title} <b data-tone={count ? tone : ""}>{count ?? "—"}</b>
    </button>;
  };
- return <PageShell className="hr-dir">
+ return <PageShell className="hr-dir employee-directory">
    <h1 className="sr-only">Employee List</h1><DepartmentEditor site={site}/>
    <div className="hr-tools hr-toolbar">
      <label className="relative">
