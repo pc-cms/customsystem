@@ -3,7 +3,7 @@ import "./attendance-table.css";
 import {PersonLabel} from "./PeopleList";
 import {useMemo, useState, type ReactNode} from "react";
 import { AttendanceLegend, AttendanceSourceFilters, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
-import { attendanceDayKey, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
+import { attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
@@ -46,8 +46,8 @@ function displayValue(key:Key,value:string|number|null){
  return <span className={"am-"+tone}>{key==="diff"&&value>0?"+":""}{text}</span>;
 }
 const modes=["Summary","Actual","Difference","Leave"];
-type Props={casino:string;month:string;rows:MonthlyAttendanceRow[];setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean;importAction?:ReactNode};
-export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importAction}:Props){
+type Props={casino:string;month:string;rows:MonthlyAttendanceRow[];decemberMaster?:boolean;setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean;importAction?:ReactNode};
+export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timesheet,canEdit,importAction}:Props){
  const {roles,user}=useAuth();
  const {activeCasino}=useCasino();
  const deviceEnabled=activeCasino?.code==="ARU"&&activeCasino.id===casino;
@@ -64,11 +64,12 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
  const [editing,edit]=useState<{context:StaffContext;session?:string;employee:string}|null>(null);
  const [notice,message]=useState("");
  const {data,error,isFetching,refetch}=useQuery({queryKey:["hr-month",casino,month,user?.id,roles],queryFn:()=>peopleRpc<Month>("cms_hr_month",{p_casino:casino,p_month:month}),retry:false,staleTime:0,refetchInterval:deviceEnabled?30000:false});
- const all=useMemo(()=>data?monthly(rows,data):[],[rows,data]);
+ const all=useMemo(()=>data?monthly(rows,data,decemberMaster):[],[rows,data,decemberMaster]);
  const deviceDays=useMemo(()=>deviceAttendanceDays(data?.actual??[]),[data]);
- const getDevice=(id:string,date:string)=>deviceDays.get(attendanceDayKey(id,date));
+ const checkInDays=useMemo(()=>checkInAttendanceDays(data?.actual??[]),[data]);
+ const getDevice=(id:string,date:string)=>decemberAttendanceBasis(date,deviceEnabled)==="rota"&&decemberMaster?undefined:deviceDays.get(attendanceDayKey(id,date));
  const material=source==="all"||!data||mode==="Leave"?all:monthly(rows.filter(row=>
-   matchesAttendanceSource(source,getDevice(row.employee_id,row.d),row)),data);
+   matchesAttendanceSource(source,getDevice(row.employee_id,row.d),row)),data,decemberMaster);
  const person=material.find(r=>r.id===selected);
  const match=search.trim().toLowerCase();
  const departmentRows=material.filter(r=>(!dept||r.department===dept)&&
@@ -183,9 +184,10 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
         const d=r.days.find(x=>x.source.d===date);
         if(!d)return <td key={date} data-col="day" className="am-muted">&mdash;</td>;
         const device=getDevice(r.id,date);
+        const checkIn=decemberMaster&&source!=="device"&&decemberAttendanceBasis(date,deviceEnabled)==="checkin"?checkInDays.get(attendanceDayKey(r.id,date)):device;
         return <td key={date} data-col="day">
          <button onClick={()=>{focusDay(date);select(r.id)}} aria-label={r.name+" "+date} title={date+" - "+d.label}>
-          {mode==="Actual"?(device?<DeviceAttendanceCell day={device}/>:d.actual!=null?displayValue("actual",d.actual):d.label||"-"):displayValue("diff",d.diff)}
+          {mode==="Actual"?(checkIn?<DeviceAttendanceCell day={checkIn}/>:d.actual!=null?displayValue("actual",d.actual):d.label||"-"):displayValue("diff",d.diff)}
          </button>
         </td>;
        }):keys.slice(2).map(k=><td key={k} data-col={k}>
@@ -197,7 +199,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
      </table>
     </div>
     {!visible.length&&<p className="p-3">No matching employees.</p>}
-    <AttendanceLegend><p className="text-xs text-muted-foreground">Actual includes breaks on closed shifts. Device hours are decimal. IN shows the recorded check-in. A dash means no recorded hours.</p></AttendanceLegend>
+    <AttendanceLegend><p className="text-xs text-muted-foreground">{decemberMaster?(deviceEnabled?"1–20 Dec · Attendance Rota. From 21 Dec · Check-in and Check-out.":"December · Attendance Rota.")+" IN shows an open check-in.":"Actual includes breaks on closed shifts. Device hours are decimal. IN shows the recorded check-in. A dash means no recorded hours."}</p></AttendanceLegend>
    </>}
   </>}
   {editing&&<StaffCorrectionEditor context={editing.context} casinoId={casino} initialEmployee={editing.employee} initialSession={editing.session||"new"} close={()=>edit(null)} saved={async()=>{edit(null);message("Sent for independent review. Recorded hours stay unchanged until approved.");await refetch()}}/>}

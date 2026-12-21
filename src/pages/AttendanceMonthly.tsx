@@ -16,7 +16,7 @@ import { scheduleAction } from "@/components/schedule/ScheduleControls";
 import { AttendanceLegend, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
-import { attendanceDate, attendanceDayKey, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
+import { attendanceDate, attendanceDayKey, decemberAttendanceBasis, decemberAttendanceRows, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -70,7 +70,7 @@ const AttendanceMonthly = () => {
   const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-  const { data: rows = [], isLoading, isError } = useMonthlyAttendance(monthStr);
+  const { data: postedRows = [], isLoading, isError } = useMonthlyAttendance(monthStr);
   const { data: holidays = [] } = useHolidays(monthStr);
   const setHours = useSetAttendanceHours();
   const setCode = useSetAttendanceCode();
@@ -82,8 +82,16 @@ const AttendanceMonthly = () => {
   const ready=monthEligible&&!!site&&!capable.isError&&capable.data?.staff_actual;
   const [source, setSource] = useState<AttendanceSource>("all");
   const sources = useAttendanceSources(monthStr, source);
+  const december = monthStr === "2026-12-01";
+  const rows = useMemo(() => december ? decemberAttendanceRows(postedRows, aru, sources.checkInDays) : postedRows,
+    [december, postedRows, aru, sources.checkInDays]);
+  const dateForDay = (day: number) => attendanceDate(monthStr.slice(0, 7), day);
   const getDevice = (employeeId: string, day: number) =>
-    sources.deviceDays.get(attendanceDayKey(employeeId, attendanceDate(monthStr.slice(0, 7), day)));
+    decemberAttendanceBasis(dateForDay(day), aru) === "rota" ? undefined :
+      sources.deviceDays.get(attendanceDayKey(employeeId, dateForDay(day)));
+  const getActual = (employeeId: string, day: number) =>
+    decemberAttendanceBasis(dateForDay(day), aru) === "checkin" && source !== "device" ?
+      sources.checkInDays.get(attendanceDayKey(employeeId, dateForDay(day))) : getDevice(employeeId, day);
 
   const [holidayOpen, setHolidayOpen] = useState(false);
 
@@ -140,7 +148,7 @@ const AttendanceMonthly = () => {
       for (const [day, r] of e.byDay) {
         const device = getDevice(r.employee_id, day);
         if (!matchesAttendanceSource(source, device, r)) continue;
-        const h = device ? (device.seconds ?? 0) / 3600 : r.effective_hours || 0;
+        const h = december ? r.effective_hours || 0 : device ? (device.seconds ?? 0) / 3600 : r.effective_hours || 0;
         const code = (r.raw_value || "").toUpperCase();
         hours += h;
         if (h > 0) dWorked += 1;
@@ -152,7 +160,7 @@ const AttendanceMonthly = () => {
       out.set(e.meta.employee_id, { hours, dWorked, leave, holH, otH });
     }
     return out;
-  }, [employees, aru, source, sources.deviceDays, monthStr]);
+  }, [employees, aru, december, source, sources.deviceDays, monthStr]);
 
 
   const handleExportExcel = async () => {
@@ -179,7 +187,7 @@ const AttendanceMonthly = () => {
             const r = e.byDay.get(d);
             const device = getDevice(e.meta.employee_id, d);
             if (!r || !matchesAttendanceSource(source, device, r)) return null;
-            if (device) return device.seconds == null ? null : device.seconds / 3600;
+            if (!december && device) return device.seconds == null ? null : device.seconds / 3600;
             const code = (r.raw_value || "").toUpperCase();
             if (r.effective_hours > 0) return r.effective_hours;
             return code || null;
@@ -215,9 +223,10 @@ const AttendanceMonthly = () => {
             compact
             disabled={importPeople.length === 0}
             onApply={async (input) => {
-              const problem=aru?checkSheetImport(rows,input):null;
+              const problem=aru?checkSheetImport(postedRows,input):null;
               if(problem)throw new Error(problem);
-              if (input.some(row => sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
+              if (input.some(row => decemberAttendanceBasis(row.date, aru)==="checkin" && !!row.value.trim() && !/^(A|S|L|SP)$/i.test(row.value.trim()) ||
+                decemberAttendanceBasis(row.date, aru)!=="rota" && sources.deviceDays.has(attendanceDayKey(row.id, row.date)))) {
                 throw new Error("Edit attendance from a device through Corrections.");
               }
               const deptById = new Map(importPeople.map(e => [e.meta.employee_id, e.meta.department]));
@@ -234,7 +243,7 @@ const AttendanceMonthly = () => {
   ) : null;
 
   if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
-  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
+  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} decemberMaster={december} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
   return (
     <PageShell>
       <ScheduleToolbar title="Attendance" month={monthControl} actions={<>
@@ -265,6 +274,8 @@ const AttendanceMonthly = () => {
         </>)}
       </div>
       <PageSection card={false}>
+        {december&&aru&&<p className="text-xs text-muted-foreground">1–20 Dec · Attendance Rota. From 21 Dec · Check-in and Check-out.</p>}
+        {december&&aru&&source==="all"&&<AttendanceSourceStatus loading={sources.checkInsLoading} unavailable={sources.checkInsUnavailable} empty={false}/>}
         {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
           empty={!isLoading && employees.length === 0} />}
         {isLoading ? (
@@ -336,7 +347,8 @@ const AttendanceMonthly = () => {
                           const device = getDevice(e.meta.employee_id, d);
                           const hol = holidayByDay.get(d);
                           if (!matchesAttendanceSource(source, device, cell)) return <td key={d} className="text-center text-muted-foreground">·</td>;
-                          if (device) return <td key={d} className="text-center border-l border-border"><DeviceAttendanceCell day={device} /></td>;
+                          const actual = getActual(e.meta.employee_id, d);
+                          if (actual) return <td key={d} className="text-center border-l border-border"><DeviceAttendanceCell day={actual} /></td>;
                           const code = (cell?.raw_value || "").toUpperCase();
                           const h = cell?.effective_hours || 0;
                           const display =
@@ -380,7 +392,7 @@ const AttendanceMonthly = () => {
                             <td
                               key={d}
                               className={`text-center border-l border-border px-0.5 py-0.5 ${cellBg}`}
-                              onClick={canEdit && source === "all" ? () => {
+                              onClick={canEdit && source === "all" && decemberAttendanceBasis(dateForDay(d), aru)!=="checkin" ? () => {
                                 if(!aru){const v = prompt(`Hours OR code (A/S/SP/L, or 8S / 4L) for ${displayName(e)} on ${d} ${MONTHS[cursor.getMonth()]} (current ${display}):`, h ? String(h) : code || "");
                                 if (v === null) return;
                                 const trimmed = v.trim().toUpperCase();

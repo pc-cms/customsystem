@@ -12,7 +12,7 @@ export type DeviceAttendanceDay = {
 export const attendanceDayKey = (employeeId: string, day: string) => `${employeeId}:${day}`;
 export const attendanceDate = (month: string, day: number) => `${month}-${String(day).padStart(2, "0")}`;
 
-export function deviceAttendanceDays(sessions: Session[]): Map<string, DeviceAttendanceDay> {
+function attendanceDays(sessions: Session[], deviceOnly: boolean): Map<string, DeviceAttendanceDay> {
   const groups = new Map<string, Session[]>();
   const seen = new Set<string>();
   for (const session of sessions) {
@@ -26,10 +26,10 @@ export function deviceAttendanceDays(sessions: Session[]): Map<string, DeviceAtt
 
   const days = new Map<string, DeviceAttendanceDay>();
   for (const [key, group] of groups) {
-    const device = group.filter(session => session.events.some(event => event.method === "hikvision"));
+    const device = deviceOnly ? group.filter(session => session.events.some(event => event.method === "hikvision")) : group;
     if (!device.length) continue;
     const checkIn = device
-      .flatMap(session => session.events.filter(event => event.kind === "start" && event.method === "hikvision"))
+      .flatMap(session => session.events.filter(event => event.kind === "start" && (!deviceOnly || event.method === "hikvision")))
       .map(event => event.time)
       .filter((time): time is string => !!time && Number.isFinite(Date.parse(time)))
       .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
@@ -40,6 +40,31 @@ export function deviceAttendanceDays(sessions: Session[]): Map<string, DeviceAtt
     days.set(key, { checkIn, status, seconds });
   }
   return days;
+}
+
+export const deviceAttendanceDays = (sessions: Session[]) => attendanceDays(sessions, true);
+export const checkInAttendanceDays = (sessions: Session[]) => attendanceDays(sessions, false);
+
+export function decemberAttendanceBasis(date: string, arusha: boolean): "rota" | "checkin" | null {
+  if (!date.startsWith("2026-12-")) return null;
+  return arusha && date >= "2026-12-21" ? "checkin" : "rota";
+}
+
+export function decemberAttendanceRows(
+  rows: MonthlyAttendanceRow[], arusha: boolean, checkIns: ReadonlyMap<string, DeviceAttendanceDay>,
+): MonthlyAttendanceRow[] {
+  return rows.map(row => {
+    const basis = decemberAttendanceBasis(row.d, arusha);
+    if (!basis) return row;
+    if (basis === "rota") return {...row, manual_hours: null, effective_hours: row.auto_hours};
+    const shift = checkIns.get(attendanceDayKey(row.employee_id, row.d));
+    const code = row.raw_value?.trim().toUpperCase() ?? "";
+    return {
+      ...row, auto_hours: 0, manual_hours: null,
+      effective_hours: shift?.status === "closed" ? (shift.seconds ?? 0) / 3600 : 0,
+      raw_value: !shift && ["A", "S", "L", "SP"].includes(code) ? code : null,
+    };
+  });
 }
 
 // Auto is the existing calculated value in Monthly Attendance, without a manual override.

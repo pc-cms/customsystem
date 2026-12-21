@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Session } from "@/components/hr/month";
 import type { MonthlyAttendanceRow } from "@/hooks/use-attendance-monthly";
 import {
-  attendanceDayKey, deviceAttendanceDays, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource,
+  attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, decemberAttendanceRows, deviceAttendanceDays, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource,
 } from "./attendance-sources";
 
 const start = "2026-12-18T18:10:00+03:00";
@@ -58,5 +58,40 @@ describe("attendance sources", () => {
     expect(matchesAttendanceSource("device", device, row(9, 8, "9"))).toBe(true);
     expect(matchesAttendanceSource("device", undefined, row(9, null, "9"))).toBe(false);
     expect(matchesAttendanceSource("all", undefined, row(9, 8, "9"))).toBe(true);
+  });
+});
+
+describe("December Attendance Master policy", () => {
+  it("switches Arusha on December 21 and keeps the rota elsewhere", () => {
+    expect(decemberAttendanceBasis("2026-12-20", true)).toBe("rota");
+    expect(decemberAttendanceBasis("2026-12-21", true)).toBe("checkin");
+    expect(decemberAttendanceBasis("2026-12-31", true)).toBe("checkin");
+    expect(decemberAttendanceBasis("2026-12-21", false)).toBe("rota");
+    expect(decemberAttendanceBasis("2027-01-01", true)).toBeNull();
+  });
+
+  it("uses the recorded rota before the switch and exact ledger hours thereafter", () => {
+    const start = "2026-12-21T20:00:00+03:00";
+    const end = "2026-12-22T04:30:00+03:00";
+    const historical = { ...row(9, 7, "9"), d: "2026-12-20" };
+    const actual = { ...row(10, 7, "10"), d: "2026-12-21" };
+    const checkIns = checkInAttendanceDays([session({
+      day: actual.d, start_at: start, end_at: end, seconds: 30600,
+      events: [{kind:"start",time:start,method:"hikvision",corrected:false},{kind:"end",time:end,method:"manual_confirmed_record",corrected:true}],
+    })]);
+    expect(decemberAttendanceRows([historical, actual], true, checkIns).map(r=>r.effective_hours)).toEqual([9, 8.5]);
+    expect(decemberAttendanceRows([historical, actual], false, checkIns).map(r=>r.effective_hours)).toEqual([9, 10]);
+  });
+
+  it("does not use rota hours for missing and open shifts after the switch", () => {
+    const post = { ...row(9, 8, "9"), d: "2026-12-21" };
+    const open = checkInAttendanceDays([session({
+      day: post.d, status: "open", end_at: null, seconds: null,
+      events: [{kind:"start",time:"2026-12-21T10:00:00+03:00",method:"manual_observation",corrected:false}],
+    })]);
+    expect(open.get(attendanceDayKey("employee", post.d))?.checkIn).toBe("2026-12-21T10:00:00+03:00");
+    expect(decemberAttendanceRows([post], true, open)[0]).toMatchObject({effective_hours:0,raw_value:null,manual_hours:null});
+    expect(decemberAttendanceRows([post], true, new Map())[0]).toMatchObject({effective_hours:0,raw_value:null});
+    expect(decemberAttendanceRows([{...post,raw_value:"S"}], true, new Map())[0].raw_value).toBe("S");
   });
 });
