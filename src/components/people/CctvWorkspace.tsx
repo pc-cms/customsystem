@@ -6,7 +6,9 @@ import { useReportOptions } from "./report-options";
 import { Fragment, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { Archive, Plus, Search, RefreshCw } from "lucide-react";
+import { Archive, Lock, Plus, Search, RefreshCw, Unlock } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useUpdateIncidentFollowup } from "@/hooks/use-incidents";
 import { useAuth } from "@/lib/auth-context";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { SignedImage } from "@/components/SignedImage";
@@ -318,6 +320,10 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   const aru = activeCasino?.code === "ARU" && activeCasino.id === site;
   const manager = admin || roles.includes("manager");
   const [direct, setDirect] = useState(false);
+  const [draftRevision, resetDraft] = useState(0);
+  const [edit, setEdit] = useState<{id:string; original:string; text:string}>();
+  const [editError, setEditError] = useState("");
+  const updateIncident = useUpdateIncidentFollowup();
   const [handoff, setHandoff] = useState<{id:string;employee:string;manager:string;at:string}>();
   const directManager = aru && manager && !routing.data ? user?.id : undefined;
   const [params, setParams] = useSearchParams();
@@ -348,6 +354,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     if (v !== view) setParams(next);
     if (aru && v === "Queue") {find(""); filter(""); pick("all"); through(business(localNow()));}
     select("");
+    setEdit(undefined);
+    setEditError("");
     saved("");
   }
   const query = ["hr-cctv", site, user?.id, roles];
@@ -384,6 +392,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
   if (!options.data) return <>{aru && (admin||roles.includes("hr")) && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
   const canStartReport = canWrite && (!aru || view === "Reports" && (admin || roles.includes("surveillance")));
+  const inlineCreator = aru && view === "Reports" && canStartReport && !routing.isLoading && !routing.isError;
+  const inCreateDialog = inlineCreator && creating;
   const canStartIncident = canWrite && view === "Manager Inbox" && !!directManager && options.data.managers.some(m => m.id === directManager);
   const inCctv = aru && view !== "Manager Inbox";
   const canOpenOld = aru && (admin || roles.includes("hr"));
@@ -416,11 +426,32 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     select("");
   };
   const inlineWorkspace = aru && ["Reports", "Manager Inbox"].includes(view);
+  const editableReports = new Set(rows.filter(r => r.author && !!r.facts).map(r => r.id));
+  for (const row of rows) if (row.state !== "Logged" && row.state !== "To review") editableReports.delete(row.id);
+  const reportEditable = (r: Report) => view === "Reports" && aru && canWrite && !!user && editableReports.has(r.id);
+  async function saveDescription(r: Report) {
+    if (!edit || edit.id !== r.id || !user || !reportEditable(r) || updateIncident.isPending) return;
+    const description = edit.text.trim();
+    if (!description) return;
+    setEditError("");
+    try {
+      if (description !== edit.original) await updateIncident.mutateAsync({
+        id: r.id, patch: {incident:description},
+        ownDescription:{casinoId:site,author:user.id,previous:edit.original},
+      });
+      setEdit(undefined);
+      saved("Saved " + ref(r.id));
+      await refresh();
+    } catch {
+      setEditError("Could not save this report. Refresh and check whether it changed.");
+    }
+  }
   const actions = (
     <div className="ct-actions">
       {view !== "All" && <button aria-label="Refresh CCTV" title="Refresh" onClick={refresh}>
         <RefreshCw size={15} />
       </button>}
+      {aru && view === "Reports" && <button type="button" className="ct-old-link" onClick={()=>navigate("Journal")}>Journal</button>}
       {canOpenOld && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}
       {canStartIncident && !handoff && !creating && (
         <button className="ct-main" disabled={routing.isLoading || routing.isError} onClick={() => {
@@ -430,16 +461,17 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
       {canStartReport && !creating && (
         <button className="ct-main" disabled={routing.isLoading || routing.isError}
           onClick={() => { setDirect(false); setAt(localNow()); start(view); saved(""); }}>
-          <Plus size={16} /> New report
+          <Plus size={16} /> {inlineCreator ? "New incident" : "New report"}
         </button>
       )}
     </div>
   );
-  const entry = creating && (!direct || directManager) && (
+  const sendingDirect = creating && direct && view === "Manager Inbox";
+  const entry = (creating || inlineCreator) && (!sendingDirect || directManager) && (
     <CctvEntry
-      key={routing.data ? "routed" : "legacy"}
-      inline={inlineWorkspace}
-      directManager={direct ? directManager : undefined}
+      key={(routing.data ? "routed" : "legacy") + ":" + draftRevision}
+      inline={inlineWorkspace && !inCreateDialog}
+      directManager={sendingDirect ? directManager : undefined}
       inbox={routing.data}
       site={site}
       list={options.data}
@@ -449,14 +481,16 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
       }}
       initial={area === "all" ? "game" : area}
       loading={!at || options.isFetching || options.isError}
-      close={() => start(undefined)}
+      close={() => {start(undefined); resetDraft(n=>n+1); setAt(localNow());}}
       done={(key, employee) => {
-        navigate(direct ? "Manager Inbox" : "Reports");
-        if (direct && directManager) setHandoff({id:key, employee, manager:directManager, at});
-        saved("Saved " + ref(key) + (direct ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
+        navigate(sendingDirect ? "Manager Inbox" : "Reports");
+        if (sendingDirect && directManager) setHandoff({id:key, employee, manager:directManager, at});
+        saved("Saved " + ref(key) + (sendingDirect ? " · Awaiting HR selection" : routing.data?.shared ? " · Sent to Manager Inbox" : aru ? " · Sent for manager review" : " · Available in All records"));
         start(undefined);
         reset();
         through(business(at));
+        resetDraft(n=>n+1);
+        setAt(localNow());
         void refresh();
       }}
     />
@@ -564,11 +598,11 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
             </div>
             <p>{new Set(visible.map((r) => r.id)).size} reports · {visible.length} participants · EAT</p>
             {records.isError && <p role="alert">{aru ? "Could not load reports. Refresh to try again." : "Could not load reviews. Refresh or use All records."}</p>}
-            {records.isError && !creating ? null : records.isLoading && !creating ? (
+            {records.isError && !creating && !inlineCreator ? null : records.isLoading && !creating && !inlineCreator ? (
               <p>Loading reports…</p>
             ) : view === "Analytics" ? (
               <Analysis rows={visible} />
-            ) : !visible.length && !creating ? (
+            ) : !visible.length && !creating && !inlineCreator ? (
               <p>{feedView === "Queue" ? "No pending reports match these filters." : "No staff reports match these filters."}</p>
             ) : (
               <>
@@ -601,7 +635,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                     </tr>
                   </thead>
                   <tbody>
-                    {inlineWorkspace && creating && <tr className="ct-draft-row">
+                    {inlineWorkspace && !inCreateDialog && (creating || inlineCreator) && <tr className="ct-draft-row">
                       <td colSpan={Object.keys(columns).length + 1}>{entry}</td>
                     </tr>}
                     {visible.map((r) => (
@@ -623,6 +657,12 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                             </td>
                           ))}
                           <td data-label="Action">
+                            {reportEditable(r) && <button type="button" className="ct-open" aria-expanded={edit?.id===r.id && selected===r}
+                              disabled={updateIncident.isPending}
+                              onClick={()=>{setEditError(""); if(edit?.id===r.id && selected===r){void saveDescription(r);return;}
+                                setEdit({id:r.id,original:r.facts!,text:r.facts!}); select(r.id+r.employee);}}>
+                              {edit?.id===r.id && selected===r ? <><Lock size={14}/> Lock</> : <><Unlock size={14}/> Unlock</>}
+                            </button>}
                             <button className="ct-open" aria-expanded={aru ? selected === r : undefined}
                               onClick={() => select(aru && selected === r ? "" : r.id + r.employee)}>
                               {canWrite && r.author && r.state === "Clarification requested"
@@ -636,7 +676,15 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
                         </tr>
                         {aru && selected === r && <tr className="ct-report-details-row">
                           <td colSpan={Object.keys(columns).length + 1}>
-                            <Review r={r} site={site} canWrite={canWrite} refresh={refresh} close={() => select("")} inline/>
+                            {edit?.id===r.id && reportEditable(r) ? <form className="ct-bar wide" onSubmit={event=>{event.preventDefault();void saveDescription(r);}}>
+                              <label className="w-full">Incident description
+                                <textarea className="block w-full rounded border bg-background px-2 py-1" required maxLength={4000}
+                                  value={edit.text} onChange={event=>setEdit({...edit,text:event.target.value})}/>
+                              </label>
+                              <button type="submit" className="ct-main" disabled={!edit.text.trim()||updateIncident.isPending}><Lock size={14}/> Save & lock</button>
+                              <button type="button" disabled={updateIncident.isPending} onClick={()=>{setEdit(undefined);setEditError("");}}>Cancel</button>
+                              {editError&&<p role="alert">{editError}</p>}
+                            </form> : <Review r={r} site={site} canWrite={canWrite} refresh={refresh} close={() => select("")} inline/>}
                           </td>
                         </tr>}
                       </Fragment>
@@ -648,6 +696,12 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           </>
         )}
       </section>
+      {inCreateDialog && <Dialog open onOpenChange={open=>{if(!open){start(undefined);resetDraft(n=>n+1);setAt(localNow());}}}>
+        <DialogContent className="max-h-[90dvh] max-w-4xl overflow-y-auto">
+          <DialogHeader><DialogTitle>New incident</DialogTitle><DialogDescription>Record the incident and select the staff involved.</DialogDescription></DialogHeader>
+          {entry}
+        </DialogContent>
+      </Dialog>}
       {!creating && view === "Journal" && legacy}
     </>
   );

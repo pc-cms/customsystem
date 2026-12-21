@@ -113,13 +113,13 @@ export const useUpdateIncidentFollowup = () => {
   const { casinoId } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: IncidentFollowupPatch }) => {
-      const { data, error } = await supabase
-        .from("incidents")
-        .update(patch)
-        .eq("id", id)
-        .select()
-        .single();
+    mutationFn: async ({ id, patch, ownDescription }: { id: string; patch: IncidentFollowupPatch; ownDescription?: { casinoId: string; author: string; previous: string } }) => {
+      let update = supabase.from("incidents").update(patch).eq("id", id);
+      if (ownDescription) {
+        update = update.eq("casino_id", ownDescription.casinoId).eq("created_by", ownDescription.author)
+          .eq("incident", ownDescription.previous);
+      }
+      const { data, error } = await update.select().single();
       if (error) throw error;
       return data;
     },
