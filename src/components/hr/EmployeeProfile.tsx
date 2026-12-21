@@ -107,7 +107,7 @@ function EndEmployment({person,today,onEnded}:{person:Employee;today:string;onEn
  </>;
 }
 
-type Props={numberValue?:string;canAssign?:boolean;reloadNumbers?:()=>Promise<void>;person:Employee;actor:string;rights:Access;live?:LiveProfile;photo:ReactNode;canEdit:boolean;canEndEmployment?:boolean;back:()=>void};
+type Props={numberValue?:string;canAssign?:boolean;reloadNumbers?:()=>Promise<void>;person:Employee;actor:string;rights:Access;live?:LiveProfile;photo:ReactNode;initialTab?:Tab;canEdit:boolean;canEndEmployment?:boolean;back:()=>void};
 
 function ApplicationLink({site,employee}:{site:string;employee:string}){
  const [id,set]=useState<string|null>(null);
@@ -119,11 +119,11 @@ function ApplicationLink({site,employee}:{site:string;employee:string}){
  },[site,employee]);
  return id?<Button asChild size="compact" variant="outline"><Link to={"/staff/master?view=candidates&candidate="+id}>Candidate profile</Link></Button>:null
 }
-export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,actor,rights:r,live,photo,canEdit,canEndEmployment,back}:Props){
+export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,actor,rights:r,live,photo,initialTab,canEdit,canEndEmployment,back}:Props){
  const today=todayEAT();
  const [actionsHost,setActionsHost]=useState<HTMLDivElement|null>(null);
  const [portraitOpen,setPortraitOpen]=useState(false);
- const [selected,show]=useState<Tab>("Overview");
+ const [selected,show]=useState<Tab>(initialTab??"Overview");
  const choices=tabs.filter(t=>t==="Pay"?r.payroll:t==="Cases"?r.cases:true);
  const tab=choices.includes(selected)?selected:"Overview";
  const [period,choose]=useState(today.slice(0,7));

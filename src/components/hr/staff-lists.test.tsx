@@ -68,6 +68,14 @@ it("shows actual attendance only and opens corrections as a page",async()=>{
   expect(within(table).getAllByRole("row")).toHaveLength(4);
   expect(screen.queryByText("Staff cards")).toBeNull();
   expect(screen.queryByText("EXPECTED")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:/No check-in/}));
+  const due = within(table).getByText(people[4].label).closest("tr")!;
+  expect(within(due).getByText("N")).toBeVisible();
+  expect(within(due).getByText("21:00")).toBeVisible();
+  fireEvent.click(within(due).getByRole("button",{name:"Check in manually"}));
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(rpc.mock.calls.some(([name])=>name.endsWith("_record"))).toBe(false);
+  fireEvent.keyDown(document,{key:"Escape"});
   fireEvent.click(screen.getByRole("button",{name:"Corrections"}));
   expect(await screen.findByRole("table",{name:"Attendance corrections"})).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();

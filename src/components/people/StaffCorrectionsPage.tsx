@@ -1,10 +1,10 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {ArrowDown,ArrowLeft,ArrowUp,ArrowUpDown,ChevronDown,RefreshCw} from "lucide-react";
+import {ArrowLeft,ChevronDown,RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {Tabs,TabsList,TabsTrigger} from "@/components/ui/tabs";
-import {SmartTable,type ColumnDef} from "@/components/ui/smart-table";
+import {StaffTable} from "../hr/StaffTable";
 import {useAuth} from "@/lib/auth-context";
 import {useCasino} from "@/lib/casino-context";
 import {PEOPLE_BUILD_ENABLED,peopleRpc,eat} from "./people-api";
@@ -65,6 +65,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
  },[casinoId,actual,desk]);
 
  const tab=desk&&params.get("tab")==="open"?"open":"corrections";
+ const employeeId=params.get("employee")||"";
  const department=params.get("dept")||"",status=STATUSES.find(([value])=>value===params.get("status"))?.[0]||"";
  const requestedType=params.get("type")||"";
  const type=Object.prototype.hasOwnProperty.call(CORRECTION_TYPES,requestedType)?requestedType:"";
@@ -77,20 +78,20 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   for(const [k,v] of Object.entries(values))if(v)next.set(k,v);else next.delete(k);
   return next;
  },{replace:true});
- const order=(key:string)=>patch({sort:key,dir:key===sort&&!desc?"desc":"asc"});
+ const order=(key:string,descending:boolean)=>patch({sort:key,dir:descending?"desc":"asc"});
 
  const all=useMemo(()=>context?correctionRows(context):[],[context]);
- const corrections=useMemo(()=>sortCorrections(filterCorrections(all,{term:query,department,status,type}),sort as CorrectionSort,desc),
-  [all,query,department,status,type,sort,desc]);
+ const corrections=useMemo(()=>sortCorrections(filterCorrections(all.filter(r=>!employeeId||r.proposal.employee_id===employeeId),{term:query,department,status,type}),sort as CorrectionSort,desc),
+  [all,query,department,status,type,sort,desc,employeeId]);
  const prior=useMemo(()=>{
   if(!board||!context)return [];
   return openShiftRows(businessStaff(board,staffRows(board,context.employees),context).prior,context,canManage);
  },[board,context,canManage]);
  const open=useMemo(()=>{
   const term=query.trim().toLowerCase();
-  return sortOpenShifts(prior.filter(r=>(!department||r.department===department)&&(!term||(r.employee+" "+r.department).toLowerCase().includes(term))),
+  return sortOpenShifts(prior.filter(r=>(!employeeId||r.row.person.id===employeeId)&&(!department||r.department===department)&&(!term||(r.employee+" "+r.department).toLowerCase().includes(term))),
    sort as OpenSort,desc);
- },[prior,query,department,sort,desc]);
+ },[prior,query,department,sort,desc,employeeId]);
  const pending=all.filter(r=>r.status==="Pending").length;
  const pendingCheckout=useMemo(()=>new Map(all.flatMap(r=>
   r.status==="Pending"&&r.proposal.session_id&&r.changes.some(c=>c.key==="end")?[[r.proposal.session_id,r] as const]:[],
@@ -107,13 +108,6 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
  };
  const editorProps=context?{inline:true,searchHistory:actual,context,casinoId,close,saved}:null;
 
- const head=(label:string,key:string)=>{
-  const active=key===sort,Icon=!active?ArrowUpDown:desc?ArrowDown:ArrowUp;
-  return <button type="button" className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-foreground"
-   onClick={()=>order(key)}>{label}<Icon aria-hidden className={"h-3 w-3"+(active?" text-primary":"")}/></button>;
- };
- const sortable=(label:string,key:string)=>({header:head(label,key),
-  ariaSort:key!==sort?"none" as const:desc?"descending" as const:"ascending" as const});
  const summary=(items:string[])=><span title={items.join(" · ")} className="whitespace-nowrap">
   {items[0]||"—"}{items.length>1&&<span className="ml-1 text-muted-foreground">+{items.length-1}</span>}
  </span>;
@@ -123,27 +117,8 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     aria-expanded={activeRow===r.id&&panel?.kind==="review"} onClick={()=>toggle(r.id,"review")}
     className="h-7 px-2">Review</Button>
   :null;
- const correctionColumns:ColumnDef<CorrectionRow>[]=[
-  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
-  {key:"actions",header:"Decision",style:{width:"1%"},accessor:reviewButton},
-  {key:"status",...sortable("Status","status"),type:"status",accessor:r=>
-   <Badge variant={r.status==="Approved"?"secondary":r.status==="Rejected"?"destructive":"outline"} className="whitespace-nowrap">
-    {r.status}
-   </Badge>},
-  {key:"department",...sortable("Department","department"),accessor:r=>r.department||"—"},
-  {key:"submitted",...sortable("Submitted (EAT)","submitted"),cellClassName:"whitespace-nowrap tabular-nums",
-   accessor:r=><time dateTime={r.proposal.recorded_at}>{eat(r.proposal.recorded_at)}</time>},
-  {key:"type",...sortable("Requested change","type"),accessor:r=>summary(r.changes.map(c=>c.label))},
-  {key:"actual",...sortable("Actual time (EAT)","actual"),cellClassName:"whitespace-nowrap tabular-nums",
-   accessor:r=>summary(r.changes.map(c=>c.time===undefined?"—":when(c.time)))},
-  {key:"reason",header:"Reason / source",style:{minWidth:120,maxWidth:220},accessor:r=>
-   <button type="button" aria-label={"Reason for "+r.employee} title={r.proposal.reason}
-    className="flex max-w-64 items-center gap-1.5 text-left hover:text-primary"
-    aria-expanded={activeRow===r.id&&panel?.kind==="details"} onClick={()=>toggle(r.id,"details")}>
-    <ChevronDown aria-hidden className={activeRow===r.id&&panel?.kind==="details"?"h-3.5 w-3.5 shrink-0 rotate-180":"h-3.5 w-3.5 shrink-0"}/>
-    <span className="min-w-0 truncate">{r.proposal.reason}</span>
-   </button>},
- ];
+ const correctionColumns={employee:"Employee",department:"Department",status:"Status",type:"Requested change",actual:"Actual time (EAT)",submitted:"Submitted (EAT)"};
+ const openColumns={employee:"Employee",department:"Department",status:"Status",opened:"Shift opened",last:"Last event"};
  const correctionDetail=(r:CorrectionRow)=>{
   if(activeRow!==r.id)return null;
   if(panel?.kind==="details")return <section aria-label="Reason and source" className={detailClass}>
@@ -162,23 +137,14 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   return <div className={detailClass}><StaffCorrectionEditor key={r.id+panel.kind} {...editorProps}
    proposal={r.proposal} simpleReview/></div>;
  };
- const openColumns:ColumnDef<OpenShiftRow>[]=[
-  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
-  {key:"actions",header:"Action",style:{width:"1%"},accessor:r=>{
-   const request=pendingCheckout.get(r.id);
-   if(request)return request.reviewable?reviewButton(request):<span className="whitespace-nowrap text-xs text-muted-foreground">Pending</span>;
-   return r.correctable
-    ?<Button type="button" size="compact" variant="outline" disabled={!!error}
+ const openAction=(r:OpenShiftRow)=>{
+  const request=pendingCheckout.get(r.id);
+  if(request)return request.reviewable?reviewButton(request):<span className="text-xs text-muted-foreground">Pending</span>;
+  return r.correctable
+   ?<Button type="button" size="compact" variant="outline" disabled={!!error}
       className="h-7" aria-expanded={activeRow===r.id&&panel?.kind==="correct"} onClick={()=>toggle(r.id,"correct")}>Correct</Button>
-    :null;
-  }},
-  {key:"department",...sortable("Department","department"),accessor:r=>r.department||"—"},
-  {key:"opened",...sortable("Shift opened (EAT)","opened"),cellClassName:"whitespace-nowrap tabular-nums",accessor:r=>when(r.openedAt)},
-  {key:"last",...sortable("Last event (EAT)","last"),cellClassName:"whitespace-nowrap tabular-nums",accessor:r=>when(r.row.presence?.effective_last_event_at)},
-  {key:"status",...sortable("Status","status"),type:"status",accessor:r=>
-   <Badge variant="outline" className={STAFF_STATUS[r.state].className}>{STAFF_STATUS[r.state].label}</Badge>},
-
- ];
+   :null;
+ };
  const openDetail=(r:OpenShiftRow)=>{
   const request=pendingCheckout.get(r.id);
   if(request)return correctionDetail(request);
@@ -186,8 +152,8 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   ?<div className={detailClass}><StaffCorrectionEditor key={r.id} {...editorProps} missingCheckout
     initialEmployee={r.row.person.id} initialSession={r.id}/></div>:null;
  };
- const filtered=!!(query||department||status||type);
- return <section aria-labelledby="staff-corrections-title" className="w-full min-w-0 max-w-[72rem] space-y-2">
+ const filtered=!!(query||department||status||type||employeeId);
+ return <section aria-labelledby="staff-corrections-title" className="hr-dir staff-list hr-corrections w-full min-w-0 max-w-[72rem]">
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-2">
    {desk&&<Button asChild variant="ghost" size="compact" className="px-2"><Link to={DESK}><ArrowLeft aria-hidden/>Back to Check-in</Link></Button>}
    <h1 id="staff-corrections-title" className="text-lg font-semibold tracking-tight">Attendance corrections</h1>
@@ -206,7 +172,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
    </Tabs>
    <StaffToolbar compact query={query} setQuery={setQuery} department={department} setDepartment={v=>patch({dept:v})}
     departments={[...context.employees.map(staffDepartment),...prior.map(r=>r.department)]}
-    extraFilters={tab==="corrections"&&!!(status||type)} resetExtra={()=>patch({dept:"",status:"",type:""})}>
+    extraFilters={!!employeeId||tab==="corrections"&&!!(status||type)} resetExtra={()=>patch({dept:"",status:"",type:"",employee:""})}>
     {tab==="corrections"&&<>
      <select aria-label="Status" className="sm:w-32" value={status} onChange={e=>patch({status:e.target.value})}>
       <option value="">All statuses</option>{STATUSES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
@@ -218,13 +184,38 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     {canManage&&<Button size="sm" className="col-span-2 h-9 justify-self-start" disabled={!!error} onClick={()=>setPanel({kind:"new"})}>New correction</Button>}
    </StaffToolbar>
    </div>
-   {panel?.kind==="new"&&canManage&&editorProps&&!error&&<StaffCorrectionEditor {...editorProps}/>}
-   {tab==="corrections"?<SmartTable label="Attendance corrections" className="min-w-0 max-w-full [&_tbody_td]:px-2 [&_tbody_td]:py-1 [&_thead_th]:px-2" virtualize={false}
-     data={corrections} columns={correctionColumns} rowKey={r=>r.id} sort={null} rowDetail={correctionDetail}
-     empty={filtered?"No corrections match these filters.":"No corrections recorded."}/>
-    :<SmartTable label="Open shifts from earlier days" className="min-w-0 max-w-full [&_tbody_td]:px-2 [&_tbody_td]:py-1 [&_thead_th]:px-2" virtualize={false}
-     data={open} columns={openColumns} rowKey={r=>r.id} sort={null} rowDetail={openDetail}
-     empty={query||department?"No open shifts match these filters.":"No open shifts from earlier days."}/>}
+   {employeeId&&<p className="text-sm text-muted-foreground">{context.employees.find(e=>e.id===employeeId)?.full_name||"Selected employee"}</p>}
+   {panel?.kind==="new"&&canManage&&editorProps&&!error&&<StaffCorrectionEditor {...editorProps} initialEmployee={employeeId||undefined}/>}
+   {tab==="corrections"?<StaffTable label="Attendance corrections" columns={correctionColumns} sort={sort as CorrectionSort} desc={desc} order={order} action
+     empty={corrections.length?undefined:filtered?"No corrections match these filters.":"No corrections recorded."}>
+    {corrections.map(r=><CorrectionTableRow key={r.id} detail={correctionDetail(r)} columns={7}>
+     <td className="font-medium">{r.employee}</td>
+     <td data-field="Department">{r.department||"—"}</td>
+     <td className="hr-status"><span className="hr-tag" data-tone={r.status==="Pending"?"warn":r.status==="Approved"?"good":"bad"}>{r.status}</span></td>
+     <td data-field="Change">{summary(r.changes.map(c=>c.label))}</td>
+     <td data-field="Actual time">{summary(r.changes.map(c=>c.time===undefined?"—":when(c.time)))}</td>
+     <td data-field="Submitted"><time dateTime={r.proposal.recorded_at}>{eat(r.proposal.recorded_at)}</time></td>
+     <td className="staff-actions"><div className="flex flex-wrap gap-1">
+      {reviewButton(r)}
+      <Button variant="ghost" size="compact" aria-label={"Reason for "+r.employee} aria-expanded={activeRow===r.id&&panel?.kind==="details"}
+       title={r.proposal.reason} onClick={()=>toggle(r.id,"details")}><ChevronDown aria-hidden/>Details</Button>
+     </div></td>
+    </CorrectionTableRow>)}
+   </StaffTable>:<StaffTable label="Open shifts from earlier days" columns={openColumns} sort={sort as OpenSort} desc={desc} order={order} action
+     empty={open.length?undefined:filtered?"No open shifts match these filters.":"No open shifts from earlier days."}>
+    {open.map(r=><CorrectionTableRow key={r.id} detail={openDetail(r)} columns={6}>
+     <td className="font-medium">{r.employee}</td>
+     <td data-field="Department">{r.department||"—"}</td>
+     <td className="hr-status"><span className="hr-tag" data-tone={r.state==="inside"?"good":"warn"}>{STAFF_STATUS[r.state].label}</span></td>
+     <td data-field="Shift opened">{when(r.openedAt)}</td>
+     <td data-field="Last event">{when(r.row.presence?.effective_last_event_at)}</td>
+     <td className="staff-actions">{openAction(r)}</td>
+    </CorrectionTableRow>)}
+   </StaffTable>}
   </>}
  </section>;
+}
+
+function CorrectionTableRow({children,detail,columns}:{children:React.ReactNode;detail:React.ReactNode;columns:number}){
+ return <><tr>{children}</tr>{detail&&<tr className="hr-table-detail"><td colSpan={columns}>{detail}</td></tr>}</>;
 }

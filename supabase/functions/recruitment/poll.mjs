@@ -39,6 +39,21 @@ function flatten(p, depth = 0) {
   if (/^message\//i.test(p.mimeType)) return [];
   return [p, ...(p.parts || []).flatMap((x) => flatten(x, depth + 1))];
 }
+function candidateNames(text) {
+  const names = new Map();
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (/^\s*(?:references?|referees?|emergency contacts?|on .+ wrote|[- ]*forwarded message)\s*[:\-–—]*\s*$/i.test(line)) break;
+    const match = line.match(/^[ \t]*(?:full name|candidate name|applicant name|name|jina kamili|jina)[ \t]*[:=][ \t]*([^\r\n<>]{2,100})$/i);
+    if (!match) continue;
+    const name = match[1].trim().replace(/\s+/g, " ");
+    if (/^[\p{L}\p{M}]+(?:[’'-][\p{L}\p{M}]+)*(?: [\p{L}\p{M}]+(?:[’'-][\p{L}\p{M}]+)*){1,5}$/u.test(name)) {
+      names.set(name.normalize("NFC").toLowerCase(), name);
+    }
+  }
+  return names;
+}
+
 export async function application(msg, context, get, readCv) {
   if (
     msg.labelIds?.some((l) =>
@@ -91,17 +106,13 @@ export async function application(msg, context, get, readCv) {
   ) return;
   if (/^\s*(?:re|fw|fwd):/i.test(subject) && !files.length) return;
   const fields = {};
-  for (
-    const [field, pattern] of [
-      ["name", /^(?:full name|name|jina)\s*[:=]\s*([^\r\n<>]{2,100})$/im],
-      ["email", /^e-?mail\s*[:=]\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})\s*$/im],
-    ]
-  ) {
-    const m = text.match(pattern);
-    if (m) fields[field] = m[1].trim();
-  }
+  const bodyNames = candidateNames(text);
+  if (bodyNames.size === 1) fields.name = [...bodyNames.values()][0];
+  const reportedEmail = text.match(/^e-?mail\s*[:=]\s*([\w.+-]+@[\w.-]+\.[a-z]{2,})\s*$/im);
+  if (reportedEmail) fields.email = reportedEmail[1];
   const emailPhones = contactNumbers(text);
   const cvPhones = new Set();
+  const cvNames = new Map();
   let checkedCv = 0;
   const docs = [];
   let size = 0;
@@ -125,16 +136,20 @@ export async function application(msg, context, get, readCv) {
     ) continue;
     size += data.length;
     docs.push({ kind, data: data.toString("base64") });
-    if (!emailPhones.size && checkedCv < 2 && ["txt", "pdf", "docx"].includes(kind) && data.length <= 2097152) {
+    if ((!emailPhones.size || !bodyNames.size) && checkedCv < 2 && ["txt", "pdf", "docx"].includes(kind) && data.length <= 2097152) {
       checkedCv++;
       try {
         const content = kind === "txt" ? data.subarray(0, 20000).toString("utf8") : await readCv?.(kind, data);
-        if (content) for (const phone of contactNumbers(content)) cvPhones.add(phone);
+        if (content) {
+          if (!emailPhones.size) for (const phone of contactNumbers(content)) cvPhones.add(phone);
+          if (!bodyNames.size) for (const [key, name] of candidateNames(content)) cvNames.set(key, name);
+        }
       } catch {
         // Keep the application and original CV if text extraction fails.
       }
     }
   }
+  if (!bodyNames.size && cvNames.size === 1) fields.name = [...cvNames.values()][0];
   const phones = emailPhones.size ? emailPhones : cvPhones;
   if (phones.size === 1) fields.phone = [...phones][0];
   return {

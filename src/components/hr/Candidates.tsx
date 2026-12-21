@@ -219,7 +219,7 @@ function ApplicationStatus({row,site,job,saved}:{row:Row;site:string;job:Job;sav
   }
 
   return <form className="candidate-status-form" onSubmit={submit}>
-    {multiple && <select aria-label="Application" value={selection} disabled={busy} onFocus={() => void loadApplications()}
+    {multiple && <select className="candidate-application-select" aria-label="Application" value={selection} disabled={busy} onFocus={() => void loadApplications()}
       onChange={event => { choose(event.target.value); pick(""); }}>
       <option value="">{loading ? "Loading…" : "Application"}</option>
       {profile?.applications.map(application => <option key={application.id} value={application.id}>
@@ -534,7 +534,7 @@ export function Candidates({
               return <tr key={r.id}>
                 <td><div className="hr-name">
                   <button onClick={()=>open(r.id)}>
-                    {r.name?<PersonLabel id={r.id} name={r.name}/>:<span className="people-avatar"><span aria-hidden="true" className="people-letter">?</span><span>Unverified #{r.ref}</span></span>}
+                    {r.name?<PersonLabel id={r.id} name={r.name}/>:<span className="people-avatar"><span aria-hidden="true" className="people-letter">?</span><span>Name missing · #{r.ref}</span></span>}
                     {r.name&&<small className="text-muted-foreground">#{r.ref}</small>}
                     <ChevronRight aria-hidden className="ml-auto"/>
                   </button>

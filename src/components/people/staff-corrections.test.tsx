@@ -111,7 +111,7 @@ describe("corrections page",()=>{
   expect(screen.getByRole("link",{name:"Back to Check-in"})).toHaveAttribute("href","/people/staff");
   expect(names(table)).toEqual(["Avery Example","Bailey Sample","Cameron Demo","Bailey Sample"]);
   expect(within(table).getByRole("columnheader",{name:"Status"})).toHaveAttribute("aria-sort","ascending");
-  expect(within(table).getAllByRole("columnheader")[1]).toHaveTextContent("Decision");
+  expect(within(table).getAllByRole("columnheader").at(-1)).toHaveTextContent("Action");
   expect(within(table).getByText("Unknown")).toBeTruthy();
   fireEvent.click(within(table).getByRole("button",{name:"Employee"}));
   expect(within(table).getByRole("columnheader",{name:"Employee"})).toHaveAttribute("aria-sort","ascending");

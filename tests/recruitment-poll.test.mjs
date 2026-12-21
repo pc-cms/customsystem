@@ -186,3 +186,32 @@ test("retains the application and files when the phone is ambiguous or the CV is
   assert.equal(bad.fields.phone, undefined);
   assert.equal(bad.docs[0].kind, "pdf");
 });
+
+test("Gmail intake reads a labelled CV name even when the email supplies the phone", async () => {
+  const body = Buffer.from("Phone: +255712345678").toString("base64");
+  const attachment = (name) => {
+    const data = Buffer.from("document");
+    return {filename:name, mimeType:"application/pdf", body:{size:data.length, data:data.toString("base64")}};
+  };
+  const input = {
+    id:"cv", internalDate:String(Date.parse("2026-11-03")),
+    payload:{
+      headers:[{name:"Subject",value:"Application for Cashier"},{name:"From",value:"Someone Else <sender@example.invalid>"}],
+      parts:[{mimeType:"text/plain",body:{data:body}},attachment("CV.pdf")],
+    },
+  };
+  const context = {mailbox:"hr@example.invalid"};
+  const get = () => assert.fail("Unexpected attachment request");
+  const result = await application(input, context, get, async () => "Full name: Amina M’bala\nPhone: +255799999999");
+  assert.deepEqual(result.fields,{name:"Amina M’bala",phone:"+255712345678"});
+  assert.equal(result.review,true);
+  assert.equal(result.docs.length,1);
+
+  const missing = await application(input, context, get, async () => "Amina M’bala\nPosition: Cashier\nReferences:\nName: John Example");
+  assert.equal(missing.fields.name,undefined);
+
+  input.payload.parts.push(attachment("Second CV.pdf"));
+  const texts = ["Name: Amina M’bala", "Jina kamili: Fatuma Mbele"];
+  const conflicting = await application(input, context, get, async () => texts.shift());
+  assert.equal(conflicting.fields.name,undefined);
+});

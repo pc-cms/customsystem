@@ -1,7 +1,7 @@
 .hr-dir.staff-list {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 .staff-shell ~ main .hr-dir.staff-list .hr-table {margin-top:0}
 .staff-list .hr-tools {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.staff-list .hr-tools select {border:1px solid hsl(var(--input));border-radius:6px;height:36px;padding-inline:9px;background:hsl(var(--background))}
+.staff-list .hr-tools > select {width:auto;min-width:9.5rem;max-width:100%;border:1px solid hsl(var(--input));border-radius:6px;height:36px;padding-inline:9px;background:hsl(var(--background))}
 .staff-list .hr-name button {display:flex;align-items:center;gap:8px;min-width:0;min-height:32px;text-align:left;font-weight:600;flex:1}
 .staff-list .hr-name button:hover {text-decoration:underline;text-underline-offset:3px}
 .staff-list .hr-name .people-avatar {font-weight:600}
@@ -41,7 +41,8 @@
   max-width:10rem;
   min-width:0;
 }
-.staff-list[data-desk=visits] .hr-tools > select {min-width:0;max-width:9rem}
+.staff-list[data-desk=visits] .hr-tools {column-gap:6px}
+.staff-list[data-desk=visits] .hr-tools > select {flex:none;min-width:9.5rem;max-width:100%}
 .staff-list[data-desk=visits] .hr-tools .visit-buttons {flex:none;margin-left:auto}
 .staff-list[data-desk=visits] .hr-tools .business-date {margin-left:0;white-space:nowrap}
 .staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > label:first-child {
@@ -92,14 +93,15 @@
 }
 
 .candidate-list .hr-table td { padding-block:3px; }
-.candidate-status-form { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.candidate-status-form { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; }
 .candidate-status-form select, .candidate-status-form button {
   border:1px solid hsl(var(--border)); border-radius:5px; background:hsl(var(--background)); min-height:28px;
   padding:0 6px; font-size:12px; max-width:100%;
 }
-.candidate-status-form select {min-width:0;}
+.candidate-status-form select {min-width:0;width:100%;}
+.candidate-status-form .candidate-application-select {grid-column:1/-1;}
 .candidate-status-form button:enabled {color:hsl(var(--primary));border-color:hsl(var(--primary)/.65);}
-.candidate-status-form small {flex-basis:100%;color:hsl(var(--destructive));}
+.candidate-status-form small {grid-column:1/-1;color:hsl(var(--destructive));}
 @media(max-width:800px) {
   .candidate-list .hr-table td:first-child {grid-column:1/-1;}
   .candidate-list .hr-table td.hr-status {grid-column:1/-1;grid-row:auto;max-width:none;}
@@ -122,3 +124,14 @@
  .hr-table:has(.former-profile-row) :is(td,th button) {padding-inline:8px}
  .candidate-list .hr-table .hr-tag {white-space:normal}
 }
+
+.hr-corrections .hr-table th:first-child {width:20%}
+.hr-corrections .hr-table th:last-child {width:15%}
+.hr-corrections .hr-table th button {white-space:normal}
+.hr-corrections .hr-table-detail td {white-space:normal;overflow-wrap:anywhere}
+@media(max-width:800px){
+  .hr-corrections .hr-table tr.hr-table-detail td {grid-column:1/-1;display:block}
+}
+.employee-directory .hr-toolbar > select {min-width:9.5rem;max-width:100%}
+.staff-shell ~ main .employee-directory .hr-toolbar > select,
+.staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > select {min-width:9.5rem;max-width:100%}

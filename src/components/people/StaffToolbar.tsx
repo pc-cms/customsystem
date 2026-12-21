@@ -16,7 +16,7 @@ export function StaffToolbar({query,setQuery,department,setDepartment,department
    <Search aria-hidden className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground"/>
    <Input aria-label="Search staff" placeholder="Search staff" className="pl-9 h-9 text-sm placeholder:text-xs" value={query} onChange={e=>setQuery(e.target.value)}/>
   </div>
-  <select aria-label="Department" className={compact?"sm:w-32":"sm:w-36"} value={department} onChange={e=>setDepartment(e.target.value)}>
+  <select aria-label="Department" className="sm:w-40" value={department} onChange={e=>setDepartment(e.target.value)}>
    <option value="">All departments</option>
    {choices(departments).map(d=><option key={d}>{d}</option>)}
   </select>

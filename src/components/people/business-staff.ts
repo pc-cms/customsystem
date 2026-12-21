@@ -64,6 +64,20 @@ export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffCont
     const hours=plan.starts_at&&plan.ends_at?(Date.parse(plan.ends_at)-Date.parse(plan.starts_at))/60000:null;
     return {plan,row,status,period,hours};
   });
+  const missing=[] as {plan:StaffPlan;row:StaffRow}[];
+  const late=new Map<string,{plan:StaffPlan;at:string;minutes:number}>();
+  for(const {plan,row,status,period} of board.attendance?plans:[]){
+    if(!row||row.person.active===false||!plan.starts_at||period==="upcoming"||period==="unknown")continue;
+    const linked=row.sessions.find(session=>session.plan_key===plan.plan_key);
+    const start=Date.parse(plan.starts_at);
+    if(linked?.check_in_at&&!linked.has_unknown_times&&Date.parse(linked.check_in_at)>start){
+      const entry={plan,at:linked.check_in_at,minutes:Math.max(1,Math.round((Date.parse(linked.check_in_at)-start)/60_000))};
+      const current=late.get(row.person.id);
+      if(!current||entry.at>current.at)late.set(row.person.id,entry);
+    }
+    const unlinked=row.sessions.some(session=>!session.plan_key&&day.includes(session.check_in_at));
+    if(status==="No linked check-in"&&!linked&&!unlinked&&!row.presence)missing.push({plan,row});
+  }
   const entries=Array.from(visits.values()).map(v=>({...v,department:staffDepartment(v.row.person)}));
-  return {day,entries,plans,prior,partial:board.date!==day.date&&context.sessions.length>=200};
+  return {day,entries,plans,prior,missing,late,partial:board.date!==day.date&&context.sessions.length>=200};
 }
