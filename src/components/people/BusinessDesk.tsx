@@ -1,4 +1,5 @@
-import {useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {Link,useSearchParams} from "react-router-dom";
 import {ClipboardCheck,LogIn} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
@@ -7,13 +8,14 @@ import {StaffSearch,StaffTable} from "../hr/StaffTable";
 import {PersonLabel} from "../hr/PeopleList";
 import {byText,choices,displayDay} from "./staff-list-model";
 import type {businessStaff} from "./business-staff";
-import {fullTime,personName,staffDepartment,staffClock,type StaffBoard,type StaffRow,type StaffPlan} from "./staff-desk";
+import {fullTime,personName,shiftHours,staffDepartment,staffClock,type StaffBoard,type StaffRow,type StaffPlan} from "./staff-desk";
 
 type Props={board:StaffBoard;daily:ReturnType<typeof businessStaff>;rows:StaffRow[];rota:boolean;corrections:()=>void;
   open:(row:StaffRow,plan?:StaffPlan)=>void;pending:number};
 const visits={name:"Employee",department:"Department",status:"Status",start:"In",end:"Out"};
+const missingColumns={name:"Employee",department:"Department",shift:"Shift",start:"Start",end:"End"};
 const shifts={name:"Employee",department:"Department",shift:"Shift",start:"Start",end:"End",duration:"Hours",status:"Status"};
-const tones:Record<string,string>={"In":"good","Out":"","Temp out":"warn","Upcoming":"info","No linked check-in":"warn","Hours missing":"warn"};
+const tones:Record<string,string>={"In":"good","Out":"","Temp out":"warn","Upcoming":"info","No linked check-in":"warn","Hours missing":"warn","No check-in":"warn"};
 const clockDate=(iso:string)=>new Date(Date.parse(iso)+10800000).toISOString().slice(0,10);
 const mark=(at:string|null,day:string)=>at?<time dateTime={at} title={fullTime(at)} className="staff-time">
   {staffClock(at)}{clockDate(at)!==day&&<small className="ml-1 text-muted-foreground">{displayDay(clockDate(at)).slice(0,-5)}</small>}
@@ -23,20 +25,38 @@ const duration=(mins:number|null)=>mins==null||mins<=0?"—":Math.floor(mins/60)
 const text=(row:StaffRow)=>[nameOf(row),staffDepartment(row.person),row.person.position,row.person.employee_no].join(" ").toLowerCase();
 type Key=keyof typeof shifts;
 export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Props){
-  const [search,find]=useState(""),[department,pick]=useState(""),[filter,select]=useState("");
-  const [sort,order]=useState<Key>(rota?"start":"status"),[desc,reverse]=useState(false);
+  const [params,setParams]=useSearchParams();
+  const requestedEmployee=params.get("employee"),requestedPlan=params.get("plan");
+  const [search,find]=useState(""),[department,pick]=useState(""),[filter,select]=useState(()=>!rota&&params.get("filter")==="missing"?"No check-in":"");
+  const targetUsed=useRef("");
+  useEffect(()=>{
+    if(rota||!requestedEmployee||!requestedPlan)return;
+    const key=requestedEmployee+":"+requestedPlan;
+    if(targetUsed.current===key)return;
+    targetUsed.current=key;
+    const target=daily.missing.find(({row,plan})=>row.person.id===requestedEmployee&&plan.plan_key===requestedPlan&&row.plans.some(p=>p.plan_key===requestedPlan));
+    setParams(prev=>{const next=new URLSearchParams(prev);next.delete("employee");next.delete("plan");return next;},{replace:true});
+    if(target)open(target.row,target.plan);
+  },[rota,requestedEmployee,requestedPlan,daily.missing,open,setParams]);
+  const [sort,order]=useState<Key>(rota||filter==="No check-in"?"start":"status"),[desc,reverse]=useState(false);
   const [picker,toggle]=useState(false),[query,lookup]=useState("");
-  const {day,entries,plans,partial,prior}=daily;
+  const {day,entries,plans,partial,prior,missing}=daily;
+  const showMissing=!rota&&filter==="No check-in";
   const term=search.trim().toLowerCase();
   const scoped=(rota?plans.map(({plan,row,status,period,hours})=>({
     row,plan,status,period,duration:hours,shift:plan.shift_code,name:plan.full_name,department:plan.department,
     start:plan.starts_at,end:plan.ends_at
+  })):showMissing?missing.map(({plan,row})=>({
+    row,plan,department:plan.department,status:"No check-in",name:nameOf(row),
+    start:plan.starts_at,end:plan.ends_at,period:"",duration:null,shift:plan.shift_code,
   })):entries.map(({row,department,state,entry,exit})=>({
     row,department,status:state==="inside"?"In":state==="away"?"Temp out":"Out",name:nameOf(row),
     start:entry,end:exit,plan:undefined,period:"",duration:null,shift:""
   }))).filter(v=>(!department||v.department===department)&&
-    [v.name,v.department,v.shift,v.row?.person.position,v.row?.person.employee_no].join(" ").toLowerCase().includes(term));
+    [v.name,v.department,v.row?.person.position,v.row?.person.employee_no].join(" ").toLowerCase().includes(term));
   const filtered=scoped.filter(v=>!filter||(rota?v.period:v.status)===filter);
+  const matchingMissing=missing.filter(({row,plan})=>(!department||plan.department===department)&&text(row).includes(term)).length;
+  const visitCount=(status:string)=>entries.filter(v=>(!department||v.department===department)&&text(v.row).includes(term)&&(!status||status===(v.state==="inside"?"In":v.state==="away"?"Temp out":"Out"))).length;
   const rank=["In","Temp out","Out","No linked check-in","Upcoming","Hours missing"];
   const score=(v:typeof scoped[number])=>sort==="status"?rank.indexOf(v.status):
     sort==="start"||sort==="end"?v[sort]?Date.parse(v[sort]!):null:v[sort];
@@ -46,7 +66,7 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Pr
       (typeof x==="number"&&typeof y==="number"?x-y:byText(x,y))*(desc?-1:1);
     return delta||(sort==="status"?byText(b.end||b.start||"",a.end||a.start||""):0)||byText(a.name,b.name);
   });
-  const departments=choices(rota?plans.map(p=>p.plan.department):entries.map(v=>v.department));
+  const departments=choices(rota?plans.map(p=>p.plan.department):[...entries.map(v=>v.department),...missing.map(v=>v.plan.department)]);
   const available=rows.filter(r=>r.person.active!==false&&!r.presence&&text(r).includes(query.toLowerCase().trim()))
     .sort((a,b)=>byText(nameOf(a),nameOf(b)));
   return <section className="hr-dir staff-list" data-desk={rota?"rota":"visits"}>
@@ -60,8 +80,8 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Pr
         <option value="">All shifts</option><option value="now">Scheduled now</option><option value="upcoming">Upcoming</option>
         <option value="earlier">Finished</option><option value="unknown">Hours missing</option>
       </select>:<div className="hr-filters" role="group" aria-label="Attendance status">
-        {["","In","Temp out","Out"].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>select(k)}>
-          {k||"All"} <b data-tone={tones[k]}>{k?scoped.filter(e=>e.status===k).length:scoped.length}</b>
+        {["","In","Temp out","Out","No check-in"].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>{select(k);order(k==="No check-in"?"start":"status");reverse(false);}}>
+          {k||"All"} <b data-tone={tones[k]}>{k==="No check-in"?matchingMissing:visitCount(k)}</b>
         </button>)}
       </div>}
       {(filter||department||search)&&<Button variant="ghost" size="compact" onClick={()=>{select("");pick("");find("")}}>Reset</Button>}
@@ -74,9 +94,9 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Pr
     </div>
     {rota&&day.date!==board.date&&<p className="text-sm text-muted-foreground">After midnight, only overnight and early morning shifts are available.</p>}
     {!rota&&partial&&<p role="status">Earlier departures may be incomplete. Only the latest 200 sessions are available across midnight.</p>}
-    <StaffTable label={rota?"Staff rota":"Staff check-in list"} columns={rota?shifts:visits} sort={sort} desc={desc}
+    <StaffTable label={rota?"Staff rota":"Staff check-in list"} columns={rota?shifts:showMissing?missingColumns:visits} sort={sort} desc={desc}
       order={(k,d)=>{order(k);reverse(d)}} action={!rota}
-      empty={filtered.length?undefined:search||filter||department?"No matches.":rota?"No scheduled shifts for this business day.":"No check-ins or departures this business day."}>
+      empty={filtered.length?undefined:search||department?"No matches.":showMissing?"No started shifts without a recorded check-in.":filter?"No matches.":rota?"No scheduled shifts for this business day.":"No check-ins or departures this business day."}>
       {filtered.map(({row,plan,name,department:d,status,start,end,shift,duration:mins})=>{
         const previous=!!row?.presence&&prior.includes(row);
         const canOpen=row&&row.person.active!==false;
@@ -84,14 +104,17 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Pr
         return <tr key={plan?.plan_key||row!.person.id}>
           <td><div className="hr-name">{canOpen?<button onClick={()=>open(row,plan)}>{label}</button>:label}</div></td>
           <td data-field="Department">{d||"—"}{row?.person.position&&<small className="ml-2 sm:ml-0 sm:block text-muted-foreground">{row.person.position}</small>}</td>
-          {rota&&<td data-field="Shift"><span className={"hr-tag "+getShiftColor(shift)}>{shift}</span></td>}
-          {!rota&&<td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td>}
-          <td data-field={rota?"Start":"In"}>{mark(start,day.date)}</td>
-          <td data-field={rota?"End":"Out"}>{mark(end,day.date)}</td>
+          {(rota||showMissing)&&<td data-field="Shift"><span className={"hr-tag "+getShiftColor(shift)} title={plan?shiftHours(plan):undefined}>{shift}</span></td>}
+          {!rota&&!showMissing&&<td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td>}
+          <td data-field={rota||showMissing?"Start":"In"}>{mark(start,day.date)}</td>
+          <td data-field={rota||showMissing?"End":"Out"}>{mark(end,day.date)}</td>
           {rota?<><td data-field="Hours">{duration(mins)}</td><td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td></>:
-            <td className="staff-actions"><Button variant="outline" size="sm" disabled={!canOpen} onClick={()=>row&&open(row)}>
-              {previous?"Review":status==="Out"?"Check in again":status==="Temp out"?"Return":"Check-out"}
-            </Button></td>}
+            <td className="staff-actions">{showMissing&&row&&plan ? row.plans.some(p=>p.plan_key===plan.plan_key)
+              ?<Button variant="outline" size="sm" onClick={()=>open(row,plan)}>Check in manually</Button>
+              :<Button variant="outline" size="sm" asChild><Link to={"/people/staff/corrections?"+new URLSearchParams({employee:row.person.id})}>Correct attendance</Link></Button>
+              :<Button variant="outline" size="sm" disabled={!canOpen} onClick={()=>row&&open(row)}>
+                {previous?"Review":status==="Out"?"Check in again":status==="Temp out"?"Return":"Check-out"}
+              </Button>}</td>}
         </tr>;
       })}
     </StaffTable>

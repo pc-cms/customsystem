@@ -31,9 +31,10 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
     const path = to.split("?")[0];
     if (eligible && can(path)) tabs[sectionOf(path)!].push({to,label,icon});
   };
-  const hr = has("hr") && can(master);
-  add(master, hr ? "Employee List" : "Staff Master", Users, office || has("shift_manager"));
-  add(notes, hr ? "Team notes" : "Employee List", Users, !admin && (office || has("shift_manager","surveillance")));
+  const showMaster = (office || has("shift_manager")) && can(master);
+  const hr = has("hr") && showMaster;
+  add(master, hr ? "Employee List" : "Staff Master", Users, showMaster);
+  add(notes, "Employee List", Users, !admin && !showMaster && (office || has("shift_manager","surveillance")));
   const hasDesk=has("manager","hr","reception")&&can(desk);
   add(desk, "Check-in", LogIn, hasDesk);
   add(desk+"/corrections", "Corrections", ClipboardList, roles.includes("finance_manager")&&!hasDesk);
@@ -94,8 +95,7 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
     tabs.forEach(t=>{covered.add(t.to); covered.add(t.to.split("?")[0]);});
     grouped.push({...entry,to:tabs[0].to,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
   }
-  // Team notes is already a direct action on the HR directory.
-  if (menu.admin) covered.add(notes);
+  covered.add(notes);
   // Department groups stay in the sidebar with their own Rota and Attendance links.
   const rest = items.filter(i=>!covered.has(i.to));
   const index = rest.findIndex(i=>i.section===section);

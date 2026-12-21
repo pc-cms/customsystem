@@ -15,6 +15,7 @@ vi.mock("@/components/SignedImage",()=>({SignedImage:({alt}:{alt:string})=><img 
 afterEach(()=>{cleanup();vi.unstubAllEnvs();m.rpc.mockReset();m.mutate.mockReset();});
 
 it("distinguishes contract dates and preserves the filtered list when returning from a profile",async()=>{
+  m.rpc.mockResolvedValue(null);
   const day = (delta:number)=>new Date(Date.now()+10800000+delta*86400000).toISOString().slice(0,10);
   const staff = [-1,0,30,31,null,-2].map((days,i)=>({
     id:String(i), full_name:"Sample "+i, casino_id:i===5?"other":"local", department:i===2?"Office":"Floor",
@@ -34,12 +35,17 @@ it("distinguishes contract dates and preserves the filtered list when returning 
   expect(filters.getAttribute("aria-expanded")).toBe("false");
   fireEvent.click(filters);
   expect(filters.getAttribute("aria-expanded")).toBe("true");
+  const active = screen.getByRole("button",{name:/^Active/});
+  fireEvent.click(active);
+  expect(active).toHaveAttribute("aria-pressed","true");
   const contracts = screen.getByRole("button",{name:/Contract review/});
   fireEvent.click(contracts);
   expect(contracts.getAttribute("aria-pressed")).toBe("true");
+  expect(active).toHaveAttribute("aria-pressed","false");
   expect(screen.getByText("3 of 5 employees")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Department"),{target:{value:"Office"}});
-  fireEvent.click(screen.getByText("Sample 2"));
+  fireEvent.click(screen.getByRole("link",{name:"Review contract"}));
+  expect(screen.getByRole("button",{name:"Job & access"})).toHaveAttribute("aria-current","page");
   expect(screen.getByRole("heading",{name:"Sample 2"})).toBeTruthy();
   fireEvent.click(screen.getByText("← Employees"));
   expect(screen.getByText("1 of 5 employees")).toBeTruthy();
