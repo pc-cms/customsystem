@@ -2,6 +2,7 @@
  --ep-text:hsl(var(--foreground)); --ep-faint:hsl(var(--muted-foreground));
  --ep-line:hsl(var(--foreground)/.13); --ep-accent:#81520b;
  --ep-good:#06633f; --ep-blue:#245f9d; --ep-bad:#a03127;
+ width:100%; max-width:76rem; min-width:0;
  font-size:14px; line-height:1.48; font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
 }
 .dark .ep { --ep-accent:#f1c879; --ep-good:#65ddaf; --ep-blue:#8abfff; --ep-bad:#ff9992 }
@@ -12,16 +13,31 @@
 .ep :is(.ep-top,.ep-person,.ep-actions,.ep-panel>header,.ep-state,.ep-band) { flex-wrap:wrap }
 .ep :is(.ep-top,.ep-actions,.ep-panel>header,.ep-band,.ep-line) { justify-content:space-between }
 .ep .ep-top>span { margin-right:auto }
-.ep .ep-person { margin:18px 0 12px; gap:16px }
+.ep .ep-person { margin:10px 0 3px; gap:12px }
 .ep .ep-person h1 { font-weight:650; font-size:clamp(20px,2vw,27px); line-height:1.25; letter-spacing:-.02em }
 .ep .ep-person>div:nth-child(2) { flex:1 1 190px; min-width:0 }
 .ep .ep-person p { margin-top:4px }
-.ep .ep-face,.ep .ep-face :is(img,label) { width:58px; height:58px; border-radius:50% }
-.ep .ep-face { flex:none; display:grid; place-items:center; background:hsl(var(--primary)/.1) }
+.ep .ep-face,.ep .ep-face > :is(img,label,button),.ep .ep-face-trigger img { width:52px; height:52px; border-radius:50% }
+.ep .ep-face { position:relative; flex:none; display:grid; place-items:center; background:hsl(var(--primary)/.1) }
 .ep .ep-face svg { width:19px; height:19px }
-.ep .ep-actions { border-bottom:1px solid var(--ep-line); margin-bottom:16px; gap:6px }
+.ep .ep-head-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-left:auto }
+.ep .ep-transfer-action:empty,.ep .ep-head-actions:empty { display:none }
+.ep .ep-end-employment { color:var(--ep-bad) }
+.ep .ep-mobility { margin:4px 0 }
+.ep .ep-face-trigger { cursor:zoom-in }
+.ep .ep-photo-preview {
+ position:absolute; top:0; left:calc(100% + 8px); z-index:30; display:none;
+ width:min(15rem,calc(100vw - 6rem)); pointer-events:none;
+ border-radius:8px; overflow:hidden; background:hsl(var(--card)); box-shadow:0 5px 18px hsl(0 0% 0%/.3);
+}
+.ep .ep-photo-preview img { display:block; width:100%; max-height:17rem; object-fit:contain }
+.ep .ep-face-trigger:focus-visible + .ep-photo-preview { display:block }
+@media(hover:hover) {
+ .ep .ep-face-trigger:hover + .ep-photo-preview { display:block }
+}
+.ep .ep-actions { border-bottom:1px solid var(--ep-line); margin-bottom:10px; gap:6px }
 .ep nav { flex-wrap:wrap; gap:0 20px }
-.ep nav button { min-height:43px; color:var(--ep-faint); border-bottom:3px solid transparent; font-weight:550 }
+.ep nav button { min-height:36px; color:var(--ep-faint); border-bottom:3px solid transparent; font-weight:550 }
 .ep nav button[aria-current],.ep nav button:hover { color:var(--ep-accent); border-color:currentColor }
 .ep .ep-actions select { display:none }
 .ep .ep-actions :is(input,select) { padding:6px 9px; border:1px solid var(--ep-line); background:hsl(var(--card)); border-radius:6px; min-width:0 }
@@ -66,7 +82,7 @@
  .ep .ep-panel { padding:12px }
  .ep .ep-top>span { display:none }
  .ep .ep-person { gap:10px }
- .ep .ep-face,.ep .ep-face :is(img,label) { width:46px; height:46px }
+ .ep .ep-face,.ep .ep-face > :is(img,label,button),.ep .ep-face-trigger img { width:46px; height:46px }
  .ep .ep-top { gap:5px }
  .ep .ep-top :is(button,a) { font-size:13px; padding-inline:7px; min-height:40px }
  .ep .ep-week { gap:3px }

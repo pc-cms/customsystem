@@ -1,5 +1,5 @@
 import {afterEach, expect, it, vi} from "vitest";
-import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {MemoryRouter} from "react-router-dom";
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {Directory} from "./Directory";
@@ -8,8 +8,11 @@ import type {Employee} from "@/hooks/use-payroll";
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({user:{id:"demo"},roles:["hr"]})}));
 vi.mock("@/hooks/use-module-permissions",()=>({useMyEffectivePerms:()=>({data:[]})}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{}}));
-vi.mock("../people/people-api",()=>({peopleRpc:async()=>{throw Error("No source")}}));
-afterEach(cleanup);
+const m=vi.hoisted(()=>({mutate:vi.fn(),rpc:vi.fn()}));
+vi.mock("../people/people-api",()=>({peopleRpc:m.rpc}));
+vi.mock("@/hooks/use-payroll",()=>({useEndEmployeeEmployment:()=>({mutateAsync:m.mutate,isPending:false})}));
+vi.mock("@/components/SignedImage",()=>({SignedImage:({alt}:{alt:string})=><img alt={alt}/>}));
+afterEach(()=>{cleanup();vi.unstubAllEnvs();m.rpc.mockReset();m.mutate.mockReset();});
 
 it("distinguishes contract dates and preserves the filtered list when returning from a profile",async()=>{
   const day = (delta:number)=>new Date(Date.now()+10800000+delta*86400000).toISOString().slice(0,10);
@@ -42,5 +45,41 @@ it("distinguishes contract dates and preserves the filtered list when returning 
   expect(screen.getByText("1 of 5 employees")).toBeTruthy();
   fireEvent.click(screen.getByText("Reset"));
   expect(screen.getByText("5 of 5 employees")).toBeTruthy();
+  client.clear();
+});
+
+it("groups Transfer with Edit, enlarges the portrait and requires explicit end-of-employment confirmation",async()=>{
+  vi.stubEnv("VITE_STAFF_MOBILITY","true");
+  m.rpc.mockImplementation(async (name,params)=>{
+    if(name==="cms_staff_mobility"&&params.p_action==="History")return {
+      current:{position:"Staff",department:"Floor",salary:"100",jobs:{}},
+      version:"1",name:"Sample employee",moves:[],destinations:[{id:"other",name:"Other casino"}],
+    };
+    throw Error("No source");
+  });
+  m.mutate.mockResolvedValue(undefined);
+  const employee={id:"sample",full_name:"Sample employee",casino_id:"local",department:"Floor",position:"Staff",
+    employment_date:"2026-01-01",payroll_status:"active",photo_url:"sample.jpg"} as Employee;
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<MemoryRouter initialEntries={["/staff/master?profile=sample"]}><QueryClientProvider client={client}>
+    <Directory employees={[employee]} site="local" photo={()=> <img alt="Staff portrait"/>} canEdit/>
+  </QueryClientProvider></MemoryRouter>);
+  const edit=screen.getByRole("link",{name:"Edit employee"});
+  const transfer=await screen.findByRole("button",{name:"Transfer"});
+  expect(transfer.closest(".ep-head-actions")).toBe(edit.closest(".ep-head-actions"));
+  fireEvent.click(transfer);
+  expect(screen.getByLabelText("Destination casino")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"Cancel"}));
+  fireEvent.click(screen.getByRole("button",{name:"Enlarge photo of Sample employee"}));
+  const portrait=screen.getByRole("dialog",{name:"Sample employee"});
+  expect(within(portrait).getByRole("img",{name:"Sample employee"})).toBeVisible();
+  fireEvent.click(within(portrait).getByRole("button",{name:"Close"}));
+  fireEvent.click(screen.getByRole("button",{name:"End employment"}));
+  const confirm=screen.getByRole("dialog",{name:"End employment"});
+  expect(m.mutate).not.toHaveBeenCalled();
+  fireEvent.change(within(confirm).getByLabelText("Final employment date · EAT"),{target:{value:"2026-12-20"}});
+  fireEvent.click(within(confirm).getByRole("button",{name:"Confirm end of employment"}));
+  await waitFor(()=>expect(m.mutate).toHaveBeenCalledExactlyOnceWith({id:"sample",site:"local",day:"2026-12-20"}));
+  expect(await screen.findByRole("heading",{name:"Employee List"})).toBeTruthy();
   client.clear();
 });
