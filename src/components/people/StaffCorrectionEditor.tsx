@@ -65,13 +65,15 @@ function validate(events:Events,changes:ManualChange[]){
  return "";
 }
 
-type Props={inline?:boolean;missingCheckout?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:()=>Promise<void>};
-export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
+const rejectionOptions=["Duplicate attendance","Not a worked shift","Incorrect employee or time","Supporting record is insufficient"] as const;
+type Props={inline?:boolean;simpleReview?:boolean;missingCheckout?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:(approved?:boolean)=>Promise<void>};
+export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
  const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
  const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
  const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
  const [drafts,setDrafts]=useState<Draft[]>([blank(initialSession==="new"?"start":"")]);
  const [reason,setReason]=useState(""),[source,setSource]=useState(""),[confirmed,setConfirmed]=useState(false);
+ const [rejection,setRejection]=useState("");
  const [decision,setDecision]=useState<"approve"|"reject"|null>(initialDecision??null);
  const cmd=usePeopleCommand(),setError=cmd.setError;
  const [term,search]=useState(""),[period,setPeriod]=useState("");
@@ -125,7 +127,7 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
     p_confirmed_actual_record:approve&&(confirmed||explicitDecision),p_note:reason.trim()},saved);
    return;
   }
-  if(!events||(!missingCheckout&&!source.trim())||!employeeLabel||!session)return;
+  if(!events||(!missingCheckout&&session!=="new"&&!source.trim())||!employeeLabel||!session)return;
   if(missingCheckout&&!checkoutReady)return;
   if(session!=="new"&&!sessions.some(s=>s.id===session)){setError("The shift list has changed. Select a shift again.");return;}
   const changes:ManualChange[]=missingCheckout
@@ -134,7 +136,15 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
   const error=validate(events,changes);
   if(error){setError(error);return;}
   await cmd.command("cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
-   p_changes:changes,p_reason:reason.trim(),p_source_reference:(missingCheckout?reason:source).trim()},saved);
+   p_changes:changes,p_reason:reason.trim(),p_source_reference:(missingCheckout||session==="new"?reason:source).trim()},saved);
+ }
+ const invalidReview=proposal&&events?validate(events,proposal.changes):"";
+ async function finishReview(approved:boolean){
+  if(!proposal||!canReview||cmd.busy||(approved?(!events||!!invalidReview):!rejection))return;
+  await cmd.command("cms_staff_correction_review",{
+   p_proposal:proposal.id,p_approve:approved,p_confirmed_actual_record:approved,
+   p_note:approved?"Approved after reviewing the supporting record.":rejection,
+  },()=>saved(approved));
  }
  function submit(e:React.FormEvent){
   e.preventDefault();
@@ -165,6 +175,36 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
    </fieldset>
   </form>
  </section>;
+ if(simpleReview&&proposal){
+  const isCheckIn=proposal.session_id==null&&proposal.changes[0]?.event_kind==="start";
+  return <section aria-label="Review correction" className="space-y-2 rounded-md border bg-muted/20 p-2.5 text-sm">
+   <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="min-w-0 break-words">
+     <p className="font-medium">{employeeLabel||"Staff member"}</p>
+     <ChangeList changes={proposal.changes} events={events||[]}/>
+     <p className="text-muted-foreground">{proposal.reason}</p>
+     {proposal.source_reference!==proposal.reason&&<p className="text-xs text-muted-foreground">{proposal.source_reference}</p>}
+    </div>
+    <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Close</Button>
+   </div>
+   {events&&<RecordedEventSources events={events}/>}
+   {!events&&!cmd.error&&<p role="status" className="text-xs text-muted-foreground">Loading recorded attendance…</p>}
+   {invalidReview&&<p role="alert" className="text-destructive">{invalidReview}</p>}
+   {!canReview&&<p role="alert">This request is no longer available for review.</p>}
+   <div className="flex flex-wrap items-center gap-2">
+    <Button type="button" size="compact" disabled={!canReview||!events||!!invalidReview||cmd.busy}
+     onClick={()=>void finishReview(true)}>{isCheckIn?"Approve check-in":"Approve correction"}</Button>
+    <select aria-label="Rejection reason" className="min-w-0 max-w-full rounded-md border bg-background px-2 h-8"
+     value={rejection} disabled={!canReview||cmd.busy} onChange={ev=>setRejection(ev.target.value)}>
+     <option value="">Choose reason to reject</option>
+     {rejectionOptions.map(note=><option key={note}>{note}</option>)}
+    </select>
+    <Button type="button" variant="outline" size="compact" disabled={!canReview||!rejection||cmd.busy}
+     onClick={()=>void finishReview(false)}>Reject</Button>
+   </div>
+   {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
+  </section>;
+ }
  if(directDecision&&proposal)return <section aria-label={approve?"Approve correction":"Reject correction"} className="space-y-1.5 rounded-md border bg-muted/20 p-2 text-sm">
   {approve&&<div className="break-words">
    <ChangeList changes={proposal.changes} events={events||[]}/>
@@ -242,13 +282,13 @@ export function StaffCorrectionEditor({inline,missingCheckout,initialDecision,se
      <Button variant="outline" type="button" size="sm" disabled={drafts.length>=50} onClick={()=>setDrafts(ds=>[...ds,blank()])}>+ Add another event</Button>
     </>}
     {(events||proposal)&&<>
-     <label className="block">{proposal?(inline?"Decision note":"Review note"):"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
-     {!proposal&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
+     <label className="block">{proposal?(inline?"Decision note":"Review note"):session==="new"?"Reason and source":"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+     {!proposal&&session!=="new"&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
     </>}
     {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
     <div className="flex flex-wrap gap-2 justify-end">
      <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-     <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||!source.trim()||!employeeLabel)}>
+     <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||(session!=="new"&&!source.trim())||!employeeLabel)}>
       {cmd.busy?"Saving…":!proposal?(inline?"Submit correction":"Send for review"):decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
      </Button>
     </div>

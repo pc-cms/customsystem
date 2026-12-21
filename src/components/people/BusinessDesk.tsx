@@ -65,11 +65,12 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending}:Pr
         </button>)}
       </div>}
       {(filter||department||search)&&<Button variant="ghost" size="compact" onClick={()=>{select("");pick("");find("")}}>Reset</Button>}
-      <small className="business-date ml-auto text-muted-foreground">Business day · {displayDay(day.date)}{rota?" · "+filtered.length+" shifts":""}</small>
+      {rota&&<small className="business-date ml-auto text-muted-foreground">Business day · {displayDay(day.date)}{rota?" · "+filtered.length+" shifts":""}</small>}
       {!rota&&<div className="visit-buttons flex gap-2 items-center">
         <Button variant="outline" size="compact" onClick={corrections}><ClipboardCheck/>Corrections{pending>0?" ("+pending+")":""}</Button>
         <Button className="hr-primary" size="compact" onClick={()=>{lookup("");toggle(true)}}><LogIn/>Check in</Button>
       </div>}
+      {!rota&&<small className="business-date text-muted-foreground">Business day · {displayDay(day.date)}</small>}
     </div>
     {rota&&day.date!==board.date&&<p className="text-sm text-muted-foreground">After midnight, only overnight and early morning shifts are available.</p>}
     {!rota&&partial&&<p role="status">Earlier departures may be incomplete. Only the latest 200 sessions are available across midnight.</p>}

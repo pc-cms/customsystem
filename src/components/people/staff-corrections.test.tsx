@@ -142,45 +142,44 @@ describe("corrections page",()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
   const own=screen.getByRole("row",{name:/Avery Example/});
-  expect(within(own).getByRole("button",{name:"Approve"})).toBeEnabled();
-  expect(within(own).getByRole("button",{name:"Reject"})).toBeEnabled();
+  expect(within(own).getByRole("button",{name:"Review"})).toBeEnabled();
   expect(screen.queryByText("Another approver must decide")).toBeNull();
   const decided=screen.getByRole("row",{name:/Cameron Demo/});
-  expect(within(decided).queryByRole("button",{name:"Reject"})).toBeNull();
+  expect(within(decided).queryByRole("button",{name:"Review"})).toBeNull();
   fireEvent.click(within(decided).getByRole("button",{name:"Reason for Cameron Demo"}));
   expect(within(await screen.findByRole("region",{name:"Reason and source"})).getByText("Decision note · Checked")).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByText("View details")).toBeNull();
 
   const row=screen.getByRole("row",{name:/Bailey Sample.*Pending/});
-  const action=within(row).getByRole("button",{name:"Approve"});
+  const action=within(row).getByRole("button",{name:"Review"});
   fireEvent.click(action);
-  const editor=await screen.findByRole("region",{name:"Approve correction"});
+  const editor=await screen.findByRole("region",{name:"Review correction"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
   expect(screen.queryByRole("dialog")).toBeNull();
-  const confirm=within(editor).getByRole("button",{name:"Confirm source & approve"});
-  expect(confirm).toBeDisabled();
+  const confirm=within(editor).getByRole("button",{name:"Approve check-in"});
+  expect(confirm).toBeEnabled();
   expect(within(editor).queryByRole("checkbox")).toBeNull();
-  fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Checked the signed log"}});
+  expect(within(editor).queryByRole("textbox")).toBeNull();
   expect(review).not.toHaveBeenCalled();
   fireEvent.click(confirm);fireEvent.click(confirm);
-  await waitFor(()=>expect(screen.queryByRole("region",{name:"Approve correction"})).toBeNull());
+  await waitFor(()=>expect(screen.queryByRole("region",{name:"Review correction"})).toBeNull());
   expect(review).toHaveBeenCalledTimes(1);
-  expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:true,p_confirmed_actual_record:true,p_note:"Checked the signed log"});
+  expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:true,p_confirmed_actual_record:true,p_note:"Approved after reviewing the supporting record."});
   expect(await screen.findByText("Correction approved.")).toBeTruthy();
  });
- it("rejects inline with a note and never claims the record was verified",async()=>{
+ it("rejects inline with a standard reason and never claims the record was verified",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
-  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Reject"}));
-  const editor=await screen.findByRole("region",{name:"Reject correction"});
-  const confirm=within(editor).getByRole("button",{name:"Confirm rejection"});
+  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Review"}));
+  const editor=await screen.findByRole("region",{name:"Review correction"});
+  const confirm=within(editor).getByRole("button",{name:"Reject"});
   expect(confirm).toBeDisabled();
   expect(within(editor).queryByRole("checkbox")).toBeNull();
-  fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Source differs"}});
+  fireEvent.change(within(editor).getByLabelText("Rejection reason"),{target:{value:"Not a worked shift"}});
   fireEvent.click(confirm);
   expect(await screen.findByText("Correction rejected.")).toBeTruthy();
-  expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:false,p_confirmed_actual_record:false,p_note:"Source differs"});
+  expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:false,p_confirmed_actual_record:false,p_note:"Not a worked shift"});
  });
  it.each([["06:30","2026-12-17T06:30:00+03:00"],["",null]])("corrects the selected shift with only a reason and time %s",async(time,expected)=>{
   mount("/people/staff/corrections?tab=open");
@@ -208,6 +207,20 @@ describe("corrections page",()=>{
    p_reason:"Verified exit in Reception register",p_source_reference:"Verified exit in Reception register"});
   expect(screen.queryByRole("dialog")).toBeNull();
  });
+ it("accepts one reason and source for a new check-in",async()=>{
+  mount("/people/staff/corrections");
+  fireEvent.click(await screen.findByRole("button",{name:"New correction"}));
+  const editor=await screen.findByRole("region",{name:"New correction"});
+  fireEvent.change(within(editor).getByLabelText("Employee"),{target:{value:"a"}});
+  fireEvent.change(within(editor).getByLabelText("Shift"),{target:{value:"new"}});
+  fireEvent.change(within(editor).getByLabelText("Actual time (EAT)"),{target:{value:"2026-12-17T10:31"}});
+  fireEvent.change(within(editor).getByLabelText("Reason and source"),{target:{value:"Extra shift · Hikvision log"}});
+  expect(within(editor).queryByLabelText("Supporting record")).toBeNull();
+  fireEvent.click(within(editor).getByRole("button",{name:"Submit correction"}));
+  await waitFor(()=>expect(propose).toHaveBeenCalledTimes(1));
+  expect(propose.mock.calls[0][0]).toMatchObject({p_employee:"a",p_session:null,
+    p_reason:"Extra shift · Hikvision log",p_source_reference:"Extra shift · Hikvision log"});
+ });
  it("shows earlier open shifts to reception without allowing edits",async()=>{
   m.roles=["reception"];
   mount("/people/staff/corrections?tab=open");
@@ -221,7 +234,7 @@ describe("corrections page",()=>{
   m.roles=["finance_manager"];
   mount("/people/staff/corrections?tab=open");
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
-  expect(within(table).getAllByRole("button",{name:"Approve"})).toHaveLength(2);
+  expect(within(table).getAllByRole("button",{name:"Review"})).toHaveLength(2);
   expect(screen.queryByRole("tab",{name:/Open shifts/})).toBeNull();
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
   expect(m.rpc.mock.calls.map(([name])=>name)).not.toContain("cms_staff_actual_desk");
