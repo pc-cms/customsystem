@@ -95,3 +95,11 @@
   .am-table .people-letter {width:23px;height:23px;font-size:10px;}
   .am-toolbar input[type=month] {flex:1;min-width:145px;}
 }
+
+.am-scroll {min-width:0;max-width:100%}
+.am-table[data-layout=summary] {max-width:78rem;}
+.am-table[data-layout=summary] th {white-space:normal;}
+.am-table[data-layout=summary] th button {justify-content:flex-end;line-height:1.15;}
+.am-table[data-layout=summary] th:is([data-col=name],[data-col=department]) button {justify-content:flex-start;}
+.am-table[data-layout=summary] :is(button,td[data-col=department]) {padding-inline:5px;}
+.am-table[data-layout=calendar] [data-col=day] button {padding-inline:4px;}

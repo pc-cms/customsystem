@@ -87,3 +87,20 @@
  .hr-dir .hr-primary svg { display:none }
  .hr-dir header { gap:4px }
 }
+
+.employee-directory {
+ width:100%;
+ min-width:0;
+ max-width:72rem;
+}
+.employee-directory :is(.hr-table,.hr-name,.hr-name a > span) {min-width:0}
+.employee-directory .hr-name a > span {overflow-wrap:anywhere}
+.employee-directory .hr-contract time {min-width:0}
+@media (min-width:801px) {
+ .employee-directory .hr-table th:first-child {width:32%}
+ .employee-directory .hr-table th:nth-child(2) {width:16%}
+ .employee-directory .hr-table th:nth-child(3) {width:20%}
+ .employee-directory .hr-table th:nth-child(4) {width:12%}
+ .employee-directory .hr-table th:last-child {width:20%}
+ .employee-directory .hr-table :is(td,th button) {padding-inline:8px}
+}

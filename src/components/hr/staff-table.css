@@ -97,3 +97,15 @@
 
 .former-profile-row {cursor:pointer}
 .former-profile-row:focus-within,.former-profile-row:hover {background:hsl(var(--muted)/.35)}
+
+.candidate-list .hr-table,
+.hr-table:has(.former-profile-row) {
+ width:100%;
+ min-width:0;
+ max-width:72rem;
+}
+@media (min-width:801px) {
+ .candidate-list .hr-table :is(td,th button),
+ .hr-table:has(.former-profile-row) :is(td,th button) {padding-inline:8px}
+ .candidate-list .hr-table .hr-tag {white-space:normal}
+}

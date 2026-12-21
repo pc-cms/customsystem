@@ -162,7 +162,7 @@ export function HrMonth({casino,month,rows,setMonth,timesheet,canEdit,importActi
    {mode==="Leave"?<LeaveDesk casino={casino} people={all} data={data} month={month} reload={()=>void refetch()} canEdit={canEdit}/>:<>
     <div className="am-scroll print-target" tabIndex={0} role="region" aria-label="Monthly attendance table">
      <div className="print-title hidden">Attendance — {monthLabel}</div>
-     <table className="am-table" aria-label="Monthly attendance">
+     <table className="am-table" data-layout={grid?"calendar":"summary"} aria-label="Monthly attendance">
       <thead><tr>
        {(grid?keys.slice(0,2):keys).map(k=>{
         const active=!sortDay&&order===k;

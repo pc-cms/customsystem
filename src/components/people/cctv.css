@@ -268,10 +268,10 @@
 }
 
 .ct-journal-tools .ct-find input[type=search] { border:0; outline:none; box-shadow:none; padding:0; }
-.ct-journal-table { border: 1px solid hsl(var(--border)); border-radius: 6px; }
+.ct-journal-table { min-width:0; max-width:100%; border:1px solid hsl(var(--border)); border-radius:6px; }
 .ct-flat, .ct-flat thead, .ct-flat tbody { display:block; width:100%; font-size:13px; }
 .ct-flat thead tr, .ct-summary {
-  display:grid; grid-template-columns: 160px 145px minmax(140px,1.2fr) minmax(180px,2.2fr) minmax(125px,1fr) 86px;
+  display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,2.2fr) minmax(0,1.1fr) 64px;
   align-items:center;
 }
 .ct-flat thead tr { background: hsl(var(--card)); color:hsl(var(--muted-foreground)); font-size:12px; }

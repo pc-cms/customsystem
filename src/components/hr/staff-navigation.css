@@ -196,3 +196,9 @@ html:not(.dark) .staff-shell[data-section="Incidents"] {--tone:20 91% 32%;}
   .people-periods tbody td:empty {display:none;}
   .people-controls :has(>button[aria-label="Previous month"]) {flex-wrap:wrap;max-width:100%;}
 }
+
+.staff-shell ~ main > div:first-child {width:100%;min-width:0;}
+.staff-shell ~ main :is(.people-periods,.people-issues) {width:100%;max-width:72rem;}
+.staff-shell ~ main :is(.people-periods,.people-issues) td {overflow-wrap:anywhere;}
+.staff-shell ~ main .people-periods :is(th,td) {padding-inline:8px;}
+.staff-shell ~ main .people-issues td:last-child {min-width:0;}

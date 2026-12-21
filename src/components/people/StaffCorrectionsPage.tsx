@@ -134,7 +134,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
    </div>
    :null;
  const correctionColumns:ColumnDef<CorrectionRow>[]=[
-  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block w-28 truncate font-medium sm:w-48" title={r.employee}>{r.employee}</span>},
+  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
   {key:"actions",header:"Decision",style:{width:"1%"},accessor:decisionButtons},
   {key:"status",...sortable("Status","status"),type:"status",accessor:r=>
    <Badge variant={r.status==="Approved"?"secondary":r.status==="Rejected"?"destructive":"outline"} className="whitespace-nowrap">
@@ -146,7 +146,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   {key:"type",...sortable("Requested change","type"),accessor:r=>summary(r.changes.map(c=>c.label))},
   {key:"actual",...sortable("Actual time (EAT)","actual"),cellClassName:"whitespace-nowrap tabular-nums",
    accessor:r=>summary(r.changes.map(c=>c.time===undefined?"—":when(c.time)))},
-  {key:"reason",header:"Reason / source",style:{minWidth:160,maxWidth:270},accessor:r=>
+  {key:"reason",header:"Reason / source",style:{minWidth:120,maxWidth:220},accessor:r=>
    <button type="button" aria-label={"Reason for "+r.employee} title={r.proposal.reason}
     className="flex max-w-64 items-center gap-1.5 text-left hover:text-primary"
     aria-expanded={activeRow===r.id&&panel?.kind==="details"} onClick={()=>toggle(r.id,"details")}>
@@ -173,7 +173,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
    proposal={r.proposal} initialDecision={panel.kind}/></div>;
  };
  const openColumns:ColumnDef<OpenShiftRow>[]=[
-  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block w-28 truncate font-medium sm:w-48" title={r.employee}>{r.employee}</span>},
+  {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
   {key:"actions",header:"Action",style:{width:"1%"},accessor:r=>{
    const request=pendingCheckout.get(r.id);
    if(request)return request.reviewable?decisionButtons(request):<span className="whitespace-nowrap text-xs text-muted-foreground">Pending</span>;
@@ -227,10 +227,10 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     {canManage&&<Button size="sm" className="sm:ml-auto col-span-2 h-9" disabled={!!error} onClick={()=>setPanel({kind:"new"})}>New correction</Button>}
    </StaffToolbar>
    {panel?.kind==="new"&&canManage&&editorProps&&!error&&<StaffCorrectionEditor {...editorProps}/>}
-   {tab==="corrections"?<SmartTable label="Attendance corrections" className="min-w-[940px] [&_tbody_td]:py-1" virtualize={false}
+   {tab==="corrections"?<SmartTable label="Attendance corrections" className="min-w-0 max-w-full [&_tbody_td]:px-2 [&_tbody_td]:py-1 [&_thead_th]:px-2" virtualize={false}
      data={corrections} columns={correctionColumns} rowKey={r=>r.id} sort={null} rowDetail={correctionDetail}
      empty={filtered?"No corrections match these filters.":"No corrections recorded."}/>
-    :<SmartTable label="Open shifts from earlier days" className="min-w-[720px] [&_tbody_td]:py-1" virtualize={false}
+    :<SmartTable label="Open shifts from earlier days" className="min-w-0 max-w-full [&_tbody_td]:px-2 [&_tbody_td]:py-1 [&_thead_th]:px-2" virtualize={false}
      data={open} columns={openColumns} rowKey={r=>r.id} sort={null} rowDetail={openDetail}
      empty={query||department?"No open shifts match these filters.":"No open shifts from earlier days."}/>}
   </>}
