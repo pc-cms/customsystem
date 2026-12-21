@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft } from "lucide-react";
@@ -154,7 +155,9 @@ type Info = {
     start: string | null;
   }[];
 };
-export function AssignmentHistory({ site, employee }: { site: string; employee: string }) {
+export function AssignmentHistory({ site, employee, actionsHost, showMoves }: {
+  site: string; employee: string; actionsHost: HTMLElement | null; showMoves: boolean;
+}) {
   const [info, set] = useState<Info>(),
     [open, toggle] = useState(false),
     [busy, wait] = useState(false),
@@ -213,23 +216,20 @@ export function AssignmentHistory({ site, employee }: { site: string; employee: 
       wait(false);
     }
   };
-  if (!info.destinations.length && !info.moves.length) return null;
+
+  const showHistory = showMoves && info.moves.length > 0 && !open;
   return (
-    <section className="recruit mb-3">
-      {!open && (
-        <div className="relative min-h-[44px]">
-          {current && !!info.destinations.length && (
-            <button
-              className={info.moves.length ? "absolute top-0 right-0" : ""}
-              onClick={() => toggle(true)}
-            >
-              <ArrowRightLeft />
-              Transfer
-            </button>
-          )}
-          {info.moves.length > 0 && (
+    <>
+      {actionsHost && current && info.destinations.length > 0 && createPortal(
+        <Button type="button" variant="outline" size="compact" disabled={open} onClick={() => toggle(true)}>
+          <ArrowRightLeft/>Transfer
+        </Button>,
+        actionsHost,
+      )}
+      {(showHistory || open && current) && <section className="recruit ep-mobility">
+          {showHistory && (
             <details>
-              <summary className="cursor-pointer font-semibold min-h-[44px] pt-3 pr-28">
+              <summary className="cursor-pointer font-semibold">
                 Branch history · {info.moves.length}
               </summary>
               {info.moves.slice(0, shown).map((m) => (
@@ -261,8 +261,6 @@ export function AssignmentHistory({ site, employee }: { site: string; employee: 
               )}
             </details>
           )}
-        </div>
-      )}
       {open && current && (
         <form
           className="rc-section grid gap-3"
@@ -391,6 +389,7 @@ export function AssignmentHistory({ site, employee }: { site: string; employee: 
           {error && <p role="alert">{error}</p>}
         </form>
       )}
-    </section>
+      </section>}
+    </>
   );
 }

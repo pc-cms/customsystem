@@ -34,8 +34,10 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
  const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager"),cardAccess=hr||roles.includes("finance_manager");
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
- const roster=employees.filter(e=>e.casino_id===site);
- const selected=roster.find(p=>p.id===params.get("profile"));
+ const siteEmployees=employees.filter(e=>e.casino_id===site);
+ const hasFormer=import.meta.env.VITE_STAFF_MOBILITY==="true";
+ const roster=hasFormer?siteEmployees.filter(e=>!(e.payroll_status==="inactive"&&e.termination_date&&e.termination_date<=today)):siteEmployees;
+ const selected=siteEmployees.find(p=>p.id===params.get("profile"));
  const capability=useQuery({queryKey:["hr-enabled",site,roles,user?.id],gcTime:0,retry:false,enabled:hr&&!!user?.id&&rights.live,
   queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site})});
  const actual=hr&&rights.live&&!capability.isError&&capability.data?.staff_actual===true;
@@ -83,7 +85,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  if(params.has("profile"))return <PageShell className="hr-dir">
    {selected && cardAccess && user?.id ? <EmployeeProfile key={selected.id} person={selected} photo={photo(selected)}
      numberValue={numberMap?.[selected.id]} canAssign={canEdit&&!!numberMap} reloadNumbers={async()=>{await numbers.refetch()}}
-     actor={user.id} rights={rights} live={stats?.live} canEdit={canEdit} back={()=>go({})}/>
+     actor={user.id} rights={rights} live={stats?.live} canEdit={canEdit} canEndEmployment={canEdit&&hr} back={()=>go({})}/>
     : <p>Employee unavailable at this location. <Link to="/staff/master" className="underline">Back to employees</Link></p>}
  </PageShell>;
  const keys = (Object.keys(columns) as Key[]);

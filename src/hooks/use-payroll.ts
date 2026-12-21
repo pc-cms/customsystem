@@ -217,6 +217,25 @@ export const usePatchEmployee = () => {
   });
 };
 
+/** Record the end of employment on the current assignment without soft-deleting it. */
+export const useEndEmployeeEmployment = () => {
+  const qc = useQueryClient();
+  const { activeCasinoId } = useCasino();
+  return useMutation({
+    mutationFn: async ({ id, site, day }: { id: string; site: string; day: string }) => {
+      if (activeCasinoId !== site) throw new Error("Switch to the employee’s casino before ending employment.");
+      const { data, error } = await supabase.from("employees")
+        .update({ termination_date: day, payroll_status: "inactive" })
+        .eq("id", id).eq("casino_id", site).eq("payroll_status", "active")
+        .is("termination_date", null).is("deleted_at", null).is("moved_out_at", null)
+        .select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("The current assignment changed. Refresh the profile before retrying.");
+    },
+    onSuccess: () => { invalidateEmployeeCaches(qc); toast.success("Employment ended"); },
+  });
+};
+
 /** Soft-delete an employee. All history is preserved and the record can be restored. */
 export const useDeleteEmployee = () => {
   const qc = useQueryClient();

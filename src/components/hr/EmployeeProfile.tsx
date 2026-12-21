@@ -4,8 +4,10 @@ import {AssignmentHistory} from "./StaffMobility";
 import {CctvHistory} from "../people/CctvHistory";
 import {useEffect,useState, type ReactNode} from "react";
 import {Link} from "react-router-dom";
-import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil} from "lucide-react";
-import type {Employee} from "@/hooks/use-payroll";
+import {CalendarDays, ClipboardList, FileText, Clock3, ChevronRight, Wallet, UserRound, Pencil, UserMinus} from "lucide-react";
+import {useEndEmployeeEmployment,type Employee} from "@/hooks/use-payroll";
+import {SignedImage} from "@/components/SignedImage";
+import {Dialog,DialogContent,DialogDescription,DialogFooter,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {parseAttValue} from "@/lib/attendance-code";
 import {HUMAN_STATES} from "../people/people-types";
@@ -66,7 +68,46 @@ function NumberForm({person,refresh}:{person:Employee;refresh:()=>Promise<void>}
   {message&&<p role="alert">{message}</p>}
  </form>;
 }
-type Props={numberValue?:string;canAssign?:boolean;reloadNumbers?:()=>Promise<void>;person:Employee;actor:string;rights:Access;live?:LiveProfile;photo:ReactNode;canEdit:boolean;back:()=>void};
+function EndEmployment({person,today,onEnded}:{person:Employee;today:string;onEnded:()=>void}){
+ const [open,setOpen]=useState(false),[day,setDay]=useState(today),[error,setError]=useState("");
+ const ending=useEndEmployeeEmployment();
+ const start=person.employment_date||person.onboarding_date;
+ const valid=!!day&&day<=today&&(!start||day>=start);
+ return <>
+  <Button type="button" variant="outline" size="compact" className="ep-end-employment"
+   onClick={()=>{setDay(today);setError("");setOpen(true)}}><UserMinus/>End employment</Button>
+  <Dialog open={open} onOpenChange={v=>{if(!ending.isPending)setOpen(v)}}>
+   <DialogContent>
+    <DialogHeader>
+     <DialogTitle>End employment</DialogTitle>
+     <DialogDescription>Set the final employment date for {person.full_name}. The employee becomes inactive and their history is retained.</DialogDescription>
+    </DialogHeader>
+    <form className="space-y-4" onSubmit={async event=>{
+     event.preventDefault();
+     if(!valid||ending.isPending)return;
+     setError("");
+     try{
+      await ending.mutateAsync({id:person.id,site:person.casino_id,day});
+      setOpen(false);
+      onEnded();
+     }catch(e){setError(e instanceof Error?e.message:"Employment could not be updated.")}
+    }}>
+     <label className="grid gap-1 text-sm">Final employment date · EAT
+      <input type="date" required min={start||undefined} max={today} value={day} disabled={ending.isPending}
+       className="w-full rounded-md border bg-background px-2 py-1.5" onChange={event=>setDay(event.target.value)}/>
+     </label>
+     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+     <DialogFooter>
+      <Button type="button" variant="outline" disabled={ending.isPending} onClick={()=>setOpen(false)}>Cancel</Button>
+      <Button type="submit" variant="destructive" disabled={!valid||ending.isPending}>{ending.isPending?"Saving…":"Confirm end of employment"}</Button>
+     </DialogFooter>
+    </form>
+   </DialogContent>
+  </Dialog>
+ </>;
+}
+
+type Props={numberValue?:string;canAssign?:boolean;reloadNumbers?:()=>Promise<void>;person:Employee;actor:string;rights:Access;live?:LiveProfile;photo:ReactNode;canEdit:boolean;canEndEmployment?:boolean;back:()=>void};
 
 function ApplicationLink({site,employee}:{site:string;employee:string}){
  const [id,set]=useState<string|null>(null);
@@ -78,8 +119,10 @@ function ApplicationLink({site,employee}:{site:string;employee:string}){
  },[site,employee]);
  return id?<Button asChild size="compact" variant="outline"><Link to={"/staff/master?view=candidates&candidate="+id}>Candidate profile</Link></Button>:null
 }
-export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,actor,rights:r,live,photo,canEdit,back}:Props){
+export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,actor,rights:r,live,photo,canEdit,canEndEmployment,back}:Props){
  const today=todayEAT();
+ const [actionsHost,setActionsHost]=useState<HTMLDivElement|null>(null);
+ const [portraitOpen,setPortraitOpen]=useState(false);
  const [selected,show]=useState<Tab>("Overview");
  const choices=tabs.filter(t=>t==="Pay"?r.payroll:t==="Cases"?r.cases:true);
  const tab=choices.includes(selected)?selected:"Overview";
@@ -292,14 +335,28 @@ export function EmployeeProfile({numberValue,canAssign,reloadNumbers,person:p,ac
   <div className="ep-top"><Button variant="outline" size="compact" onClick={back}>← Employees</Button>
     {import.meta.env.VITE_CANDIDATES==="true"&&<ApplicationLink key={actor+id} site={p.casino_id} employee={id}/>}
     <span>Staff Master · {showDate(today)} · EAT</span>
-    {canEdit&&<Button asChild className="hr-primary" size="compact"><Link to={"/staff/master?view=sheet&focus="+id}><Pencil/>Edit employee</Link></Button>}
+
+    <div className="ep-head-actions">
+     {canEdit&&<Button asChild className="hr-primary" size="compact"><Link to={"/staff/master?view=sheet&focus="+id}><Pencil/>Edit employee</Link></Button>}
+     <div ref={setActionsHost} className="ep-transfer-action"/>
+     {canEndEmployment&&p.payroll_status==="active"&&!p.termination_date&&<EndEmployment person={p} today={today} onEnded={back}/>}
+    </div>
   </div>
-  <div className="ep-person"><div className="ep-face">{photo}</div><div><h1>{p.full_name}</h1>
+  <div className="ep-person"><div className="ep-face">{p.photo_url?<>
+    <button type="button" className="ep-face-trigger" aria-label={"Enlarge photo of "+p.full_name} onClick={()=>setPortraitOpen(true)}>{photo}</button>
+    <span aria-hidden="true" className="ep-photo-preview"><SignedImage src={p.photo_url} bucket="employee-photos" alt=""/></span>
+    {portraitOpen&&<Dialog open onOpenChange={setPortraitOpen}>
+     <DialogContent className="max-w-xl">
+      <DialogHeader><DialogTitle>{p.full_name}</DialogTitle><DialogDescription>Employee photo</DialogDescription></DialogHeader>
+      <SignedImage src={p.photo_url} bucket="employee-photos" alt={p.full_name} className="max-h-[70dvh] w-full object-contain"/>
+     </DialogContent>
+    </Dialog>}
+   </>:photo}</div><div><h1>{p.full_name}</h1>
     <p>{[p.position,p.department_name||p.department,p.employment_date&&"Joined "+showDate(p.employment_date)].filter(Boolean).join(" · ")}</p></div>
     <div className="ep-state"><b className="ep-tag" data-ink={p.payroll_status==="active"?"good":"warn"}>{label(p.payroll_status||"unknown")}</b>
     {r.live&&<b data-ink={presence?.state==="inside"&&!presence.review_required?"good":presence?"warn":""}>{liveText}</b>}</div>
   </div>
-  {import.meta.env.VITE_STAFF_MOBILITY==="true"&&<AssignmentHistory key={actor+p.id+p.casino_id} site={p.casino_id} employee={p.id}/>}
+  {import.meta.env.VITE_STAFF_MOBILITY==="true"&&<AssignmentHistory key={actor+p.id+p.casino_id} site={p.casino_id} employee={p.id} actionsHost={actionsHost} showMoves={tab==="History"}/>}
   <div className="ep-actions">
    <nav aria-label="Employee sections">{choices.map(t=><button type="button" key={t} aria-current={tab===t?"page":undefined} onClick={()=>navigate(t)}>{t}</button>)}</nav>
    <select aria-label="Profile section" value={tab} onChange={e=>navigate(e.target.value as Tab)}>{choices.map(t=><option key={t}>{t}</option>)}</select>
