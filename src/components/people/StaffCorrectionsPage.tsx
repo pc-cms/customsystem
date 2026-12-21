@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {ArrowDown,ArrowLeft,ArrowUp,ArrowUpDown,Check,ChevronDown,RefreshCw,X} from "lucide-react";
+import {ArrowDown,ArrowLeft,ArrowUp,ArrowUpDown,ChevronDown,RefreshCw} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Badge} from "@/components/ui/badge";
 import {Tabs,TabsList,TabsTrigger} from "@/components/ui/tabs";
@@ -41,8 +41,7 @@ export function StaffCorrectionsFeature({unavailable}:{unavailable?:React.ReactN
 
 type Panel =
  | {kind:"new"}
- | {kind:"details"|"correct";id:string}
- | {kind:"approve"|"reject";id:string};
+ | {kind:"details"|"correct"|"review";id:string};
 const detailClass="sticky left-0 max-w-[min(100%,calc(100vw_-_3rem),56rem)] py-1";
 function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actual:boolean;desk:boolean;canManage:boolean}){
  const [params,setParams]=useSearchParams();
@@ -97,13 +96,13 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   r.status==="Pending"&&r.proposal.session_id&&r.changes.some(c=>c.key==="end")?[[r.proposal.session_id,r] as const]:[],
  )),[all]);
  const activeRow=panel&&"id" in panel?panel.id:null;
- const toggle=(id:string,kind:"details"|"correct"|"approve"|"reject")=>{
+ const toggle=(id:string,kind:"details"|"correct"|"review")=>{
   setPanel(current=>current&&"id" in current&&current.id===id&&current.kind===kind?null:{kind,id});
  };
  const close=()=>setPanel(null);
- const saved=async()=>{
+ const saved=async(approved?:boolean)=>{
   setPanel(current=>current===panel?null:current);
-  setNotice(panel?.kind==="approve"?"Correction approved.":panel?.kind==="reject"?"Correction rejected.":panel?.kind==="correct"?"Check-out correction submitted.":"Correction submitted.");
+  setNotice(approved===true?"Correction approved.":approved===false?"Correction rejected.":panel?.kind==="correct"?"Check-out correction submitted.":"Correction submitted.");
   await refresh(true);
  };
  const editorProps=context?{inline:true,searchHistory:actual,context,casinoId,close,saved}:null;
@@ -119,23 +118,14 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   {items[0]||"—"}{items.length>1&&<span className="ml-1 text-muted-foreground">+{items.length-1}</span>}
  </span>;
 
- const decisionButtons=(r:CorrectionRow)=>r.reviewable
-   ?<div className="flex items-center gap-1.5 whitespace-nowrap">
-    <Button type="button" size="compact" variant="outline" disabled={!!error}
-     aria-expanded={activeRow===r.id&&panel?.kind==="approve"} onClick={()=>toggle(r.id,"approve")}
-     className="h-7 border-emerald-500/40 px-2 text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200">
-     <Check aria-hidden className="hidden sm:block"/>Approve
-    </Button>
-    <Button type="button" size="compact" variant="outline" disabled={!!error}
-     aria-expanded={activeRow===r.id&&panel?.kind==="reject"} onClick={()=>toggle(r.id,"reject")}
-     className="h-7 border-red-500/40 px-2 text-red-700 hover:bg-red-500/10 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200">
-     <X aria-hidden className="hidden sm:block"/>Reject
-    </Button>
-   </div>
-   :null;
+ const reviewButton=(r:CorrectionRow)=>r.reviewable
+  ?<Button type="button" size="compact" variant="outline" disabled={!!error}
+    aria-expanded={activeRow===r.id&&panel?.kind==="review"} onClick={()=>toggle(r.id,"review")}
+    className="h-7 px-2">Review</Button>
+  :null;
  const correctionColumns:ColumnDef<CorrectionRow>[]=[
   {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
-  {key:"actions",header:"Decision",style:{width:"1%"},accessor:decisionButtons},
+  {key:"actions",header:"Decision",style:{width:"1%"},accessor:reviewButton},
   {key:"status",...sortable("Status","status"),type:"status",accessor:r=>
    <Badge variant={r.status==="Approved"?"secondary":r.status==="Rejected"?"destructive":"outline"} className="whitespace-nowrap">
     {r.status}
@@ -168,15 +158,15 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     {r.proposal.review&&<p className="whitespace-pre-wrap">Decision note · {r.proposal.review.note}</p>}
    </div>
   </section>;
-  if(!editorProps||!r.reviewable||error||(panel?.kind!=="approve"&&panel?.kind!=="reject"))return null;
+  if(!editorProps||!r.reviewable||error||panel?.kind!=="review")return null;
   return <div className={detailClass}><StaffCorrectionEditor key={r.id+panel.kind} {...editorProps}
-   proposal={r.proposal} initialDecision={panel.kind}/></div>;
+   proposal={r.proposal} simpleReview/></div>;
  };
  const openColumns:ColumnDef<OpenShiftRow>[]=[
   {key:"employee",...sortable("Employee","employee"),type:"name",style:{width:"1%"},accessor:r=><span className="block min-w-28 max-w-40 font-medium [overflow-wrap:anywhere]" title={r.employee}>{r.employee}</span>},
   {key:"actions",header:"Action",style:{width:"1%"},accessor:r=>{
    const request=pendingCheckout.get(r.id);
-   if(request)return request.reviewable?decisionButtons(request):<span className="whitespace-nowrap text-xs text-muted-foreground">Pending</span>;
+   if(request)return request.reviewable?reviewButton(request):<span className="whitespace-nowrap text-xs text-muted-foreground">Pending</span>;
    return r.correctable
     ?<Button type="button" size="compact" variant="outline" disabled={!!error}
       className="h-7" aria-expanded={activeRow===r.id&&panel?.kind==="correct"} onClick={()=>toggle(r.id,"correct")}>Correct</Button>
@@ -197,7 +187,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     initialEmployee={r.row.person.id} initialSession={r.id}/></div>:null;
  };
  const filtered=!!(query||department||status||type);
- return <section aria-labelledby="staff-corrections-title" className="space-y-2">
+ return <section aria-labelledby="staff-corrections-title" className="w-full min-w-0 max-w-[72rem] space-y-2">
   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-2">
    {desk&&<Button asChild variant="ghost" size="compact" className="px-2"><Link to={DESK}><ArrowLeft aria-hidden/>Back to Check-in</Link></Button>}
    <h1 id="staff-corrections-title" className="text-lg font-semibold tracking-tight">Attendance corrections</h1>
@@ -207,25 +197,27 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
   {!context&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading corrections…</div>}
   {context&&<>
+   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
    <Tabs value={tab} onValueChange={v=>{close();patch({tab:v==="open"?"open":"",sort:"",dir:""});}}>
     <TabsList className="h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs">
      <TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="corrections">Corrections{pending>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending}</Badge>}</TabsTrigger>
      {desk&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="open">Open shifts<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{prior.length}</Badge></TabsTrigger>}
     </TabsList>
    </Tabs>
-   <StaffToolbar query={query} setQuery={setQuery} department={department} setDepartment={v=>patch({dept:v})}
+   <StaffToolbar compact query={query} setQuery={setQuery} department={department} setDepartment={v=>patch({dept:v})}
     departments={[...context.employees.map(staffDepartment),...prior.map(r=>r.department)]}
     extraFilters={tab==="corrections"&&!!(status||type)} resetExtra={()=>patch({dept:"",status:"",type:""})}>
     {tab==="corrections"&&<>
-     <select aria-label="Status" className="sm:w-44" value={status} onChange={e=>patch({status:e.target.value})}>
+     <select aria-label="Status" className="sm:w-32" value={status} onChange={e=>patch({status:e.target.value})}>
       <option value="">All statuses</option>{STATUSES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
      </select>
-     <select aria-label="Requested change" className="sm:w-36" value={type} onChange={e=>patch({type:e.target.value})}>
+     <select aria-label="Requested change" className="sm:w-32" value={type} onChange={e=>patch({type:e.target.value})}>
       <option value="">All changes</option>{Object.entries(CORRECTION_TYPES).map(([k,label])=><option key={k} value={k}>{label}</option>)}
      </select>
     </>}
-    {canManage&&<Button size="sm" className="sm:ml-auto col-span-2 h-9" disabled={!!error} onClick={()=>setPanel({kind:"new"})}>New correction</Button>}
+    {canManage&&<Button size="sm" className="col-span-2 h-9 justify-self-start" disabled={!!error} onClick={()=>setPanel({kind:"new"})}>New correction</Button>}
    </StaffToolbar>
+   </div>
    {panel?.kind==="new"&&canManage&&editorProps&&!error&&<StaffCorrectionEditor {...editorProps}/>}
    {tab==="corrections"?<SmartTable label="Attendance corrections" className="min-w-0 max-w-full [&_tbody_td]:px-2 [&_tbody_td]:py-1 [&_thead_th]:px-2" virtualize={false}
      data={corrections} columns={correctionColumns} rowKey={r=>r.id} sort={null} rowDetail={correctionDetail}

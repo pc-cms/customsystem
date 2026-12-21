@@ -36,7 +36,18 @@
 
 .staff-list .hr-tools .business-date {font-size:12px}
 .staff-list .hr-tools .visit-buttons {margin-left:auto}
-.staff-list[data-desk=visits] .hr-tools label {flex-basis:180px}
+.staff-list[data-desk=visits] .hr-tools > label:first-child {
+  flex:0 1 10rem;
+  max-width:10rem;
+  min-width:0;
+}
+.staff-list[data-desk=visits] .hr-tools > select {min-width:0;max-width:9rem}
+.staff-list[data-desk=visits] .hr-tools .visit-buttons {flex:none;margin-left:auto}
+.staff-list[data-desk=visits] .hr-tools .business-date {margin-left:0;white-space:nowrap}
+.staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > label:first-child {
+  flex:0 1 10rem;
+  max-width:10rem;
+}
 .staff-list[data-desk=visits] .hr-tools .hr-filters button {white-space:nowrap}
 .staff-list[data-desk=visits] {
   width:100%;
@@ -61,14 +72,16 @@
   }
 }
 @media(min-width:801px) and (max-width:1199px){
-  .staff-list[data-desk=visits] .business-date {order:-1;flex-basis:100%}
   .candidate-list .hr-table .staff-actions button.open-candidate {display:none}
 }
 @media(max-width:800px){
-  .staff-list[data-desk=visits] .hr-tools label {flex-basis:100%}
-  .staff-list[data-desk=visits] .business-date {margin-left:0}
-  .staff-list .hr-tools .visit-buttons {flex:1 1 100%}
-  .staff-list .hr-tools .visit-buttons button {flex:1}
+  .staff-list[data-desk=visits] .hr-tools .visit-buttons {order:-2}
+  .staff-list[data-desk=visits] .hr-tools .business-date {order:-1;text-align:right;flex:1}
+  .staff-list[data-desk=visits] .hr-tools > label:first-child,
+  .staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > label:first-child {
+    flex:1 1 9rem;
+    max-width:12rem;
+  }
   .staff-list .hr-tools .hr-filters button {padding-inline:4px;font-size:12px;gap:3px}
   .staff-list .hr-tools .hr-filters b {padding-inline:5px}
   .staff-list .hr-tools>small {flex-basis:100%;font-size:12px}
