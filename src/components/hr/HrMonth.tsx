@@ -3,7 +3,7 @@ import "./attendance-table.css";
 import {PersonLabel} from "./PeopleList";
 import {useMemo, useState, type ReactNode} from "react";
 import { AttendanceLegend, AttendanceSourceFilters, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
-import { attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
+import { attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, decemberAttendanceRows, decemberExportBlock, deviceAttendanceDays, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
@@ -46,8 +46,8 @@ function displayValue(key:Key,value:string|number|null){
  return <span className={"am-"+tone}>{key==="diff"&&value>0?"+":""}{text}</span>;
 }
 const modes=["Summary","Actual","Difference","Leave"];
-type Props={casino:string;month:string;rows:MonthlyAttendanceRow[];decemberMaster?:boolean;setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean;importAction?:ReactNode};
-export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timesheet,canEdit,importAction}:Props){
+type Props={casino:string;month:string;rows:MonthlyAttendanceRow[];decemberMaster?:boolean;rotaExportBlock?:string|null;setMonth:(s:string)=>void;timesheet:()=>void;canEdit:boolean;importAction?:ReactNode};
+export function HrMonth({casino,month,rows,decemberMaster=false,rotaExportBlock,setMonth,timesheet,canEdit,importAction}:Props){
  const {roles,user}=useAuth();
  const {activeCasino}=useCasino();
  const deviceEnabled=activeCasino?.code==="ARU"&&activeCasino.id===casino;
@@ -63,12 +63,15 @@ export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timeshe
  const [order,sort]=useState<Key>("name"),[desc,reverse]=useState(false);
  const [editing,edit]=useState<{context:StaffContext;session?:string;employee:string}|null>(null);
  const [notice,message]=useState("");
- const {data,error,isFetching,refetch}=useQuery({queryKey:["hr-month",casino,month,user?.id,roles],queryFn:()=>peopleRpc<Month>("cms_hr_month",{p_casino:casino,p_month:month}),retry:false,staleTime:0,refetchInterval:deviceEnabled?30000:false});
- const all=useMemo(()=>data?monthly(rows,data,decemberMaster):[],[rows,data,decemberMaster]);
+ const monthQuery=useQuery({queryKey:["hr-month",casino,month,user?.id,roles],queryFn:()=>peopleRpc<Month>("cms_hr_month",{p_casino:casino,p_month:month}),retry:false,staleTime:0,refetchInterval:deviceEnabled?30000:false});
+ const {data,error,isFetching,refetch}=monthQuery;
  const deviceDays=useMemo(()=>deviceAttendanceDays(data?.actual??[]),[data]);
  const checkInDays=useMemo(()=>checkInAttendanceDays(data?.actual??[]),[data]);
+ const masterRows=useMemo(()=>decemberMaster?decemberAttendanceRows(rows,deviceEnabled,checkInDays):rows,[rows,decemberMaster,deviceEnabled,checkInDays]);
+ const all=useMemo(()=>data?monthly(masterRows,data,decemberMaster):[],[masterRows,data,decemberMaster]);
+ const exportBlock=rotaExportBlock||decemberExportBlock(decemberMaster&&deviceEnabled,monthQuery);
  const getDevice=(id:string,date:string)=>decemberAttendanceBasis(date,deviceEnabled)==="rota"&&decemberMaster?undefined:deviceDays.get(attendanceDayKey(id,date));
- const material=source==="all"||!data||mode==="Leave"?all:monthly(rows.filter(row=>
+ const material=source==="all"||!data||mode==="Leave"?all:monthly(masterRows.filter(row=>
    matchesAttendanceSource(source,getDevice(row.employee_id,row.d),row)),data,decemberMaster);
  const person=material.find(r=>r.id===selected);
  const match=search.trim().toLowerCase();
@@ -95,6 +98,9 @@ export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timeshe
   }catch{message("Could not load the correction history. Refresh and try again.")}
  }
  function exportMonth(){
+  const currentBlock=rotaExportBlock||decemberExportBlock(decemberMaster&&deviceEnabled,monthQuery);
+  if(currentBlock){message(currentBlock);void refetch();return;}
+  message("");
   const summary=[keys.map(k=>columns[k]),...visible.map(r=>keys.map(k=>k==="department"?departmentLabel(r.department):format(k,r[k])))];
   const details=[["Employee","Department","EAT date","Plan","Actual","Difference","Status","Code","Sheet hours","Approved leave"],...visible.flatMap(r=>r.days.map(d=>[r.name,departmentLabel(r.department),d.source.d,duration(d.plan),duration(d.actual),duration(d.diff),d.label,d.code,d.source.effective_hours,d.leave?.kind||""]))];
   const log=[["Employee","Shift date","Action","Time EAT","Source","Corrected"],...visible.flatMap(r=>r.days.flatMap(d=>d.shifts.flatMap(s=>s.events.map(e=>[r.name,d.source.d,STAFF_ACTIONS[e.kind],e.time?eat(e.time):"Unknown",attendanceSource(e.method),e.corrected?"Yes":"No"]))))];
@@ -117,7 +123,7 @@ export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timeshe
       <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={()=>moveMonth(1)}><ChevronRight /></Button>
     </div>
   } actions={<>{importAction}
-    {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length} onClick={exportMonth}><Download size={14}/>Excel</Button>}
+    {!person&&mode!=="Leave"&&<Button size="xs" variant="outline" disabled={!visible.length||!!exportBlock} onClick={exportMonth}><Download size={14}/>Excel</Button>}
     <ShiftCodesDialog short /></>} />
   <div className="people-controls am-toolbar no-print">
    <select aria-label="Monthly attendance view" value={mode} onChange={e=>changeMode(e.target.value)}>
@@ -138,7 +144,7 @@ export function HrMonth({casino,month,rows,decemberMaster=false,setMonth,timeshe
    <Button size="xs" variant="outline" onClick={timesheet}>Timesheet &amp; holidays</Button>
   </div>
   {selected&&!person&&data&&<p role="status">Employee unavailable for this month. <button onClick={()=>select("")}>Clear selection</button></p>}
-  {notice&&<p role="status">{notice}</p>}
+  {(exportBlock||notice)&&<p role="status">{exportBlock||notice}</p>}
   {error?<p role="alert">Attendance could not be loaded. Retry or open the existing timesheet.</p>:!data?<p role="status">Loading attendance…</p>:person?
   <section className="space-y-2 print-target">
    <div className="flex gap-3 flex-wrap items-center"><Button size="sm" variant="outline" onClick={()=>{select("");focusDay("")}}>← All employees</Button><h2 className="font-semibold">{person.name} · {departmentLabel(person.department)}</h2>

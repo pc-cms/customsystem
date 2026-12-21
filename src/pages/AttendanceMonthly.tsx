@@ -70,11 +70,12 @@ const AttendanceMonthly = () => {
   const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-  const { data: postedRows = [], isLoading, isError } = useMonthlyAttendance(monthStr);
+  const { data: postedRows = [], isLoading, isError, isFetching:rotaFetching, isFetchedAfterMount:rotaFetched, refetch:refreshRota } = useMonthlyAttendance(monthStr);
   const { data: holidays = [] } = useHolidays(monthStr);
   const setHours = useSetAttendanceHours();
   const setCode = useSetAttendanceCode();
   const [sheet,showSheet]=useState(false);
+  const [exportNotice,setExportNotice]=useState("");
   const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
   const site=activeCasino?.id;
   const monthEligible=staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","super_admin","hr"].includes(r));
@@ -163,7 +164,12 @@ const AttendanceMonthly = () => {
   }, [employees, aru, december, source, sources.deviceDays, monthStr]);
 
 
+  const rotaBlock=december&&aru&&(rotaFetching||!rotaFetched)?"Loading Attendance Rota. Excel is temporarily unavailable.":null;
+  const exportBlock=rotaBlock||(december&&aru?sources.checkInExportBlock():null);
   const handleExportExcel = async () => {
+    const currentBlock=rotaBlock||(december&&aru?sources.checkInExportBlock():null);
+    if(currentBlock){setExportNotice(currentBlock);void sources.refreshCheckIns();return;}
+    setExportNotice("");
     const casinoName = activeCasino?.name || "Casino";
     const monthTitle = `${MONTHS[cursor.getMonth()]} ${cursor.getFullYear()}`;
     const out: (string | number | null)[][] = [];
@@ -243,13 +249,13 @@ const AttendanceMonthly = () => {
   ) : null;
 
   if(isError)return <PageShell><p role="alert">Timesheet unavailable. Reload to retry.</p></PageShell>;
-  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={rows} decemberMaster={december} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
+  if(ready&&!sheet&&!isLoading)return <HrMonth key={site+monthStr} casino={site} month={monthStr} rows={postedRows} decemberMaster={december} rotaExportBlock={rotaBlock} setMonth={s=>setCursor(new Date(s+"T12:00:00"))} timesheet={()=>showSheet(true)} canEdit={canEdit} importAction={importAction}/>;
   return (
     <PageShell>
       <ScheduleToolbar title="Attendance" month={monthControl} actions={<>
         {importAction}
         <ShiftCodesDialog short />
-        <Button {...scheduleAction("template")} onClick={handleExportExcel} disabled={employees.length === 0}>
+        <Button {...scheduleAction("template")} onClick={handleExportExcel} disabled={employees.length === 0 || !!exportBlock}>
           <Download /> Excel
         </Button>
         {canEdit && (
@@ -274,6 +280,7 @@ const AttendanceMonthly = () => {
         </>)}
       </div>
       <PageSection card={false}>
+        {(exportBlock||exportNotice)&&<p role="status" className="text-xs text-muted-foreground">{exportBlock||exportNotice} <button type="button" className="underline" onClick={()=>{setExportNotice("");void refreshRota();void sources.refreshCheckIns();}}>Refresh</button></p>}
         {december&&aru&&<p className="text-xs text-muted-foreground">1–20 Dec · Attendance Rota. From 21 Dec · Check-in and Check-out.</p>}
         {december&&aru&&source==="all"&&<AttendanceSourceStatus loading={sources.checkInsLoading} unavailable={sources.checkInsUnavailable} empty={false}/>}
         {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}

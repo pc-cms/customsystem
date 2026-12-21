@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
 import { HrMonth } from "./HrMonth";
@@ -6,8 +6,9 @@ import { HrMonth } from "./HrMonth";
 vi.mock("@/lib/auth-context", () => ({ useAuth: () => ({ user: { id: "test" }, roles: ["super_admin"] }) }));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:"test",code:"ARU"}})}));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+const monthApi = vi.hoisted(()=>({ load: vi.fn(async () => ({ from_day: "2026-12-01", actual: [], leave: [], plans: [] })) }));
 vi.mock("../people/people-api", () => ({
-  peopleRpc: async () => ({ from_day: "2026-12-01", actual: [], leave: [], plans: [] }),
+  peopleRpc: monthApi.load,
   eat: () => "",
 }));
 
@@ -54,5 +55,34 @@ it("shows Pit as Live Game and keeps Excel with Import", async () => {
   const actions = within(screen.getByRole("group",{name:"Attendance actions"}));
   expect(actions.getByRole("button",{name:"Import"}).nextElementSibling).toBe(actions.getByRole("button",{name:"Excel"}));
   expect(actions.getByRole("button",{name:"Excel"})).toBeEnabled();
+  client.clear();
+});
+
+it("keeps Arusha Excel disabled for cached or failed actuals", async()=>{
+  const client=new QueryClient();
+  const row={employee_id:"a", full_name:"Synthetic Staff", department:"Floor",job_position:null,is_pit_boss:false,dealer_category:null,
+    photo_url:null,d:"2026-12-21",auto_hours:9,manual_hours:null,effective_hours:9,raw_value:"9",is_holiday:false,holiday_multiplier:1};
+  client.setQueryData(["hr-month","test","2026-12-01","test",["super_admin"]],{from_day:"2026-12-01",actual:[],leave:[],plans:[]});
+  let fail: (error: Error)=>void=()=>{};
+  monthApi.load.mockImplementationOnce(()=>new Promise((_,reject)=>{fail=reject;}));
+  render(<QueryClientProvider client={client}>
+   <HrMonth casino="test" month="2026-12-01" rows={[row]} decemberMaster setMonth={vi.fn()} timesheet={vi.fn()} canEdit={false}/>
+  </QueryClientProvider>);
+  const excel=await screen.findByRole("button",{name:"Excel"});
+  expect(excel).toBeDisabled();
+  fail(Error("Synthetic source failure"));
+  await waitFor(()=>expect(screen.getByText(/could not be loaded. Refresh before exporting/)).toBeVisible());
+  expect(excel).toBeDisabled();
+  client.clear();
+});
+
+it("allows Arusha Excel after a fresh successful empty actuals query", async()=>{
+  const client=new QueryClient();
+  const row={employee_id:"a", full_name:"Synthetic Staff", department:"Floor",job_position:null,is_pit_boss:false,dealer_category:null,
+    photo_url:null,d:"2026-12-21",auto_hours:9,manual_hours:null,effective_hours:9,raw_value:"9",is_holiday:false,holiday_multiplier:1};
+  render(<QueryClientProvider client={client}>
+   <HrMonth casino="test" month="2026-12-01" rows={[row]} decemberMaster setMonth={vi.fn()} timesheet={vi.fn()} canEdit={false}/>
+  </QueryClientProvider>);
+  await waitFor(()=>expect(screen.getByRole("button",{name:"Excel"})).toBeEnabled());
   client.clear();
 });

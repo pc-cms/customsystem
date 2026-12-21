@@ -85,3 +85,15 @@ export function displayedAttendanceValue(recorded: string, device: DeviceAttenda
 }
 
 export const formatAttendanceHours = (hours: number) => String(Number(hours.toFixed(2)));
+
+type ExportQuery = {
+  isFetching: boolean; isError: boolean; isFetchedAfterMount: boolean; dataUpdatedAt: number;
+};
+export function decemberExportBlock(required: boolean, query: ExportQuery, now = Date.now()): string | null {
+  if (!required) return null;
+  if (query.isFetching) return "Refreshing Check-in / Check-out. Excel is temporarily unavailable.";
+  if (query.isError) return "Check-in / Check-out could not be loaded. Refresh before exporting.";
+  if (!query.isFetchedAfterMount || !query.dataUpdatedAt || now - query.dataUpdatedAt > 60_000)
+    return "Check-in / Check-out needs a fresh load before exporting.";
+  return null;
+}
