@@ -38,6 +38,28 @@
 .staff-list .hr-tools .visit-buttons {margin-left:auto}
 .staff-list[data-desk=visits] .hr-tools label {flex-basis:180px}
 .staff-list[data-desk=visits] .hr-tools .hr-filters button {white-space:nowrap}
+.staff-list[data-desk=visits] {
+  width:100%;
+  min-width:0;
+  max-width:68rem;
+}
+.staff-list[data-desk=visits] .hr-table {min-width:0}
+@media(min-width:801px){
+  .staff-list[data-desk=visits] .hr-table th:first-child {width:32%}
+  .staff-list[data-desk=visits] .hr-table th:nth-child(2) {width:20%}
+  .staff-list[data-desk=visits] .hr-table th:nth-child(3),
+  .staff-list[data-desk=visits] .hr-table th:nth-child(4),
+  .staff-list[data-desk=visits] .hr-table th:nth-child(5) {width:11%}
+  .staff-list[data-desk=visits] .hr-table th:last-child {width:15%}
+  .staff-list[data-desk=visits] .hr-table :is(td,th button) {padding-inline:8px}
+  .staff-list[data-desk=visits] .staff-actions button {
+    max-width:100%;
+    height:auto;
+    min-height:32px;
+    padding-inline:8px;
+    white-space:normal;
+  }
+}
 @media(min-width:801px) and (max-width:1199px){
   .staff-list[data-desk=visits] .business-date {order:-1;flex-basis:100%}
   .candidate-list .hr-table .staff-actions button.open-candidate {display:none}
