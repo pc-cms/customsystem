@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Session } from "@/components/hr/month";
 import type { MonthlyAttendanceRow } from "@/hooks/use-attendance-monthly";
 import {
-  attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, decemberAttendanceRows, deviceAttendanceDays, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource,
+  attendanceDayKey, checkInAttendanceDays, decemberAttendanceBasis, decemberAttendanceRows, decemberExportBlock, deviceAttendanceDays, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource,
 } from "./attendance-sources";
 
 const start = "2026-12-18T18:10:00+03:00";
@@ -93,5 +93,24 @@ describe("December Attendance Master policy", () => {
     expect(decemberAttendanceRows([post], true, open)[0]).toMatchObject({effective_hours:0,raw_value:null,manual_hours:null});
     expect(decemberAttendanceRows([post], true, new Map())[0]).toMatchObject({effective_hours:0,raw_value:null});
     expect(decemberAttendanceRows([{...post,raw_value:"S"}], true, new Map())[0].raw_value).toBe("S");
+  });
+});
+
+describe("December Arusha Excel readiness", () => {
+  const now = 100_000;
+  const ready = {isFetching:false,isError:false,isFetchedAfterMount:true,dataUpdatedAt:now};
+  it("accepts a fresh successful response even when the result has no check-ins", () => {
+    expect(decemberExportBlock(true,ready,now)).toBeNull();
+  });
+  it.each([
+    {isFetching:true},
+    {isError:true},
+    {isFetchedAfterMount:false},
+    {dataUpdatedAt:now-60_001},
+    {dataUpdatedAt:0},
+  ])("blocks incomplete and stale snapshots %o only where required", change=>{
+    const query={...ready,...change};
+    expect(decemberExportBlock(true,query,now)).not.toBeNull();
+    expect(decemberExportBlock(false,query,now)).toBeNull();
   });
 });
