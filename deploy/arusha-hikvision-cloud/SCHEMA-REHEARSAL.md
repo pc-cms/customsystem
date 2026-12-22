@@ -1,14 +1,10 @@
-# Arusha Hikvision isolated installation rehearsal
+# Hikvision isolated installation rehearsal
 
 ## Minimum change
 
-`drizzle/migrations/0121_aru_hikvision_cloud_push.sql` adds two private tables, their constraints and an index, and the single `public.cms_aru_hikvision_push(text,timestamptz,jsonb)` RPC. It provisions no keys or sources, changes no existing writer and makes no attendance entries. Its SHA-256 is `07341cd79be7e71e3cebd02d4aa3fbf0d20925f7dbfc15bdc6d700ab4572b2f9`.
+The migration adds three private tables and the public cms_hikvision_push(text,text,jsonb) RPC. It provisions no routes, sources or keys, changes no existing writer and records no attendance. The checked-in migration SHA-256 is e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332.
 
-| Stage | Exact requirements |
-|---|---|
-| Basic-only synthetic rehearsal | Temporary synthetic `ARU_HIKVISION_HTTP_PASSWORD` plus matching `ARU_HIKVISION_APPROVED_REGION` in the isolated runtime. The existing endpoint guard checks both before parsing. An empty request proves 401 without credentials and 400 with correct Basic. There is no RPC call. Keep the public Worker in probe mode and leave the CMS RPC key, serial, cutoff, and live hardware unset. |
-| Schema installed, writer disabled | Exactly the staged `drizzle/migrations/0121_aru_hikvision_cloud_push.sql`, applied and recorded by the supported Drizzle runner. No active credential row, no production secret changes, no production attendance test. |
-| Scoped credential after release authorization | Use the existing ARU source with its exact terminal serial and cutoff, both validated in the binding transaction. Store the separate random RPC key in Lovable Secrets and only its SHA-256 (of the ASCII hex text) in the private credential table. The terminal keeps a different Basic password. |
+The Edge Function and Worker default to locked or probe operation. For an auth-only check, the synthetic binding can authenticate while accept_events remains false. A direct attempt to invoke the RPC with an event also requires the route write gate enabled.
 
 [Device authentication runbook](DEVICE-AUTH.md).
 
@@ -42,4 +38,4 @@ deno test --allow-net=127.0.0.1 --allow-read --allow-write --allow-run=openssl \
   deploy/arusha-hikvision-cloud/auth-transport.test.ts
 ```
 
-The database test uses PGlite 0.3.14 and Drizzle 0.45.4. It seeds the released ledger through 0120 in a synthetic fixture, applies the checked-in tracked Hikvision migration from the real release journal and tests no-op replay. The rollback test uses a temporary copy of the single Hikvision migration with an injected failure. It restores an isolated backup, rolls back an injected failure after DDL, binds an ephemeral key only to the exact synthetic ARU source and cutoff, verifies IBM dedup in both orders, forces a receipt failure to prove atomic rollback, and revokes only the push key. Neither of the pending migrations is loaded. The TLS check generates an ephemeral certificate and password and listens only on loopback. It sends empty requests and asserts zero persistence calls.
+The database rehearsal seeds the released ledger through 0120, applies the actual tracked SQL, verifies no-op replay and restores an isolated backup. An injected failure rolls back the entire migration. The fixture covers the read-only authentication gate, four independent site bindings, cross-tenant denial, key rotation, revocation, IBM/push identity, serial retries and atomic attendance rollback if the receipt fails. The TLS rehearsal uses a temporary certificate and credentials on loopback and verifies 401/204 with zero writes. The tests use no production database.

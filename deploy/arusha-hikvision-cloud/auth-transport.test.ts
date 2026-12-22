@@ -29,12 +29,15 @@ Deno.test("TLS transport accepts synthetic Basic without storing an event", asyn
     const key = await Deno.readTextFile(directory + "/server.key");
     const temporaryPassword = crypto.randomUUID().replaceAll("-", "");
     const region = "eu-central-1";
+    const gatewayKey = crypto.randomUUID().replaceAll("-", "").repeat(2);
     let providerWrites = 0;
     const receive = receiver({
-      region, approvedRegion: region, password: temporaryPassword,
-      persist() {
-        providerWrites++;
-        throw Error("This transport rehearsal must never call persistence");
+      region, approvedRegion: region, mode: "auth-only",
+      exchange(device, event) {
+        if (event) providerWrites++;
+        return Promise.resolve(device.hostname === "hik.arusha.casinosystem.app"
+          && device.gatewayKey === gatewayKey && device.username === "aru-hikvision"
+          && device.password === temporaryPassword ? "ready" : "unauthorized");
       },
     });
     server = Deno.serve({ hostname: "127.0.0.1", port: 0, cert, key, signal: abort.signal, onListen() {} }, receive);
@@ -42,15 +45,17 @@ Deno.test("TLS transport accepts synthetic Basic without storing an event", asyn
     const url = "https://127.0.0.1:" + server.addr.port + "/functions/v1/hikvision-events";
     const request = (authorization?: string) => fetch(url, {
       method: "POST", body: "",
-      headers: { "Content-Type": "application/json", ...(authorization ? { Authorization: authorization } : {}) },
+      headers: { "Content-Type": "application/json", "Content-Length": "0",
+        "x-hikvision-host": "hik.arusha.casinosystem.app", "x-hikvision-gateway-key": gatewayKey,
+        ...(authorization ? { Authorization: authorization } : {}) },
       client, redirect: "error",
     });
     const denied = await request();
     equal(denied.status, 401);
-    equal(denied.headers.get("WWW-Authenticate"), 'Basic realm="Arusha attendance"');
+    equal(denied.headers.get("WWW-Authenticate"), 'Basic realm="Hikvision attendance"');
     await denied.arrayBuffer();
     const validated = await request("Basic " + btoa("aru-hikvision:" + temporaryPassword));
-    equal(validated.status, 400);
+    equal(validated.status, 204);
     await validated.arrayBuffer();
     equal(providerWrites, 0);
   } finally {

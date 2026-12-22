@@ -23,9 +23,10 @@ const state = async (connection) => (await connection.query(`SELECT
   (SELECT jsonb_agg(to_jsonb(f) ORDER BY source_id, source_event_id)
     FROM people_private.aru_hikvision_facts f) AS facts,
   pg_get_functiondef('public.cms_aru_hikvision_device(text,timestamptz,jsonb)'::regprocedure) AS legacy_device,
+  to_regclass('people_private.hikvision_push_routes') IS NOT NULL AS routes,
   to_regclass('people_private.aru_hikvision_push_credentials') IS NOT NULL AS keys,
   to_regclass('people_private.aru_hikvision_push_receipts') IS NOT NULL AS receipts,
-  to_regprocedure('public.cms_aru_hikvision_push(text,timestamptz,jsonb)') IS NOT NULL AS push
+  to_regprocedure('public.cms_hikvision_push(text,text,jsonb)') IS NOT NULL AS push
 `)).rows[0];
 
 async function verifyFailedInstall(connection, journal, next, sql) {
@@ -68,7 +69,7 @@ async function rehearseMigration() {
   }
 
   const sql = await read(sqlPath);
-  assert.equal(digest(sql), "07341cd79be7e71e3cebd02d4aa3fbf0d20925f7dbfc15bdc6d700ab4572b2f9");
+  assert.equal(digest(sql), "e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332");
   const before = await state(db);
   const backup = await db.dumpDataDir("gzip");
   assert.ok(backup.size > 0);
@@ -86,7 +87,7 @@ async function rehearseMigration() {
   assert.deepEqual(installed, {
     ...before,
     ledger: [...before.ledger, { id: before.ledger.length + 1, hash: digest(sql), created_at: next.when }],
-    keys: true, receipts: true, push: true,
+    routes: true, keys: true, receipts: true, push: true,
   });
   await migrate(drizzle(db), { migrationsFolder: releaseMigrations });
   assert.deepEqual(await state(db), installed);
@@ -98,14 +99,16 @@ try {
   await db.exec(await read("drizzle/migrations/0060_people_queue_presence.sql"));
   await db.exec(`
     INSERT INTO public.casinos(id,name,code)
-      VALUES(test.id('aru'),'Synthetic Arusha','ARU'),(test.id('other'),'Synthetic Other','OTHER');
+      VALUES(test.id('aru'),'Synthetic Arusha','ARU'),(test.id('other'),'Synthetic Other','OTHER'),
+        (test.id('dod'),'Synthetic Dodoma','DOD'),(test.id('mby'),'Synthetic Mbeya','MBY'),
+        (test.id('mwz'),'Synthetic Mwanza','MWZ');
     INSERT INTO auth.users SELECT test.id(s) FROM unnest(ARRAY['reception','manager','hr']) s;
     INSERT INTO public.profiles(user_id,casino_id,display_name)
       SELECT id,test.id('aru'),'Synthetic Operator' FROM auth.users;
     INSERT INTO public.user_roles(user_id,role) VALUES
       (test.id('reception'),'reception'), (test.id('manager'),'manager'), (test.id('hr'),'hr');
     INSERT INTO people_private.flags(casino_id,reception_staff)
-      VALUES (test.id('aru'),true),(test.id('other'),true);
+      SELECT id,true FROM public.casinos;
     INSERT INTO public.employees(id,casino_id,full_name,department,position)
       VALUES(test.id('replay-reception'),test.id('aru'),'Synthetic Reception shift','Floor','Receptionist');
     INSERT INTO public.shift_codes(id,casino_id,department,unit,code,start_time,end_time,is_working)
@@ -141,14 +144,26 @@ try {
     "SELECT set_config('request.headers',jsonb_build_object('x-hikvision-key',$1::text)::text,false)", [key],
   );
   const ibmKey = "a".repeat(64);
-  const pushKey = randomBytes(32).toString("hex");
+  const generateKey = () => randomBytes(32).toString("hex");
+  const tenant = (code, city) => ({
+    code, host: "hik." + city + ".casinosystem.app", user: code.toLowerCase() + "-device",
+    gateway: generateKey(), key: generateKey(),
+  });
+  const aru = tenant("ARU", "arusha");
+  const dod = tenant("DOD", "dodoma");
+  const mby = tenant("MBY", "mbeya");
+  const mwz = tenant("MWZ", "mwanza");
+  const setPushHeaders = (gateway, key) => query(
+    "SELECT set_config('request.headers',jsonb_build_object('x-hikvision-gateway-key',$1::text,'x-hikvision-device-key',$2::text)::text,false)",
+    [gateway, key],
+  );
   const employee = async (name) => value("SELECT test.early_employee($1) AS value", [name]);
   const facts = () => value("SELECT count(*)::int AS value FROM people_private.aru_hikvision_facts");
   const receipts = () => value("SELECT count(*)::int AS value FROM people_private.aru_hikvision_push_receipts");
   const cutoff = "2026-12-16T18:00:00+03:00";
-  const push = (event, start = cutoff) => value(
-    "SELECT public.cms_aru_hikvision_push('SYNTHETIC-EARLY',$1,$2)::jsonb->>'status' AS value",
-    [start, JSON.stringify(event)],
+  const push = (event, site = aru) => value(
+    "SELECT public.cms_hikvision_push($1,$2,$3)::jsonb->>'status' AS value",
+    [site.host, site.user, event === null ? null : JSON.stringify(event)],
   );
   const scenario = {
     source_event_id: "5",
@@ -157,34 +172,41 @@ try {
     action: "start",
   };
   assert.equal(await value("SELECT count(*)::int AS value FROM people_private.aru_hikvision_push_credentials"), 0);
-  const bind = (serial, start) => value(`
-    WITH provisioned AS (
-      INSERT INTO people_private.aru_hikvision_push_credentials (source_id, key_hash)
-      SELECT s.source_id, decode($3, 'hex')
-      FROM people_private.aru_hikvision_source s
-      JOIN public.casinos c ON c.id = s.casino_id AND c.code = 'ARU'
-      JOIN people_private.flags f ON f.casino_id = s.casino_id AND f.reception_staff
-      JOIN people_private.staff_actual_sites a ON a.casino_id = s.casino_id AND a.enabled
-      WHERE s.enabled AND s.terminal_serial = $1 AND s.first_live_at = $2::timestamptz
-      AND s.device_key_revoked_at IS NULL AND s.device_key_hash IS NOT NULL
-      RETURNING 1
-    )
-    SELECT count(*)::int AS value FROM provisioned
-  `, [serial, start, digest(pushKey)]);
+  const bind = async (site, serial, start) => {
+    const bound = await value(`
+      WITH provisioned AS (
+        INSERT INTO people_private.aru_hikvision_push_credentials (source_id, device_username, key_hash)
+        SELECT s.source_id, $4, decode($5, 'hex')
+        FROM people_private.aru_hikvision_source s
+        JOIN public.casinos c ON c.id = s.casino_id AND c.code = $1
+        WHERE s.enabled AND s.terminal_serial = $2 AND s.first_live_at = $3::timestamptz
+        RETURNING 1
+      )
+      SELECT count(*)::int AS value FROM provisioned
+    `, [site.code, serial, start, site.user, digest(site.key)]);
+    if (bound) await query(`
+      INSERT INTO people_private.hikvision_push_routes(hostname, casino_id, gateway_key_hash, enabled)
+      SELECT $2, id, decode($3, 'hex'), true FROM public.casinos WHERE code = $1
+    `, [site.code, site.host, digest(site.gateway)]);
+    return bound;
+  };
 
-  await setKey(pushKey);
-  await assert.rejects(() => push(scenario), /authorization required/);
-  assert.equal(await bind("WRONG-SYNTHETIC-TERMINAL", cutoff), 0);
-  assert.equal(await bind("SYNTHETIC-EARLY", "2026-12-17T18:00:00+03:00"), 0);
-  assert.equal(await bind("SYNTHETIC-EARLY", cutoff), 1);
+  await setPushHeaders(aru.gateway, aru.key);
+  assert.equal(await push(scenario), "unauthorized");
+  assert.equal(await bind(aru, "WRONG-SYNTHETIC-TERMINAL", cutoff), 0);
+  assert.equal(await bind(aru, "SYNTHETIC-EARLY", "2026-12-17T18:00:00+03:00"), 0);
+  assert.equal(await bind(aru, "SYNTHETIC-EARLY", cutoff), 1);
+  assert.equal(await push(null), "ready");
+  assert.equal(await push(scenario), "unavailable");
+  await query("UPDATE people_private.hikvision_push_routes SET accept_events=true WHERE hostname=$1", [aru.host]);
   assert.equal(await facts(), 10);
   assert.equal(await receipts(), 0);
   await db.exec("SET ROLE anon");
   await setKey(ibmKey);
-  await assert.rejects(() => push(scenario), /authorization required/);
-  await setKey(pushKey);
+  assert.equal(await push(scenario), "unauthorized");
+  await setPushHeaders(aru.gateway, aru.key);
   await assert.rejects(() => receipts(), /permission denied/);
-  assert.equal(await push(scenario, "2026-12-17T18:00:00+03:00"), "unavailable");
+  assert.equal(await push(null), "ready");
   assert.equal(await push(scenario), "duplicate");
   assert.equal(await push(scenario), "duplicate");
   assert.equal(await push({ ...scenario, action: "end" }), "conflict");
@@ -213,7 +235,7 @@ try {
   const rollback = { ...scenario, source_event_id: "78", employee_id: await employee("rollback-employee") };
   await db.exec(`ALTER TABLE people_private.aru_hikvision_push_receipts
     ADD CONSTRAINT synthetic_reject_receipt CHECK (source_event_id <> '78')`);
-  await setKey(pushKey);
+  await setPushHeaders(aru.gateway, aru.key);
   await assert.rejects(() => push(rollback), /synthetic_reject_receipt/);
   assert.equal(await facts(), 11);
   assert.equal(await receipts(), 3);
@@ -222,13 +244,65 @@ try {
   assert.equal(await facts(), 12);
   assert.equal(await receipts(), 4);
   // Revoke only the direct push key. Keep all canonical history and IBM access.
-  await query("DELETE FROM people_private.aru_hikvision_push_credentials");
-  await setKey(pushKey);
-  await assert.rejects(() => push(rollback), /authorization required/);
+  await query("UPDATE people_private.aru_hikvision_push_credentials SET revoked_at=now() WHERE device_username=$1", [aru.user]);
+  await setPushHeaders(aru.gateway, aru.key);
+  assert.equal(await push(rollback), "unauthorized");
   await setKey(ibmKey);
   assert.equal(await value("SELECT test.early_device('push-first','77','2026-12-17T17:00:00+03:00') AS value"), "duplicate");
   assert.equal(await facts(), 12);
   assert.equal(await receipts(), 4);
+  await query("UPDATE people_private.aru_hikvision_push_credentials SET revoked_at=NULL,key_hash=decode($2,'hex') WHERE device_username=$1",
+    [aru.user, digest(aru.key = generateKey())]);
+  assert.equal(await push(null), "unauthorized");
+  await setPushHeaders(aru.gateway, aru.key);
+  assert.equal(await push(null), "ready");
+  assert.equal(await push(rollback), "accepted");
+  assert.equal(await facts(), 12);
+
+  await db.exec(`
+    INSERT INTO people_private.staff_actual_sites(casino_id,enabled)
+      SELECT id,true FROM public.casinos WHERE code IN ('DOD','MBY','MWZ');
+    INSERT INTO people_private.aru_hikvision_source(source_id,casino_id,terminal_serial,first_live_at,pilot_employee_id,enabled)
+      SELECT test.id(code || '-terminal'),id,'SYNTHETIC-' || code,'2026-12-16T18:00:00+03:00','SYNTHETICPILOT',true
+      FROM public.casinos WHERE code IN ('DOD','MBY','MWZ')
+  `);
+  for (const site of [dod, mby, mwz]) {
+    assert.equal(await bind(site, "SYNTHETIC-" + site.code, cutoff), 1);
+    await query("UPDATE people_private.hikvision_push_routes SET accept_events=true WHERE hostname=$1", [site.host]);
+  }
+  const sameSerial = { ...scenario, employee_id: "SYNTHETICMISSING" };
+  await db.exec("SET ROLE anon");
+  for (const site of [aru, dod, mby, mwz]) {
+    for (const other of [aru, dod, mby, mwz].filter((entry) => entry !== site)) {
+      await setPushHeaders(site.gateway, site.key);
+      assert.equal(await push(sameSerial, other), "unauthorized");
+      await setPushHeaders(site.gateway, other.key);
+      assert.equal(await push(sameSerial, { ...site, user: other.user }), "unauthorized");
+      await setPushHeaders(other.gateway, site.key);
+      assert.equal(await push(sameSerial, site), "unauthorized");
+    }
+    await setPushHeaders(site.gateway, site.key);
+    assert.equal(await push(null, site), "ready");
+    assert.equal(await push(sameSerial, site), site === aru ? "conflict" : "review_mapping");
+    assert.equal(await push(sameSerial, site), site === aru ? "conflict" : "review_mapping");
+  }
+  await db.exec("RESET ROLE");
+  assert.equal(await facts(), 12);
+  assert.equal(await receipts(), 7);
+  assert.equal(await value(`
+    SELECT count(DISTINCT source_id)::int AS value
+    FROM people_private.aru_hikvision_push_receipts WHERE source_event_id = '5'
+  `), 4);
+
+  await query("UPDATE people_private.hikvision_push_routes SET revoked_at=now() WHERE hostname=$1", [dod.host]);
+  await setPushHeaders(dod.gateway, dod.key);
+  assert.equal(await push(null, dod), "unauthorized");
+  await query("UPDATE people_private.hikvision_push_routes SET enabled=false WHERE hostname=$1", [mby.host]);
+  await setPushHeaders(mby.gateway, mby.key);
+  assert.equal(await push(null, mby), "unauthorized");
+  await setPushHeaders(mwz.gateway, mwz.key);
+  assert.equal(await push(null, mwz), "ready");
+  console.log("PASS four tenant bindings, cross-host/site/key denial, scoped serials, rotation and independent revocation");
   console.log("PASS exact-source binding, isolated credentials, two-way IBM dedup, receipt rollback and key revocation");
 } finally {
   await db.close();

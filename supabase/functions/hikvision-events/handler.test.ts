@@ -3,6 +3,8 @@ import { receiver, type Event } from "./handler.ts";
 
 const secret = "synthetic-hikvision-http-password";
 const auth = "Basic " + btoa("aru-hikvision:" + secret);
+const gatewayKey = "a".repeat(64);
+const hostname = "hik.arusha.casinosystem.app";
 const region = "eu-central-1";
 const path = "https://test.invalid/functions/v1/hikvision-events";
 const sample = {
@@ -15,18 +17,34 @@ const sample = {
 };
 const normalized = { employee_id: "EXAMPLE01", action: "start", source_event_id: "1701", occurred_at: sample.dateTime };
 
-function request(body = JSON.stringify(sample), authorization = auth, media = "application/json", url = path) {
-  return new Request(url, { method: "POST", headers: { authorization, "content-type": media }, body });
+function request(body = JSON.stringify(sample), authorization = auth, media = "application/json", url = path,
+  host = hostname, gateway = gatewayKey) {
+  return new Request(url, { method: "POST", headers: {
+    authorization, "content-type": media, "x-hikvision-host": host, "x-hikvision-gateway-key": gateway,
+    "content-length": String(new TextEncoder().encode(body).length),
+  }, body });
+}
+
+async function authorize(device: Parameters<Parameters<typeof receiver>[0]["exchange"]>[0], event: Event | null,
+  persist: (event: Event) => Promise<string>) {
+  if (device.hostname !== hostname || device.gatewayKey !== gatewayKey
+    || device.username !== "aru-hikvision" || device.password !== secret) return "unauthorized";
+  return event ? await persist(event) : "ready";
+}
+
+function live(persist: (event: Event) => Promise<string>, actual: string | undefined = region) {
+  return receiver({ region: actual, approvedRegion: region, mode: "live",
+    exchange: (device, event) => authorize(device, event, persist) });
 }
 
 Deno.test("waits for the durability RPC before acknowledging and sends only approved fields", async () => {
   const durable = Promise.withResolvers<string>();
   const began = Promise.withResolvers<void>();
-  const endpoint = receiver({ region, approvedRegion: region, password: secret, async persist(event) {
+  const endpoint = live(async (event) => {
     deepStrictEqual(event, normalized);
     began.resolve();
     return await durable.promise;
-  } });
+  });
   let acknowledged = false;
   const response = endpoint(request()).then((value) => { acknowledged = true; return value; });
   await began.promise;
@@ -37,10 +55,10 @@ Deno.test("waits for the durability RPC before acknowledging and sends only appr
 
 Deno.test("namespace XML, native integer serial, inactive and non-attendance notifications", async () => {
   const stored: Event[] = [];
-  const endpoint = receiver({ region, approvedRegion: region, password: secret, persist(event) {
+  const endpoint = live((event) => {
     stored.push(event);
     return Promise.resolve("duplicate");
-  } });
+  });
   const xml = '<EventNotificationAlert xmlns="http://www.hikvision.com/ver20/XMLSchema">' +
     '<eventType>AccessControllerEvent</eventType><dateTime>' + sample.dateTime + '</dateTime>' +
     '<AccessControllerEvent><serialNo>001701</serialNo><employeeNoString>EXAMPLE01</employeeNoString>' +
@@ -54,22 +72,22 @@ Deno.test("namespace XML, native integer serial, inactive and non-attendance not
 Deno.test("rejects wrong region or Basic without touching event storage", async () => {
   let touched = false;
   function persist() { touched = true; return Promise.resolve("accepted"); }
-  const endpoint = receiver({ region, approvedRegion: region, password: secret, persist });
+  const endpoint = live(persist);
   const challenge = await endpoint(request(undefined, "Basic Zm9v"));
   equal(challenge.status, 401);
-  equal(challenge.headers.get("WWW-Authenticate"), 'Basic realm="Arusha attendance"');
+  equal(challenge.headers.get("WWW-Authenticate"), 'Basic realm="Hikvision attendance"');
   equal((await endpoint(request(undefined, auth, undefined, "http://test.invalid/hikvision-events"))).status, 503);
   for (const actual of [undefined, "us-east-1"]) {
-    const other = receiver({ region: actual, approvedRegion: region, password: secret, persist });
+    const other = live(persist, actual ?? "");
     equal((await other(request())).status, 503);
   }
   equal(touched, false);
 });
 
 Deno.test("rejects malformed XML, oversized, multipart, normalized date errors, and lossy numeric serials", async () => {
-  const endpoint = receiver({ region, approvedRegion: region, password: secret, persist() {
+  const endpoint = live(() => {
     throw Error("must not call persistence");
-  } });
+  });
   equal((await endpoint(request('<!DOCTYPE a [<!ENTITY data "value">]><EventNotificationAlert/>', auth, "text/xml"))).status, 400);
   equal((await endpoint(request("x".repeat(16_385)))).status, 413);
   equal((await endpoint(request("image", auth, "multipart/form-data"))).status, 415);
@@ -80,8 +98,7 @@ Deno.test("rejects malformed XML, oversized, multipart, normalized date errors, 
 
 Deno.test("keeps transient failures retryable and exposes duplicate/conflict semantics", async () => {
   const statuses = ["unavailable", "conflict", "review_mapping", "duplicate"];
-  const endpoint = receiver({ region, approvedRegion: region, password: secret,
-    persist: () => Promise.resolve(statuses.shift()!) });
+  const endpoint = live(() => Promise.resolve(statuses.shift()!));
   for (const status of [503, 409, 200, 200]) {
     equal((await endpoint(request())).status, status);
   }
@@ -89,17 +106,18 @@ Deno.test("keeps transient failures retryable and exposes duplicate/conflict sem
   equal((await endpoint(request(undefined, auth, undefined, "https://test.invalid/functions/v1/another"))).status, 404);
 });
 
-Deno.test("a correct synthetic Basic password reaches validation without storing any event", async () => {
-  const fixture = crypto.randomUUID().replaceAll("-", "");
-  const credentials = "Basic " + btoa("aru-hikvision:" + fixture);
+Deno.test("auth-only mode validates scoped credentials without authorizing a write", async () => {
   let writes = 0;
-  const endpoint = receiver({ region, approvedRegion: region, password: fixture, persist() {
-    writes++;
-    throw new Error("The authentication test must not write");
-  } });
-  const denied = await endpoint(request("", "Basic Zm9v"));
-  equal(denied.status, 401);
-  equal(denied.headers.get("WWW-Authenticate"), 'Basic realm="Arusha attendance"');
-  equal((await endpoint(request("", credentials))).status, 400);
+  const endpoint = receiver({ region, approvedRegion: region, mode: "auth-only",
+    exchange: (device, event) => authorize(device, event, () => {
+      writes++;
+      throw new Error("The authentication test must not write");
+    }),
+  });
+  equal((await endpoint(request("", "Basic Zm9v"))).status, 401);
+  equal((await endpoint(request("", auth, undefined, path, "hik.dodoma.casinosystem.app"))).status, 401);
+  equal((await endpoint(request("", auth, undefined, path, hostname, "b".repeat(64)))).status, 401);
+  equal((await endpoint(request(""))).status, 204);
+  equal((await endpoint(request())).status, 503);
   equal(writes, 0);
 });
