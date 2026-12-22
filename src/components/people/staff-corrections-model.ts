@@ -55,11 +55,11 @@ function ordered<T>(rows:T[],value:(row:T)=>string|number|null,desc:boolean,tie:
  });
 }
 
-export const CORRECTION_SORTS=["employee","department","submitted","type","actual","status"] as const;
+export const CORRECTION_SORTS=["employee","department","submitted","type","issue","actual","status"] as const;
 export type CorrectionSort=typeof CORRECTION_SORTS[number];
 const statusRank:Record<CorrectionStatus,number>={Pending:1,Approved:2,Rejected:3};
-export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boolean){
- const value=(r:CorrectionRow)=>key==="status"?(r.reviewable?0:statusRank[r.status]):key==="type"?r.changes[0]?.label||null:key==="employee"||key==="department"?r[key]||null:r[key];
+export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boolean,guidance?:ReadonlyMap<string,{label:string}>){
+ const value=(r:CorrectionRow)=>key==="status"?(r.reviewable?0:statusRank[r.status]):key==="issue"?guidance?.get(r.id)?.label||null:key==="type"?r.changes[0]?.label||null:key==="employee"||key==="department"?r[key]||null:r[key];
  return ordered(rows,value,desc,(a,b)=>b.submitted-a.submitted||byText(a.id,b.id));
 }
 

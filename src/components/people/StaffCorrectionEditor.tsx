@@ -3,6 +3,7 @@ import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from "@/components/ui/dialog";
 import {peopleRpc,eat} from "./people-api";
 import {checkoutTimeFromShift,eatInputIso} from "./people-time";
+import {correctionHint,correctionSequenceIssue,openShiftHint,type CorrectionHint} from "./staff-correction-hint";
 import {reviewEligible} from "./staff-corrections-model";
 import {usePeopleCommand} from "./use-people-command";
 import {attendanceSource,STAFF_ACTIONS,type ManualChange,type StaffAction,type StaffContext,type StaffProposal} from "./staff-desk";
@@ -38,36 +39,11 @@ function encode(d:Draft):ManualChange {
   ...(d.operation==="void"?{}:{occurred_at:d.unknown?null:eatInputIso(d.time)})};
 }
 
-// Apply edits in ledger order, including voids, before appending new facts.
-function validate(events:Events,changes:ManualChange[]){
- const edits=new Map<string,ManualChange>();
- for(const c of changes){
-  if(c.target_event_id){
-   if(edits.has(c.target_event_id))return "Choose each event only once.";
-   if(!events.some(e=>e.event_id===c.target_event_id))return "Select an existing event.";
-   edits.set(c.target_event_id,c);
-  }
- }
- const sequence=events.flatMap(e=>{
-  const edit=edits.get(e.event_id);
-  return edit?.operation==="void"?[]:[{event_kind:e.kind,occurred_at:edit?edit.occurred_at:e.occurred_at}];
- });
- let previous=-Infinity;
- let allowed:StaffAction[]=["start"];
- for(const item of [...sequence,...changes.filter(c=>c.operation==="append_manual")]){
-  if(!item.event_kind||!allowed.includes(item.event_kind))return "Check the order of entries, exits and returns.";
-  allowed=item.event_kind==="end"?[]:item.event_kind==="temporary_exit"?["return","end"]:["temporary_exit","end"];
-  if(!item.occurred_at)continue;
-  const time=Date.parse(item.occurred_at);
-  if(!Number.isFinite(time)||time<previous)return "Check event dates and times in EAT.";
-  previous=time;
- }
- return "";
-}
+const validate=(events:Events,changes:ManualChange[])=>correctionSequenceIssue(events,changes)?.detail||"";
 
 const rejectionOptions=["Duplicate attendance","Not a worked shift","Incorrect employee or time","Supporting record is insufficient"] as const;
-type Props={inline?:boolean;simpleReview?:boolean;missingCheckout?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:(approved?:boolean)=>Promise<void>};
-export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
+type Props={inline?:boolean;simpleReview?:boolean;hint?:CorrectionHint;missingCheckout?:boolean;missingCheckIn?:boolean;initialDecision?:"approve"|"reject";searchHistory?:boolean;initialEmployee?:string;initialSession?:string;context:StaffContext;casinoId:string;proposal?:StaffProposal;close:()=>void;saved:(approved?:boolean)=>Promise<void>};
+export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,missingCheckIn,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
  const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
  const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
  const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
@@ -99,7 +75,11 @@ export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initi
  const checkoutDraft=drafts[0];
  const shiftAnchor=missingCheckout?events?.find(event=>event.occurred_at)?.occurred_at:undefined;
  const checkoutAt=missingCheckout&&checkoutDraft?checkoutTimeFromShift(shiftAnchor,checkoutDraft.time):null;
- const checkoutReady=!!events?.length&&!!(checkoutDraft?.unknown||checkoutAt);
+ const checkoutReady=!!events?.length&&!!checkoutAt;
+ const checkInAt=missingCheckIn?Date.parse(eatInputIso(checkoutDraft.time)):NaN;
+ const checkInPending=Number.isFinite(checkInAt)&&context.proposals.some(item=>!item.review&&item.employee_id===employee&&
+  item.changes.some(change=>change.operation==="append_manual"&&change.event_kind==="start"&&
+   !!change.occurred_at&&Date.parse(change.occurred_at)===checkInAt));
  const people=new Map(context.employees.map(e=>[e.id,e.label]));
  for(const s of context.sessions)if(!people.has(s.employee_id))people.set(s.employee_id,s.full_name);
  const employeeLabel=people.get(employee);
@@ -129,16 +109,25 @@ export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initi
   }
   if(!events||(!missingCheckout&&session!=="new"&&!source.trim())||!employeeLabel||!session)return;
   if(missingCheckout&&!checkoutReady)return;
+  if(missingCheckIn&&(!Number.isFinite(checkInAt)||checkInPending))return;
   if(session!=="new"&&!sessions.some(s=>s.id===session)){setError("The shift list has changed. Select a shift again.");return;}
   const changes:ManualChange[]=missingCheckout
-   ?[{operation:"append_manual",event_kind:"end",occurred_at:checkoutDraft.unknown?null:checkoutAt}]
+   ?[{operation:"append_manual",event_kind:"end",occurred_at:checkoutAt}]
    :drafts.map(encode);
   const error=validate(events,changes);
   if(error){setError(error);return;}
   await cmd.command("cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
    p_changes:changes,p_reason:reason.trim(),p_source_reference:(missingCheckout||session==="new"?reason:source).trim()},saved);
  }
- const invalidReview=proposal&&events?validate(events,proposal.changes):"";
+ const sessionContext=context.sessions.find(item=>item.id===proposal?.session_id);
+ const localHint=proposal&&events?correctionHint(proposal,{
+  events,state:sessionContext?.projection?.state||sessionContext?.state,
+  openedAt:sessionContext?.projection?.effective_opened_at,
+  scheduledStart:sessionContext?.plan_snapshot?.starts_at,scheduledEnd:sessionContext?.plan_snapshot?.ends_at,
+  extra:sessionContext?.plan_snapshot?.work_kind==="extra",unlinked:sessionContext?.plan_snapshot===null,duplicate:hint?.label==="Duplicate request",
+ }):hint;
+ const displayedHint=localHint?.label==="Attendance correction"?hint||localHint:localHint;
+ const invalidReview=displayedHint?.blockApproval?displayedHint.next:"";
  async function finishReview(approved:boolean){
   if(!proposal||!canReview||cmd.busy||(approved?(!events||!!invalidReview):!rejection))return;
   await cmd.command("cms_staff_correction_review",{
@@ -150,16 +139,31 @@ export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initi
   e.preventDefault();
   void save();
  }
+ if(missingCheckIn)return <section aria-label="Correct check-in" className="rounded-md border bg-muted/20 p-2">
+  <p className="mb-2 text-sm"><strong>Missing check-in</strong> · {employeeLabel||"Staff member"}</p>
+  <form onSubmit={submit}>
+   <fieldset disabled={cmd.busy} className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(12rem,1fr)_minmax(14rem,2fr)_auto] sm:items-end">
+    <label className="block">Actual check-in (EAT)<input type="datetime-local" className={compactField} value={checkoutDraft.time}
+     required onChange={e=>change(0,{time:e.target.value})}/></label>
+    <label className="block">Reason and source<input className={compactField} required value={reason}
+     placeholder="Example: Verified in the terminal log" onChange={e=>setReason(e.target.value)}/></label>
+    <div className="flex flex-wrap items-center gap-2">
+     <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
+     <Button type="submit" size="compact" disabled={!employeeLabel||!reason.trim()||!Number.isFinite(checkInAt)||checkInPending}>Submit correction</Button>
+    </div>
+    {checkInPending&&<p role="status" className="col-span-full text-muted-foreground">A correction for this check-in is already pending.</p>}
+    {cmd.error&&<p role="alert" className="col-span-full text-destructive">{cmd.error}</p>}
+   </fieldset>
+  </form>
+ </section>;
  if(missingCheckout)return <section aria-label="Correct check-out" className="rounded-md border bg-muted/20 p-2">
+  <p className="mb-2 text-xs text-muted-foreground">{openShiftHint(shiftAnchor).next}</p>
   <form onSubmit={submit}>
    <fieldset disabled={cmd.busy} className="grid min-w-0 gap-2 text-sm sm:grid-cols-[minmax(10rem,1fr)_minmax(14rem,2fr)_auto] sm:items-start">
     <div>
      <label className="block">Check-out time (EAT)<input type="time" className={compactField} value={checkoutDraft.time}
-      disabled={checkoutDraft.unknown||!!events&&!shiftAnchor} required={!checkoutDraft.unknown} onChange={e=>change(0,{time:e.target.value})}/></label>
-     <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <input type="checkbox" checked={checkoutDraft.unknown} onChange={e=>change(0,{unknown:e.target.checked,time:""})}/>Time unknown
-     </label>
-     {checkoutAt&&!checkoutDraft.unknown&&<p className="mt-1 text-xs tabular-nums text-muted-foreground">{eat(checkoutAt)}</p>}
+      disabled={!!events&&!shiftAnchor} required onChange={e=>change(0,{time:e.target.value})}/></label>
+     {checkoutAt&&<p className="mt-1 text-xs tabular-nums text-muted-foreground">{eat(checkoutAt)}</p>}
     </div>
     <label className="block">Reason<input className={compactField} required value={reason}
      placeholder="Reason and any source checked" onChange={e=>setReason(e.target.value)}/></label>
@@ -170,37 +174,33 @@ export function StaffCorrectionEditor({inline,simpleReview,missingCheckout,initi
     {!!events?.length&&<div className="col-span-full"><RecordedEventSources events={events}/></div>}
     {!events&&!cmd.error&&<p role="status" className="col-span-full text-xs text-muted-foreground">Loading recorded attendance…</p>}
     {events?.length===0&&<p role="alert" className="col-span-full text-destructive">No recorded check-in is available for this shift.</p>}
-    {!!events?.length&&!shiftAnchor&&<p className="col-span-full text-xs text-muted-foreground">The shift date is unknown. Use Time unknown.</p>}
+    {!!events?.length&&!shiftAnchor&&<p className="col-span-full text-xs text-muted-foreground">The shift date is missing. Find a dated check-in before correcting this shift.</p>}
     {cmd.error&&<p role="alert" className="col-span-full text-destructive">{cmd.error}</p>}
    </fieldset>
   </form>
  </section>;
  if(simpleReview&&proposal){
-  const isCheckIn=proposal.session_id==null&&proposal.changes[0]?.event_kind==="start";
-  return <section aria-label="Review correction" className="space-y-2 rounded-md border bg-muted/20 p-2.5 text-sm">
-   <div className="flex flex-wrap items-start justify-between gap-2">
-    <div className="min-w-0 break-words">
-     <p className="font-medium">{employeeLabel||"Staff member"}</p>
-     <ChangeList changes={proposal.changes} events={events||[]}/>
-     <p className="text-muted-foreground">{proposal.reason}</p>
-     {proposal.source_reference!==proposal.reason&&<p className="text-xs text-muted-foreground">{proposal.source_reference}</p>}
-    </div>
-    <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Close</Button>
+  return <section aria-label={approve?"Approve correction":"Reject correction"} className="space-y-2 rounded-md border bg-muted/20 p-2.5 text-sm">
+   <div className="min-w-0 break-words">
+    <p className="font-medium">{displayedHint?.label||"Attendance correction"} · {employeeLabel||"Staff member"}</p>
+    <ChangeList changes={proposal.changes} events={events||[]}/>
+    <p className="text-muted-foreground">{proposal.reason}</p>
+    {proposal.source_reference!==proposal.reason&&<p className="text-xs text-muted-foreground">{proposal.source_reference}</p>}
    </div>
    {events&&<RecordedEventSources events={events}/>}
-   {!events&&!cmd.error&&<p role="status" className="text-xs text-muted-foreground">Loading recorded attendance…</p>}
-   {invalidReview&&<p role="alert" className="text-destructive">{invalidReview}</p>}
-   {!canReview&&<p role="alert">This request is no longer available for review.</p>}
+   {approve&&!events&&!cmd.error&&<p role="status" className="text-xs text-muted-foreground">Loading recorded attendance…</p>}
+   {invalidReview&&<p className="text-xs text-muted-foreground">{invalidReview}</p>}
+   {!canReview&&<p role="alert">This request is no longer available for a decision.</p>}
    <div className="flex flex-wrap items-center gap-2">
-    <Button type="button" size="compact" disabled={!canReview||!events||!!invalidReview||cmd.busy}
-     onClick={()=>void finishReview(true)}>{isCheckIn?"Approve check-in":"Approve correction"}</Button>
-    <select aria-label="Rejection reason" className="min-w-0 max-w-full rounded-md border bg-background px-2 h-8"
+    {!approve&&<select aria-label="Rejection reason" className="min-w-0 max-w-full rounded-md border bg-background px-2 h-8"
      value={rejection} disabled={!canReview||cmd.busy} onChange={ev=>setRejection(ev.target.value)}>
      <option value="">Choose reason to reject</option>
      {rejectionOptions.map(note=><option key={note}>{note}</option>)}
-    </select>
-    <Button type="button" variant="outline" size="compact" disabled={!canReview||!rejection||cmd.busy}
-     onClick={()=>void finishReview(false)}>Reject</Button>
+    </select>}
+    <Button type="button" size="compact" variant={approve?"default":"outline"}
+     disabled={!canReview||cmd.busy||(approve?(!events||!!invalidReview):!rejection)}
+     onClick={()=>void finishReview(approve)}>{approve?"Approve correction":"Reject correction"}</Button>
+    <Button type="button" variant="ghost" size="compact" disabled={cmd.busy} onClick={close}>Cancel</Button>
    </div>
    {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
   </section>;
