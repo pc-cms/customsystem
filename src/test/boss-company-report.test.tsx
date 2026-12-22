@@ -101,8 +101,8 @@ describe("Boss TV Company Report", () => {
       fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${layout}$`) }));
       const managers = await bonusRow("Bonus Managers");
       const office = await bonusRow("Bonus Office");
-      expect(managers).toHaveClass("border-amber-400/80");
-      expect(office).toHaveClass("border-amber-400/80");
+      expect(managers).toHaveClass("border-amber-200/30", "bg-amber-200/[0.03]");
+      expect(office).toHaveClass("border-amber-200/30", "bg-amber-200/[0.03]");
       expect(within(office).getByRole("rowheader")).not.toHaveClass("truncate");
       expect(cells(managers)).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
       expect(cells(office)).toEqual(["—", "—", "—", "—", "39 150 000"]);
