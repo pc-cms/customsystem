@@ -848,6 +848,13 @@
       "when": 1797723847975,
       "tag": "0120_graphics_slots_final_cashdesk",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798023600000,
+      "tag": "0121_staff_shift_decisions",
+      "breakpoints": true
     }
   ]
 }
