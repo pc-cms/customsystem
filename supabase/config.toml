@@ -70,3 +70,7 @@ verify_jwt = false
 # a valid operator, a PKCE proof and an exact match with the city's mailbox.
 [functions.recruitment]
 verify_jwt = false
+
+# Hikvision sends Basic credentials over HTTPS. The function authenticates before reading the body.
+[functions.hikvision-events]
+verify_jwt = false
