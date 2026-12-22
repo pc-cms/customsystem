@@ -15,35 +15,6 @@ export type BossBonusInput = {
   saved_manager_bonus: number | null;
 };
 
-type UnplannedPosting = {
-  amount_tzs?: number | null;
-  business_date?: string | null;
-  paid?: boolean;
-  paid_business_date?: string | null;
-  expense_id?: string | null;
-  wallet_tx_id?: string | null;
-  voided_at?: string | null;
-  reversal_of?: string | null;
-};
-
-/** Positive, dated and posted Unplanned expenses from fin_month_finance. */
-export function postedBossUnplanned(
-  items: UnplannedPosting[], from: string, through: string, excludeLinked: boolean,
-): number | null {
-  const amounts = new Map<string, number>();
-  for (const item of items) {
-    if (!item.paid || item.voided_at || item.reversal_of || !item.business_date || !item.paid_business_date) continue;
-    if (item.business_date < from || item.business_date > through || item.paid_business_date > through) continue;
-    if (excludeLinked && item.expense_id) continue;
-    const key = item.expense_id ? `expense:${item.expense_id}` : item.wallet_tx_id ? `wallet:${item.wallet_tx_id}` : null;
-    const amount = item.amount_tzs;
-    if (!key || amount == null || !Number.isFinite(amount) || amount <= 0) continue;
-    if (amounts.has(key) && amounts.get(key) !== amount) return null;
-    amounts.set(key, amount);
-  }
-  return [...amounts.values()].reduce((sum, amount) => sum + amount, 0);
-}
-
 type OfficeBonus = { amount: number | null; status: "estimate" | "provisional" | "final" | "unavailable" };
 
 /** A mixed group uses closed branches' actual snapshots, and remains provisional. */
