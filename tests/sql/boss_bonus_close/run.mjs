@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { drizzle } from 'drizzle-orm/pglite';
+import { migrate } from 'drizzle-orm/pglite/migrator';
 
 const modulePath = process.env.PGLITE_MODULE;
 const { PGlite } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : '@electric-sql/pglite');
@@ -27,6 +32,67 @@ const close = (id, month = 12) => get(`SELECT public.fin_close_month_report($1,2
 const monthFinance = (id, month = 12) => get(`SELECT public.fin_month_finance($1,2026,$2) AS value`, [id, month]);
 const report = (selection = ids, month = 12) => get(`SELECT public.boss_monthly_report($1,2026,$2) AS value`, [selection, month]);
 const frozenCount = () => get(`SELECT count(*)::int AS value FROM boss_bonus_private.office_close_snapshots`);
+
+const migrationsFolder = 'drizzle/migrations';
+const journal = JSON.parse(read(`${migrationsFolder}/meta/_journal.json`));
+const chain = readMigrationFiles({ migrationsFolder });
+const baseline = chain.at(-2);
+const candidate = chain.at(-1);
+const candidateTag = journal.entries.at(-1).tag;
+const migrateCheckedIn = (connection) => migrate(drizzle(connection), { migrationsFolder });
+
+const preUpgradeState = async (connection) => (await connection.query(`SELECT
+  (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.created_at) FROM drizzle.__drizzle_migrations l) AS ledger,
+  (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM public.fin_month_report_snapshots s) AS snapshots,
+  to_regclass('boss_bonus_private.office_close_snapshots') IS NOT NULL AS has_office_freeze,
+  pg_get_functiondef('public.fin_close_month_report(uuid,integer,integer,text)'::regprocedure) AS close_definition,
+  pg_get_functiondef('public.fin_reopen_month_report(uuid,integer,integer,text)'::regprocedure) AS reopen_definition,
+  pg_get_functiondef('public.boss_monthly_report(uuid[],integer,integer)'::regprocedure) AS report_definition`)).rows[0];
+
+function verifyPayrollOrdering() {
+  const sourceRef = process.env.PAYROLL_REVIEW_REF;
+  if (!sourceRef) return;
+  const gitFile = (file) => execFileSync('git', ['show', `${sourceRef}:${file}`], { encoding: 'utf8' });
+  const oldJournal = JSON.parse(gitFile(`${migrationsFolder}/meta/_journal.json`));
+  const old = oldJournal.entries.at(-1);
+  assert.equal(old.idx, 121);
+  assert.equal(old.tag, '0121_payroll_refresh_recompute');
+  assert.equal(old.when, 1797851429000);
+  const sql = gitFile(`${migrationsFolder}/${old.tag}.sql`);
+  const bumped = { ...old, idx: 122, tag: '0122_payroll_refresh_recompute' };
+  const testFolder = mkdtempSync(`${tmpdir()}/boss-payroll-order-`);
+  try {
+    mkdirSync(`${testFolder}/meta`);
+    writeFileSync(`${testFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: [journal.entries.at(-1), bumped] }));
+    symlinkSync(resolve(`${migrationsFolder}/${candidateTag}.sql`), `${testFolder}/${candidateTag}.sql`);
+    writeFileSync(`${testFolder}/${bumped.tag}.sql`, sql);
+    const next = readMigrationFiles({ migrationsFolder: testFolder });
+    assert.deepEqual(next.map((entry) => entry.folderMillis), [candidate.folderMillis, old.when]);
+    assert.equal(next[1].hash, '783f1ac014f9992b65eab19020f7066eaf7255d9690483e094ac07b2b4b7f776');
+  } finally {
+    rmSync(testFolder, { recursive: true, force: true });
+  }
+  console.log('Payroll journal candidate: 0121 → 0122, timestamp and SQL hash preserved. No Payroll SQL executed.');
+}
+
+async function verifyFailedInstallRollsBack(backup, expected) {
+  const failed = new PGlite({ loadDataDir: backup });
+  const testFolder = mkdtempSync(`${tmpdir()}/boss-failed-migration-`);
+  try {
+    mkdirSync(`${testFolder}/meta`);
+    writeFileSync(`${testFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: [journal.entries.at(-1)] }));
+    writeFileSync(`${testFolder}/${candidateTag}.sql`, `${read(`${migrationsFolder}/${candidateTag}.sql`)}\n--> statement-breakpoint\nSELECT 1 / 0;\n`);
+    await assert.rejects(
+      () => migrate(drizzle(failed), { migrationsFolder: testFolder }),
+      (error) => error.cause?.code === '22012',
+    );
+    assert.deepEqual(await preUpgradeState(failed), expected);
+  } finally {
+    await failed.close();
+    rmSync(testFolder, { recursive: true, force: true });
+  }
+}
+
 
 try {
   await load('tests/sql/boss_bonus_close/schema.sql');
@@ -57,7 +123,38 @@ try {
     ($1,2026,12,'2026-12-10',7000000,false,NULL,NULL,NULL),
     ($1,2026,12,'2026-12-10',7000000,true,'2027-01-02',NULL,gen_random_uuid())`, [ids[0], wallet, linked]);
 
-  await load('drizzle/pending/boss_bonus_month_close.sql');
+  for (const [index, migration] of journal.entries.entries()) {
+    assert.equal(migration.idx, index);
+    if (index > 0) assert.ok(migration.when > journal.entries[index - 1].when);
+  }
+  const previousSnapshot = JSON.parse(read(`${migrationsFolder}/meta/0120_snapshot.json`));
+  const currentSnapshot = JSON.parse(read(`${migrationsFolder}/meta/0121_snapshot.json`));
+  assert.equal(currentSnapshot.prevId, previousSnapshot.id);
+  assert.equal(journal.entries.at(-2).tag, '0120_graphics_slots_final_cashdesk');
+  assert.equal(baseline.folderMillis, 1797723847975);
+  assert.equal(baseline.hash, '6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d');
+  assert.equal(journal.entries.at(-1).idx, 121);
+  assert.equal(candidateTag, '0121_boss_bonus_month_close');
+  assert.equal(candidate.folderMillis, 1797851428000);
+  verifyPayrollOrdering();
+  await db.exec(`CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations (
+    id serial PRIMARY KEY, hash text NOT NULL, created_at bigint NOT NULL
+  );`);
+  for (const migration of chain.slice(0, -1)) {
+    await act(`INSERT INTO drizzle.__drizzle_migrations(hash, created_at) VALUES ($1,$2)`, [migration.hash, migration.folderMillis]);
+  }
+  const before = await preUpgradeState(db);
+  const backup = await db.dumpDataDir('gzip');
+  assert.ok(backup.size > 0);
+  await verifyFailedInstallRollsBack(backup, before);
+  await migrateCheckedIn(db);
+  const installed = await preUpgradeState(db);
+  assert.equal(installed.ledger.length, before.ledger.length + 1);
+  assert.deepEqual(installed.ledger.at(-1), { id: installed.ledger.length, hash: candidate.hash, created_at: candidate.folderMillis });
+  assert.deepEqual(installed.snapshots, before.snapshots);
+  assert.equal(installed.has_office_freeze, true);
+  await migrateCheckedIn(db);
+  assert.deepEqual(await preUpgradeState(db), installed);
   assert.equal(await get(`SELECT count(*)::int AS value FROM public.fin_month_report_snapshots`), 1);
   assert.equal(await frozenCount(), 0);
   assert.equal((await monthFinance(ids[0], 11)).manager_bonus, 0);
@@ -115,6 +212,16 @@ try {
   assert.equal((await monthFinance(ids[0])).manager_bonus, 0);
   assert.equal((await report()).office_bonus_snapshot_tzs, 39.65e6);
   assert.equal((await monthFinance(ids[0], 11)).manager_bonus, 0);
+  await migrateCheckedIn(db);
+  assert.equal(await frozenCount(), 2);
+  assert.deepEqual((await preUpgradeState(db)).ledger, installed.ledger);
+  const restored = new PGlite({ loadDataDir: backup });
+  try {
+    assert.deepEqual(await preUpgradeState(restored), before);
+  } finally {
+    await restored.close();
+  }
+  console.log(`Drizzle applied ${candidateTag} (${candidate.hash}); replay, failed-transaction rollback and isolated backup restore passed.`);
   console.log('Synthetic PostgreSQL: financial close on canonical actual expenses, ignored Unplanned aliases, private company freeze, scope, zero override and reopen/reclose passed');
 } finally {
   await db.close();

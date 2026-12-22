@@ -1,5 +1,6 @@
--- Forward-only migration candidate. Register after the release ledger has a free slot.
+-- Forward-only bonus close policy. Existing close/reopen authorization remains in force.
 CREATE SCHEMA IF NOT EXISTS boss_bonus_private;
+--> statement-breakpoint
 REVOKE ALL ON SCHEMA boss_bonus_private FROM PUBLIC, anon, authenticated;
 --> statement-breakpoint
 
@@ -11,7 +12,9 @@ CREATE TABLE boss_bonus_private.office_close_snapshots (
   saved_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (period_start, branch_close_ids)
 );
+--> statement-breakpoint
 ALTER TABLE boss_bonus_private.office_close_snapshots ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
 REVOKE ALL ON boss_bonus_private.office_close_snapshots FROM PUBLIC, anon, authenticated;
 --> statement-breakpoint
 

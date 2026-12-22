@@ -27,7 +27,7 @@ type Fixture = {
   budget?: number[];
   unplanned?: Record<string, unknown[]>;
   frozenOffice?: number;
-  closed?: Record<string, { snapshotBonus: number; overrideBonus?: number; frozenProfit?: number }>;
+  closed?: Record<string, { snapshotBonus: number; overrideBonus?: number; frozenProfit?: number; snapshotIncome?: number; snapshotExpenses?: number }>;
   missingActuals?: string;
   costs?: boolean;
 };
@@ -53,7 +53,11 @@ function mockReport({ scope, profit = profits, closed = {}, missingActuals, cost
     } else if (name === "fin_month_finance") {
       const saved = closed[args.p_casino_id];
       data = saved ? {
-        status: "closed", snapshot: { manager_bonus: saved.snapshotBonus, bonus_profit_before_bonuses: saved.frozenProfit },
+        status: "closed", snapshot: {
+          manager_bonus: saved.snapshotBonus, bonus_profit_before_bonuses: saved.frozenProfit,
+          total_income: saved.snapshotIncome, expenses_actual: saved.snapshotExpenses,
+          unplanned: { items: unplanned[args.p_casino_id] ?? [] },
+        },
         manager_bonus_override: { new_amount: saved.overrideBonus },
       } : {
         status: "open", total_income: 999e6, expenses_actual: 0, manager_bonus: 99e6,
@@ -182,16 +186,19 @@ describe("Boss TV Company Report", () => {
     expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("11 865 152");
   });
 
-  it("uses the full plan plus only documented posted unplanned expenses", async () => {
+  it("uses only the full plan even when posted Unplanned entries exist", async () => {
     const posting = { amount_tzs: 5e6, business_date: "2026-12-10", paid_business_date: "2026-12-11", paid: true, expense_id: "paid-unplanned" };
     mockReport({ budget: [10e6, 0, 0, 0], unplanned: { Arusha: [posting, posting, { ...posting, paid: false, expense_id: "unpaid" }] } });
     showReport();
-    expect(cells(await bonusRow("Bonus Managers"))).toEqual(["42 900 000", "14 400 000", "9 400 000", "3 900 000", "70 600 000"]);
-    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("37 650 000");
+    expect(cells(await bonusRow("Bonus Managers"))).toEqual(["43 400 000", "14 400 000", "9 400 000", "3 900 000", "71 100 000"]);
+    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("38 150 000");
   });
 
   it("shows a provisional mixed group using closed actuals and preserves the override", async () => {
-    mockReport({ closed: { Mbeya: { snapshotBonus: 5e6, overrideBonus: 0, frozenProfit: 100e6 } } });
+    mockReport({
+      closed: { Mbeya: { snapshotBonus: 5e6, overrideBonus: 0, snapshotIncome: 140e6, snapshotExpenses: 40e6 } },
+      unplanned: { Mbeya: [{ amount_tzs: 50e6, paid: true, wallet_tx_id: "standalone" }] },
+    });
     showReport();
     const office = await bonusRow("Bonus Office");
     expect(within(office).getByText("Provisional")).toBeVisible();
