@@ -855,6 +855,13 @@
       "when": 1797851427000,
       "tag": "0121_aru_hikvision_cloud_push",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1797851427001,
+      "tag": "0122_staff_shift_decisions",
+      "breakpoints": true
     }
   ]
 }

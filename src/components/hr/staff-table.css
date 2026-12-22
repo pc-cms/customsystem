@@ -49,7 +49,20 @@
 .staff-list[data-desk=visits] .hr-tools .visit-buttons,
 .missing-visit-actions,.correction-actions {display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .staff-list[data-desk=visits] .hr-tools .visit-buttons {flex:0 0 auto}
-.staff-list[data-desk=visits] .hr-tools .business-date {margin-left:auto;white-space:nowrap}
+.staff-list[data-desk=visits] .hr-tools .shift-decision-meta {margin-left:auto;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.shift-decision-meta .business-date {white-space:nowrap}
+.shift-decision-meta button {font-size:12px;white-space:nowrap;padding:4px 7px;border:1px solid hsl(var(--border));border-radius:5px}
+.shift-decision-meta button[aria-pressed=true] {border-color:hsl(var(--primary));color:hsl(var(--primary))}
+.shift-decision-meta button span {color:hsl(var(--muted-foreground))}
+.shift-decision-meta button b {margin-inline:2px;font-variant-numeric:tabular-nums}
+.shift-decision-editor {display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;padding:6px 0;white-space:normal}
+.shift-decision-editor > p {flex-basis:100%;font-size:13px;line-height:1.35}
+.shift-decision-editor small {display:block;color:hsl(var(--muted-foreground))}
+.shift-decision-editor label {display:grid;gap:2px;flex:1 1 11rem;max-width:28rem;font-size:12px}
+.shift-decision-editor input {width:100%;height:32px;padding:0 8px;border:1px solid hsl(var(--border));border-radius:5px;background:hsl(var(--background))}
+@media(max-width:800px) {
+ .staff-list .hr-table .shift-decision-detail td {display:block;grid-column:1/-1}
+}
 .staff-list[data-desk=visits] .hr-tools .hr-filters b {padding-inline:4px;font-size:11px}
 .staff-list[data-desk=visits] .visit-buttons button {gap:5px;padding-inline:7px}
 .staff-list[data-desk=visits] .visit-buttons svg {width:14px;height:14px}
@@ -57,12 +70,12 @@
  .staff-list[data-desk=visits] .visit-buttons svg {display:none}
 }
 @container (max-width: 1010px) {
-  .staff-list[data-desk=visits] .hr-tools .business-date {flex-basis:100%;margin:0}
+  .staff-list[data-desk=visits] .hr-tools .shift-decision-meta {flex-basis:100%;margin:0;justify-content:space-between}
 }
 @container (max-width: 760px) {
   .staff-list[data-desk=visits] .hr-tools .hr-filters {order:1;flex-basis:100%;flex-wrap:wrap}
   .staff-list[data-desk=visits] .hr-tools .visit-buttons {order:2}
-  .staff-list[data-desk=visits] .hr-tools .business-date {order:3;flex:1 1 auto;text-align:right}
+  .staff-list[data-desk=visits] .hr-tools .shift-decision-meta {order:3;flex:1 1 auto;justify-content:flex-end}
 }
 @container (max-width: 430px) {
   .staff-list[data-desk=visits] .hr-tools .hr-filters button {font-size:12px;padding-inline:4px;gap:3px}
@@ -86,12 +99,12 @@
   }
 }
 @media(min-width:801px){
-  .staff-list[data-filter-missing] .hr-table th:first-child {width:25%}
-  .staff-list[data-filter-missing] .hr-table th:nth-child(2) {width:17%}
+  .staff-list[data-filter-missing] .hr-table th:first-child {width:23%}
+  .staff-list[data-filter-missing] .hr-table th:nth-child(2) {width:15%}
   .staff-list[data-filter-missing] .hr-table th:nth-child(3),
   .staff-list[data-filter-missing] .hr-table th:nth-child(4),
   .staff-list[data-filter-missing] .hr-table th:nth-child(5) {width:10%}
-  .staff-list[data-filter-missing] .hr-table th:last-child {width:28%}
+  .staff-list[data-filter-missing] .hr-table th:last-child {width:32%}
   .staff-list .missing-visit-actions :is(a,button) {white-space:nowrap;padding-inline:6px}
 }
 @media(min-width:801px) and (max-width:1199px){
