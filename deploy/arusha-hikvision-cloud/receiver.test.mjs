@@ -14,8 +14,8 @@ const fixture = "tests/sql/people-release/";
 const read = (path) => readFile(new URL(path, root), "utf8");
 const db = new PGlite();
 const releaseMigrations = fileURLToPath(new URL("drizzle/migrations/", root));
-const next = { idx: 121, version: "7", when: 1797851427000, tag: "0121_aru_hikvision_cloud_push", breakpoints: true };
-const sqlPath = "deploy/arusha-hikvision-cloud/receiver.sql";
+const nextTag = "0121_aru_hikvision_cloud_push";
+const sqlPath = `drizzle/migrations/${nextTag}.sql`;
 const digest = (text) => createHash("sha256").update(text).digest("hex");
 
 const state = async (connection) => (await connection.query(`SELECT
@@ -28,15 +28,15 @@ const state = async (connection) => (await connection.query(`SELECT
   to_regprocedure('public.cms_aru_hikvision_push(text,timestamptz,jsonb)') IS NOT NULL AS push
 `)).rows[0];
 
-async function applyOnlyHikvision(connection, journal, sql, failAfterDdl = false) {
+async function verifyFailedInstall(connection, journal, next, sql) {
   const directory = await mkdtemp(join(tmpdir(), "aru-push-drizzle-"));
   try {
     await mkdir(join(directory, "meta"));
     await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: [next] }));
-    const candidate = failAfterDdl ? sql + "\n--> statement-breakpoint\nSELECT 1 / 0;\n" : sql;
-    await writeFile(join(directory, next.tag + ".sql"), candidate);
+    await writeFile(join(directory, next.tag + ".sql"), sql + "\n--> statement-breakpoint\nSELECT 1 / 0;\n");
     assert.deepEqual(readMigrationFiles({ migrationsFolder: directory }).map((migration) => migration.folderMillis), [next.when]);
-    await migrate(drizzle(connection), { migrationsFolder: directory });
+    await assert.rejects(() => migrate(drizzle(connection), { migrationsFolder: directory }),
+      (error) => error.cause?.code === "22012");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -45,16 +45,25 @@ async function applyOnlyHikvision(connection, journal, sql, failAfterDdl = false
 async function rehearseMigration() {
   const journal = JSON.parse(await read("drizzle/migrations/meta/_journal.json"));
   const history = readMigrationFiles({ migrationsFolder: releaseMigrations });
-  const baseline = history.at(-1);
-  assert.equal(journal.entries.at(-1).idx + 1, next.idx);
-  assert.equal(journal.entries.at(-1).tag, "0120_graphics_slots_final_cashdesk");
+  const baseline = history.at(-2);
+  const next = journal.entries.at(-1);
+  const candidate = history.at(-1);
+  assert.equal(journal.entries.at(-2).tag, "0120_graphics_slots_final_cashdesk");
+  assert.deepEqual(next, { idx: 121, version: "7", when: 1797851427000, tag: nextTag, breakpoints: true });
   assert.equal(baseline.folderMillis, 1797723847975);
   assert.equal(baseline.hash, "6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d");
-  assert.ok(baseline.folderMillis < next.when && next.when < 1797851428000 && 1797851428000 < 1797851429000);
+  assert.equal(candidate.folderMillis, next.when);
+  for (const [index, entry] of journal.entries.entries()) {
+    assert.equal(entry.idx, index);
+    if (index > 0) assert.ok(entry.when > journal.entries[index - 1].when);
+  }
+  const previousSnapshot = JSON.parse(await read("drizzle/migrations/meta/0120_snapshot.json"));
+  const currentSnapshot = JSON.parse(await read("drizzle/migrations/meta/0121_snapshot.json"));
+  assert.equal(currentSnapshot.prevId, previousSnapshot.id);
   await db.exec(`CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations (
     id serial PRIMARY KEY, hash text NOT NULL, created_at bigint NOT NULL
   )`);
-  for (const entry of history) {
+  for (const entry of history.slice(0, -1)) {
     await db.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ($1,$2)", [entry.hash, entry.folderMillis]);
   }
 
@@ -66,20 +75,20 @@ async function rehearseMigration() {
   const restored = new PGlite({ loadDataDir: backup });
   try {
     assert.deepEqual(await state(restored), before);
-    await assert.rejects(() => applyOnlyHikvision(restored, journal, sql, true), (error) => error.cause?.code === "22012");
+    await verifyFailedInstall(restored, journal, next, sql);
     assert.deepEqual(await state(restored), before);
   } finally {
     await restored.close();
   }
 
-  await applyOnlyHikvision(db, journal, sql);
+  await migrate(drizzle(db), { migrationsFolder: releaseMigrations });
   const installed = await state(db);
   assert.deepEqual(installed, {
     ...before,
     ledger: [...before.ledger, { id: before.ledger.length + 1, hash: digest(sql), created_at: next.when }],
     keys: true, receipts: true, push: true,
   });
-  await applyOnlyHikvision(db, journal, sql);
+  await migrate(drizzle(db), { migrationsFolder: releaseMigrations });
   assert.deepEqual(await state(db), installed);
   console.log(`PASS isolated Drizzle 0120 → ${next.tag} at ${next.when}; replay, restore, and failed-DDL rollback`);
 }
