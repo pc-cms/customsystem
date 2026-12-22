@@ -1,0 +1,27 @@
+[Unit]
+Description=Arusha CMS Hikvision notification receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=arusha-hikvision-ingress
+StateDirectoryMode=0700
+LoadCredential=ingress.json:/etc/arusha-hikvision-ingress/ingress.json
+ExecStart=/usr/bin/python3 -I -B /opt/arusha-hikvision-ingress/receiver.py
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
