@@ -35,16 +35,16 @@ const dateShort = (iso: string) => {
 const weekday = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { weekday: "short" });
 
-const AmountCell = ({ value, bold, dim, compact, tabular }: { value: number; bold?: boolean; dim?: boolean; compact?: boolean; tabular?: boolean }) => {
+const AmountCell = ({ value, bold, dim, compact, tabular, showZero, className = "" }: { value: number | null; bold?: boolean; dim?: boolean; compact?: boolean; tabular?: boolean; showZero?: boolean; className?: string }) => {
   const cls =
-    value === 0 ? "text-muted-foreground/60" :
-    value < 0  ? "cms-amount-negative" :
+    value === null || (value === 0 && !showZero) ? "text-muted-foreground/60" :
+    (value ?? 0) < 0  ? "cms-amount-negative" :
                  (bold ? "text-foreground" : "text-foreground/90");
   return (
     <td
-      className={`${compact ? "px-1 py-1" : "px-3 py-1.5"} text-right font-mono ${tabular === false ? "" : "tabular-nums"} whitespace-nowrap ${bold ? "font-bold" : ""} ${dim ? "opacity-70" : ""} ${cls}`}
+      className={`${compact ? "px-1 py-1" : "px-3 py-1.5"} text-right font-mono ${tabular === false ? "" : "tabular-nums"} whitespace-nowrap ${bold ? "font-bold" : ""} ${dim ? "opacity-70" : ""} ${cls} ${className}`}
     >
-      {value === 0 ? "·" : fmt(value)}
+      {value === null ? "—" : value === 0 && !showZero ? "·" : fmt(value)}
     </td>
   );
 };
@@ -399,10 +399,10 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
   ];
 
   const expectedHint =
-    `Forecast Result (avg per closed day × ${t.daysInMonth} days) − Estimated Expenses − Extra Expenses − Collection. ` +
+    `Forecast Result (avg per closed day × ${t.daysInMonth} days) − Estimated Expenses − Extras Total − Collection − CAPEX. ` +
     `Based on ${t.daysElapsed} closed day${t.daysElapsed === 1 ? "" : "s"}.`;
-  const balanceHint = "Result − Estimated Expenses − Extra Expenses − Collection.";
-  const extrasHint = "Manual extra expenses for the month, plus Approx Bonus for Managers = 5% of max(0, Result − Estimated Expenses).";
+  const balanceHint = "Result − Estimated Expenses − Extras Total − Collection − CAPEX.";
+  const extrasHint = "Manual extra expenses and manager bonuses by casino. The Office Bonus is included once in the company Total.";
 
 
   const monthLabel = new Date(data.monthStart).toLocaleDateString("en-GB", {
@@ -554,7 +554,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                 </td>
               </tr>
               {summary.extras.map((b) => (
-                <tr key={b.key} className="border-t border-white/5 text-[0.9em]">
+                <tr key={b.key} className={b.editable ? "border-t border-white/5 text-[0.9em]" : "border-y border-amber-400/80 bg-amber-400/10 font-semibold"}>
                   {b.editable ? (
                     <EditableLabelCell
                       value={b.label}
@@ -562,7 +562,9 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                       disabled={!canEdit}
                     />
                   ) : (
-                    <td className="px-4 py-1 pl-6 text-muted-foreground truncate" title={b.label}>· {b.label}</td>
+                    <th scope="row" className="border-l border-amber-400/80 px-2 py-1.5 text-left whitespace-normal break-words text-amber-100">
+                      {b.label}<HintIcon text={b.hint ?? ""} />
+                    </th>
                   )}
                   {casinos.map((c) =>
                     b.editable ? (
@@ -574,12 +576,13 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                         dim
                       />
                     ) : (
-                      <AmountCell key={c.id} value={b.perCasino[c.id] || 0} dim />
+                      <AmountCell key={c.id} value={b.perCasino[c.id] ?? null} showZero compact={!desktop} />
                     )
                   )}
-                  <AmountCell value={b.total} dim />
+                  <AmountCell value={b.total} dim={b.editable} showZero={!b.editable} compact={!desktop && !b.editable}
+                    className={b.editable ? "" : "border-r border-amber-400/80"} />
                   {canEdit && (
-                    <td className="px-1">
+                    <td className={b.editable ? "px-1" : "border-y border-[hsl(240_20%_7%)] bg-[hsl(240_20%_7%)]"}>
                       {b.editable && (
                         <Button
                           variant="ghost"

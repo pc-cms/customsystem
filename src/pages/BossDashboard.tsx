@@ -145,16 +145,16 @@ export default function BossDashboard() {
       const raw = localStorage.getItem(LS_MONTH);
       if (raw) { const p = JSON.parse(raw); if (p?.y && p?.m) return p; }
     } catch { /* ignore */ }
-    const n = new Date();
-    return { y: n.getFullYear(), m: n.getMonth() + 1 };
+    const [y, m] = getBusinessDate().split("-").map(Number);
+    return { y, m };
   });
   const shiftMonth = (delta: number) => {
     const d = new Date(reportYM.y, reportYM.m - 1 + delta, 1);
     setReportYM({ y: d.getFullYear(), m: d.getMonth() + 1 });
   };
   const thisMonth = () => {
-    const n = new Date();
-    setReportYM({ y: n.getFullYear(), m: n.getMonth() + 1 });
+    const [y, m] = getBusinessDate().split("-").map(Number);
+    setReportYM({ y, m });
   };
 
 
