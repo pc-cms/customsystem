@@ -121,6 +121,73 @@ async function subset(directory, last, { failAt, wrongPredecessor } = {}) {
   return folder;
 }
 
+const recovery = "deploy/cms-release-recovery/";
+
+async function inTransaction(connection, action) {
+  await connection.exec("BEGIN");
+  try {
+    const result = await action();
+    await connection.exec("COMMIT");
+    return result;
+  } catch (error) {
+    await connection.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+async function installWithRecovery(connection, injectFailure = false) {
+  // Model the release transaction using the exact Drizzle-parsed statements and journal values.
+  // This test does not assert that the hosted agent exposes the required transaction wrapper.
+  return await inTransaction(connection, async () => {
+    await run(connection, recovery + "capture.sql");
+    for (const migration of all.slice(121,125)) {
+      for (const stmt of migration.sql) await connection.exec(stmt);
+      await connection.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES($1,$2)",
+        [migration.hash, migration.folderMillis]);
+    }
+    await run(connection, recovery + "seal.sql");
+    if (injectFailure) await connection.exec("SELECT 1 / 0");
+  });
+}
+
+async function verifyScopedRecovery(backup, baseline) {
+  const protectedDb = new PGlite({ loadDataDir: backup });
+  let financeUsed;
+  let payrollUsed;
+  try {
+    await assert.rejects(installWithRecovery(protectedDb, true), (error) => error.code === "22012");
+    assert.deepEqual(await state(protectedDb), baseline);
+    assert.equal((await protectedDb.query("SELECT to_regnamespace('cms_release_recovery_0124') IS NULL AS absent")).rows[0].absent, true);
+
+    await installWithRecovery(protectedDb);
+    const installed = await state(protectedDb);
+    assert.deepEqual(installed.ledger.slice(121).map((row) => [row.created_at, row.hash]), expected.slice(1).map((row) => row.slice(1)));
+    assert.equal((await protectedDb.query("SELECT count(*)::int AS amount FROM cms_release_recovery_0124.routines")).rows[0].amount, 4);
+    assert.equal((await protectedDb.query("SELECT has_schema_privilege('anon','cms_release_recovery_0124','USAGE') OR has_schema_privilege('authenticated','cms_release_recovery_0124','USAGE') AS allowed")).rows[0].allowed, false);
+    const reverse = (connection) => inTransaction(connection, () => run(connection, recovery + "reverse-before-use.sql"));
+    const afterBackup = await protectedDb.dumpDataDir("gzip");
+    financeUsed = new PGlite({ loadDataDir: afterBackup });
+    await financeUsed.exec("UPDATE public.fin_month_report_snapshots SET payload = '{\"synthetic\":\"after close\"}' WHERE year=2026");
+    await assert.rejects(reverse(financeUsed), /Operational writes or provisioning detected/);
+    assert.equal((await state(financeUsed)).finance_rows, baseline.finance_rows);
+    assert.deepEqual((await state(financeUsed)).ledger, installed.ledger);
+
+    payrollUsed = new PGlite({ loadDataDir: afterBackup });
+    await payrollUsed.exec("UPDATE public.payroll_entries SET net_salary=net_salary");
+    await assert.rejects(reverse(payrollUsed), /Operational writes or provisioning detected/);
+    assert.equal((await state(payrollUsed)).payroll_rows, baseline.payroll_rows);
+    assert.deepEqual((await state(payrollUsed)).ledger, installed.ledger);
+
+    await reverse(protectedDb);
+    assert.deepEqual(await state(protectedDb), baseline);
+    assert.equal((await protectedDb.query("SELECT reversed_at IS NOT NULL AS audited FROM cms_release_recovery_0124.release_state")).rows[0].audited, true);
+  } finally {
+    await financeUsed?.close();
+    await payrollUsed?.close();
+    await protectedDb.close();
+  }
+}
+
 const db = new PGlite();
 let directory;
 let replay;
@@ -132,6 +199,14 @@ try {
   }), expected);
   directory = await mkdtemp(join(tmpdir(), "cms-release-train-"));
   await schema(db);
+  await db.exec(`
+    INSERT INTO public.fin_month_report_snapshots(casino_id,year,month,payload)
+      VALUES(test.id('aru'),2026,11,'{"synthetic":"saved prior approval"}');
+    INSERT INTO public.payroll_periods(id,casino_id,year,month)
+      VALUES(test.id('recovery-period'),test.id('aru'),2026,12);
+    INSERT INTO public.payroll_entries(period_id,casino_id,net_salary)
+      VALUES(test.id('recovery-period'),test.id('aru'),42);
+  `);
   const before = await state(db);
   const backup = await db.dumpDataDir("gzip");
   invalid = new PGlite({ loadDataDir: backup });
@@ -164,6 +239,8 @@ try {
     assert.equal((await state(replay)).ledger.length, idx + 1);
   }
   assert.deepEqual(await state(replay), installed);
+  await verifyScopedRecovery(backup, before);
+  console.log("PASS private four-definition capture, atomic failure, exact pre-use reverse and refusal after Finance or Payroll changes");
   console.log("PASS full 0120 → 0124 install, staged install, no-op replay, wrong predecessor rejection, Check-in behavior and 0124-injected rollback");
 } catch (error) {
   console.error(error.cause?.message ?? error.message, error.cause?.where ?? error.where ?? "");
