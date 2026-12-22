@@ -1,41 +1,36 @@
-# Arusha Hikvision direct cloud receiver
+# Direct Hikvision push for Custom CMS
 
-Target request is `POST https://arusha.casinosystem.app/api/hikvision/events`. The target route is pending. It terminates HTTPS in the approved regional CMS ingress and dispatches the exact path to the project’s `hikvision-events` Edge Function, with no site relay. The backend is the existing Lovable-managed Supabase project `rpehngjvwcnipvkouluu`. The function forwards an allowlist of employee number, actual EAT timestamp, attendance action and native serial. It rejects multipart and does not send or retain photos, names, PINs or fingerprint templates.
+Each terminal uses HTTPS Basic and POSTs image-free JSON or XML, directly or in a single metadata-only multipart part, to its own hostname at the exact path /api/hikvision/events. The Worker proxies directly to /functions/v1/hikvision-events on the configured CMS project.
 
-## Host and region
+| Site | CMS code | API hostname | Observed CMS configuration |
+|---|---|---|---|
+| Arusha | ARU | hik.arusha.casinosystem.app | Cloud primary, one existing source, public probe previously verified |
+| Dodoma | DOD | hik.dodoma.casinosystem.app | Cloud primary, no source |
+| Mbeya | MBY | hik.mbeya.casinosystem.app | Cloud primary, no source |
+| Mwanza | MWZ | hik.mwanza.casinosystem.app | Cloud primary, no source |
 
-- The existing DNS-only A record sends requests to the Lovable frontend. This model provides no DNS path override. Lovable’s public custom-domain documentation assigns the whole hostname to the published site and does not document path-based mapping to an Edge Function. Publishing the SPA cannot create an API route. A Cloudflare 1010 means the request matched a browser-signature protection. Confirm the policy owner using the Ray ID and the original device request time. Changing the device signature is not part of the solution.
-- Prefer an owner-supported Lovable ingress rule matching host `arusha.casinosystem.app`, method `POST` and exact path `/api/hikvision/events`. The upstream service path is `/functions/v1/hikvision-events`, with the approved region pinned through the provider’s `x-region` header or `forceFunctionRegion` query parameter. Do not use a redirect. Keep the CMS frontend and its existing protection in place.
-- A Cloudflare Worker route needs a proxied hostname. With the present DNS-only record it cannot intercept this path. It is an option only if the domain owner confirms that this proxy mode is supported for the Lovable origin and has existing approved regional TLS termination and processing covering the data. If an owner-confirmed Browser Integrity Check exception is required, scope it to the exact host, path and POST, with the verified terminal egress restriction where available. Keep the rest of the zone’s protections. The narrowly scoped rule shape, after verifying the site’s public egress from the original terminal Ray or the approved Arusha gateway, is:
+The authorized Custom CMS query confirmed all four casino rows, cloud-primary node mode, and enabled Staff Desk and actual-staff flags in the managed project rpehngjvwcnipvkouluu. The client classifies all four public CMS domains as cloud hosts. Verify each site's ingress, approved region and deployed backend from that site's authorized network and the provider before enabling its route. The Worker reads an explicit site origin and can use a separate compatible CMS project if the deployed topology requires it.
 
-  ```text
-  (http.host eq "arusha.casinosystem.app"
-   and http.request.uri.path eq "/api/hikvision/events"
-   and http.request.method eq "POST"
-   and ip.src eq <verified-terminal-egress-address>)
-  ```
+Each site uses a unique gateway token and a unique device password. The database binds both credentials to the configured hostname, casino and canonical hardware source. Changing WAN links or CGNAT egress requires no edits to authentication or routing. An approved Browser Integrity Check exception, where necessary, matches the exact API host, path and POST. Keep the other protections enabled. Monitor abuse without logs containing employee identifiers, credentials or request bodies.
 
-  Apply only at the boundary whose Security Event identifies the specific block. A rule in an unproxied customer zone does not change an upstream Lovable policy. Keep this rule out of production while the route and execution region are unverified. Do not enable a global Worker as a substitute for regional ingress.
-- An anonymous probe of the upstream project returned 404 `Requested function was not found`. The `x-sb-edge-region` on any response is diagnostic, not proof of the database region or permission to process live events there. Confirm that the TLS ingress, Edge Function execution and database are in the approved locations. The function checks `SB_REGION` against `ARU_HIKVISION_APPROVED_REGION` before reading a request. The separate authorization must cover the four attendance fields even when pictures are disabled.
-- Deploy only through the supported migration and function tooling for this specific CMS project. The connected standard Supabase account does not include this Lovable-managed project. The Lovable deploy connector publishes the app and does not provide a regional route or the Drizzle/Edge installation interface. There is no verified execution path from the currently authorized tools. The draft SQL lives here until the release owner assigns a free Drizzle journal slot. Do not apply it from the SQL editor or substitute another project.
+The existing CMS writer and IBM use the same source_id and native serialNo namespace. A single transaction commits the attendance outcome and direct receipt before ACK. An identical retry causes no second write and a change to the same source/serial returns 409. The same serial can occur at multiple sites. Failed durability returns 503 so the device can retry. Only the four normalized fields reach the CMS write RPC. The terminal itself must omit photos, names, PINs and biometrics before transfer.
 
-Provider documentation: [Lovable custom domains](https://docs.lovable.dev/features/custom-domain), [Cloudflare 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/), [Cloudflare routes](https://developers.cloudflare.com/workers/configuration/routing/routes/), [regional TLS processing](https://developers.cloudflare.com/data-localization/regional-services/), [Supabase regional invocation](https://supabase.com/docs/guides/functions/regional-invocation).
+## Native multipart frames
 
-## Device binding
+Local diagnostics on the DS-K1T342MFWX-E1 observed native multipart despite choosing JSON in the terminal configuration. Both observations were non-attendance events. The receiver accepts one form-data part named event_log containing UTF-8 JSON or XML, with a correctly closed boundary and no filename or extra headers. The full frame is capped at 16 KiB and part headers at 1 KiB. The Worker forwards only the metadata body and rejects extra parts, attached files, image URLs and biometric fields. The CMS accepts only the canonical four fields for persistence.
 
-The appliance sends HTTP Basic over trusted TLS with username `aru-hikvision`. Its random password is configured as `ARU_HIKVISION_HTTP_PASSWORD`, with 20–96 ASCII letters, digits, underscores or hyphens. Use image-free JSON or XML. Require a valid `EventNotificationAlert` for `AccessControllerEvent`, an EAT `dateTime`, and nested `employeeNoString`, `attendanceStatus`, and `serialNo`. Use the four explicit attendance actions. The same hardware serial and approved cutoff used by the existing source go in `ARU_HIKVISION_TERMINAL_SERIAL` and `ARU_HIKVISION_CUTOVER_EAT`.
+The local diagnostic did not retain the part name, presence of a filename parameter or the private payload. Confirm the supported part header shape and image-free attendance envelope locally with a permitted test identity before enabling any public terminal traffic. Collect sanitized shape, sizes and classifications only. Edge rejection cannot prevent the original sender from transmitting a photo to the public Worker.
 
-Provision a separate 64-hex `ARU_HIKVISION_PUSH_RPC_KEY` in the project’s secret store. Bind its SHA-256 hash in the private push credentials table to the existing Arusha source ID. Keep the appliance’s Basic password, the push RPC key and the existing IBM device key separate. The IBM key cannot create a push receipt. Both writers invoke the same CMS writer. The canonical DB fact key remains unique on source ID and native event serial. A copy arriving through IBM or the terminal never causes a second attendance fact. The database commits the fact or review result and the push receipt in one transaction. Unconfirmed persistence returns 503, so the device can retry. Successful receipts retain serial, event time, outcome and fingerprint; only review or conflict rows need the four normalized fields retained for authorized review.
+## Cutover
 
-## Cutover and current-day completeness
-
-1. Run on an isolated synthetic project or fixture first, including TLS, Basic, approved region, exact host path, original event timestamp, replay, and unchanged attendance on duplicate. Validate the exact image-free envelope and trusted TLS on the model’s installed firmware before live enablement.
-2. After authorization for real marks, compare today’s EAT set of eligible native serials on the terminal against the private push-receipt set and against the canonical fact set. Compare exact sets and review/conflict counts internally. Graph displayed hours or totals alone cannot prove completeness. The receipt is independent of IBM having already created the fact. Record the agreement and confirm a fresh terminal-origin live push end to end. Keep the IBM collector in service while results remain incomplete.
-3. Hikvision’s existing ISAPI event search is a read operation. It is not evidence that enabling HTTP Notifications can replay events created earlier in the day. Confirm firmware-native historical resend to a notification host with vendor documentation and an isolated device fixture before using it. If the firmware only pushes new events and cannot natively resend, report current-day completeness as unproven and keep IBM running. The next complete EAT day may serve as the validation window only with the existing decision maker’s acceptance. Do not manufacture events, import them from a site relay, or insert data directly.
-4. Only after the exact-set reconciliation and live deduplication pass, pause the Hikvision collector service on IBM reversibly. Leave the other IBM services and Reception workflow in service. Keep its queue and cursor for rollback.
+1. From the site network, verify trusted TLS, an empty 503 in probe mode and an empty 204 with the synthetic device's matching credentials in auth-only mode. A wrong credential gets 401. Verify the function region and database location independently.
+2. When the live prerequisites in [Device authentication](DEVICE-AUTH.md) are confirmed, compare the exact eligible native serials for the same EAT day on the terminal, in push receipts and in canonical facts. Count review and conflict cases internally and confirm fresh terminal delivery.
+3. Keep IBM active until the exact sets reconcile and a live push demonstrates deduplication. If the firmware only pushes new events, confirm whether it supports native resend or reconcile a complete new EAT day. Pause only the Hikvision Collector after acceptance and retain its queue and cursor for rollback.
 
 [Hikvision integration reference](https://tpp.hikvision.com/solutions/TimeAttendance-Integration).
 
-## Synthetic tests
+## Isolated verification
 
-Run `deno test supabase/functions/hikvision-events/handler.test.ts`. Run `node deploy/arusha-hikvision-cloud/receiver.test.mjs` with `@electric-sql/pglite@0.3.14` available to exercise the checked-in receiver with synthetic data only. No network or production service is contacted by either test.
+- Run deno test supabase/functions/hikvision-events/handler.test.ts.
+- Run node --test deploy/arusha-hikvision-cloud/worker.test.mjs.
+- Run the [Drizzle and TLS rehearsals](SCHEMA-REHEARSAL.md).

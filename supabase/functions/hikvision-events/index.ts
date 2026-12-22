@@ -1,17 +1,13 @@
-import { isEatTimestamp, receiver, type Event } from "./handler.ts";
+import { receiver, type Device, type Event } from "./handler.ts";
 
-const endpoint = "https://rpehngjvwcnipvkouluu.supabase.co/rest/v1/rpc/cms_aru_hikvision_push";
 const projectUrl = Deno.env.get("SUPABASE_URL");
-const deviceKey = Deno.env.get("ARU_HIKVISION_PUSH_RPC_KEY");
 const publicKey = Deno.env.get("SUPABASE_ANON_KEY");
-const serial = Deno.env.get("ARU_HIKVISION_TERMINAL_SERIAL");
-const cutover = Deno.env.get("ARU_HIKVISION_CUTOVER_EAT");
-const password = Deno.env.get("ARU_HIKVISION_HTTP_PASSWORD");
 
-async function persist(event: Event): Promise<string> {
-  if (projectUrl !== "https://rpehngjvwcnipvkouluu.supabase.co"
-    || !deviceKey || !/^[a-f0-9]{64}$/.test(deviceKey) || password === deviceKey
-    || !publicKey || !serial || !isEatTimestamp(cutover)) return "unavailable";
+async function exchange(device: Device, event: Event | null): Promise<string> {
+  if (!projectUrl || !/^https:\/\/[a-z]{20}\.supabase\.co\/?$/.test(projectUrl) || !publicKey) {
+    return "unavailable";
+  }
+  const endpoint = new URL("/rest/v1/rpc/cms_hikvision_push", projectUrl);
   const response = await fetch(endpoint, {
     method: "POST",
     redirect: "error",
@@ -20,9 +16,10 @@ async function persist(event: Event): Promise<string> {
       apikey: publicKey,
       Authorization: "Bearer " + publicKey,
       "Content-Type": "application/json",
-      "x-hikvision-key": deviceKey,
+      "x-hikvision-gateway-key": device.gatewayKey,
+      "x-hikvision-device-key": device.password,
     },
-    body: JSON.stringify({ p_terminal_serial: serial, p_cutover: cutover, p_event: event }),
+    body: JSON.stringify({ p_hostname: device.hostname, p_device_username: device.username, p_event: event }),
   });
   if (!response.ok) return "unavailable";
   const payload = await response.json();
@@ -31,7 +28,7 @@ async function persist(event: Event): Promise<string> {
 
 Deno.serve(receiver({
   region: Deno.env.get("SB_REGION"),
-  approvedRegion: Deno.env.get("ARU_HIKVISION_APPROVED_REGION"),
-  password,
-  persist,
+  approvedRegion: Deno.env.get("HIKVISION_APPROVED_REGION"),
+  mode: Deno.env.get("HIKVISION_PUSH_MODE"),
+  exchange,
 }));
