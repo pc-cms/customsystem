@@ -554,7 +554,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                 </td>
               </tr>
               {summary.extras.map((b) => (
-                <tr key={b.key} className={b.editable ? "border-t border-white/5 text-[0.9em]" : "border-y border-amber-400/80 bg-amber-400/10 font-semibold"}>
+                <tr key={b.key} className={b.editable ? "border-t border-white/5 text-[0.9em]" : "border-y border-amber-200/30 bg-amber-200/[0.03] font-semibold"}>
                   {b.editable ? (
                     <EditableLabelCell
                       value={b.label}
@@ -562,7 +562,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                       disabled={!canEdit}
                     />
                   ) : (
-                    <th scope="row" className="border-l border-amber-400/80 px-2 py-1.5 text-left whitespace-normal break-words text-amber-100">
+                    <th scope="row" className="border-l border-amber-200/30 px-2 py-1.5 text-left whitespace-normal break-words text-foreground/90">
                       {b.label}<HintIcon text={b.hint ?? ""} />
                     </th>
                   )}
@@ -580,7 +580,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                     )
                   )}
                   <AmountCell value={b.total} dim={b.editable} showZero={!b.editable} compact={!desktop && !b.editable}
-                    className={b.editable ? "" : "border-r border-amber-400/80"} />
+                    className={b.editable ? "" : "border-r border-amber-200/30"} />
                   {canEdit && (
                     <td className={b.editable ? "px-1" : "border-y border-[hsl(240_20%_7%)] bg-[hsl(240_20%_7%)]"}>
                       {b.editable && (
