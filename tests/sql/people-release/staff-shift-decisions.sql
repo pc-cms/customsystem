@@ -1,5 +1,5 @@
 -- Synthetic only. Apply the people-release schema, 0060/61/63/66, Hikvision migrations and
--- 0073/0074, 0115, 0116 and 0121 before running this in a throwaway PostgreSQL database.
+-- 0073/0074, 0115, 0116 and the separately tracked 0121 and 0122 before running this in a throwaway PostgreSQL database.
 DO $$ BEGIN IF to_regprocedure('test.id(text)') IS NULL THEN RAISE EXCEPTION 'Synthetic fixtures required'; END IF; END $$;
 BEGIN;
 CREATE TABLE IF NOT EXISTS public.staff_attendance(casino_id uuid,employee_id uuid,date date,value text,recorded_by uuid);

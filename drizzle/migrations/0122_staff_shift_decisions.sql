@@ -1,8 +1,27 @@
 -- Check-in decisions are operational, per planned shift, and append-only.
+-- Apply only after the separate Hikvision 0121 release.
 -- Monthly attendance codes and device/event intake retain their existing writers.
 SET LOCAL lock_timeout = '3s';
 --> statement-breakpoint
 SET LOCAL statement_timeout = '30s';
+
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF to_regclass('drizzle.__drizzle_migrations') IS NULL THEN
+    RAISE EXCEPTION 'Apply Check-in slot 0122 through the tracked Drizzle runner';
+  END IF;
+  IF NOT EXISTS (
+    SELECT FROM (
+      SELECT hash, created_at FROM drizzle.__drizzle_migrations
+      ORDER BY created_at DESC, id DESC LIMIT 1
+    ) latest
+    WHERE latest.created_at = 1797851427000
+      AND latest.hash = '07341cd79be7e71e3cebd02d4aa3fbf0d20925f7dbfc15bdc6d700ab4572b2f9'
+  ) THEN
+    RAISE EXCEPTION 'Check-in slot 0122 requires the exact applied Hikvision slot 0121; reconcile the release journal first';
+  END IF;
+END $$;
 
 --> statement-breakpoint
 CREATE TABLE people_private.staff_shift_decisions (
