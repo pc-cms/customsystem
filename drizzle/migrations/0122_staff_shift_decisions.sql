@@ -17,7 +17,7 @@ BEGIN
       ORDER BY created_at DESC, id DESC LIMIT 1
     ) latest
     WHERE latest.created_at = 1797851427000
-      AND latest.hash = '07341cd79be7e71e3cebd02d4aa3fbf0d20925f7dbfc15bdc6d700ab4572b2f9'
+      AND latest.hash = 'e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332'
   ) THEN
     RAISE EXCEPTION 'Check-in slot 0122 requires the exact applied Hikvision slot 0121; reconcile the release journal first';
   END IF;

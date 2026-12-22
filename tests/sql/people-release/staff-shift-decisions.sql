@@ -2,6 +2,7 @@
 -- 0073/0074, 0115, 0116 and the separately tracked 0121 and 0122 before running this in a throwaway PostgreSQL database.
 DO $$ BEGIN IF to_regprocedure('test.id(text)') IS NULL THEN RAISE EXCEPTION 'Synthetic fixtures required'; END IF; END $$;
 BEGIN;
+SET CONSTRAINTS ALL IMMEDIATE;
 CREATE TABLE IF NOT EXISTS public.staff_attendance(casino_id uuid,employee_id uuid,date date,value text,recorded_by uuid);
 CREATE TABLE IF NOT EXISTS public.dealer_attendance(LIKE public.staff_attendance);
 CREATE OR REPLACE FUNCTION people_private.clock_now() RETURNS timestamptz
@@ -93,15 +94,16 @@ SELECT test.reject($q$DELETE FROM people_private.staff_shift_decisions WHERE dec
 -- Run the deployed receiver logic with a purely synthetic source. Replay the same delivery.
 INSERT INTO people_private.aru_hikvision_source(source_id,casino_id,terminal_serial,first_live_at,pilot_employee_id,enabled)
 VALUES(test.id('decision-terminal'),test.id('aru'),'SYNTHETIC-SHIFT-DECISIONS','2026-12-21 00:00:00+03','700999',true);
-INSERT INTO people_private.hr_numbers(casino_id,employee_id,employee_no,assigned_by)
-VALUES(test.id('aru'),test.id('decision-late'),'700007',test.id('admin')),
- (test.id('aru'),test.id('decision-overnight'),'700008',test.id('admin'));
 SELECT test.ok(people_private.aru_hikvision_record(source,
- '{"source_event_id":"21","employee_id":"700007","action":"start","occurred_at":"2026-12-22T09:04:00+03:00"}',source.first_live_at
+ jsonb_build_object('source_event_id','21','employee_id',
+   (SELECT employee_no FROM people_private.hr_numbers WHERE employee_id=test.id('decision-late')),
+   'action','start','occurred_at','2026-12-22T09:04:00+03:00'),source.first_live_at
  )->>'status'='accepted','real receiver accepts delayed device start after decision')
 FROM people_private.aru_hikvision_source source WHERE source.source_id=test.id('decision-terminal');
 SELECT test.ok(people_private.aru_hikvision_record(source,
- '{"source_event_id":"21","employee_id":"700007","action":"start","occurred_at":"2026-12-22T09:04:00+03:00"}',source.first_live_at
+ jsonb_build_object('source_event_id','21','employee_id',
+   (SELECT employee_no FROM people_private.hr_numbers WHERE employee_id=test.id('decision-late')),
+   'action','start','occurred_at','2026-12-22T09:04:00+03:00'),source.first_live_at
  )->>'status'='duplicate','real receiver ignores replay of that delivery')
 FROM people_private.aru_hikvision_source source WHERE source.source_id=test.id('decision-terminal');
 SELECT test.ok((SELECT count(*)=1 FROM people_private.sessions session
@@ -109,7 +111,9 @@ SELECT test.ok((SELECT count(*)=1 FROM people_private.sessions session
  WHERE session.employee_id=test.id('decision-late') AND fact.method='hikvision'
  AND fact.occurred_at='2026-12-22 09:04:00+03'),'exactly one confirmed fact with the original time');
 SELECT test.ok(people_private.aru_hikvision_record(source,
- '{"source_event_id":"22","employee_id":"700008","action":"start","occurred_at":"2026-12-22T08:10:00+03:00"}',source.first_live_at
+ jsonb_build_object('source_event_id','22','employee_id',
+   (SELECT employee_no FROM people_private.hr_numbers WHERE employee_id=test.id('decision-overnight')),
+   'action','start','occurred_at','2026-12-22T08:10:00+03:00'),source.first_live_at
  )->>'status'='accepted','real receiver accepts a check-in for a cancelled overnight shift')
 FROM people_private.aru_hikvision_source source WHERE source.source_id=test.id('decision-terminal');
 SET LOCAL ROLE authenticated;
