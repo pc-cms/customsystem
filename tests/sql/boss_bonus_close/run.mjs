@@ -41,7 +41,7 @@ try {
   const sites = ['arusha', 'dodoma', 'mbeya', 'mwanza'];
   for (const [i, id] of ids.entries()) {
     await act('INSERT INTO public.casinos VALUES ($1,$2)', [id, sites[i]]);
-    await act('INSERT INTO public.finance_fixture VALUES ($1,$2,$3)', [id, [120e6, 220e6, 210e6, 500e6][i], [15e6, 20e6, 60e6, 5e6][i]]);
+    await act('INSERT INTO public.finance_fixture VALUES ($1,$2,$3)', [id, [120e6, 220e6, 210e6, 500e6][i], [20e6, 20e6, 60e6, 5e6][i]]);
     await act(`INSERT INTO public.fin_budget VALUES ($1,2026,12,900000000,'TZS')`, [id]);
   }
   await act(`INSERT INTO public.fin_month_report_snapshots(casino_id,year,month,payload)
@@ -53,6 +53,7 @@ try {
     ($1,2026,12,'2026-12-10',5000000,true,'2026-12-11',NULL,$2),
     ($1,2026,12,'2026-12-10',5000000,true,'2026-12-11',NULL,$2),
     ($1,2026,12,'2026-12-10',3000000,true,'2026-12-11',$3,NULL),
+    ($1,2026,12,'2026-12-10',5000000,true,'2026-12-11',$3,$2),
     ($1,2026,12,'2026-12-10',7000000,false,NULL,NULL,NULL),
     ($1,2026,12,'2026-12-10',7000000,true,'2027-01-02',NULL,gen_random_uuid())`, [ids[0], wallet, linked]);
 
@@ -72,7 +73,8 @@ try {
   await assert.rejects(() => close(ids[0]), /Only finance/);
   await actor('finance');
   const first = await close(ids[0]);
-  assert.equal(first.bonus_unplanned_outside_actuals, 5e6);
+  assert.equal(first.expenses_actual, 20e6);
+  assert.ok(first.unplanned_not_in_actual > 0);
   assert.equal(first.bonus_profit_before_bonuses, 100e6);
   assert.equal(first.manager_bonus, 4.4e6);
   assert.equal((await monthFinance(ids[0])).manager_bonus, 4.4e6);
@@ -113,7 +115,7 @@ try {
   assert.equal((await monthFinance(ids[0])).manager_bonus, 0);
   assert.equal((await report()).office_bonus_snapshot_tzs, 39.65e6);
   assert.equal((await monthFinance(ids[0], 11)).manager_bonus, 0);
-  console.log('Synthetic PostgreSQL: financial close, unique paid extras, private company freeze, scope, zero override and reopen/reclose passed');
+  console.log('Synthetic PostgreSQL: financial close on canonical actual expenses, ignored Unplanned aliases, private company freeze, scope, zero override and reopen/reclose passed');
 } finally {
   await db.close();
 }

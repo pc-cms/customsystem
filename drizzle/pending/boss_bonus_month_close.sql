@@ -33,24 +33,6 @@ RETURNS numeric LANGUAGE sql IMMUTABLE STRICT SET search_path TO pg_catalog AS $
 $sql$;
 --> statement-breakpoint
 
-CREATE FUNCTION boss_bonus_private.posted_cost_outside_actuals(items jsonb, period_start date, period_end date)
-RETURNS numeric LANGUAGE sql IMMUTABLE STRICT SET search_path TO pg_catalog AS $sql$
-  WITH postings AS (
-    SELECT min(e.amount_tzs) AS amount, max(e.amount_tzs) AS max_amount
-    FROM jsonb_to_recordset(items) AS e(
-      amount_tzs numeric, business_date date, paid boolean, paid_business_date date,
-      expense_id uuid, wallet_tx_id uuid, voided_at timestamptz, reversal_of uuid
-    )
-    WHERE e.paid AND e.voided_at IS NULL AND e.reversal_of IS NULL AND e.amount_tzs > 0
-      AND e.expense_id IS NULL AND e.wallet_tx_id IS NOT NULL
-      AND e.business_date BETWEEN period_start AND period_end AND e.paid_business_date <= period_end
-    GROUP BY e.wallet_tx_id
-  )
-  SELECT CASE WHEN bool_or(amount <> max_amount) THEN NULL ELSE COALESCE(sum(amount), 0) END
-  FROM postings;
-$sql$;
---> statement-breakpoint
-
 CREATE FUNCTION boss_bonus_private.active_company_basis(p_year integer, p_month integer, scope_ids uuid[])
 RETURNS TABLE (branch_close_ids jsonb, profit_tzs numeric)
 LANGUAGE sql STABLE SET search_path TO pg_catalog AS $sql$
@@ -76,7 +58,6 @@ BEGIN
   source := replace(source, '        v_bonus numeric;', $patch$        v_bonus numeric;
         v_period date := make_date(p_year, p_month, 1);
         v_policy boolean;
-        v_posted_unplanned numeric;
         v_bonus_profit numeric;$patch$);
   source := replace(source, '  IF public.fin_month_report_is_closed(p_casino_id, p_year, p_month) THEN', $patch$  -- Serialize group close and reopen in the same month. Existing Finance authorization is above this lock.
   IF v_period >= DATE '2026-12-01' THEN
@@ -90,20 +71,18 @@ BEGIN
       AND s.payload->>'bonus_policy' IS DISTINCT FROM 'budget-actual-v1'
   );
   IF v_policy THEN
-    v_posted_unplanned := boss_bonus_private.posted_cost_outside_actuals(
-      f->'unplanned'->'items', v_period, (v_period + interval '1 month - 1 day')::date);
     IF jsonb_typeof(f->'total_income') IS DISTINCT FROM 'number'
-       OR jsonb_typeof(f->'expenses_actual') IS DISTINCT FROM 'number'
-       OR v_posted_unplanned IS NULL THEN
-      RAISE EXCEPTION 'Cannot freeze bonus: incomplete income, costs or conflicting posted unplanned expenses';
+       OR jsonb_typeof(f->'expenses_actual') IS DISTINCT FROM 'number' THEN
+      RAISE EXCEPTION 'Cannot freeze bonus: missing Total Income or Total Expenses';
     END IF;
-    v_bonus_profit := v_income - v_exp - v_posted_unplanned;
+    -- Canonical Total Expenses already carries accounting's expense classification.
+    -- The separate Unplanned register is not a second deduction from the bonus base.
+    v_bonus_profit := v_income - v_exp;
     v_bonus := boss_bonus_private.manager_amount(v_bonus_profit);
     v_payload := (v_payload - 'manager_bonus_budget_base') || jsonb_build_object(
       'bonus_policy', 'budget-actual-v1',
       'bonus_close_id', gen_random_uuid(),
       'bonus_profit_before_bonuses', v_bonus_profit,
-      'bonus_unplanned_outside_actuals', v_posted_unplanned,
       'manager_bonus', v_bonus,
       'manager_bonus_default', v_bonus
     );
