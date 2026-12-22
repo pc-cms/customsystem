@@ -20,13 +20,14 @@
  *   - CAPEX:                  the CAPEX category of the same group, shown separately
  *   - Estimated Expenses:    fin_budget.planned_amount converted with dated FX
  *   - Extra Expenses:        boss_report_extras (manual per casino / month)
- *   - Bonuses:               current actual profit or saved manager amounts for closed periods.
+ *   - Bonuses:               current actual income less full budget and posted extras, or closed snapshots.
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDate } from "@/lib/business-day";
 import { useAuth } from "@/lib/auth-context";
-import { bossManagerBonus, bossOfficeBonus, type BossBonusInput } from "@/lib/boss-manager-bonus";
+import { forecastCostBase } from "@/lib/finance-formulas";
+import { BOSS_BONUS_POLICY_START, bossManagerBonus, bossOfficeBonus, postedBossUnplanned, type BossBonusInput } from "@/lib/boss-manager-bonus";
 
 export type CasinoRef = { id: string; name: string; slug: string | null };
 
@@ -46,6 +47,7 @@ export type ExtraBucket = {
   total: number | null;
   editable?: boolean;
   hint?: string;
+  statusLabel?: string;
 };
 
 export type Summary = {
@@ -95,6 +97,7 @@ type RpcPayload = {
   to: string;
   closed_days: string[];
   closed_days_count: number;
+  office_bonus_snapshot_tzs?: number | null;
   per_casino: Array<{
     casino_id: string; tables: number; slots: number; players_cards: number;
     other: number; collection: number; capex?: number; estimated: number;
@@ -109,6 +112,7 @@ type BonusPeriod = {
   year: number;
   month: number;
   from: string;
+  end: string;
   actualsThrough: string | null;
 };
 
@@ -117,11 +121,12 @@ const readAmount = (value: unknown): number | null =>
 
 async function readBonusInput(
   casino: CasinoRef,
-  savedBonus: number | null,
+  scoped: RpcPayload["per_casino"][number],
   period: BonusPeriod,
   accessToken: string,
   signal: AbortSignal,
 ): Promise<BossBonusInput | null> {
+  const savedBonus = readAmount(scoped.manager_bonus);
   // An Office close and an override can both occur while this report is open.
   // Ask Office for the latest state instead of inferring closure from a nonzero bonus.
   const monthRequest = supabase.rpc("fin_month_finance", {
@@ -137,32 +142,54 @@ async function readBonusInput(
     return savedBonus === null ? null : { slug: casino.slug, closed: true, profit_before_bonuses: null, saved_manager_bonus: savedBonus };
   }
 
+  type RegisteredExpenses = { items?: Parameters<typeof postedBossUnplanned>[0] };
   const monthData = finance.data as {
     status?: unknown;
+    unplanned?: RegisteredExpenses;
     manager_bonus_override?: { new_amount?: unknown } | null;
-    snapshot?: { manager_bonus?: unknown } | null;
+    snapshot?: {
+      manager_bonus?: unknown;
+      bonus_profit_before_bonuses?: unknown;
+      total_income?: unknown;
+      expenses_actual?: unknown;
+      unplanned?: RegisteredExpenses;
+    } | null;
   };
   if (monthData.status === "closed") {
+    const frozen = monthData.snapshot;
+    let profit = readAmount(frozen?.bonus_profit_before_bonuses);
+    if (profit === null && period.actualsThrough) {
+      // A legacy close in a mixed group still supplies its recorded actuals.
+      // This basis is only provisional; it never replaces an approved manager bonus.
+      const income = readAmount(frozen?.total_income);
+      const expenses = readAmount(frozen?.expenses_actual);
+      const items = frozen?.unplanned?.items;
+      const extras = Array.isArray(items) ? postedBossUnplanned(items, period.from, period.end, true) : null;
+      if (income !== null && expenses !== null && extras !== null) profit = income - expenses - extras;
+    }
     return {
-      slug: casino.slug, closed: true, profit_before_bonuses: null,
+      slug: casino.slug, closed: true, profit_before_bonuses: profit,
       saved_manager_bonus: readAmount(monthData.manager_bonus_override?.new_amount)
-        ?? readAmount(monthData.snapshot?.manager_bonus) ?? savedBonus,
+        ?? readAmount(frozen?.manager_bonus) ?? savedBonus,
     };
   }
   if (monthData.status !== "open") return null;
 
   let profit: number | null = null;
-  if (actuals?.data && !actuals.error) {
+  const estimated = readAmount(scoped.estimated);
+  const registered = monthData.unplanned?.items;
+  if (actuals?.data && !actuals.error && period.actualsThrough && estimated !== null && Array.isArray(registered)) {
     const snapshot = actuals.data as {
       incomes?: Partial<Record<"live_game" | "slots" | "bar_income" | "other", number>>;
-      expenses_total?: number;
     };
-    // fin_month_finance defines Total Income from these same snapshot fields.
-    // Use the bounded snapshot for open months because month finance runs to month end.
+    // Same income components as fin_month_finance, bounded by the EAT business date.
     const incomeParts = [snapshot.incomes?.live_game, snapshot.incomes?.slots, snapshot.incomes?.bar_income, snapshot.incomes?.other].map(readAmount);
-    const expenses = readAmount(snapshot.expenses_total);
-    if (expenses !== null && incomeParts.every((part): part is number => part !== null)) {
-      profit = incomeParts.reduce((total, part) => total + part, 0) - expenses;
+    // The report's Estimated Expenses already carry forward the full monthly plan.
+    // Approved actual expenses in budget lines are not a second deduction.
+    const unplannedTotal = postedBossUnplanned(registered, period.from, period.actualsThrough, false);
+    if (unplannedTotal !== null && incomeParts.every((part): part is number => part !== null)) {
+      const costs = forecastCostBase({ budget: estimated, unplannedTotal, liabilitiesClosing: 0 });
+      profit = incomeParts.reduce((total, part) => total + part, 0) - costs;
     }
   }
   return { slug: casino.slug, closed: false, profit_before_bonuses: profit, saved_manager_bonus: null };
@@ -189,7 +216,7 @@ async function readCompanyReport(
     await Promise.all(casinos.map(async (casino) => {
       const scoped = scopedCasinos.get(casino.id);
       if (!scoped) return;
-      const input = await readBonusInput(casino, readAmount(scoped.manager_bonus), period, accessToken, controller.signal);
+      const input = await readBonusInput(casino, scoped, period, accessToken, controller.signal);
       if (input) bonusInputs.set(casino.id, input);
     }));
     return { payload, bonusInputs };
@@ -211,10 +238,11 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
   const monthEnd = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
   const isCurrentMonth = from.slice(0, 7) === today.slice(0, 7);
   const to = isCurrentMonth ? today : monthEnd;
+  const bonusThrough = from >= BOSS_BONUS_POLICY_START && from <= today ? to : null;
   const ids = casinos.map(c => c.id).sort().join(",");
 
   return useQuery({
-    queryKey: ["boss-monthly-report", "company-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
+    queryKey: ["boss-monthly-report", "company-budget-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
     enabled: Boolean(user && accessToken) && casinos.length > 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -229,7 +257,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         Object.fromEntries(casinoIds.map(id => [id, 0]));
 
       const { payload, bonusInputs } = await readCompanyReport(
-        casinos, { year, month, from, actualsThrough: isCurrentMonth ? today : null }, accessToken, signal,
+        casinos, { year, month, from, end: monthEnd, actualsThrough: bonusThrough }, accessToken, signal,
       );
 
       const estimated = zeroPer();
@@ -296,13 +324,14 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         const input = bonusInputs.get(id);
         const profit = input?.profit_before_bonuses;
         let amount = input?.saved_manager_bonus ?? null;
-        if (isCurrentMonth && !input?.closed && profit != null) amount = bossManagerBonus(profit);
+        if (bonusThrough && !input?.closed && profit != null) amount = bossManagerBonus(profit);
         managerBonus[id] = amount;
       }
 
       // For a filtered view or a user without all four casinos, the company
       // amount is unavailable and must not be charged against the subtotal.
-      const officeBonus = isCurrentMonth ? bossOfficeBonus([...bonusInputs.values()]) : null;
+      const office = bossOfficeBonus([...bonusInputs.values()], readAmount(payload.office_bonus_snapshot_tzs));
+      const officeBonus = office.amount;
 
       const extrasTotal = zeroPer();
       const extras: ExtraBucket[] = Array.from(labelMap.entries()).map(([label, per]) => {
@@ -319,11 +348,12 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
       extras.push(
         {
           key: "manager-bonus", label: "Bonus Managers", perCasino: managerBonus, total: managerTotal,
-          hint: "Open month: actual income minus actual expenses through the current business day. Closed months use the saved Office amount, including approved overrides. Earlier months without a saved amount display a dash.",
+          hint: "Open month: actual income through the business date less the full monthly budget and posted unplanned expenses. Closed months use the saved amount, including approved overrides.",
         },
         {
           key: "office-bonus", label: "Bonus Office", perCasino: {}, total: officeBonus,
-          hint: "Month-to-date estimate for all four casinos at TZS 2,700 per USD. A dash means the full open-month inputs are unavailable. No historical Office bonus is recorded in this report.",
+          statusLabel: office.status === "provisional" ? "Provisional" : undefined,
+          hint: "All four casinos at TZS 2,700 per USD. Open casinos use the monthly budget and posted unplanned expenses. Closed casinos use recorded actuals. The company bonus is final only when saved after all four casinos close.",
         },
       );
 

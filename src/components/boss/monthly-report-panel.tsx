@@ -564,6 +564,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                   ) : (
                     <th scope="row" className="px-4 py-1 pl-6 text-left font-normal whitespace-normal break-words text-muted-foreground">
                       {b.label}<HintIcon text={b.hint ?? ""} />
+                      {b.statusLabel && <span className="block text-[0.8em]">{b.statusLabel}</span>}
                     </th>
                   )}
                   {casinos.map((c) =>

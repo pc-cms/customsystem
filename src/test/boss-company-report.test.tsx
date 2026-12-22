@@ -24,21 +24,24 @@ const reportDate = "2026-12-20";
 type Fixture = {
   scope?: string[];
   profit?: number[];
-  closed?: Record<string, { snapshotBonus: number; overrideBonus: number }>;
+  budget?: number[];
+  unplanned?: Record<string, unknown[]>;
+  frozenOffice?: number;
+  closed?: Record<string, { snapshotBonus: number; overrideBonus?: number; frozenProfit?: number }>;
   missingActuals?: string;
   costs?: boolean;
 };
 
-function mockReport({ scope, profit = profits, closed = {}, missingActuals, costs = false }: Fixture = {}) {
+function mockReport({ scope, profit = profits, closed = {}, missingActuals, costs = false, budget, unplanned = {}, frozenOffice }: Fixture = {}) {
   rpc.mockImplementation((name, args) => {
     let data: unknown;
     if (name === "boss_monthly_report") {
       const allowed = casinos.filter((c) => args._casino_ids.includes(c.id) && (!scope || scope.includes(c.id)));
       data = {
-        closed_days: [reportDate], closed_days_count: 20,
+        closed_days: [reportDate], closed_days_count: 20, office_bonus_snapshot_tzs: frozenOffice,
         per_casino: allowed.map((c) => ({
           casino_id: c.id, tables: profit[casinos.indexOf(c)], slots: 0, other: 0,
-          estimated: costs && c.id === "Arusha" ? 7e6 : 0,
+          estimated: budget?.[casinos.indexOf(c)] ?? (costs && c.id === "Arusha" ? 7e6 : 0),
           collection: costs && c.id === "Arusha" ? 2e6 : 0,
           capex: costs && c.id === "Arusha" ? 3e6 : 0,
           manager_bonus: closed[c.id]?.snapshotBonus ?? null,
@@ -50,15 +53,16 @@ function mockReport({ scope, profit = profits, closed = {}, missingActuals, cost
     } else if (name === "fin_month_finance") {
       const saved = closed[args.p_casino_id];
       data = saved ? {
-        status: "closed", snapshot: { manager_bonus: saved.snapshotBonus },
+        status: "closed", snapshot: { manager_bonus: saved.snapshotBonus, bonus_profit_before_bonuses: saved.frozenProfit },
         manager_bonus_override: { new_amount: saved.overrideBonus },
       } : {
         status: "open", total_income: 999e6, expenses_actual: 0, manager_bonus: 99e6,
+        unplanned: { items: unplanned[args.p_casino_id] ?? [] },
       };
     } else if (name === "fin_balance_snapshot" && args.p_casino_id !== missingActuals) {
       const index = casinos.findIndex((c) => c.id === args.p_casino_id);
       data = {
-        incomes: { live_game: profit[index] - 3e6, slots: 4e6, bar_income: 2e6, other: 3e6, tips_bonus: 900e6 },
+        incomes: { live_game: profit[index] - 9e6, slots: 4e6, bar_income: 2e6, other: 3e6, tips_bonus: 900e6 },
         expenses_total: 6e6,
         collections_total: 250e6,
       };
@@ -126,10 +130,10 @@ describe("Boss TV Company Report", () => {
     const manual = screen.getByText(/Manual extra/, { selector: "td" }).closest("tr")!;
     expect(office.className).toBe(manual.className);
     expect(office.lastElementChild?.className).toBe(manual.lastElementChild?.className);
-    expect(cells(totalRow("Extras Total"))).toEqual(["Extras Total", "45 400 000", "14 400 000", "9 400 000", "3 900 000", "112 250 000"]);
-    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("820 750 000");
-    expect(cells(totalRow("Expected Profit")).at(-1)).toBe("1 340 500 000");
-    expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("820 750 000");
+    expect(cells(totalRow("Extras Total"))).toEqual(["Extras Total", "44 700 000", "14 400 000", "9 400 000", "3 900 000", "110 850 000"]);
+    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("822 150 000");
+    expect(cells(totalRow("Expected Profit")).at(-1)).toBe("1 341 900 000");
+    expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("822 150 000");
   });
 
   it("keeps rows visible when losses yield legitimate zero bonuses", async () => {
@@ -168,4 +172,39 @@ describe("Boss TV Company Report", () => {
     expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("—");
     expect(rpc.mock.calls.some(([name]) => name === "fin_balance_snapshot")).toBe(false);
   });
+  it("matches the December budget fixture, including Arusha's signed loss", async () => {
+    mockReport({
+      profit: [167838896, 183503834, 236173722, 546178624],
+      budget: [186644400, 157580800, 120706500, 138258300],
+    });
+    showReport();
+    expect(cells(await bonusRow("Bonus Managers"))).toEqual(["0", "0", "5 946 722", "35 192 032", "41 138 755"]);
+    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("11 865 152");
+  });
+
+  it("uses the full plan plus only documented posted unplanned expenses", async () => {
+    const posting = { amount_tzs: 5e6, business_date: "2026-12-10", paid_business_date: "2026-12-11", paid: true, expense_id: "paid-unplanned" };
+    mockReport({ budget: [10e6, 0, 0, 0], unplanned: { Arusha: [posting, posting, { ...posting, paid: false, expense_id: "unpaid" }] } });
+    showReport();
+    expect(cells(await bonusRow("Bonus Managers"))).toEqual(["42 900 000", "14 400 000", "9 400 000", "3 900 000", "70 600 000"]);
+    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("37 650 000");
+  });
+
+  it("shows a provisional mixed group using closed actuals and preserves the override", async () => {
+    mockReport({ closed: { Mbeya: { snapshotBonus: 5e6, overrideBonus: 0, frozenProfit: 100e6 } } });
+    showReport();
+    const office = await bonusRow("Bonus Office");
+    expect(within(office).getByText("Provisional")).toBeVisible();
+    expect(cells(office).at(-1)).toBe("34 150 000");
+    expect(cells(await bonusRow("Bonus Managers"))[2]).toBe("0");
+  });
+
+  it("shows only a stored Office amount when all four branches have closed", async () => {
+    const closed = Object.fromEntries(casinos.map((c) => [c.id, { snapshotBonus: 1e6, frozenProfit: 200e6 }]));
+    mockReport({ closed, frozenOffice: 0 });
+    showReport();
+    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("0");
+    expect(cells(await bonusRow("Bonus Managers")).at(-1)).toBe("4 000 000");
+  });
+
 });
