@@ -781,7 +781,7 @@ const App = () => (
               "chip-snapshots", "chip-snapshots-full", "table-tracker",
               "breaklist", "casino-visits-live", "casino_visits",
               "client_sessions", "transactions", "effective-business-date",
-              "dashboard-table-results", "shift-table-adjustments",
+              "dashboard-table-results", "shift-table-adjustments", "boss-monthly-report",
               // Lottery reports mix recorded days with a live estimate: never restore them from disk.
               "lottery-week-report", "lottery-rules",
             ].includes(key)) return false;

@@ -1,7 +1,7 @@
 /**
  * useBossMonthlyReport — monthly financial rollup across selected casinos.
  *
- * All aggregation happens server-side in the RPC `boss_monthly_report`.
+ * Casino scope and the existing report come from `boss_monthly_report`.
  *
  * Sources:
  *   - Result (Live+Slots):   fin_day_closing.tables_result + slots_result,
@@ -20,12 +20,13 @@
  *   - CAPEX:                  the CAPEX category of the same group, shown separately
  *   - Estimated Expenses:    fin_budget.planned_amount converted with dated FX
  *   - Extra Expenses:        boss_report_extras (manual per casino / month)
- *   - Bonus 5%:              synthetic 5% of max(0, Result − Estimated Expenses)
+ *   - Bonuses:               current actual profit or saved manager amounts for closed periods.
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDate } from "@/lib/business-day";
-import { bossManagerBonus } from "@/lib/boss-manager-bonus";
+import { useAuth } from "@/lib/auth-context";
+import { bossManagerBonus, bossOfficeBonus, type BossBonusInput } from "@/lib/boss-manager-bonus";
 
 export type CasinoRef = { id: string; name: string; slug: string | null };
 
@@ -41,9 +42,10 @@ export type DailyRow = {
 export type ExtraBucket = {
   key: string;
   label: string;
-  perCasino: Record<string, number>;
-  total: number;
+  perCasino: Record<string, number | null>;
+  total: number | null;
   editable?: boolean;
+  hint?: string;
 };
 
 export type Summary = {
@@ -56,13 +58,14 @@ export type Summary = {
   other:      Record<string, number>;
   collection: Record<string, number>;
   capex:      Record<string, number>;
-  extras:     ExtraBucket[];          // manual extras + synthetic bonus5
+  extras:     ExtraBucket[];
   extrasTotal: Record<string, number>;
-  bonus5:     Record<string, number>;
+  managerBonus: Record<string, number | null>;
+  officeBonus: number | null;
   totals: {
     estimated: number; result: number; other: number; collection: number; capex: number;
     tables: number; slots: number; playersCards: number;
-    extras: number; bonus5: number;
+    extras: number; managerBonus: number | null;
     expectedProfit: number; balance: number; total: number; dailyBalance: number;
     daysElapsed: number; daysInMonth: number; forecastResult: number;
   };
@@ -81,7 +84,7 @@ const enumerateDays = (fromISO: string, toISO: string): string[] => {
   const out: string[] = [];
   const start = new Date(fromISO);
   const end = new Date(toISO);
-  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+  for (const d = start; d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     out.push(d.toISOString().slice(0, 10));
   }
   return out;
@@ -95,7 +98,6 @@ type RpcPayload = {
   per_casino: Array<{
     casino_id: string; tables: number; slots: number; players_cards: number;
     other: number; collection: number; capex?: number; estimated: number;
-    /** Bonus fixed at month close in Office; null while the month is open. */
     manager_bonus?: number | null;
   }>;
   daily: Array<{ date: string; casino_id: string; result: number }>;
@@ -103,11 +105,107 @@ type RpcPayload = {
   extras: Array<{ casino_id: string; label: string; amount: number; sort_order: number }>;
 };
 
+type BonusPeriod = {
+  year: number;
+  month: number;
+  from: string;
+  actualsThrough: string | null;
+};
+
+const readAmount = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+async function readBonusInput(
+  casino: CasinoRef,
+  savedBonus: number | null,
+  period: BonusPeriod,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<BossBonusInput | null> {
+  // An Office close and an override can both occur while this report is open.
+  // Ask Office for the latest state instead of inferring closure from a nonzero bonus.
+  const monthRequest = supabase.rpc("fin_month_finance", {
+    p_casino_id: casino.id, p_year: period.year, p_month: period.month,
+  }).setHeader("Authorization", `Bearer ${accessToken}`).abortSignal(signal);
+  const actualsRequest = period.actualsThrough && savedBonus === null
+    ? supabase.rpc("fin_balance_snapshot", {
+        p_casino_id: casino.id, p_period_start: period.from, p_period_end: period.actualsThrough,
+      }).setHeader("Authorization", `Bearer ${accessToken}`).abortSignal(signal)
+    : null;
+  const [finance, actuals] = await Promise.all([monthRequest, actualsRequest]);
+  if (finance.error || !finance.data || typeof finance.data !== "object" || Array.isArray(finance.data)) {
+    return savedBonus === null ? null : { slug: casino.slug, closed: true, profit_before_bonuses: null, saved_manager_bonus: savedBonus };
+  }
+
+  const monthData = finance.data as {
+    status?: unknown;
+    manager_bonus_override?: { new_amount?: unknown } | null;
+    snapshot?: { manager_bonus?: unknown } | null;
+  };
+  if (monthData.status === "closed") {
+    return {
+      slug: casino.slug, closed: true, profit_before_bonuses: null,
+      saved_manager_bonus: readAmount(monthData.manager_bonus_override?.new_amount)
+        ?? readAmount(monthData.snapshot?.manager_bonus) ?? savedBonus,
+    };
+  }
+  if (monthData.status !== "open") return null;
+
+  let profit: number | null = null;
+  if (actuals?.data && !actuals.error) {
+    const snapshot = actuals.data as {
+      incomes?: Partial<Record<"live_game" | "slots" | "bar_income" | "other", number>>;
+      expenses_total?: number;
+    };
+    // fin_month_finance defines Total Income from these same snapshot fields.
+    // Use the bounded snapshot for open months because month finance runs to month end.
+    const incomeParts = [snapshot.incomes?.live_game, snapshot.incomes?.slots, snapshot.incomes?.bar_income, snapshot.incomes?.other].map(readAmount);
+    const expenses = readAmount(snapshot.expenses_total);
+    if (expenses !== null && incomeParts.every((part): part is number => part !== null)) {
+      profit = incomeParts.reduce((total, part) => total + part, 0) - expenses;
+    }
+  }
+  return { slug: casino.slug, closed: false, profit_before_bonuses: profit, saved_manager_bonus: null };
+}
+
+async function readCompanyReport(
+  casinos: CasinoRef[], period: BonusPeriod, accessToken: string, signal: AbortSignal,
+): Promise<{ payload: RpcPayload; bonusInputs: Map<string, BossBonusInput> }> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 25_000);
+  try {
+    // Reuse the server's Boss report scope before issuing any Office reads.
+    // Keep both steps on the same session if the browser switches accounts mid-request.
+    const { data, error } = await supabase.rpc("boss_monthly_report", {
+      _casino_ids: casinos.map((casino) => casino.id), _year: period.year, _month: period.month,
+    }).setHeader("Authorization", `Bearer ${accessToken}`).abortSignal(controller.signal);
+    if (error) throw error;
+    const payload = (data || {}) as RpcPayload;
+    const scopedCasinos = new Map((payload.per_casino ?? []).map((row) => [row.casino_id, row]));
+    const bonusInputs = new Map<string, BossBonusInput>();
+    await Promise.all(casinos.map(async (casino) => {
+      const scoped = scopedCasinos.get(casino.id);
+      if (!scoped) return;
+      const input = await readBonusInput(casino, readAmount(scoped.manager_bonus), period, accessToken, controller.signal);
+      if (input) bonusInputs.set(casino.id, input);
+    }));
+    return { payload, bonusInputs };
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+  }
+}
+
 export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: number; month?: number }) {
+  const { user, session, casinoId, roles } = useAuth();
+  const accessToken = session?.access_token;
   const today = getBusinessDate();
-  const now = new Date(today);
-  const year = opts?.year ?? now.getFullYear();
-  const month = opts?.month ?? (now.getMonth() + 1);
+  const [currentYear, currentMonth] = today.split("-").map(Number);
+  const year = opts?.year ?? currentYear;
+  const month = opts?.month ?? currentMonth;
   const from = `${year}-${String(month).padStart(2, "0")}-01`;
   const lastDay = new Date(year, month, 0).getDate();
   const monthEnd = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
@@ -116,8 +214,8 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
   const ids = casinos.map(c => c.id).sort().join(",");
 
   return useQuery({
-    queryKey: ["boss-monthly-report", "v4-closed-bonus", ids, year, month],
-    enabled: casinos.length > 0,
+    queryKey: ["boss-monthly-report", "company-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
+    enabled: Boolean(user && accessToken) && casinos.length > 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     staleTime: 30_000,
@@ -125,22 +223,14 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
     retry: 1,
     retryDelay: 2_000,
     queryFn: async ({ signal }): Promise<BossMonthlyReport> => {
+      if (!accessToken) throw new Error("Sign in to load the company report.");
       const casinoIds = casinos.map(c => c.id);
       const zeroPer = (): Record<string, number> =>
         Object.fromEntries(casinoIds.map(id => [id, 0]));
 
-      // Hard 25s ceiling — a stuck request aborts and surfaces the Retry UI.
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25_000);
-      signal?.addEventListener("abort", () => ctrl.abort());
-      const { data, error } = await (supabase as any)
-        .rpc("boss_monthly_report", { _casino_ids: casinoIds, _year: year, _month: month })
-        .abortSignal(ctrl.signal)
-        .then((r: any) => r, (e: any) => ({ data: null, error: e }))
-        .finally(() => clearTimeout(timer));
-      if (error) throw error;
-
-      const payload = (data || {}) as RpcPayload;
+      const { payload, bonusInputs } = await readCompanyReport(
+        casinos, { year, month, from, actualsThrough: isCurrentMonth ? today : null }, accessToken, signal,
+      );
 
       const estimated = zeroPer();
       const result = zeroPer();
@@ -150,8 +240,6 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
       const other = zeroPer();
       const collection = zeroPer();
       const capex = zeroPer();
-      const closedBonus: Record<string, number | null> = {};
-
 
       for (const p of payload.per_casino || []) {
         const id = p.casino_id;
@@ -166,7 +254,6 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         collection[id] = Number(p.collection || 0);
         capex[id] = Number(p.capex || 0);
         estimated[id] = Number(p.estimated || 0);
-        closedBonus[id] = p.manager_bonus == null ? null : Number(p.manager_bonus);
         result[id] = tables[id] + slots[id];
       }
 
@@ -204,26 +291,41 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         bucket[r.casino_id] = (bucket[r.casino_id] || 0) + Number(r.amount || 0);
       }
 
-      // Closed month: bonus fixed in Office at close. Open month: 5% of (Result − Estimated Expenses), floor at 0.
-      const bonus5 = zeroPer();
+      const managerBonus: Record<string, number | null> = {};
       for (const id of casinoIds) {
-        bonus5[id] = bossManagerBonus(result[id] || 0, estimated[id] || 0, closedBonus[id]);
+        const input = bonusInputs.get(id);
+        const profit = input?.profit_before_bonuses;
+        let amount = input?.saved_manager_bonus ?? null;
+        if (isCurrentMonth && !input?.closed && profit != null) amount = bossManagerBonus(profit);
+        managerBonus[id] = amount;
       }
+
+      // For a filtered view or a user without all four casinos, the company
+      // amount is unavailable and must not be charged against the subtotal.
+      const officeBonus = isCurrentMonth ? bossOfficeBonus([...bonusInputs.values()]) : null;
 
       const extrasTotal = zeroPer();
       const extras: ExtraBucket[] = Array.from(labelMap.entries()).map(([label, per]) => {
         for (const id of casinoIds) extrasTotal[id] = (extrasTotal[id] || 0) + (per[id] || 0);
         return {
-          key: label, label, perCasino: per,
+          key: `extra:${label}`, label, perCasino: per,
           total: Object.values(per).reduce((a, b) => a + b, 0),
           editable: true,
         };
       });
-      const bonusTotal = Object.values(bonus5).reduce((a, b) => a + b, 0);
-      if (bonusTotal > 0) {
-        extras.push({ key: "bonus5", label: "Approx Bonus for Managers (5%)", perCasino: bonus5, total: bonusTotal, editable: false });
-        for (const id of casinoIds) extrasTotal[id] = (extrasTotal[id] || 0) + (bonus5[id] || 0);
-      }
+      const managerAmounts = Object.values(managerBonus).filter((amount): amount is number => amount !== null);
+      const managerTotal = managerAmounts.length ? managerAmounts.reduce((total, amount) => total + amount, 0) : null;
+      for (const id of casinoIds) extrasTotal[id] += managerBonus[id] ?? 0;
+      extras.push(
+        {
+          key: "manager-bonus", label: "Bonus Managers", perCasino: managerBonus, total: managerTotal,
+          hint: "Open month: actual income minus actual expenses through the current business day. Closed months use the saved Office amount, including approved overrides. Earlier months without a saved amount display a dash.",
+        },
+        {
+          key: "office-bonus", label: "Bonus Office", perCasino: {}, total: officeBonus,
+          hint: "Month-to-date estimate for all four casinos at TZS 2,700 per USD. A dash means the full open-month inputs are unavailable. No historical Office bonus is recorded in this report.",
+        },
+      );
 
       const sumRec = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
       const tEstimated = sumRec(estimated);
@@ -231,8 +333,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
       const tOther = sumRec(other);
       const tCollection = sumRec(collection);
       const tCapex = sumRec(capex);
-      const tExtras = sumRec(extrasTotal);
-      const tBonus = sumRec(bonus5);
+      const tExtras = sumRec(extrasTotal) + (officeBonus ?? 0);
       const balance = tResult - tEstimated - tExtras - tCollection - tCapex;
 
       // Forecast: average of CLOSED business days only
@@ -255,11 +356,11 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         year,
         month,
         summary: {
-          estimated, result, tables, slots, playersCards, other, collection, capex, extras, extrasTotal, bonus5,
+          estimated, result, tables, slots, playersCards, other, collection, capex, extras, extrasTotal, managerBonus, officeBonus,
           totals: {
             estimated: tEstimated, result: tResult, other: tOther, collection: tCollection, capex: tCapex,
             tables: sumRec(tables), slots: sumRec(slots), playersCards: sumRec(playersCards),
-            extras: tExtras, bonus5: tBonus,
+            extras: tExtras, managerBonus: managerTotal,
             expectedProfit, balance, total: balance,
             dailyBalance: days.length ? days[days.length - 1].balance : 0,
             daysElapsed, daysInMonth, forecastResult,

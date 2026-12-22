@@ -1,6 +1,6 @@
 /**
  * LAB SCREEN 5 — Dashboard TV / Monthly executive report.
- * Reuses `useBossMonthlyReport` (RPC `boss_monthly_report`) unchanged.
+ * Reuses `useBossMonthlyReport` for Company Report figures.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -13,8 +13,9 @@ import { MONTH_NAMES, amount, signed, tone } from "../format";
 type MetricRow = {
   key: string;
   label: string;
-  per: Record<string, number>;
-  total: number;
+  per: Record<string, number | null>;
+  total: number | null;
+  bonus?: boolean;
   emphasis?: boolean;
 };
 
@@ -61,7 +62,8 @@ export default function DashboardReportLab() {
       mk("other", "Commissions", s.other, s.totals.other),
       mk("estimated", "Estimated Expenses", s.estimated, s.totals.estimated),
       mk("extras", "Extra Expenses", s.extrasTotal, s.totals.extras),
-      mk("bonus5", "Bonus 5%", s.bonus5, s.totals.bonus5),
+      { key: "manager-bonus", label: "Bonus Managers", per: s.managerBonus, total: s.totals.managerBonus, bonus: true },
+      { key: "office-bonus", label: "Bonus Office", per: {}, total: s.officeBonus, bonus: true },
       mk("collection", "Collection", s.collection, s.totals.collection),
     ];
   }, [s]);
@@ -81,7 +83,8 @@ export default function DashboardReportLab() {
         numeric: true,
         width: 160,
         render: (r: MetricRow) => {
-          const v = r.per?.[c.id] ?? 0;
+          if (r.bonus && r.per[c.id] == null) return "—";
+          const v = r.per[c.id] ?? 0;
           return <span className={tone(v)}>{signed(v)}</span>;
         },
       })),
@@ -91,7 +94,7 @@ export default function DashboardReportLab() {
         numeric: true,
         divider: true,
         width: 170,
-        render: (r) => (
+        render: (r) => r.total == null ? "—" : (
           <span className={tone(r.total)} style={{ fontWeight: 600 }}>
             {signed(r.total)}
           </span>
