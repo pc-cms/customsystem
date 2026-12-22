@@ -15298,6 +15298,10 @@ export type Database = {
         Returns: Json
       }
       cms_former_staff: { Args: { p_casino: string }; Returns: Json }
+      cms_hikvision_push: {
+        Args: { p_device_username: string; p_event: Json; p_hostname: string }
+        Returns: Json
+      }
       cms_hr_leave: {
         Args: { p_action: string; p_casino: string; p_data: Json; p_id: string }
         Returns: string
@@ -15477,6 +15481,22 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_shift_decide: {
+        Args: {
+          p_casino: string
+          p_decision: string
+          p_employee: string
+          p_ends_at: string
+          p_plan_date: string
+          p_plan_key: string
+          p_previous?: string
+          p_reason: string
+          p_request: string
+          p_starts_at: string
+        }
+        Returns: Json
+      }
+      cms_staff_shift_decisions: { Args: { p_casino: string }; Returns: Json }
       cms_staff_site_permitted: { Args: { c: string }; Returns: boolean }
       compute_cage_slots_balance: {
         Args: { p_shift_id: string }
