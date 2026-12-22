@@ -1,100 +1,160 @@
-import assert from "node:assert/strict";
 import test from "node:test";
-import { execute, portraitEligible, queue } from "./contract.mjs";
+import assert from "node:assert/strict";
+import { mkdtemp,rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { openJournal,tick } from "./agent.mjs";
+import { isapi,route } from "./contract.mjs";
+import { openQueue } from "./queue.mjs";
+import { adapter,cms,fakeTerminal,request } from "./wire.mjs";
 
-const job = {site:"TEST-A",terminal:"test-terminal",employeeId:"001-7",person:"test-person",
-  operation:"ensure-person",revision:1,name:"Synthetic Employee"};
-const agent = {id:"test-agent",site:job.site,terminal:job.terminal,operations:["ensure-person"]};
-const key = JSON.stringify([job.site,job.terminal,job.employeeId]);
-const fixture = () => {
-  const roster = new Map();
-  const state = {
-    terminal: {id:job.terminal,site:job.site,capabilities:{idPattern:/^[0-9-]+$/,maxIdLength:16,maxNameLength:32},
-      search:number=>roster.get(number),
-      create:person=>{
-        assert(!roster.has(person.employeeId));
-        assert.deepEqual([person.access,person.credentials],[false,[]]);
-        roster.set(person.employeeId,person);
-      }},
-    links:new Map(),journal:new Map(),current:()=>job,approvePortrait:()=>false,
+const sample={site:"TEST-A",terminal:"test-arusha",employeeId:"001-7",person:"test-person",name:"Synthetic Example",revision:1};
+const scope=[sample.site,sample.terminal];
+const oldKey="synthetic-first-key", newKey="synthetic-rotated-key";
+async function setup(t) {
+  const dir=await mkdtemp(join(tmpdir(),"staff-sync-test-"));
+  let time=1000;
+  const opts={now:()=>time,leaseMs:100,retryMs:50};
+  const qfile=join(dir,"queue.sqlite"), afile=join(dir,"agent.sqlite");
+  let queue=openQueue(qfile,opts), journal=openJournal(afile);
+  let app=await cms(queue);
+  const device=await fakeTerminal(sample.terminal);
+  queue.rotate(...scope,oldKey);
+  let agent={origin:app.origin,secret:oldKey,terminal:adapter(device.origin),journal};
+  t.after(async ()=>{
+    await Promise.all([app.close(),device.close()]);
+    journal.close();queue.close();
+    await rm(dir,{recursive:true,force:true});
+  });
+  return {
+    device, advance:ms=>{time+=ms;},
+    get queue(){return queue;},
+    get app(){return app;},
+    get agent(){return agent;},
+    async restart(){
+      await app.close();queue.close();journal.close();
+      queue=openQueue(qfile,opts);journal=openJournal(afile);app=await cms(queue);
+      agent={...agent,origin:app.origin,journal};
+    },
   };
-  return {roster,state};
-};
+}
+const post=(app,path,body={},secret=oldKey)=>request(app.origin,route+path,{body,secret});
+const claim=app=>post(app,"/jobs/claim");
+const ack=(app,lease,state="verified",code="created",secret=oldKey)=>
+  post(app,"/jobs/"+lease.id+"/ack",{token:lease.token,state,code},secret);
+const status=app=>request(app.origin,route+"/status");
+const statusError=code=>error=>error.status===code;
 
-test("exact CMS ID is preserved across a lost acknowledgement", () => {
-  let clock=0;
-  const cms=queue([job],()=>clock);
-  const {state,roster}=fixture();
-  const first=cms.claim(agent);
-  assert.equal(execute(first,state),"verified");
-  clock=61_000;
-  const retried=cms.claim(agent);
-  assert.equal(retried.id,first.id);
-  assert.throws(()=>cms.ack(agent,first,"verified"),/lease/);
-  assert.equal(execute(retried,state),"verified");
-  assert.equal(cms.ack(agent,retried,"verified"),"verified");
-  assert.equal(cms.ack(agent,retried,"verified"),"verified");
-  assert.throws(()=>cms.ack(agent,retried,"review"),/differs/);
-  assert.equal(cms.claim(agent),null);
-  assert.deepEqual([...roster.keys()],["001-7"]);
+test("one exact string ID through both HTTP hops, persistent queue, and status UI",async t=>{
+  const h=await setup(t);
+  const first=h.queue.setAssignment(sample);
+  assert.equal(h.queue.setAssignment(sample).id,first.id);
+  assert.throws(()=>h.queue.setAssignment({...sample,person:"test-unrelated",revision:2}),statusError(409));
+  assert.throws(()=>h.queue.setAssignment({...sample,employeeId:17}),statusError(400));
+  assert.equal((await status(h.app))[0].state,"queued");
+  assert.deepEqual(await tick(h.agent),{state:"verified",code:"created"});
+  assert.equal(h.device.records(),1);
+  assert.deepEqual([...h.device.users.keys()],["001-7"]);
+  const saved=h.device.users.get("001-7");
+  assert.deepEqual([saved.doorRight,saved.localUIRight,saved.RightPlan,saved.numOfFP,saved.numOfFace],["",false,[],0,0]);
+  await h.restart();
+  assert.equal((await status(h.app))[0].state,"verified");
+  assert.equal(await tick(h.agent),null);
+  assert.match(await (await fetch(h.app.origin)).text(),/Очередь Hikvision/);
+  assert.equal(h.device.records(),1);
 });
 
-test("queue and ACK enforce site, device, role and revocation", () => {
-  const cms=queue([job],()=>0);
-  for(const other of [{site:"TEST-B"},{terminal:"other"},{operations:[]},{revoked:true}])
-    assert.equal(cms.claim({...agent,...other}),null);
-  const claim=cms.claim(agent);
-  for(const other of [{site:"TEST-B"},{terminal:"other"},{id:"another-agent"},{revoked:true}])
-    assert.throws(()=>cms.ack({...agent,...other},claim,"verified"),/scope/);
-  assert.throws(()=>queue([job,job],()=>0),/duplicate/);
+test("lost ACK and two process restarts recover with exactly one device create",async t=>{
+  const h=await setup(t);
+  h.queue.setAssignment(sample);
+  const send=(origin,path,opt)=>{
+    if(path.endsWith("/ack")) throw Error("CMS disconnected before ACK");
+    return request(origin,path,opt);
+  };
+  await assert.rejects(tick({...h.agent,send}),/disconnected/);
+  assert.equal((await status(h.app))[0].state,"leased");
+  h.advance(101);
+  await h.restart();
+  assert.deepEqual(await tick(h.agent),{state:"verified",code:"created"});
+  assert.equal(h.device.records(),1);
 });
 
-test("existing unbound row, wrong identity and stale assignment are held for review", () => {
-  const {state,roster}=fixture();
-  const claim={id:"test-job",job};
-  roster.set(job.employeeId,{employeeId:job.employeeId,name:job.name});
-  assert.equal(execute(claim,state),"review");
-  state.links.set(key,job.person);
-  assert.equal(execute(claim,state),"verified");
-  roster.set(job.employeeId,{employeeId:job.employeeId,name:"Different Synthetic Name"});
-  assert.equal(execute(claim,state),"review");
-  state.current=()=>({...job,revision:2});
-  assert.equal(execute(claim,state),"review");
-  assert.equal(roster.size,1);
+test("atomic claim, duplicate ACK, wrong terminal and old key after rotation",async t=>{
+  const h=await setup(t);
+  h.queue.setAssignment(sample);
+  h.queue.rotate(sample.site,"test-other","synthetic-other-terminal");
+  assert.equal(await post(h.app,"/jobs/claim",{},"synthetic-other-terminal"),null);
+  const simultaneous=await Promise.all([claim(h.app),claim(h.app)]);
+  const [lease]=simultaneous.filter(Boolean);
+  assert.equal(simultaneous.filter(Boolean).length,1);
+  await assert.rejects(ack(h.app,lease,"verified","created","synthetic-other-terminal"),statusError(409));
+  h.queue.rotate(...scope,newKey);
+  await assert.rejects(claim(h.app),statusError(401));
+  await assert.rejects(ack(h.app,lease),statusError(401));
+  await assert.rejects(ack(h.app,lease,"verified","created",newKey),statusError(409));
+  let used;
+  const send=async (origin,path,opt)=>{
+    const result=await request(origin,path,opt);
+    if(path.endsWith("/claim")) used=result;
+    return result;
+  };
+  await tick({...h.agent,secret:newKey,send});
+  assert.deepEqual(await ack(h.app,used,"verified","created",newKey),{state:"verified",code:"created"});
+  await assert.rejects(ack(h.app,used,"review","existing-conflict",newKey),statusError(409));
+  assert.equal(h.device.records(),1);
 });
 
-test("create timeout stays in review, preventing blind second writes", () => {
-  const {state,roster}=fixture();
-  const create=state.terminal.create;
-  let writes=0;
-  state.terminal.create=person=>{writes++;create(person);throw Error("response lost");};
-  for(let i=0;i<2;i++) assert.equal(execute({id:"test-failed",job},state),"review");
-  assert.equal(writes,1);
-  assert.equal(roster.size,1);
+test("failure before write delays retry; loss of the device create response requires review",async t=>{
+  const h=await setup(t);
+  h.queue.setAssignment(sample);
+  let attempts=0;
+  const terminal={...h.agent.terminal,
+    capabilities:async ()=>{
+      if(++attempts===1) throw Error("offline");
+      return h.agent.terminal.capabilities();
+    },
+    create:async job=>{await h.agent.terminal.create(job);throw Error("response lost");},
+  };
+  assert.deepEqual(await tick({...h.agent,terminal}),{state:"retry",code:"terminal-unavailable"});
+  assert.equal(await tick({...h.agent,terminal}),null);
+  h.advance(51);
+  assert.deepEqual(await tick({...h.agent,terminal}),{state:"review",code:"uncertain-create"});
+  assert.equal(await tick(h.agent),null);
+  assert.equal(h.device.records(),1);
 });
 
-test("photos are blocked in both directions without an approved adapter", () => {
-  const {state,roster}=fixture();
-  state.links.set(key,job.person);
-  for(const operation of ["pull-portrait","push-portrait"]) {
-    const claim={id:"test-photo",job:{...job,operation,portrait:{version:2,sha256:"9".repeat(64)}}};
-    state.terminal.capabilities.standalonePortrait=false;
-    state.approvePortrait=()=>true;
-    assert.equal(portraitEligible(claim.job,state),false);
-    state.terminal.capabilities.standalonePortrait=true;
-    state.approvePortrait=()=>false;
-    assert.equal(portraitEligible(claim.job,state),false);
-    state.approvePortrait=()=>true;
-    assert.equal(portraitEligible(claim.job,state),true);
-    assert.equal(portraitEligible({...claim.job,portrait:{version:1,sha256:"bad-digest"}},state),false);
-    assert.equal(execute(claim,state),"blocked");
+test("stale assignment cannot write, and existing unbound profiles stay untouched",async t=>{
+  const h=await setup(t);
+  h.queue.setAssignment(sample);
+  const terminal={...h.agent.terminal,find:async id=>{
+    h.queue.setAssignment({...sample,revision:2,active:false});
+    return h.agent.terminal.find(id);
+  }};
+  assert.deepEqual(await tick({...h.agent,terminal}),{state:"review",code:"stale"});
+  assert.equal(h.device.records(),0);
+  h.queue.setAssignment({...sample,revision:3});
+  h.device.users.set(sample.employeeId,{employeeNo:sample.employeeId,name:sample.name});
+  assert.deepEqual(await tick(h.agent),{state:"review",code:"existing-conflict"});
+  assert.equal(h.device.records(),0);
+});
+
+test("portrait directions stay blocked and the device exposes no photo or roster operations",async t=>{
+  const h=await setup(t);
+  for(const operation of ["pull-portrait","push-portrait"]){
+    h.queue.setAssignment({...sample,operation});
+    assert.equal(await tick(h.agent),null);
   }
-  assert.equal(roster.size,0);
+  assert.deepEqual((await status(h.app)).map(row=>row.code),["portrait-disabled","portrait-disabled"]);
+  await assert.rejects(request(h.device.origin,"/ISAPI/Intelligent/FDLib/FDSearch",{body:{}}),statusError(404));
+  await assert.rejects(request(h.device.origin,isapi+"/Search",{body:{UserInfoSearchCond:{EmployeeNoList:[]}}}),statusError(400));
+  await assert.rejects(request("https://example.invalid","/"),/loopback/);
+  assert.equal(h.device.records(),0);
 });
 
-test("device cannot get a shortened or normalized employee ID", () => {
-  const {state,roster}=fixture();
-  state.terminal.capabilities.idPattern=/^[0-9]+$/;
-  assert.equal(execute({id:"test-id",job},state),"review");
-  assert.equal(roster.size,0);
+test("an exact ID above the device limit is rejected without truncation",async t=>{
+  const h=await setup(t);
+  h.queue.setAssignment({...sample,employeeId:"00000000000000001"});
+  const terminal={...h.agent.terminal,capabilities:async()=>({...await h.agent.terminal.capabilities(),maxId:16})};
+  assert.deepEqual(await tick({...h.agent,terminal}),{state:"review",code:"invalid-profile"});
+  assert.equal(h.device.records(),0);
 });
