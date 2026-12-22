@@ -35,14 +35,14 @@ const dateShort = (iso: string) => {
 const weekday = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { weekday: "short" });
 
-const AmountCell = ({ value, bold, dim, compact, tabular, showZero, className = "" }: { value: number | null; bold?: boolean; dim?: boolean; compact?: boolean; tabular?: boolean; showZero?: boolean; className?: string }) => {
+const AmountCell = ({ value, bold, dim, compact, tabular, showZero }: { value: number | null; bold?: boolean; dim?: boolean; compact?: boolean; tabular?: boolean; showZero?: boolean }) => {
   const cls =
     value === null || (value === 0 && !showZero) ? "text-muted-foreground/60" :
     (value ?? 0) < 0  ? "cms-amount-negative" :
                  (bold ? "text-foreground" : "text-foreground/90");
   return (
     <td
-      className={`${compact ? "px-1 py-1" : "px-3 py-1.5"} text-right font-mono ${tabular === false ? "" : "tabular-nums"} whitespace-nowrap ${bold ? "font-bold" : ""} ${dim ? "opacity-70" : ""} ${cls} ${className}`}
+      className={`${compact ? "px-1 py-1" : "px-3 py-1.5"} text-right font-mono ${tabular === false ? "" : "tabular-nums"} whitespace-nowrap ${bold ? "font-bold" : ""} ${dim ? "opacity-70" : ""} ${cls}`}
     >
       {value === null ? "—" : value === 0 && !showZero ? "·" : fmt(value)}
     </td>
@@ -554,7 +554,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                 </td>
               </tr>
               {summary.extras.map((b) => (
-                <tr key={b.key} className={b.editable ? "border-t border-white/5 text-[0.9em]" : "border-y border-amber-200/30 bg-amber-200/[0.03] font-semibold"}>
+                <tr key={b.key} className="border-t border-white/5 text-[0.9em]">
                   {b.editable ? (
                     <EditableLabelCell
                       value={b.label}
@@ -562,7 +562,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                       disabled={!canEdit}
                     />
                   ) : (
-                    <th scope="row" className="border-l border-amber-200/30 px-2 py-1.5 text-left whitespace-normal break-words text-foreground/90">
+                    <th scope="row" className="px-4 py-1 pl-6 text-left font-normal whitespace-normal break-words text-muted-foreground">
                       {b.label}<HintIcon text={b.hint ?? ""} />
                     </th>
                   )}
@@ -576,13 +576,12 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                         dim
                       />
                     ) : (
-                      <AmountCell key={c.id} value={b.perCasino[c.id] ?? null} showZero compact={!desktop} />
+                      <AmountCell key={c.id} value={b.perCasino[c.id] ?? null} dim showZero />
                     )
                   )}
-                  <AmountCell value={b.total} dim={b.editable} showZero={!b.editable} compact={!desktop && !b.editable}
-                    className={b.editable ? "" : "border-r border-amber-200/30"} />
+                  <AmountCell value={b.total} dim showZero={!b.editable} />
                   {canEdit && (
-                    <td className={b.editable ? "px-1" : "border-y border-[hsl(240_20%_7%)] bg-[hsl(240_20%_7%)]"}>
+                    <td className="px-1">
                       {b.editable && (
                         <Button
                           variant="ghost"

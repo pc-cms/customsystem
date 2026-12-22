@@ -101,8 +101,11 @@ describe("Boss TV Company Report", () => {
       fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${layout}$`) }));
       const managers = await bonusRow("Bonus Managers");
       const office = await bonusRow("Bonus Office");
-      expect(managers).toHaveClass("border-amber-200/30", "bg-amber-200/[0.03]");
-      expect(office).toHaveClass("border-amber-200/30", "bg-amber-200/[0.03]");
+      for (const row of [managers, office]) {
+        expect(row.className).toBe("border-t border-white/5 text-[0.9em]");
+        expect(within(row).getByRole("rowheader")).toHaveClass("font-normal", "text-muted-foreground");
+        expect(within(row).getAllByRole("cell").at(-1)).toHaveClass("opacity-70", "text-foreground/90");
+      }
       expect(within(office).getByRole("rowheader")).not.toHaveClass("truncate");
       expect(cells(managers)).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
       expect(cells(office)).toEqual(["—", "—", "—", "—", "39 150 000"]);
@@ -119,7 +122,10 @@ describe("Boss TV Company Report", () => {
   it("keeps other display expenses and the per-city Extras Total separate", async () => {
     mockReport({ costs: true });
     showReport();
-    await bonusRow("Bonus Office");
+    const office = await bonusRow("Bonus Office");
+    const manual = screen.getByText(/Manual extra/, { selector: "td" }).closest("tr")!;
+    expect(office.className).toBe(manual.className);
+    expect(office.lastElementChild?.className).toBe(manual.lastElementChild?.className);
     expect(cells(totalRow("Extras Total"))).toEqual(["Extras Total", "45 400 000", "14 400 000", "9 400 000", "3 900 000", "112 250 000"]);
     expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("820 750 000");
     expect(cells(totalRow("Expected Profit")).at(-1)).toBe("1 340 500 000");
