@@ -868,7 +868,7 @@ const SummaryBlock = ({
             }
             tip={
               closed
-                ? `Frozen at close · max(0, 5% × (Total Income − Actual Expenses))${
+                ? `Saved at month close${
                     bonusOverride ? ` · overridden from ${fmtT(bonusOverride.old_amount)}: ${bonusOverride.reason}` : ""
                   }`
                 : "Forecast · max(0, 5% × (Total Income − Budget)). Collections never reduce the bonus."
