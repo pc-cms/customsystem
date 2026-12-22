@@ -41,9 +41,11 @@ CREATE TABLE public.fin_categories (id uuid, name text, is_income boolean, group
 CREATE TABLE public.fin_daily_rates (casino_id uuid, currency text, business_date date, rate_to_tzs numeric);
 CREATE TABLE public.cage_slots_exchange_rates (casino_id uuid, currency_code text, created_at timestamptz, rate_to_tzs numeric);
 CREATE TABLE public.fin_other_incomes (casino_id uuid, business_date date, amount numeric, fx_rate numeric, fin_category_id uuid, reverses_id uuid, reversed_by_id uuid, source text);
-CREATE TABLE public.finance_fixture (casino_id uuid PRIMARY KEY, income numeric, expenses numeric);
+CREATE TABLE public.finance_fixture (casino_id uuid PRIMARY KEY, table_income numeric, slot_income numeric, card_balance numeric, expenses numeric);
 CREATE FUNCTION public.fin_balance_snapshot(uuid, date, date) RETURNS jsonb LANGUAGE sql STABLE AS $$
-  SELECT jsonb_build_object('incomes', jsonb_build_object('live_game', income), 'expenses_total', expenses,
+  SELECT jsonb_build_object('incomes', jsonb_build_object(
+    'live_game', table_income, 'slots', slot_income, 'card_balance', card_balance, 'bar_income', 7000000, 'other', 30000000
+  ), 'expenses_total', expenses,
     'collections_total', 25000000, 'basic_float', jsonb_build_object('current_tzs', 1))
   FROM public.finance_fixture WHERE casino_id = $1
 $$;

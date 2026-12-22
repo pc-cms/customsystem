@@ -107,7 +107,9 @@ try {
   const sites = ['arusha', 'dodoma', 'mbeya', 'mwanza'];
   for (const [i, id] of ids.entries()) {
     await act('INSERT INTO public.casinos VALUES ($1,$2)', [id, sites[i]]);
-    await act('INSERT INTO public.finance_fixture VALUES ($1,$2,$3)', [id, [120e6, 220e6, 210e6, 500e6][i], [20e6, 20e6, 60e6, 5e6][i]]);
+    await act('INSERT INTO public.finance_fixture VALUES ($1,$2,$3,$4,$5)',
+      [id, [90e6, 160e6, 110e6, 150e6][i], [30e6, 60e6, 100e6, 350e6][i],
+        [4e6, -1e6, 2e6, -3e6][i], [20e6, 20e6, 60e6, 5e6][i]]);
     await act(`INSERT INTO public.fin_budget VALUES ($1,2026,12,900000000,'TZS')`, [id]);
   }
   await act(`INSERT INTO public.fin_month_report_snapshots(casino_id,year,month,payload)
@@ -169,10 +171,16 @@ try {
   await actor('boss');
   await assert.rejects(() => close(ids[0]), /Only finance/);
   await actor('finance');
+  await act('UPDATE public.finance_fixture SET card_balance=NULL WHERE casino_id=$1', [ids[0]]);
+  await assert.rejects(() => close(ids[0]), /Cannot freeze bonus: missing/);
+  assert.equal((await monthFinance(ids[0])).status, 'open');
+  await act('UPDATE public.finance_fixture SET card_balance=4000000 WHERE casino_id=$1', [ids[0]]);
   const first = await close(ids[0]);
   assert.equal(first.expenses_actual, 20e6);
   assert.ok(first.unplanned_not_in_actual > 0);
-  assert.equal(first.bonus_profit_before_bonuses, 100e6);
+  assert.equal(first.total_income, 157e6);
+  assert.equal(first.bonus_manager_profit_before_bonuses, 100e6);
+  assert.equal(first.bonus_office_profit_before_bonuses, 104e6);
   assert.equal(first.manager_bonus, 4.4e6);
   assert.equal((await monthFinance(ids[0])).manager_bonus, 4.4e6);
   assert.equal(await frozenCount(), 0);
@@ -184,12 +192,12 @@ try {
   assert.equal(await frozenCount(), 1);
   await assert.rejects(() => close(ids[3]), /already closed/);
   assert.equal(await frozenCount(), 1);
-  assert.equal((await report()).office_bonus_snapshot_tzs, 39.15e6);
+  assert.equal((await report()).office_bonus_snapshot_tzs, 39.35e6);
   assert.equal((await report(ids.slice(0, 3))).office_bonus_snapshot_tzs, undefined);
   assert.equal((await report(ids, 11)).office_bonus_snapshot_tzs, undefined);
   await act(`SELECT public.fin_override_manager_bonus($1,2026,12,0,'Approved synthetic zero')`, [ids[0]]);
   assert.equal((await monthFinance(ids[0])).manager_bonus, 0);
-  assert.equal((await report()).office_bonus_snapshot_tzs, 39.15e6);
+  assert.equal((await report()).office_bonus_snapshot_tzs, 39.35e6);
 
   await actor('limited');
   await db.exec('SET ROLE authenticated');
@@ -206,11 +214,11 @@ try {
   await act(`SELECT public.fin_reopen_month_report($1,2026,12,'Synthetic correction')`, [ids[0]]);
   assert.equal((await report()).office_bonus_snapshot_tzs, undefined);
   assert.equal(await frozenCount(), 1);
-  await act('UPDATE public.finance_fixture SET income=125000000 WHERE casino_id=$1', [ids[0]]);
+  await act('UPDATE public.finance_fixture SET table_income=95000000 WHERE casino_id=$1', [ids[0]]);
   await close(ids[0]);
   assert.equal(await frozenCount(), 2);
   assert.equal((await monthFinance(ids[0])).manager_bonus, 0);
-  assert.equal((await report()).office_bonus_snapshot_tzs, 39.65e6);
+  assert.equal((await report()).office_bonus_snapshot_tzs, 39.85e6);
   assert.equal((await monthFinance(ids[0], 11)).manager_bonus, 0);
   await migrateCheckedIn(db);
   assert.equal(await frozenCount(), 2);
@@ -222,7 +230,7 @@ try {
     await restored.close();
   }
   console.log(`Drizzle applied ${candidateTag} (${candidate.hash}); replay, failed-transaction rollback and isolated backup restore passed.`);
-  console.log('Synthetic PostgreSQL: financial close on canonical actual expenses, ignored Unplanned aliases, private company freeze, scope, zero override and reopen/reclose passed');
+  console.log('Synthetic PostgreSQL: Table + Slot, signed Card Balance only for Office, canonical actual expenses, ignored Unplanned aliases, private company freeze, scope, zero override and reopen/reclose passed');
 } finally {
   await db.close();
 }

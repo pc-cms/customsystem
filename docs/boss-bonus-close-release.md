@@ -12,7 +12,7 @@ Payroll PR #80 is still a draft. Rebase it onto the released bonus commit before
 
 ## Production installation and rollback
 
-Use the existing Lovable Cloud Drizzle migrator from this exact release. First verify that the maximum applied journal timestamp/hash are `1797723847975` and `6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d`. Verify a current recoverable database backup or point-in-time restore with the Cloud operator before applying. Do not use the SQL query connector to install tracked DDL. Verify index 121's SQL hash `e848bfc4b9c7dcc917b2abaea7e51a271b210209d39c17ce81d594fd0b0a5ae1` in the installed ledger and confirm the authorized Company Report reads only a complete group after release. Check the live functions without closing a real month.
+Use the existing Lovable Cloud Drizzle migrator from this exact release. First verify that the maximum applied journal timestamp/hash are `1797723847975` and `6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d`. Verify a current recoverable database backup or point-in-time restore with the Cloud operator before applying. Do not use the SQL query connector to install tracked DDL. Verify index 121's SQL hash `05c9c022c9cff7e2210ba33eba8a2d70082967c962b0fe156bb3f507f63ca88f` in the installed ledger and confirm the authorized Company Report reads only a complete group after release. Check the live functions without closing a real month.
 
 The Cloud Backups view showed an automatic snapshot from 22 December 2026 at 06:24:26 UTC. This is evidence of an existing snapshot, not a verified fresh restore point for this deployment. The operator must confirm the release-time point before applying.
 
@@ -20,7 +20,7 @@ The pre-release backup is the restore point if release verification fails before
 
 ## Close behavior
 
-The existing `fin_close_month_report` authorization and snapshot write are the only path. From December 2026 a site's first close uses canonical full-period Total Income less Total Expenses. The separate Unplanned register is not separately deducted, including expense/wallet aliases. Prior legacy snapshots stay on their original policy even if explicitly reopened. `fin_month_finance` reads the saved manager amount and retains audited overrides, including zero.
+The existing `fin_close_month_report` authorization and snapshot write are the only path. From December 2026 a site's first close uses full-period Table plus cash desk Slot less canonical actual Total Expenses for Managers. The Office basis additionally includes signed Card Balance from the same closed-day snapshot. Both bases are stored independently, and Bar and Other Income stay in the existing accounting report. The separate Unplanned register is not separately deducted, including expense/wallet aliases. Prior legacy snapshots stay on their original policy even if explicitly reopened. `fin_month_finance` reads the saved manager amount and retains audited overrides, including zero.
 
 A company amount is written once per completed revision of the four active branch closes. If a branch reopens, the old revision stays in history and is no longer shown as the current freeze. The Company Report only returns an active group amount when its authorized selection includes all four branches. The migration adds no payment, collection, real close, historical update or backfill.
 
