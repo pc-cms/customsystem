@@ -20,14 +20,13 @@
  *   - CAPEX:                  the CAPEX category of the same group, shown separately
  *   - Estimated Expenses:    fin_budget.planned_amount converted with dated FX
  *   - Extra Expenses:        boss_report_extras (manual per casino / month)
- *   - Bonuses:               current actual income less full budget and posted extras, or closed snapshots.
+ *   - Bonuses:               current actual income less the full budget, or closed snapshots.
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { getBusinessDate } from "@/lib/business-day";
 import { useAuth } from "@/lib/auth-context";
-import { forecastCostBase } from "@/lib/finance-formulas";
-import { BOSS_BONUS_POLICY_START, bossManagerBonus, bossOfficeBonus, postedBossUnplanned, type BossBonusInput } from "@/lib/boss-manager-bonus";
+import { BOSS_BONUS_POLICY_START, bossManagerBonus, bossOfficeBonus, type BossBonusInput } from "@/lib/boss-manager-bonus";
 
 export type CasinoRef = { id: string; name: string; slug: string | null };
 
@@ -112,7 +111,6 @@ type BonusPeriod = {
   year: number;
   month: number;
   from: string;
-  end: string;
   actualsThrough: string | null;
 };
 
@@ -142,17 +140,14 @@ async function readBonusInput(
     return savedBonus === null ? null : { slug: casino.slug, closed: true, profit_before_bonuses: null, saved_manager_bonus: savedBonus };
   }
 
-  type RegisteredExpenses = { items?: Parameters<typeof postedBossUnplanned>[0] };
   const monthData = finance.data as {
     status?: unknown;
-    unplanned?: RegisteredExpenses;
     manager_bonus_override?: { new_amount?: unknown } | null;
     snapshot?: {
       manager_bonus?: unknown;
       bonus_profit_before_bonuses?: unknown;
       total_income?: unknown;
       expenses_actual?: unknown;
-      unplanned?: RegisteredExpenses;
     } | null;
   };
   if (monthData.status === "closed") {
@@ -163,9 +158,7 @@ async function readBonusInput(
       // This basis is only provisional; it never replaces an approved manager bonus.
       const income = readAmount(frozen?.total_income);
       const expenses = readAmount(frozen?.expenses_actual);
-      const items = frozen?.unplanned?.items;
-      const extras = Array.isArray(items) ? postedBossUnplanned(items, period.from, period.end, true) : null;
-      if (income !== null && expenses !== null && extras !== null) profit = income - expenses - extras;
+      if (income !== null && expenses !== null) profit = income - expenses;
     }
     return {
       slug: casino.slug, closed: true, profit_before_bonuses: profit,
@@ -177,19 +170,16 @@ async function readBonusInput(
 
   let profit: number | null = null;
   const estimated = readAmount(scoped.estimated);
-  const registered = monthData.unplanned?.items;
-  if (actuals?.data && !actuals.error && period.actualsThrough && estimated !== null && Array.isArray(registered)) {
+  if (actuals?.data && !actuals.error && period.actualsThrough && estimated !== null) {
     const snapshot = actuals.data as {
       incomes?: Partial<Record<"live_game" | "slots" | "bar_income" | "other", number>>;
     };
     // Same income components as fin_month_finance, bounded by the EAT business date.
     const incomeParts = [snapshot.incomes?.live_game, snapshot.incomes?.slots, snapshot.incomes?.bar_income, snapshot.incomes?.other].map(readAmount);
     // The report's Estimated Expenses already carry forward the full monthly plan.
-    // Approved actual expenses in budget lines are not a second deduction.
-    const unplannedTotal = postedBossUnplanned(registered, period.from, period.actualsThrough, false);
-    if (unplannedTotal !== null && incomeParts.every((part): part is number => part !== null)) {
-      const costs = forecastCostBase({ budget: estimated, unplannedTotal, liabilitiesClosing: 0 });
-      profit = incomeParts.reduce((total, part) => total + part, 0) - costs;
+    // The same top-line budget applies to both bonuses. Extras are displayed separately.
+    if (incomeParts.every((part): part is number => part !== null)) {
+      profit = incomeParts.reduce((total, part) => total + part, 0) - estimated;
     }
   }
   return { slug: casino.slug, closed: false, profit_before_bonuses: profit, saved_manager_bonus: null };
@@ -242,7 +232,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
   const ids = casinos.map(c => c.id).sort().join(",");
 
   return useQuery({
-    queryKey: ["boss-monthly-report", "company-budget-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
+    queryKey: ["boss-monthly-report", "company-budget-only-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
     enabled: Boolean(user && accessToken) && casinos.length > 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -257,7 +247,7 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
         Object.fromEntries(casinoIds.map(id => [id, 0]));
 
       const { payload, bonusInputs } = await readCompanyReport(
-        casinos, { year, month, from, end: monthEnd, actualsThrough: bonusThrough }, accessToken, signal,
+        casinos, { year, month, from, actualsThrough: bonusThrough }, accessToken, signal,
       );
 
       const estimated = zeroPer();
@@ -348,12 +338,12 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
       extras.push(
         {
           key: "manager-bonus", label: "Bonus Managers", perCasino: managerBonus, total: managerTotal,
-          hint: "Open month: actual income through the business date less the full monthly budget and posted unplanned expenses. Closed months use the saved amount, including approved overrides.",
+          hint: "Open month: actual income through the business date less the full Estimated Expenses budget. Closed months use the saved amount, including approved overrides.",
         },
         {
           key: "office-bonus", label: "Bonus Office", perCasino: {}, total: officeBonus,
           statusLabel: office.status === "provisional" ? "Provisional" : undefined,
-          hint: "All four casinos at TZS 2,700 per USD. Open casinos use the monthly budget and posted unplanned expenses. Closed casinos use recorded actuals. The company bonus is final only when saved after all four casinos close.",
+          hint: "All four casinos at TZS 2,700 per USD. Open casinos use the full Estimated Expenses budget. Closed casinos use recorded Total Expenses. The company bonus is final only when saved after all four casinos close.",
         },
       );
 

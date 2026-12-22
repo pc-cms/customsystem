@@ -96,13 +96,12 @@ Slots Drop   = fin_day_closing.drop_slots, else cage_slots_shifts.manual_drop_sl
 Card Balance is subtracted EVERY day with its own sign (a negative balance
 increases the result) — never once per month.
 
-From December 2026, open Company Report bonuses use actual Total Income through
-business today (bounded by the end of the month), the full Estimated Expenses
-plan from `boss_monthly_report`, and posted Unplanned expenses from
-`fin_month_finance`. Count a paid, dated entry once by its linked expense or
-wallet transaction. An unpaid entry or a negative remaining balance in a budget
-line does not establish a separate posted Unplanned expense. The open basis does
-not add total actual expenses, collection, CAPEX, liabilities or disbursements.
+From December 2026, both open Company Report bonuses use actual Total Income
+through business today (bounded by the end of the month) minus the full
+Estimated Expenses line from `boss_monthly_report`. Unplanned and other Extras
+remain part of the existing display totals. They are not part of the bonus
+basis. Closed sites use `total_income − expenses_actual` from their saved
+Finance snapshot.
 
 The group uses each signed site result. In a mixed month the Office estimate
 uses the active close snapshot's actuals for closed sites and budget for open
