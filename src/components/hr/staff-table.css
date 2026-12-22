@@ -35,25 +35,38 @@
 .candidate-list .hr-table .staff-actions button {font-size:13px;padding-inline:8px}
 
 .staff-list .hr-tools .business-date {font-size:12px}
-.staff-list .hr-tools .visit-buttons {margin-left:auto}
-.staff-list[data-desk=visits] .hr-tools > label:first-child {
-  flex:0 1 10rem;
-  max-width:10rem;
-  min-width:0;
-}
-.staff-list[data-desk=visits] .hr-tools {column-gap:6px}
-.staff-list[data-desk=visits] .hr-tools > select {flex:none;min-width:9.5rem;max-width:100%}
-.staff-list[data-desk=visits] .hr-tools .visit-buttons {flex:none;margin-left:auto}
-.staff-list[data-desk=visits] .hr-tools .business-date {margin-left:0;white-space:nowrap}
+.staff-list[data-desk=visits] {width:100%;min-width:0;container-type:inline-size}
+.staff-list[data-desk=visits] .hr-tools {gap:6px}
+.staff-list[data-desk=visits] .hr-tools > label:first-child,
 .staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > label:first-child {
-  flex:0 1 10rem;
-  max-width:10rem;
+  flex:1 1 7rem;
+  max-width:16rem;
+  min-width:6rem;
 }
-.staff-list[data-desk=visits] .hr-tools .hr-filters button {white-space:nowrap}
-.staff-list[data-desk=visits] {
-  width:100%;
-  min-width:0;
-  max-width:68rem;
+.staff-list[data-desk=visits] .hr-tools > select {flex:0 0 auto;min-width:0;max-width:8.5rem;font-size:12px}
+.staff-list[data-desk=visits] .hr-tools .hr-filters {width:auto;flex:0 0 auto;gap:3px}
+.staff-list[data-desk=visits] .hr-tools .hr-filters button {font-size:12px;padding-inline:5px;gap:3px;white-space:nowrap}
+.staff-list[data-desk=visits] .hr-tools .visit-buttons,
+.missing-visit-actions,.correction-actions {display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.staff-list[data-desk=visits] .hr-tools .visit-buttons {flex:0 0 auto}
+.staff-list[data-desk=visits] .hr-tools .business-date {margin-left:auto;white-space:nowrap}
+.staff-list[data-desk=visits] .hr-tools .hr-filters b {padding-inline:4px;font-size:11px}
+.staff-list[data-desk=visits] .visit-buttons button {gap:5px;padding-inline:7px}
+.staff-list[data-desk=visits] .visit-buttons svg {width:14px;height:14px}
+@container (max-width: 940px) {
+ .staff-list[data-desk=visits] .visit-buttons svg {display:none}
+}
+@container (max-width: 1010px) {
+  .staff-list[data-desk=visits] .hr-tools .business-date {flex-basis:100%;margin:0}
+}
+@container (max-width: 760px) {
+  .staff-list[data-desk=visits] .hr-tools .hr-filters {order:1;flex-basis:100%;flex-wrap:wrap}
+  .staff-list[data-desk=visits] .hr-tools .visit-buttons {order:2}
+  .staff-list[data-desk=visits] .hr-tools .business-date {order:3;flex:1 1 auto;text-align:right}
+}
+@container (max-width: 430px) {
+  .staff-list[data-desk=visits] .hr-tools .hr-filters button {font-size:12px;padding-inline:4px;gap:3px}
+  .staff-list[data-desk=visits] .hr-tools .hr-filters b {padding-inline:4px}
 }
 .staff-list[data-desk=visits] .hr-table {min-width:0}
 @media(min-width:801px){
@@ -72,12 +85,19 @@
     white-space:normal;
   }
 }
+@media(min-width:801px){
+  .staff-list[data-filter-missing] .hr-table th:first-child {width:25%}
+  .staff-list[data-filter-missing] .hr-table th:nth-child(2) {width:17%}
+  .staff-list[data-filter-missing] .hr-table th:nth-child(3),
+  .staff-list[data-filter-missing] .hr-table th:nth-child(4),
+  .staff-list[data-filter-missing] .hr-table th:nth-child(5) {width:10%}
+  .staff-list[data-filter-missing] .hr-table th:last-child {width:28%}
+  .staff-list .missing-visit-actions :is(a,button) {white-space:nowrap;padding-inline:6px}
+}
 @media(min-width:801px) and (max-width:1199px){
   .candidate-list .hr-table .staff-actions button.open-candidate {display:none}
 }
 @media(max-width:800px){
-  .staff-list[data-desk=visits] .hr-tools .visit-buttons {order:-2}
-  .staff-list[data-desk=visits] .hr-tools .business-date {order:-1;text-align:right;flex:1}
   .staff-list[data-desk=visits] .hr-tools > label:first-child,
   .staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > label:first-child {
     flex:1 1 9rem;
@@ -125,13 +145,29 @@
  .candidate-list .hr-table .hr-tag {white-space:normal}
 }
 
-.hr-corrections .hr-table th:first-child {width:20%}
-.hr-corrections .hr-table th:last-child {width:15%}
-.hr-corrections .hr-table th button {white-space:normal}
+.hr-corrections .hr-table th:first-child {width:15%}
+.hr-corrections .hr-table th:nth-child(2) {width:10%}
+.hr-corrections .hr-table th:nth-child(3) {width:9.5%}
+.hr-corrections .hr-table th:nth-child(4) {width:28%}
+.hr-corrections .hr-table th:last-child {width:16%}
+.hr-corrections .hr-table th button {white-space:normal;font-size:12px;padding-inline:7px;gap:4px}
 .hr-corrections .hr-table-detail td {white-space:normal;overflow-wrap:anywhere}
+.hr-corrections .hr-table td {padding-inline:8px}
+.hr-corrections .hr-status .hr-tag {white-space:nowrap}
+.correction-hint {min-width:0}
+.correction-hint :is(strong,.correction-evidence) {font-weight:650;font-size:13px;line-height:1.35}
+.correction-evidence {display:inline-flex;align-items:center;gap:3px;text-align:left;max-width:100%}
+.correction-evidence:hover {color:hsl(var(--primary));text-decoration:underline}
+.correction-evidence svg {width:13px;height:13px;flex:none;color:hsl(var(--muted-foreground))}
+.correction-times,.hr-corrections .hr-table td time {font-size:12px;overflow-wrap:normal}
+.correction-hint small {color:hsl(var(--muted-foreground));font-size:12px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+.correction-hint .correction-hint-next {color:hsl(var(--foreground)/.78)}
+.correction-hint .correction-hint-expanded {display:block;overflow:visible}
+.correction-actions button {height:28px;padding-inline:6px}
 @media(max-width:800px){
+  .hr-corrections .hr-table td {padding-inline:0}
+  .correction-hint small {-webkit-line-clamp:2}
   .hr-corrections .hr-table tr.hr-table-detail td {grid-column:1/-1;display:block}
 }
 .employee-directory .hr-toolbar > select {min-width:9.5rem;max-width:100%}
-.staff-shell ~ main .employee-directory .hr-toolbar > select,
-.staff-shell ~ main .staff-list[data-desk=visits] .hr-toolbar > select {min-width:9.5rem;max-width:100%}
+.staff-shell ~ main .employee-directory .hr-toolbar > select {min-width:9.5rem;max-width:100%}

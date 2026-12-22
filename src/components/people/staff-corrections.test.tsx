@@ -118,7 +118,7 @@ describe("corrections page",()=>{
   expect(names(table)[3]).toBe("Cameron Demo");
   fireEvent.click(within(table).getByRole("button",{name:"Employee"}));
   expect(names(table)[0]).toBe("Cameron Demo");
-  for(const label of ["Department","Requested change",/Actual time/,"Status"]){
+  for(const label of ["Department","Issue",/Proposed/,"Status"]){
    fireEvent.click(within(table).getByRole("button",{name:label}));
    expect(within(table).getByRole("columnheader",{name:label})).toHaveAttribute("aria-sort","ascending");
   }
@@ -142,28 +142,30 @@ describe("corrections page",()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
   const own=screen.getByRole("row",{name:/Avery Example/});
-  expect(within(own).getByRole("button",{name:"Review"})).toBeEnabled();
+  expect(within(own).getByRole("button",{name:"Reject"})).toBeEnabled();
+  expect(within(own).queryByRole("button",{name:"Approve"})).toBeNull();
+  expect(within(own).getByText(/Verify the actual time/)).toBeVisible();
   expect(screen.queryByText("Another approver must decide")).toBeNull();
   const decided=screen.getByRole("row",{name:/Cameron Demo/});
-  expect(within(decided).queryByRole("button",{name:"Review"})).toBeNull();
+  expect(within(decided).queryByRole("button",{name:"Approve"})).toBeNull();
   fireEvent.click(within(decided).getByRole("button",{name:"Reason for Cameron Demo"}));
   expect(within(await screen.findByRole("region",{name:"Reason and source"})).getByText("Decision note · Checked")).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByText("View details")).toBeNull();
 
   const row=screen.getByRole("row",{name:/Bailey Sample.*Pending/});
-  const action=within(row).getByRole("button",{name:"Review"});
+  const action=within(row).getByRole("button",{name:"Approve"});
   fireEvent.click(action);
-  const editor=await screen.findByRole("region",{name:"Review correction"});
+  const editor=await screen.findByRole("region",{name:"Approve correction"});
   expect(editor.closest("tr")?.previousElementSibling).toBe(action.closest("tr"));
   expect(screen.queryByRole("dialog")).toBeNull();
-  const confirm=within(editor).getByRole("button",{name:"Approve check-in"});
+  const confirm=within(editor).getByRole("button",{name:"Approve correction"});
   expect(confirm).toBeEnabled();
   expect(within(editor).queryByRole("checkbox")).toBeNull();
   expect(within(editor).queryByRole("textbox")).toBeNull();
   expect(review).not.toHaveBeenCalled();
   fireEvent.click(confirm);fireEvent.click(confirm);
-  await waitFor(()=>expect(screen.queryByRole("region",{name:"Review correction"})).toBeNull());
+  await waitFor(()=>expect(screen.queryByRole("region",{name:"Approve correction"})).toBeNull());
   expect(review).toHaveBeenCalledTimes(1);
   expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:true,p_confirmed_actual_record:true,p_note:"Approved after reviewing the supporting record."});
   expect(await screen.findByText("Correction approved.")).toBeTruthy();
@@ -171,9 +173,9 @@ describe("corrections page",()=>{
  it("rejects inline with a standard reason and never claims the record was verified",async()=>{
   mount("/people/staff/corrections");
   await screen.findByRole("table",{name:"Attendance corrections"});
-  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Review"}));
-  const editor=await screen.findByRole("region",{name:"Review correction"});
-  const confirm=within(editor).getByRole("button",{name:"Reject"});
+  fireEvent.click(within(screen.getByRole("row",{name:/Bailey Sample.*Pending/})).getByRole("button",{name:"Reject"}));
+  const editor=await screen.findByRole("region",{name:"Reject correction"});
+  const confirm=within(editor).getByRole("button",{name:"Reject correction"});
   expect(confirm).toBeDisabled();
   expect(within(editor).queryByRole("checkbox")).toBeNull();
   fireEvent.change(within(editor).getByLabelText("Rejection reason"),{target:{value:"Not a worked shift"}});
@@ -181,7 +183,7 @@ describe("corrections page",()=>{
   expect(await screen.findByText("Correction rejected.")).toBeTruthy();
   expect(review.mock.calls[0][0]).toMatchObject({p_proposal:"p1",p_approve:false,p_confirmed_actual_record:false,p_note:"Not a worked shift"});
  });
- it.each([["06:30","2026-12-17T06:30:00+03:00"],["",null]])("corrects the selected shift with only a reason and time %s",async(time,expected)=>{
+ it("corrects the selected shift with only a reason and verified time",async()=>{
   mount("/people/staff/corrections?tab=open");
   await screen.findByRole("table",{name:"Open shifts from earlier days"});
   const shift=screen.getByRole("button",{name:"Correct"});
@@ -196,14 +198,14 @@ describe("corrections page",()=>{
   const save=within(editor).getByRole("button",{name:"Submit correction"});
   fireEvent.change(within(editor).getByLabelText("Reason"),{target:{value:"Verified exit in Reception register"}});
   expect(save).toBeDisabled();
-  if(time)fireEvent.change(within(editor).getByLabelText("Check-out time (EAT)"),{target:{value:time}});
-  else fireEvent.click(within(editor).getByLabelText("Time unknown"));
+  expect(within(editor).queryByLabelText("Time unknown")).toBeNull();
+  fireEvent.change(within(editor).getByLabelText("Check-out time (EAT)"),{target:{value:"06:30"}});
   await waitFor(()=>expect(save).toBeEnabled());
   fireEvent.submit(editor.querySelector("form")!);
   expect(await screen.findByText("Check-out correction submitted.")).toBeTruthy();
   expect(propose).toHaveBeenCalledTimes(1);
   expect(propose.mock.calls[0][0]).toMatchObject({p_employee:"d",p_session:"old",
-   p_changes:[{operation:"append_manual",event_kind:"end",occurred_at:expected}],
+   p_changes:[{operation:"append_manual",event_kind:"end",occurred_at:"2026-12-17T06:30:00+03:00"}],
    p_reason:"Verified exit in Reception register",p_source_reference:"Verified exit in Reception register"});
   expect(screen.queryByRole("dialog")).toBeNull();
  });
@@ -221,6 +223,20 @@ describe("corrections page",()=>{
   expect(propose.mock.calls[0][0]).toMatchObject({p_employee:"a",p_session:null,
     p_reason:"Extra shift · Hikvision log",p_source_reference:"Extra shift · Hikvision log"});
  });
+ it("opens the two-field check-in correction with the employee already selected",async()=>{
+  mount("/people/staff/corrections?employee=a&action=check-in");
+  const editor=await screen.findByRole("region",{name:"Correct check-in"});
+  expect(within(editor).getByText(/Avery Example/)).toBeVisible();
+  expect(within(editor).queryByRole("combobox")).toBeNull();
+  const save=within(editor).getByRole("button",{name:"Submit correction"});
+  fireEvent.change(within(editor).getByLabelText("Reason and source"),{target:{value:"Verified in terminal log"}});
+  expect(save).toBeDisabled();
+  fireEvent.change(within(editor).getByLabelText("Actual check-in (EAT)"),{target:{value:"2026-12-18T10:31"}});
+  fireEvent.click(save);
+  await waitFor(()=>expect(propose).toHaveBeenCalledTimes(1));
+  expect(propose.mock.calls[0][0]).toMatchObject({p_employee:"a",p_session:null,
+   p_changes:[{operation:"append_manual",event_kind:"start",occurred_at:"2026-12-18T10:31:00+03:00"}]});
+ });
  it("shows earlier open shifts to reception without allowing edits",async()=>{
   m.roles=["reception"];
   mount("/people/staff/corrections?tab=open");
@@ -234,7 +250,7 @@ describe("corrections page",()=>{
   m.roles=["finance_manager"];
   mount("/people/staff/corrections?tab=open");
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
-  expect(within(table).getAllByRole("button",{name:"Review"})).toHaveLength(2);
+  expect(within(table).getAllByRole("button",{name:"Reject"})).toHaveLength(2);
   expect(screen.queryByRole("tab",{name:/Open shifts/})).toBeNull();
   expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
   expect(m.rpc.mock.calls.map(([name])=>name)).not.toContain("cms_staff_actual_desk");

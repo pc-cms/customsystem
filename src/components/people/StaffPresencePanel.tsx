@@ -79,7 +79,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
    {board&&context&&<>
     {daily&&tab!=="cards"?<BusinessDesk key={(tab==="rota"?"rota":"desk")+daily.day.date} board={board} daily={daily} rows={rows}
-      rota={tab==="rota"} corrections={()=>setTab("confirmations")} pending={pending.length} open={open}/>:<>
+      rota={tab==="rota"} corrections={()=>setTab("confirmations")} pending={pending.length} open={open} canManage={canManage}/>:<>
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
     <RotaList key={"rota-"+board.date} board={board} rows={rows} open={open}/>
     </>}
