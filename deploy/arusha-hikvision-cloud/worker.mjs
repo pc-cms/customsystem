@@ -33,7 +33,9 @@ export async function route(request, env, send = fetch) {
     headers.set("Authorization", authorization);
     headers.set("X-Hikvision-Host", url.hostname);
     headers.set("X-Hikvision-Gateway-Key", env.HIKVISION_GATEWAY_KEY);
-    if (mode === "live") {
+    if (mode === "auth-only") {
+      headers.set("X-Hikvision-Probe", "1");
+    } else {
       if (!request.body) return respond(400);
       const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
       if (media !== "application/json" && media !== "application/xml" && media !== "text/xml") return respond(415);

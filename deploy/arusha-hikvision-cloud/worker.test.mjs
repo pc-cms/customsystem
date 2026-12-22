@@ -50,6 +50,7 @@ test("scopes only to fixed hostname and injects trusted headers even after IP fa
     calls++;
     assert.deepEqual(Object.fromEntries(request.headers), {
       authorization: auth, "x-hikvision-gateway-key": gateway, "x-hikvision-host": env.HIKVISION_HOST,
+      "x-hikvision-probe": "1",
     });
     assert.equal(request.body, "");
     return new Response(null, { status: 204 });
@@ -75,10 +76,11 @@ test("same configuration contract serves another city, never forwards cookies, o
     calls++;
     assert.equal(request.headers.get("X-Hikvision-Host"), dodoma.HIKVISION_HOST);
     assert.equal(request.headers.has("Cookie"), false);
+    assert.equal(request.headers.has("X-Hikvision-Probe"), false);
     assert.equal(await new Response(request.body).text(), '{"synthetic":true}');
     return new Response(null, { status: 200 });
   };
-  const headers = { Authorization: auth, "Content-Type": "application/json", Cookie: "synthetic" };
+  const headers = { Authorization: auth, "Content-Type": "application/json", Cookie: "synthetic", "X-Hikvision-Probe": "1" };
   assert.equal((await route(post(url, headers, '{"synthetic":true}'), dodoma, send)).status, 200);
   assert.equal((await route(post(url, { ...headers, "Content-Length": "16385" }, "x"), dodoma, send)).status, 413);
   assert.equal((await route(post(url, { ...headers, "Content-Type": "multipart/form-data" }, "x"), dodoma, send)).status, 415);

@@ -172,7 +172,7 @@ export function receiver(config: Config): (request: Request) => Promise<Response
     } catch {
       return reply(503);
     }
-    if (config.mode === "auth-only") {
+    if (config.mode === "auth-only" || request.headers.get("x-hikvision-probe") === "1") {
       // Only an empty, explicitly framed probe is accepted. Never parse or forward an event in this mode.
       if (request.headers.get("content-length") !== "0") return reply(503);
       return reply(204);

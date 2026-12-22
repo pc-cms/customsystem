@@ -270,6 +270,11 @@ try {
     assert.equal(await bind(site, "SYNTHETIC-" + site.code, cutoff), 1);
     await query("UPDATE people_private.hikvision_push_routes SET accept_events=true WHERE hostname=$1", [site.host]);
   }
+  await query(`
+    INSERT INTO public.employees(id,casino_id,full_name,department,position)
+      VALUES(test.id('dod-push'),test.id('dod'),'Synthetic Dodoma Reception','Floor','Receptionist')
+  `);
+  const dodomaMark = { ...scenario, employee_id: await employee("dod-push") };
   const sameSerial = { ...scenario, employee_id: "SYNTHETICMISSING" };
   await db.exec("SET ROLE anon");
   for (const site of [aru, dod, mby, mwz]) {
@@ -283,12 +288,19 @@ try {
     }
     await setPushHeaders(site.gateway, site.key);
     assert.equal(await push(null, site), "ready");
-    assert.equal(await push(sameSerial, site), site === aru ? "conflict" : "review_mapping");
-    assert.equal(await push(sameSerial, site), site === aru ? "conflict" : "review_mapping");
+    const mark = site === dod ? dodomaMark : sameSerial;
+    const status = { ARU: "conflict", DOD: "accepted", MBY: "review_mapping", MWZ: "review_mapping" }[site.code];
+    assert.equal(await push(mark, site), status);
+    assert.equal(await push(mark, site), status);
   }
   await db.exec("RESET ROLE");
-  assert.equal(await facts(), 12);
+  assert.equal(await facts(), 13);
   assert.equal(await receipts(), 7);
+  assert.equal(await value(`
+    SELECT count(*)::int AS value FROM people_private.aru_hikvision_facts f
+    JOIN people_private.sessions s ON s.id=f.session_id
+    WHERE f.employee_id=test.id('dod-push') AND s.casino_id=test.id('dod') AND f.source_event_id='5'
+  `), 1);
   assert.equal(await value(`
     SELECT count(DISTINCT source_id)::int AS value
     FROM people_private.aru_hikvision_push_receipts WHERE source_event_id = '5'

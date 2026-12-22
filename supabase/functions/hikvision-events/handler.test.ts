@@ -119,5 +119,15 @@ Deno.test("auth-only mode validates scoped credentials without authorizing a wri
   equal((await endpoint(request("", auth, undefined, path, hostname, "b".repeat(64)))).status, 401);
   equal((await endpoint(request(""))).status, 204);
   equal((await endpoint(request())).status, 503);
+  const projectLive = live(() => {
+    writes++;
+    throw new Error("The site authentication probe must not write");
+  });
+  const siteProbe = request("");
+  siteProbe.headers.set("x-hikvision-probe", "1");
+  equal((await projectLive(siteProbe)).status, 204);
+  const nonempty = request();
+  nonempty.headers.set("x-hikvision-probe", "1");
+  equal((await projectLive(nonempty)).status, 503);
   equal(writes, 0);
 });

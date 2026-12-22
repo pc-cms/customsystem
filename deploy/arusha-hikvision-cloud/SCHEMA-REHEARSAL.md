@@ -15,10 +15,10 @@ The production baseline was verified at `0120_graphics_slots_final_cashdesk` wit
 | Release order | Migration | Timestamp |
 |---|---|---:|
 | 121 | `0121_aru_hikvision_cloud_push` in PR #100 | `1797851427000` |
-| 122, separate Check-in release | `0122_staff_shift_decisions` for PR #99 | Keep its proposed `1798023600000` if it is still greater than the last applied timestamp |
+| 122, separate Check-in release | `0122_staff_shift_decisions` for PR #99 | `1797851427001` |
 | 123 and 124, separate releases | Finance close, then Payroll | Assign after checking the applied 0122 ledger. Both timestamps must be strictly greater than their predecessors. |
 
-PR #99 currently proposes `0121_staff_shift_decisions`. Its owner should rebase on the installed Hikvision release, rename the migration and update its index to 122. Keep its release confined to Check-in shift decisions. The previous Finance and Payroll candidate timestamps `1797851428000` and `1797851429000` are below the proposed Check-in timestamp. Their owners must assign new increasing timestamps after the actual Check-in release. This release changes neither branch.
+PR #99 reserves 0122 separately. Its owner should append the Check-in entry after the 0121 Hikvision entry when rebasing on the installed release. Finance and Payroll follow separately once the applied Check-in entry is verified.
 
 Drizzle uses the highest applied timestamp. Do not apply a later migration while earlier journal entries are still pending. If the production ledger moves before release, recompute the order and rerun the rehearsal against the new baseline.
 
