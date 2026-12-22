@@ -1,0 +1,177 @@
+import { timingSafeEqual } from "node:crypto";
+import { SaxesParser } from "npm:saxes@6.0.0";
+
+const maxBody = 16_384;
+const actions = new Map([
+  ["checkIn", "start"], ["breakOut", "temporary_exit"],
+  ["breakIn", "return"], ["checkOut", "end"],
+]);
+
+export type Event = {
+  source_event_id: string;
+  employee_id: string;
+  occurred_at: string;
+  action: string;
+};
+
+type Fields = Record<string, unknown>;
+
+const record = (value: unknown): Fields | null =>
+  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Fields : null;
+
+class BadRequest extends Error {}
+class BodyTooLarge extends Error {}
+
+function parseXml(text: string): Fields {
+  const parser = new SaxesParser({ xmlns: true });
+  const elementNames: string[] = [];
+  const alert: Fields = Object.create(null);
+  const detail: Fields = Object.create(null);
+  const topFields = new Set(["dateTime", "eventType", "eventState"]);
+  const eventFields = new Set(["serialNo", "employeeNoString", "attendanceStatus", "time"]);
+  let field: { depth: number; name: string; target: Fields; text: string } | undefined;
+  let foundDetail = false;
+
+  parser.on("doctype", () => { throw new BadRequest(); });
+  parser.on("error", () => { throw new BadRequest(); });
+  parser.on("opentag", ({ local }) => {
+    if (field) throw new BadRequest();
+    elementNames.push(local);
+    const depth = elementNames.length;
+    if (depth === 1 && local !== "EventNotificationAlert") throw new BadRequest();
+    if (depth === 2 && local === "AccessControllerEvent") {
+      if (foundDetail) throw new BadRequest();
+      foundDetail = true;
+      alert.AccessControllerEvent = detail;
+    }
+    const target = depth === 2 && topFields.has(local) ? alert
+      : depth === 3 && elementNames[1] === "AccessControllerEvent" && eventFields.has(local) ? detail
+      : undefined;
+    if (target) {
+      if (local in target) throw new BadRequest();
+      field = { name: local, target, depth, text: "" };
+    }
+  });
+  parser.on("text", (value) => { if (field) field.text += value; });
+  parser.on("closetag", () => {
+    if (field?.depth === elementNames.length) {
+      field.target[field.name] = field.text;
+      field = undefined;
+    }
+    elementNames.pop();
+  });
+  parser.write(text).close();
+  return alert;
+}
+
+export function isEatTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+03:00$/.test(value)) {
+    return false;
+  }
+  const mark = Date.parse(value);
+  return Number.isFinite(mark)
+    && new Date(mark + 3 * 3_600_000).toISOString().slice(0, 19) === value.slice(0, 19);
+}
+
+function parseEvent(text: string, media: string): Event | null {
+  const alert = media === "application/json" ? record(JSON.parse(text)) : parseXml(text);
+  if (typeof alert?.eventType !== "string") throw new BadRequest();
+  if (alert.eventType !== "AccessControllerEvent" || alert.eventState === "inactive") return null;
+  const detail = record(alert.AccessControllerEvent);
+  if (!detail) throw new BadRequest();
+  const action = typeof detail.attendanceStatus === "string" ? actions.get(detail.attendanceStatus) : undefined;
+  if (!action) return null;
+
+  const serial = typeof detail.serialNo === "number" && Number.isSafeInteger(detail.serialNo)
+    ? String(detail.serialNo) : detail.serialNo;
+  const employee = detail.employeeNoString;
+  const mark = alert.dateTime;
+  if (typeof employee !== "string" || !/^[A-Z0-9]{1,24}$/.test(employee)
+    || typeof serial !== "string" || !/^\d{1,20}$/.test(serial)
+    || !isEatTimestamp(mark) || (detail.time != null && detail.time !== mark)) throw new BadRequest();
+  return { source_event_id: serial.replace(/^0+(?=\d)/, ""), employee_id: employee, occurred_at: mark, action };
+}
+
+async function readBody(request: Request): Promise<string> {
+  if (!request.body) throw new BadRequest();
+  const length = request.headers.get("content-length");
+  if (length != null && (!/^\d+$/.test(length) || Number(length) > maxBody)) throw new BodyTooLarge();
+  const reader = request.body.getReader();
+  const buffer = new Uint8Array(maxBody);
+  let size = 0;
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      if (next.value.length > maxBody - size) {
+        await reader.cancel();
+        throw new BodyTooLarge();
+      }
+      buffer.set(next.value, size);
+      size += next.value.length;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
+}
+
+function authorized(header: string | null, expected: Uint8Array): boolean {
+  const match = header?.length && header.length <= 512 ? /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(header) : null;
+  if (!match) return false;
+  try {
+    const supplied = Uint8Array.from(atob(match[1]), (char) => char.charCodeAt(0));
+    return supplied.length === expected.length && timingSafeEqual(expected, supplied);
+  } catch {
+    return false;
+  }
+}
+
+type Config = {
+  region: string | undefined;
+  approvedRegion: string | undefined;
+  password: string | undefined;
+  persist: (event: Event) => Promise<string>;
+};
+
+function reply(status: number, challenge = false): Response {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (challenge) headers.set("WWW-Authenticate", 'Basic realm="Arusha attendance"');
+  return new Response(null, { status, headers });
+}
+
+const confirmed = new Set([
+  "accepted", "duplicate", "pilot", "before_cutover",
+  "review_mapping", "review_order", "review_plan", "review_time",
+]);
+
+export function receiver(config: Config): (request: Request) => Promise<Response> {
+  const password = config.password;
+  const expected = password && /^[A-Za-z0-9_-]{20,96}$/.test(password)
+    ? new TextEncoder().encode("aru-hikvision:" + password) : null;
+  return async (request) => {
+    const url = new URL(request.url);
+    if (url.pathname !== "/hikvision-events" && url.pathname !== "/functions/v1/hikvision-events") return reply(404);
+    if (request.method !== "POST") return reply(405);
+    if (url.protocol !== "https:" || !expected || !config.region || config.region !== config.approvedRegion) return reply(503);
+    if (!authorized(request.headers.get("authorization"), expected)) return reply(401, true);
+    const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (media !== "application/json" && media !== "application/xml" && media !== "text/xml") return reply(415);
+    let event: Event | null;
+    try {
+      event = parseEvent(await readBody(request), media);
+    } catch (error) {
+      return reply(error instanceof BodyTooLarge ? 413 : 400);
+    }
+    if (!event) return reply(200);
+    try {
+      const status = await config.persist(event);
+      if (confirmed.has(status)) return reply(200);
+      if (status === "conflict") return reply(409);
+      if (status === "invalid") return reply(400);
+    } catch {
+      // The appliance retries. Avoid logging raw requests, responses or identifiers.
+    }
+    return reply(503);
+  };
+}
