@@ -8,6 +8,18 @@ export interface RankingDay {
 }
 export interface RankingRow { id: string; name: string; days: number; live: number; slots: number; total: number; drop: number; hold: number | null; casinos: string[] }
 
+/** Presentation-only filters: never remove managers before allocating a day's shares. */
+export function filterRankingDays(days: RankingDay[], filters: { casino: string; manager: string; live: string; slots: string; search: string }, casinoName: (id: string) => string): RankingDay[] {
+  const search = filters.search.trim().toLocaleLowerCase();
+  const matchesResult = (value: number, filter: string) => filter === "positive" ? Number(value) > 0 : filter === "negative" ? Number(value) < 0 : filter === "zero" ? Number(value) === 0 : true;
+  return days.filter((day) =>
+    (filters.casino === "all" || day.casino_id === filters.casino) &&
+    (filters.manager === "all" || day.managers.some((m) => m.id === filters.manager)) &&
+    matchesResult(day.live, filters.live) && matchesResult(day.slots, filters.slots) &&
+    (!search || `${casinoName(day.casino_id)} ${formatDayManagers(day.managers)}`.toLocaleLowerCase().includes(search)),
+  );
+}
+
 /** Night (N) and Middle (M) managers share a closed day's result: both present = 50/50, one shift only = 100%. */
 export function rankManagers(days: RankingDay[]): RankingRow[] {
   const acc = new Map<string, RankingRow>();
