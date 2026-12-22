@@ -1,7 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
 import { SaxesParser } from "npm:saxes@6.0.0";
 
-const maxBody = 16_384;
+import { EnvelopeError, readHikvisionEnvelope } from "../_shared/hikvision-envelope.mjs";
 const actions = new Map([
   ["checkIn", "start"], ["breakOut", "temporary_exit"],
   ["breakIn", "return"], ["checkOut", "end"],
@@ -20,7 +19,6 @@ const record = (value: unknown): Fields | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Fields : null;
 
 class BadRequest extends Error {}
-class BodyTooLarge extends Error {}
 
 function parseXml(text: string): Fields {
   const parser = new SaxesParser({ xmlns: true });
@@ -92,51 +90,39 @@ function parseEvent(text: string, media: string): Event | null {
   return { source_event_id: serial.replace(/^0+(?=\d)/, ""), employee_id: employee, occurred_at: mark, action };
 }
 
-async function readBody(request: Request): Promise<string> {
-  if (!request.body) throw new BadRequest();
-  const length = request.headers.get("content-length");
-  if (length != null && (!/^\d+$/.test(length) || Number(length) > maxBody)) throw new BodyTooLarge();
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBody);
-  let size = 0;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      if (next.value.length > maxBody - size) {
-        await reader.cancel();
-        throw new BodyTooLarge();
-      }
-      buffer.set(next.value, size);
-      size += next.value.length;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
-}
+const ingressHosts = new Set([
+  "hik.arusha.casinosystem.app", "hik.dodoma.casinosystem.app",
+  "hik.mbeya.casinosystem.app", "hik.mwanza.casinosystem.app",
+]);
 
-function authorized(header: string | null, expected: Uint8Array): boolean {
-  const match = header?.length && header.length <= 512 ? /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(header) : null;
-  if (!match) return false;
+export type Device = { hostname: string; gatewayKey: string; username: string; password: string };
+
+function identify(headers: Headers): Device | null {
+  const hostname = headers.get("x-hikvision-host");
+  const gatewayKey = headers.get("x-hikvision-gateway-key");
+  const authorization = headers.get("authorization");
+  if (!hostname || !ingressHosts.has(hostname) || !gatewayKey || !/^[a-f0-9]{64}$/.test(gatewayKey)
+    || !authorization || authorization.length > 256) return null;
+  const basic = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(authorization);
+  if (!basic) return null;
   try {
-    const supplied = Uint8Array.from(atob(match[1]), (char) => char.charCodeAt(0));
-    return supplied.length === expected.length && timingSafeEqual(expected, supplied);
+    const credentials = /^([a-z0-9][a-z0-9_-]{2,47}):([A-Za-z0-9_-]{20,96})$/.exec(atob(basic[1]));
+    return credentials ? { hostname, gatewayKey, username: credentials[1], password: credentials[2] } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 type Config = {
   region: string | undefined;
   approvedRegion: string | undefined;
-  password: string | undefined;
-  persist: (event: Event) => Promise<string>;
+  mode: string | undefined;
+  exchange: (device: Device, event: Event | null) => Promise<string>;
 };
 
 function reply(status: number, challenge = false): Response {
   const headers = new Headers({ "Cache-Control": "no-store" });
-  if (challenge) headers.set("WWW-Authenticate", 'Basic realm="Arusha attendance"');
+  if (challenge) headers.set("WWW-Authenticate", 'Basic realm="Hikvision attendance"');
   return new Response(null, { status, headers });
 }
 
@@ -146,26 +132,37 @@ const confirmed = new Set([
 ]);
 
 export function receiver(config: Config): (request: Request) => Promise<Response> {
-  const password = config.password;
-  const expected = password && /^[A-Za-z0-9_-]{20,96}$/.test(password)
-    ? new TextEncoder().encode("aru-hikvision:" + password) : null;
   return async (request) => {
     const url = new URL(request.url);
     if (url.pathname !== "/hikvision-events" && url.pathname !== "/functions/v1/hikvision-events") return reply(404);
     if (request.method !== "POST") return reply(405);
-    if (url.protocol !== "https:" || !expected || !config.region || config.region !== config.approvedRegion) return reply(503);
-    if (!authorized(request.headers.get("authorization"), expected)) return reply(401, true);
-    const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (media !== "application/json" && media !== "application/xml" && media !== "text/xml") return reply(415);
+    if (url.protocol !== "https:" || !config.region || config.region !== config.approvedRegion
+      || (config.mode !== "auth-only" && config.mode !== "live")) return reply(503);
+    const device = identify(request.headers);
+    if (!device) return reply(401, true);
+    try {
+      const auth = await config.exchange(device, null);
+      if (auth === "unauthorized") return reply(401, true);
+      if (auth !== "ready") return reply(503);
+    } catch {
+      return reply(503);
+    }
+    if (config.mode === "auth-only" || request.headers.get("x-hikvision-probe") === "1") {
+      // Only an empty, explicitly framed probe is accepted. Never parse or forward an event in this mode.
+      if (request.headers.get("content-length") !== "0") return reply(503);
+      return reply(204);
+    }
     let event: Event | null;
     try {
-      event = parseEvent(await readBody(request), media);
+      const { media, text } = await readHikvisionEnvelope(request);
+      event = parseEvent(text, media);
     } catch (error) {
-      return reply(error instanceof BodyTooLarge ? 413 : 400);
+      return reply(error instanceof EnvelopeError ? error.status : 400);
     }
     if (!event) return reply(200);
     try {
-      const status = await config.persist(event);
+      const status = await config.exchange(device, event);
+      if (status === "unauthorized") return reply(401, true);
       if (confirmed.has(status)) return reply(200);
       if (status === "conflict") return reply(409);
       if (status === "invalid") return reply(400);
