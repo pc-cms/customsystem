@@ -1,28 +1,11 @@
+SELECT cms_release_recovery_0124.require_predecessor(121,'b55c3d8a050384f2096292535d7f08ee9d69b6036f90ef31e9b5359ceb23f037');
+--> statement-breakpoint
 -- Check-in decisions are operational, per planned shift, and append-only.
 -- Apply only after the separate Hikvision 0121 release.
 -- Monthly attendance codes and device/event intake retain their existing writers.
 SET LOCAL lock_timeout = '3s';
 --> statement-breakpoint
 SET LOCAL statement_timeout = '30s';
-
---> statement-breakpoint
-DO $$
-BEGIN
-  IF to_regclass('drizzle.__drizzle_migrations') IS NULL THEN
-    RAISE EXCEPTION 'Apply Check-in slot 0122 through the tracked Drizzle runner';
-  END IF;
-  IF NOT EXISTS (
-    SELECT FROM (
-      SELECT hash, created_at FROM drizzle.__drizzle_migrations
-      ORDER BY created_at DESC, id DESC LIMIT 1
-    ) latest
-    WHERE latest.created_at = 1797851427000
-      AND latest.hash = 'e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332'
-  ) THEN
-    RAISE EXCEPTION 'Check-in slot 0122 requires the exact applied Hikvision slot 0121; reconcile the release journal first';
-  END IF;
-END $$;
-
 --> statement-breakpoint
 CREATE TABLE people_private.staff_shift_decisions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -55,7 +38,6 @@ REVOKE ALL ON people_private.staff_shift_decisions FROM PUBLIC, anon, authentica
 CREATE TRIGGER staff_shift_decisions_immutable
   BEFORE UPDATE OR DELETE ON people_private.staff_shift_decisions
   FOR EACH ROW EXECUTE FUNCTION people_private.immutable();
-
 --> statement-breakpoint
 CREATE FUNCTION people_private.shift_decision_check_in(
   site uuid, employee uuid, key text, shift_start timestamptz, shift_end timestamptz
@@ -81,7 +63,6 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION people_private.shift_decision_check_in(uuid,uuid,text,timestamptz,timestamptz)
   FROM PUBLIC, anon, authenticated;
-
 --> statement-breakpoint
 CREATE FUNCTION public.cms_staff_shift_decisions(p_casino uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -118,7 +99,6 @@ BEGIN
   RETURN jsonb_build_object('can_decide',can_decide,'rows',records);
 END
 $$;
-
 --> statement-breakpoint
 CREATE FUNCTION public.cms_staff_shift_decide(
   p_casino uuid, p_employee uuid, p_plan_key text, p_plan_date date,
@@ -217,3 +197,6 @@ REVOKE ALL ON FUNCTION public.cms_staff_shift_decisions(uuid),
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.cms_staff_shift_decisions(uuid),
   public.cms_staff_shift_decide(uuid,uuid,text,date,timestamptz,timestamptz,text,text,uuid,uuid) TO authenticated;
+--> statement-breakpoint
+INSERT INTO cms_release_recovery_0124.steps(step,predecessor_sha256,object_proof)
+VALUES (122,'b55c3d8a050384f2096292535d7f08ee9d69b6036f90ef31e9b5359ceb23f037',cms_release_recovery_0124.object_proof(122));

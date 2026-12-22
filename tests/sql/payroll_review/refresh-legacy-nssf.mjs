@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {pathToFileURL} from "node:url";
+import {componentMigration} from "../cms-component-migration.mjs";
 
 const modulePath = process.env.PGLITE_MODULE || "@electric-sql/pglite";
 const {PGlite} = await import(modulePath.startsWith("/") ? pathToFileURL(modulePath).href : modulePath);
@@ -48,7 +49,8 @@ try {
   await refresh();
   assert.deepEqual(await entry(), legacy, "0101 Refresh skips a stale row when its inputs are unchanged");
 
-  await load("drizzle/migrations/0124_payroll_refresh_recompute.sql");
+  const payrollSql = fs.readFileSync("drizzle/migrations/0124_payroll_refresh_recompute.sql", "utf8");
+  await db.exec(componentMigration(payrollSql, "CREATE OR REPLACE FUNCTION public.compute_payroll_entry()"));
   assert.deepEqual(await entry(), legacy, "installing the function preserves existing amounts");
   await db.query("SELECT hr_employee_bank_save($1,'Synthetic Bank','SYN123','SYN','SYN')", [employee]);
   assert.deepEqual(await entry(), legacy, "editing only bank details preserves existing amounts");

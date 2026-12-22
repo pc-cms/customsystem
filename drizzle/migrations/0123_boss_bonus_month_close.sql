@@ -1,9 +1,10 @@
+SELECT cms_release_recovery_0124.require_predecessor(122,'45737a99ca928ef58e8f0e07c9f2ff21a2761a565a8b13539f3ed7669edeb932');
+--> statement-breakpoint
 -- Forward-only bonus close policy. Existing close/reopen authorization remains in force.
 CREATE SCHEMA IF NOT EXISTS boss_bonus_private;
 --> statement-breakpoint
 REVOKE ALL ON SCHEMA boss_bonus_private FROM PUBLIC, anon, authenticated;
 --> statement-breakpoint
-
 CREATE TABLE boss_bonus_private.office_close_snapshots (
   period_start date NOT NULL,
   branch_close_ids jsonb NOT NULL,
@@ -17,14 +18,12 @@ ALTER TABLE boss_bonus_private.office_close_snapshots ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 REVOKE ALL ON boss_bonus_private.office_close_snapshots FROM PUBLIC, anon, authenticated;
 --> statement-breakpoint
-
 CREATE FUNCTION boss_bonus_private.manager_amount(profit_tzs numeric)
 RETURNS numeric LANGUAGE sql IMMUTABLE STRICT SET search_path TO pg_catalog AS $sql$
   SELECT CASE WHEN profit_tzs < 80000000 THEN 0
     ELSE 2400000 + (profit_tzs - 80000000) * 0.10 END;
 $sql$;
 --> statement-breakpoint
-
 CREATE FUNCTION boss_bonus_private.office_amount(profit_tzs numeric)
 RETURNS numeric LANGUAGE sql IMMUTABLE STRICT SET search_path TO pg_catalog AS $sql$
   -- The USD boundaries at the fixed rate of 2700 TZS/USD, without rounding.
@@ -35,7 +34,6 @@ RETURNS numeric LANGUAGE sql IMMUTABLE STRICT SET search_path TO pg_catalog AS $
       + GREATEST(profit_tzs - 810000000, 0) * 0.10 END;
 $sql$;
 --> statement-breakpoint
-
 CREATE FUNCTION boss_bonus_private.active_company_basis(p_year integer, p_month integer, scope_ids uuid[])
 RETURNS TABLE (branch_close_ids jsonb, profit_tzs numeric)
 LANGUAGE sql STABLE SET search_path TO pg_catalog AS $sql$
@@ -52,7 +50,6 @@ LANGUAGE sql STABLE SET search_path TO pg_catalog AS $sql$
   HAVING count(*) = 4 AND count(DISTINCT c.slug) = 4;
 $sql$;
 --> statement-breakpoint
-
 DO $migration$
 DECLARE
   source text := pg_get_functiondef('public.fin_close_month_report(uuid,integer,integer,text)'::regprocedure);
@@ -123,7 +120,6 @@ BEGIN
 END
 $migration$;
 --> statement-breakpoint
-
 DO $migration$
 DECLARE
   source text := pg_get_functiondef('public.fin_reopen_month_report(uuid,integer,integer,text)'::regprocedure);
@@ -139,7 +135,6 @@ BEGIN
 END
 $migration$;
 --> statement-breakpoint
-
 DO $migration$
 DECLARE
   source text := pg_get_functiondef('public.boss_monthly_report(uuid[],integer,integer)'::regprocedure);
@@ -159,3 +154,6 @@ BEGIN
   RETURN v_out;$patch$);
 END
 $migration$;
+--> statement-breakpoint
+INSERT INTO cms_release_recovery_0124.steps(step,predecessor_sha256,object_proof)
+VALUES (123,'45737a99ca928ef58e8f0e07c9f2ff21a2761a565a8b13539f3ed7669edeb932',cms_release_recovery_0124.object_proof(123));

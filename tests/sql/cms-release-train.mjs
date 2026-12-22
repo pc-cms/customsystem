@@ -16,10 +16,10 @@ const all = readMigrationFiles({ migrationsFolder });
 const journal = JSON.parse(await read(migrationsFolder + "/meta/_journal.json"));
 const expected = [
   ["0120_graphics_slots_final_cashdesk", 1797723847975, "6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d"],
-  ["0121_aru_hikvision_cloud_push", 1797851427000, "e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332"],
-  ["0122_staff_shift_decisions", 1797851427001, "4d13bb680c7acf75a2a9777f9632ed8935545eecd848489bd98a79f2a900b8a1"],
-  ["0123_boss_bonus_month_close", 1797851428000, "05c9c022c9cff7e2210ba33eba8a2d70082967c962b0fe156bb3f507f63ca88f"],
-  ["0124_payroll_refresh_recompute", 1797851429000, "783f1ac014f9992b65eab19020f7066eaf7255d9690483e094ac07b2b4b7f776"],
+  ["0121_aru_hikvision_cloud_push", 1797851427000, "b55c3d8a050384f2096292535d7f08ee9d69b6036f90ef31e9b5359ceb23f037"],
+  ["0122_staff_shift_decisions", 1797851427001, "45737a99ca928ef58e8f0e07c9f2ff21a2761a565a8b13539f3ed7669edeb932"],
+  ["0123_boss_bonus_month_close", 1797851428000, "2604bfdc6942842a68d9680bf389b2daf25a0b411ae243028cb33f6e88432f9d"],
+  ["0124_payroll_refresh_recompute", 1797851429000, "d645c905e4f27c5e061decde181ebe1e7815f9b97a762e90dd3290c00ea57efa"],
 ];
 
 async function schema(db) {
@@ -106,15 +106,22 @@ const state = async (db) => (await db.query(`SELECT
   (SELECT count(*)::int FROM public.fin_month_report_snapshots) AS finance_rows
 `)).rows[0];
 
-async function subset(directory, last, { failAt, wrongPredecessor } = {}) {
-  const folder = join(directory, "through-" + last + (failAt ? "-fail" : wrongPredecessor ? "-wrong-hash" : ""));
+async function subset(directory, last, { failAt, wrongPredecessor, drift, marker } = {}) {
+  const folder = join(directory, "through-" + last + (failAt ? "-fail" : wrongPredecessor ? "-wrong-hash" : drift ? "-drift" : marker ? "-marker" : ""));
   await mkdir(join(folder, "meta"), { recursive: true });
-  const entries = journal.entries.slice(121, last + 1);
+  const entries = journal.entries.slice(121, last + 1).map((entry) => marker
+    ? { ...entry, when: entry.when + 60_000 } : entry);
+  if (marker) {
+    entries.push({ idx: 125, version: "7", when: 1797852000000, tag: "0125_apply_staged_cms", breakpoints: true });
+    await writeFile(join(folder, "0125_apply_staged_cms.sql"), "-- apply staged CMS migrations\n");
+  }
   await writeFile(join(folder, "meta/_journal.json"), JSON.stringify({ ...journal, entries }));
   for (const entry of entries) {
+    if (entry.idx === 125) continue;
     const name = entry.tag + ".sql";
     let sql = await read(join(migrationsFolder, name));
     if (wrongPredecessor && entry.idx === 121) sql += "\n-- Wrong predecessor hash for the failure test.\n";
+    if (drift && entry.idx === 122) sql = "ALTER TABLE people_private.hikvision_push_routes DISABLE ROW LEVEL SECURITY;\n--> statement-breakpoint\n" + sql;
     if (failAt === entry.idx) sql += "\n--> statement-breakpoint\nSELECT 1 / 0;\n";
     await writeFile(join(folder, name), sql);
   }
@@ -135,31 +142,12 @@ async function inTransaction(connection, action) {
   }
 }
 
-async function installWithRecovery(connection, injectFailure = false) {
-  // Model the release transaction using the exact Drizzle-parsed statements and journal values.
-  // This test does not assert that the hosted agent exposes the required transaction wrapper.
-  return await inTransaction(connection, async () => {
-    await run(connection, recovery + "capture.sql");
-    for (const migration of all.slice(121,125)) {
-      for (const stmt of migration.sql) await connection.exec(stmt);
-      await connection.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES($1,$2)",
-        [migration.hash, migration.folderMillis]);
-    }
-    await run(connection, recovery + "seal.sql");
-    if (injectFailure) await connection.exec("SELECT 1 / 0");
-  });
-}
-
 async function verifyScopedRecovery(backup, baseline) {
   const protectedDb = new PGlite({ loadDataDir: backup });
   let financeUsed;
   let payrollUsed;
   try {
-    await assert.rejects(installWithRecovery(protectedDb, true), (error) => error.code === "22012");
-    assert.deepEqual(await state(protectedDb), baseline);
-    assert.equal((await protectedDb.query("SELECT to_regnamespace('cms_release_recovery_0124') IS NULL AS absent")).rows[0].absent, true);
-
-    await installWithRecovery(protectedDb);
+    await migrate(drizzle(protectedDb), { migrationsFolder });
     const installed = await state(protectedDb);
     assert.deepEqual(installed.ledger.slice(121).map((row) => [row.created_at, row.hash]), expected.slice(1).map((row) => row.slice(1)));
     assert.equal((await protectedDb.query("SELECT count(*)::int AS amount FROM cms_release_recovery_0124.routines")).rows[0].amount, 4);
@@ -179,7 +167,7 @@ async function verifyScopedRecovery(backup, baseline) {
     assert.deepEqual((await state(payrollUsed)).ledger, installed.ledger);
 
     await reverse(protectedDb);
-    assert.deepEqual(await state(protectedDb), baseline);
+    assert.deepEqual(await state(protectedDb), { ...baseline, ledger: installed.ledger });
     assert.equal((await protectedDb.query("SELECT reversed_at IS NOT NULL AS audited FROM cms_release_recovery_0124.release_state")).rows[0].audited, true);
   } finally {
     await financeUsed?.close();
@@ -213,11 +201,16 @@ try {
   assert.deepEqual(await state(invalid), before);
   const wrongHash = await subset(directory, 122, { wrongPredecessor: true });
   await assert.rejects(migrate(drizzle(invalid), { migrationsFolder: wrongHash }),
-    (error) => /requires the exact applied Hikvision/.test(error.cause?.message));
+    (error) => /exact predecessor journal and schema/.test(error.cause?.message));
+  assert.deepEqual(await state(invalid), before);
+  const drift = await subset(directory, 122, { drift: true });
+  await assert.rejects(migrate(drizzle(invalid), { migrationsFolder: drift }),
+    (error) => /exact predecessor journal and schema/.test(error.cause?.message));
   assert.deepEqual(await state(invalid), before);
   const failed = await subset(directory, 124, { failAt: 124 });
   await assert.rejects(migrate(drizzle(invalid), { migrationsFolder: failed }), (error) => error.cause?.code === "22012");
   assert.deepEqual(await state(invalid), before);
+  assert.equal((await invalid.query("SELECT to_regnamespace('cms_release_recovery_0124') IS NULL AS absent")).rows[0].absent, true);
 
   await migrate(drizzle(db), { migrationsFolder });
   const installed = await state(db);
@@ -234,14 +227,14 @@ try {
   assert.deepEqual(await state(db), installed);
 
   replay = new PGlite({ loadDataDir: backup });
-  for (const idx of [121, 122, 123, 124]) {
-    await migrate(drizzle(replay), { migrationsFolder: await subset(directory, idx) });
-    assert.equal((await state(replay)).ledger.length, idx + 1);
-  }
-  assert.deepEqual(await state(replay), installed);
+  await migrate(drizzle(replay), { migrationsFolder: await subset(directory, 124, { marker: true }) });
+  const markerState = await state(replay);
+  assert.deepEqual(markerState.ledger.slice(121,125).map(row=>row.hash),expected.slice(1).map(row=>row[2]));
+  assert.equal(markerState.ledger.length, installed.ledger.length+1);
+  assert.deepEqual({ ...markerState, ledger: installed.ledger }, installed);
   await verifyScopedRecovery(backup, before);
   console.log("PASS private four-definition capture, atomic failure, exact pre-use reverse and refusal after Finance or Payroll changes");
-  console.log("PASS full 0120 → 0124 install, staged install, no-op replay, wrong predecessor rejection, Check-in behavior and 0124-injected rollback");
+  console.log("PASS full 0120 → 0124 install, provider marker with different timestamps, no-op replay, wrong predecessor and schema drift rejection, Check-in behavior and 0124-injected rollback");
 } catch (error) {
   console.error(error.cause?.message ?? error.message, error.cause?.where ?? error.where ?? "");
   process.exitCode = 1;

@@ -2,7 +2,7 @@
 
 ## Minimum change
 
-The migration adds three private tables and the public cms_hikvision_push(text,text,jsonb) RPC. It provisions no routes, sources or keys, changes no existing writer and records no attendance. The checked-in migration SHA-256 is e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332.
+The migration adds three private tables and the public cms_hikvision_push(text,text,jsonb) RPC. It provisions no routes, sources or keys, changes no existing writer and records no attendance. The checked-in migration SHA-256 is b55c3d8a050384f2096292535d7f08ee9d69b6036f90ef31e9b5359ceb23f037.
 
 The Edge Function and Worker default to locked or probe operation. For an auth-only check, the synthetic binding can authenticate while accept_events remains false. A direct attempt to invoke the RPC with an event also requires the route write gate enabled.
 
@@ -24,11 +24,7 @@ Drizzle uses the highest applied timestamp. Do not apply a later migration while
 
 ## Recovery and exact installation gate
 
-Confirm a current, restorable provider backup for the same CMS project and compare the ledger and source hash before any production change. Use the project operator's authorized transactional Drizzle route for the checked SQL and exact journal timestamp. The checked-in Drizzle config expects the authorized `LOVABLE_DB_MIGRATION_URL` in the operator environment. It is not configured in this review environment. The Lovable SQL query connector is for read-only verification here. A generic one-off DDL or a launcher that assigns its own unknown journal timestamp is not equivalent. The currently connected Supabase management account does not own this Lovable-managed project.
-
-If no approved no-cost runner can apply only this migration at the reviewed timestamp, the release owner needs to provide that runner or separately approve one scoped Lovable Build attempt limited to the confirmed backup, the approved journal and this SQL. A provider-managed operation that cannot guarantee exact targeting and journaling should stop at preflight. No publication, Finance, Payroll, live event, source provisioning, or second Build belongs to that scope.
-
-In an operational pause, keep the Worker in probe mode and revoke only the new push binding. Retain the original IBM credential and the canonical fact history. Do not restore an earlier production snapshot over real updates. Recovery after a committed deployment follows the operator's approved restore or corrective migration process.
+Use the existing managed Cloud Drizzle marker with all four reviewed migrations in one transaction. See the [joint release runbook](../../docs/cms-one-build-runbook.md). Validate the locked Edge Function with an empty POST. Live terminal enrollment is a separate operation and must retain IBM until reconciliation is complete.
 
 ## Run in isolation
 

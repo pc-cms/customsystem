@@ -8,6 +8,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { componentMigration } from "../../tests/sql/cms-component-migration.mjs";
 
 const root = new URL("../../", import.meta.url);
 const fixture = "tests/sql/people-release/";
@@ -46,10 +47,10 @@ async function verifyFailedInstall(connection, journal, next, sql) {
 async function rehearseMigration() {
   const journal = JSON.parse(await read("drizzle/migrations/meta/_journal.json"));
   const history = readMigrationFiles({ migrationsFolder: releaseMigrations });
-  const baseline = history.at(-2);
-  const next = journal.entries.at(-1);
-  const candidate = history.at(-1);
-  assert.equal(journal.entries.at(-2).tag, "0120_graphics_slots_final_cashdesk");
+  const baseline = history[120];
+  const next = journal.entries[121];
+  const candidate = history[121];
+  assert.equal(journal.entries[120].tag, "0120_graphics_slots_final_cashdesk");
   assert.deepEqual(next, { idx: 121, version: "7", when: 1797851427000, tag: nextTag, breakpoints: true });
   assert.equal(baseline.folderMillis, 1797723847975);
   assert.equal(baseline.hash, "6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d");
@@ -64,12 +65,11 @@ async function rehearseMigration() {
   await db.exec(`CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations (
     id serial PRIMARY KEY, hash text NOT NULL, created_at bigint NOT NULL
   )`);
-  for (const entry of history.slice(0, -1)) {
+  for (const entry of history.slice(0, 121)) {
     await db.query("INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES ($1,$2)", [entry.hash, entry.folderMillis]);
   }
 
-  const sql = await read(sqlPath);
-  assert.equal(digest(sql), "e4b4270db38aff93c1c42969f8c6650eda63ecfcdfd6fce44feca9141cff6332");
+  const sql = componentMigration(await read(sqlPath), "CREATE TABLE people_private.hikvision_push_routes");
   const before = await state(db);
   const backup = await db.dumpDataDir("gzip");
   assert.ok(backup.size > 0);
@@ -82,16 +82,24 @@ async function rehearseMigration() {
     await restored.close();
   }
 
-  await migrate(drizzle(db), { migrationsFolder: releaseMigrations });
-  const installed = await state(db);
-  assert.deepEqual(installed, {
-    ...before,
-    ledger: [...before.ledger, { id: before.ledger.length + 1, hash: digest(sql), created_at: next.when }],
-    routes: true, keys: true, receipts: true, push: true,
-  });
-  await migrate(drizzle(db), { migrationsFolder: releaseMigrations });
-  assert.deepEqual(await state(db), installed);
-  console.log(`PASS isolated Drizzle 0120 → ${next.tag} at ${next.when}; replay, restore, and failed-DDL rollback`);
+  const directory = await mkdtemp(join(tmpdir(), "aru-push-core-"));
+  try {
+    await mkdir(join(directory, "meta"));
+    await writeFile(join(directory, "meta", "_journal.json"), JSON.stringify({ ...journal, entries: [next] }));
+    await writeFile(join(directory, next.tag + ".sql"), sql);
+    await migrate(drizzle(db), { migrationsFolder: directory });
+    const installed = await state(db);
+    assert.deepEqual(installed, {
+      ...before,
+      ledger: [...before.ledger, { id: before.ledger.length + 1, hash: digest(sql), created_at: next.when }],
+      routes: true, keys: true, receipts: true, push: true,
+    });
+    await migrate(drizzle(db), { migrationsFolder: directory });
+    assert.deepEqual(await state(db), installed);
+    console.log(`PASS isolated Hikvision component Drizzle 0120 → ${next.tag} at ${next.when}; replay, restore, and failed-DDL rollback`);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 try {

@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { componentMigration } from '../cms-component-migration.mjs';
 
 const modulePath = process.env.PGLITE_MODULE;
 const { PGlite } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : '@electric-sql/pglite');
@@ -35,10 +36,21 @@ const frozenCount = () => get(`SELECT count(*)::int AS value FROM boss_bonus_pri
 const migrationsFolder = 'drizzle/migrations';
 const journal = JSON.parse(read(`${migrationsFolder}/meta/_journal.json`));
 const chain = readMigrationFiles({ migrationsFolder });
-const baseline = chain.at(-2);
-const candidate = chain.at(-1);
-const candidateTag = journal.entries.at(-1).tag;
-const migrateCheckedIn = (connection) => migrate(drizzle(connection), { migrationsFolder });
+const baseline = chain[122];
+const entry = journal.entries[123];
+const candidateTag = entry.tag;
+const core = componentMigration(read(migrationsFolder + '/' + candidateTag + '.sql'),
+  '-- Forward-only bonus close policy.');
+function componentFolder(sql) {
+  const folder = mkdtempSync(tmpdir() + '/cms-bonus-core-');
+  mkdirSync(folder + '/meta');
+  writeFileSync(folder + '/meta/_journal.json', JSON.stringify({ ...journal, entries: [entry] }));
+  writeFileSync(folder + '/' + candidateTag + '.sql', sql);
+  return folder;
+}
+const isolatedStage = componentFolder(core);
+const [candidate] = readMigrationFiles({ migrationsFolder: isolatedStage });
+const migrateCheckedIn = (connection) => migrate(drizzle(connection), { migrationsFolder: isolatedStage });
 
 const preUpgradeState = async (connection) => (await connection.query(`SELECT
   (SELECT jsonb_agg(to_jsonb(l) ORDER BY l.created_at) FROM drizzle.__drizzle_migrations l) AS ledger,
@@ -50,11 +62,8 @@ const preUpgradeState = async (connection) => (await connection.query(`SELECT
 
 async function verifyFailedInstallRollsBack(backup, expected) {
   const failed = new PGlite({ loadDataDir: backup });
-  const testFolder = mkdtempSync(`${tmpdir()}/boss-failed-migration-`);
+  const testFolder = componentFolder(core + "\n--> statement-breakpoint\nSELECT 1 / 0;\n");
   try {
-    mkdirSync(`${testFolder}/meta`);
-    writeFileSync(`${testFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: [journal.entries.at(-1)] }));
-    writeFileSync(`${testFolder}/${candidateTag}.sql`, `${read(`${migrationsFolder}/${candidateTag}.sql`)}\n--> statement-breakpoint\nSELECT 1 / 0;\n`);
     await assert.rejects(
       () => migrate(drizzle(failed), { migrationsFolder: testFolder }),
       (error) => error.cause?.code === '22012',
@@ -105,16 +114,16 @@ try {
   const previousSnapshot = JSON.parse(read(`${migrationsFolder}/meta/0120_snapshot.json`));
   const currentSnapshot = JSON.parse(read(`${migrationsFolder}/meta/0121_snapshot.json`));
   assert.equal(currentSnapshot.prevId, previousSnapshot.id);
-  assert.equal(journal.entries.at(-2).tag, '0122_staff_shift_decisions');
+  assert.equal(journal.entries[122].tag, '0122_staff_shift_decisions');
   assert.equal(baseline.folderMillis, 1797851427001);
   assert.equal(chain[120].hash, '6cbfe82960bc18be2dbd816839d1cb2c2b342ac0b61b31a58e6f85df4758d19d');
-  assert.equal(journal.entries.at(-1).idx, 123);
+  assert.equal(entry.idx, 123);
   assert.equal(candidateTag, '0123_boss_bonus_month_close');
   assert.equal(candidate.folderMillis, 1797851428000);
   await db.exec(`CREATE SCHEMA drizzle; CREATE TABLE drizzle.__drizzle_migrations (
     id serial PRIMARY KEY, hash text NOT NULL, created_at bigint NOT NULL
   );`);
-  for (const migration of chain.slice(0, -1)) {
+  for (const migration of chain.slice(0, 123)) {
     await act(`INSERT INTO drizzle.__drizzle_migrations(hash, created_at) VALUES ($1,$2)`, [migration.hash, migration.folderMillis]);
   }
   const before = await preUpgradeState(db);
@@ -205,4 +214,5 @@ try {
   console.log('Synthetic PostgreSQL: Table + Slot, signed Card Balance only for Office, canonical actual expenses, ignored Unplanned aliases, private company freeze, scope, zero override and reopen/reclose passed');
 } finally {
   await db.close();
+  rmSync(isolatedStage, { recursive: true, force: true });
 }
