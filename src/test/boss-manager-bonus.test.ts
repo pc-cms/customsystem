@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bossManagerBonus, bossOfficeBonus, type BossBonusInput } from "@/lib/boss-manager-bonus";
 
 const inputs = (profits: number[]) => ["arusha", "dodoma", "mbeya", "mwanza"].map<BossBonusInput>((slug, index) => ({
-  slug, closed: false, saved_manager_bonus: null, profit_before_bonuses: profits[index],
+  slug, closed: false, saved_manager_bonus: null, manager_basis: 0, office_basis: profits[index],
 }));
 
 describe("Bonus Managers", () => {
@@ -39,7 +39,7 @@ describe("Bonus Office", () => {
     expect(bossOfficeBonus([...cities.slice(0, 3), cities[0]]).amount).toBeNull();
     expect(bossOfficeBonus([...cities.slice(0, 3), { ...cities[3], slug: "other" }]).amount).toBeNull();
     expect(bossOfficeBonus([...cities.slice(0, 3), { ...cities[3], closed: true }])).toEqual({ amount: 39_150_000, status: "provisional" });
-    expect(bossOfficeBonus([...cities.slice(0, 3), { ...cities[3], profit_before_bonuses: null }]).amount).toBeNull();
+    expect(bossOfficeBonus([...cities.slice(0, 3), { ...cities[3], office_basis: null }]).amount).toBeNull();
   });
 });
 

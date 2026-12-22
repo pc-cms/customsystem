@@ -11,7 +11,8 @@ const OFFICE_BONUS_TZS_PER_USD = 2700;
 export type BossBonusInput = {
   slug: string | null;
   closed: boolean;
-  profit_before_bonuses: number | null;
+  manager_basis: number | null;
+  office_basis: number | null;
   saved_manager_bonus: number | null;
 };
 
@@ -32,8 +33,8 @@ export function bossOfficeBonus(inputs: BossBonusInput[], frozenAmount: number |
 
   let profitTzs = 0;
   for (const input of company) {
-    if (input.profit_before_bonuses === null || !Number.isFinite(input.profit_before_bonuses)) return unavailable;
-    profitTzs += input.profit_before_bonuses;
+    if (input.office_basis === null || !Number.isFinite(input.office_basis)) return unavailable;
+    profitTzs += input.office_basis;
   }
   const status = company.some((input) => input.closed) ? "provisional" : "estimate";
   const profitUsd = profitTzs / OFFICE_BONUS_TZS_PER_USD;
