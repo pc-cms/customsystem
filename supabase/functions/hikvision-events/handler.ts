@@ -1,6 +1,6 @@
 import { SaxesParser } from "npm:saxes@6.0.0";
 
-const maxBody = 16_384;
+import { EnvelopeError, readHikvisionEnvelope } from "../_shared/hikvision-envelope.mjs";
 const actions = new Map([
   ["checkIn", "start"], ["breakOut", "temporary_exit"],
   ["breakIn", "return"], ["checkOut", "end"],
@@ -19,7 +19,6 @@ const record = (value: unknown): Fields | null =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Fields : null;
 
 class BadRequest extends Error {}
-class BodyTooLarge extends Error {}
 
 function parseXml(text: string): Fields {
   const parser = new SaxesParser({ xmlns: true });
@@ -91,30 +90,6 @@ function parseEvent(text: string, media: string): Event | null {
   return { source_event_id: serial.replace(/^0+(?=\d)/, ""), employee_id: employee, occurred_at: mark, action };
 }
 
-async function readBody(request: Request): Promise<string> {
-  if (!request.body) throw new BadRequest();
-  const length = request.headers.get("content-length");
-  if (length != null && (!/^\d+$/.test(length) || Number(length) > maxBody)) throw new BodyTooLarge();
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBody);
-  let size = 0;
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      if (next.value.length > maxBody - size) {
-        await reader.cancel();
-        throw new BodyTooLarge();
-      }
-      buffer.set(next.value, size);
-      size += next.value.length;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, size));
-}
-
 const ingressHosts = new Set([
   "hik.arusha.casinosystem.app", "hik.dodoma.casinosystem.app",
   "hik.mbeya.casinosystem.app", "hik.mwanza.casinosystem.app",
@@ -177,13 +152,12 @@ export function receiver(config: Config): (request: Request) => Promise<Response
       if (request.headers.get("content-length") !== "0") return reply(503);
       return reply(204);
     }
-    const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (media !== "application/json" && media !== "application/xml" && media !== "text/xml") return reply(415);
     let event: Event | null;
     try {
-      event = parseEvent(await readBody(request), media);
+      const { media, text } = await readHikvisionEnvelope(request);
+      event = parseEvent(text, media);
     } catch (error) {
-      return reply(error instanceof BodyTooLarge ? 413 : 400);
+      return reply(error instanceof EnvelopeError ? error.status : 400);
     }
     if (!event) return reply(200);
     try {

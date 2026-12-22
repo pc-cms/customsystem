@@ -84,13 +84,13 @@ Deno.test("rejects wrong region or Basic without touching event storage", async 
   equal(touched, false);
 });
 
-Deno.test("rejects malformed XML, oversized, multipart, normalized date errors, and lossy numeric serials", async () => {
+Deno.test("rejects malformed XML, oversized, invalid multipart, normalized date errors, and lossy numeric serials", async () => {
   const endpoint = live(() => {
     throw Error("must not call persistence");
   });
   equal((await endpoint(request('<!DOCTYPE a [<!ENTITY data "value">]><EventNotificationAlert/>', auth, "text/xml"))).status, 400);
   equal((await endpoint(request("x".repeat(16_385)))).status, 413);
-  equal((await endpoint(request("image", auth, "multipart/form-data"))).status, 415);
+  equal((await endpoint(request("image", auth, "multipart/form-data"))).status, 400);
   equal((await endpoint(request(JSON.stringify({ ...sample, dateTime: "2026-02-31T18:17:19+03:00" })))).status, 400);
   equal((await endpoint(request(JSON.stringify({ ...sample,
     AccessControllerEvent: { ...sample.AccessControllerEvent, serialNo: 10 ** 19 } })))).status, 400);
@@ -129,5 +129,76 @@ Deno.test("auth-only mode validates scoped credentials without authorizing a wri
   const nonempty = request();
   nonempty.headers.set("x-hikvision-probe", "1");
   equal((await projectLive(nonempty)).status, 503);
+  equal(writes, 0);
+});
+
+const boundary = "----HikvisionFixture-0786";
+const multipart = 'multipart/form-data; boundary="' + boundary + '"';
+const metadataSample = {
+  ...sample,
+  AccessControllerEvent: { employeeNoString: "EXAMPLE01", attendanceStatus: "checkIn", serialNo: 1701 },
+};
+
+function nativePart(text: string, media = "application/json; charset=UTF-8", disposition = 'name="event_log"') {
+  return "--" + boundary + "\r\nContent-Disposition: form-data; " + disposition
+    + "\r\nContent-Type: " + media + "\r\n\r\n" + text;
+}
+
+function nativeForm(text: string, media?: string, disposition?: string) {
+  return nativePart(text, media, disposition) + "\r\n--" + boundary + "--\r\n";
+}
+
+Deno.test("native multipart normalizes JSON and XML, preserves serial replay and ignores non-attendance", async () => {
+  const observed: Event[] = [];
+  const endpoint = live((event) => {
+    const replay = observed.some((item) => item.source_event_id === event.source_event_id);
+    observed.push(event);
+    return Promise.resolve(replay ? "duplicate" : "accepted");
+  });
+  const event = JSON.stringify(metadataSample);
+  const noAttendanceMark = JSON.stringify({
+    ...metadataSample, AccessControllerEvent: { serialNo: 6, majorEventType: 5, subEventType: 1 },
+  });
+  const xml = '<EventNotificationAlert xmlns="http://www.hikvision.com/ver20/XMLSchema">' +
+    '<eventType>AccessControllerEvent</eventType><dateTime>' + sample.dateTime + '</dateTime>' +
+    '<AccessControllerEvent><serialNo>001701</serialNo><employeeNoString>EXAMPLE01</employeeNoString>' +
+    '<attendanceStatus>checkIn</attendanceStatus></AccessControllerEvent></EventNotificationAlert>';
+  equal((await endpoint(request(nativeForm(event), auth, multipart))).status, 200);
+  equal((await endpoint(request(nativeForm(event), auth, multipart))).status, 200);
+  equal((await endpoint(request(nativeForm(xml, "application/xml"), auth, multipart))).status, 200);
+  equal((await endpoint(request(nativeForm(noAttendanceMark), auth, multipart))).status, 200);
+  deepStrictEqual(observed, [normalized, normalized, normalized]);
+});
+
+Deno.test("native multipart rejects invalid, non-minimal or oversized envelopes without a write", async () => {
+  let writes = 0;
+  const endpoint = live(() => { writes++; return Promise.resolve("accepted"); });
+  const json = JSON.stringify(metadataSample);
+  const outside = '\r\n' + nativePart("synthetic photo", "image/jpeg", 'name="picture"; filename="capture.jpg"');
+  const attempts: Array<[string, string, number]> = [
+    [nativeForm(json), "multipart/form-data; boundary=does-not-match", 400],
+    [nativeForm(json), "multipart/form-data; boundary=" + "a".repeat(71), 400],
+    [nativeForm(json), multipart + "; boundary=duplicate", 400],
+    [nativeForm(json) + "trailing bytes", multipart, 400],
+    [nativePart(json) + outside + "\r\n--" + boundary + "--\r\n", multipart, 400],
+    [nativeForm(json, "image/jpeg"), multipart, 415],
+    [nativeForm(json, "application/json; charset=iso-8859-1"), multipart, 415],
+    [nativeForm(json, undefined, 'name="event_log"; filename="event_log.json"'), multipart, 400],
+    [nativeForm(json, undefined, 'name="unknown"'), multipart, 400],
+    [nativeForm(json).replace("Content-Type:", "X-Part-Other: 1\r\nContent-Type:"), multipart, 400],
+    [nativeForm("{bad json}"), multipart, 400],
+    [nativeForm(json).replace("EXAMPLE01", ""), multipart, 400],
+    [nativeForm(JSON.stringify({ ...metadataSample, extra: "https://example.invalid/file" })), multipart, 400],
+    [nativeForm(JSON.stringify({ ...metadataSample, fingerprintTemplate: "synthetic" })), multipart, 400],
+    [nativeForm('<EventNotificationAlert><pictureURL>http://example.invalid</pictureURL></EventNotificationAlert>',
+      "application/xml"), multipart, 400],
+    [nativeForm("a".repeat(16_384)), multipart, 413],
+  ];
+  for (const [body, type, status] of attempts) {
+    equal((await endpoint(request(body, auth, type))).status, status);
+  }
+  const crossSite = request(nativeForm(json), auth, multipart, path, "hik.dodoma.casinosystem.app");
+  equal((await endpoint(crossSite)).status, 401);
+  equal(crossSite.bodyUsed, false);
   equal(writes, 0);
 });

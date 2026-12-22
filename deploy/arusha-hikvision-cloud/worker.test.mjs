@@ -83,7 +83,37 @@ test("same configuration contract serves another city, never forwards cookies, o
   const headers = { Authorization: auth, "Content-Type": "application/json", Cookie: "synthetic", "X-Hikvision-Probe": "1" };
   assert.equal((await route(post(url, headers, '{"synthetic":true}'), dodoma, send)).status, 200);
   assert.equal((await route(post(url, { ...headers, "Content-Length": "16385" }, "x"), dodoma, send)).status, 413);
-  assert.equal((await route(post(url, { ...headers, "Content-Type": "multipart/form-data" }, "x"), dodoma, send)).status, 415);
+  assert.equal((await route(post(url, { ...headers, "Content-Type": "multipart/form-data" }, "x"), dodoma, send)).status, 400);
   assert.equal((await route(post(url, headers, "x"), { ...dodoma, HIKVISION_PROJECT_ORIGIN: "https://test.invalid" }, send)).status, 503);
+  assert.equal(calls, 1);
+});
+
+test("native multipart forwards only validated metadata and rejects photos or cross-site requests locally", async () => {
+  const live = { ...env, HIKVISION_MODE: "live" };
+  const boundary = "HikvisionBoundaryTest";
+  const type = 'multipart/form-data; boundary="' + boundary + '"';
+  const header = "--" + boundary + '\r\nContent-Disposition: form-data; name="event_log"\r\n'
+    + "Content-Type: application/json; charset=UTF-8\r\n\r\n";
+  const end = "\r\n--" + boundary + "--\r\n";
+  const url = "https://" + env.HIKVISION_HOST + path;
+  const json = JSON.stringify({ eventType: "AccessControllerEvent", AccessControllerEvent: { serialNo: 8 } });
+  let calls = 0;
+  const send = (_url, request) => {
+    calls++;
+    assert.equal(request.headers.get("Content-Type"), "application/json");
+    assert.equal(request.headers.has("Content-Length"), false);
+    assert.equal(request.body, json);
+    return new Response(null, { status: 200 });
+  };
+  const headers = { Authorization: auth, "Content-Type": type };
+  assert.equal((await route(post(url, headers, header + json + end), live, send)).status, 200);
+  assert.equal((await route(post(url, headers, header + '{"pictureURL":"https://example.invalid/photo"}' + end),
+    live, send)).status, 400);
+  const imagePart = "\r\n--" + boundary + '\r\nContent-Disposition: form-data; name="image"\r\n'
+    + "Content-Type: image/jpeg\r\n\r\nsynthetic image";
+  assert.equal((await route(post(url, headers, header + json + imagePart + end), live, send)).status, 400);
+  assert.equal((await route(post(url, headers, header + " ".repeat(16_384) + end), live, send)).status, 413);
+  assert.equal((await route(post("https://hik.mwanza.casinosystem.app" + path, headers, header + json + end),
+    live, send)).status, 404);
   assert.equal(calls, 1);
 });

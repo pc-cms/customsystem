@@ -1,3 +1,5 @@
+import { EnvelopeError, readHikvisionEnvelope } from "../../supabase/functions/_shared/hikvision-envelope.mjs";
+
 const path = "/api/hikvision/events";
 const hosts = new Set([
   "hik.arusha.casinosystem.app", "hik.dodoma.casinosystem.app",
@@ -36,11 +38,13 @@ export async function route(request, env, send = fetch) {
     if (mode === "auth-only") {
       headers.set("X-Hikvision-Probe", "1");
     } else {
-      if (!request.body) return respond(400);
-      const media = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-      if (media !== "application/json" && media !== "application/xml" && media !== "text/xml") return respond(415);
-      headers.set("Content-Type", media);
-      body = request.body;
+      try {
+        const { media, text } = await readHikvisionEnvelope(request, true);
+        headers.set("Content-Type", media);
+        body = text;
+      } catch (error) {
+        return respond(error instanceof EnvelopeError ? error.status : 400);
+      }
     }
   } else {
     return respond(503);
@@ -51,7 +55,6 @@ export async function route(request, env, send = fetch) {
   try {
     const upstream = await send(origin, {
       method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(20_000),
-      ...(typeof body === "string" ? {} : { duplex: "half" }),
     });
     if (upstream.headers.get("content-type")?.includes("text/html")) {
       await upstream.body?.cancel();
