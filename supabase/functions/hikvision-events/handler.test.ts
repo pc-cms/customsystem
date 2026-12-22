@@ -88,3 +88,18 @@ Deno.test("keeps transient failures retryable and exposes duplicate/conflict sem
   equal((await endpoint(new Request(path))).status, 405);
   equal((await endpoint(request(undefined, auth, undefined, "https://test.invalid/functions/v1/another"))).status, 404);
 });
+
+Deno.test("a correct synthetic Basic password reaches validation without storing any event", async () => {
+  const fixture = crypto.randomUUID().replaceAll("-", "");
+  const credentials = "Basic " + btoa("aru-hikvision:" + fixture);
+  let writes = 0;
+  const endpoint = receiver({ region, approvedRegion: region, password: fixture, persist() {
+    writes++;
+    throw new Error("The authentication test must not write");
+  } });
+  const denied = await endpoint(request("", "Basic Zm9v"));
+  equal(denied.status, 401);
+  equal(denied.headers.get("WWW-Authenticate"), 'Basic realm="Arusha attendance"');
+  equal((await endpoint(request("", credentials))).status, 400);
+  equal(writes, 0);
+});
