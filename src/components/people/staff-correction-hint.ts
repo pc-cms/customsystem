@@ -23,7 +23,7 @@ export function openShiftHint(openedAt?:string|null, checkIn?:StaffEvent):Correc
  return {
   label:"Missing check-out",
   evidence:checkIn?.occurred_at
-   ?`Open since ${eat(checkIn.occurred_at)} · ${hintSource(checkIn)}`
+   ?`In ${eat(checkIn.occurred_at)} · ${hintSource(checkIn)}`
    :openedAt?`Open since ${eat(openedAt)}`:"Shift is still open",
   next:"No check-out recorded. Verify the actual exit time.",
  };
