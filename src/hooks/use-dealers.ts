@@ -26,6 +26,7 @@ export type DealerRow = {
   contract_end: string | null;
   category: "dealer" | "inspector" | "trainee";
   is_pit_boss: boolean;
+  position?: string | null;
   onboarding_date: string | null;
   photo_url: string | null;
   created_at: string;
@@ -47,6 +48,7 @@ export const mapEmployeeToDealer = (e: any): DealerRow => {
     contract_end: e.contract_end,
     category: (e.dealer_category as any) ?? "dealer",
     is_pit_boss: !!e.is_pit_boss,
+    position: e.position ?? null,
     onboarding_date: e.onboarding_date,
     photo_url: e.photo_url,
     created_at: e.created_at,

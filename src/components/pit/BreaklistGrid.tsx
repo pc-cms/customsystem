@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { useUpsertWarningCommentByKey } from "@/hooks/use-staff-warnings";
 import { isExtraShift } from "@/lib/shift-colors";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
+import { unitKeyOf } from "@/lib/staff-units";
 
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -41,6 +42,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 interface BreaklistGridProps {
   date: string;
   zoom?: number;
+  reportView?: boolean;
 }
 
 export interface BreaklistGridRef {
@@ -72,7 +74,7 @@ const roleSlot = (r: string): "D" | "I" | "C" | null => {
 
 const isClearedBreaklistCell = (cell: any) => cell?.role === "CLR";
 
-const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, zoom = 100 }, ref) => {
+const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, zoom = 100, reportView = false }, ref) => {
   const { data: dealers = [] } = useDealers();
   const { data: breaklist = [] } = useBreaklistData(date);
   const { ref: scrollRef, onScroll: onScrollMemory, hasSaved } = useScrollMemory<HTMLDivElement>(`breaklist:v3:${date}`, dealers.length > 0, { persist: "local" });
@@ -92,7 +94,8 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const { data: rota = [] } = usePitRotaRange(date, date);
   const { data: attendance = [] } = useDealerAttendance(date);
   const { data: casino } = useCasinoInfo();
-  const { activeCasinoId: breakCasinoId } = useCasino();
+  const { activeCasinoId: breakCasinoId, activeCasino } = useCasino();
+  const applyArushaRosterRules = !reportView && activeCasino?.code === "ARU";
   const { data: breakDealerCodes = [] } = useShiftCodes(breakCasinoId, "pit", "dealers");
   const { data: breakLegacyCodes = [] } = useShiftCodes(breakCasinoId, "pit");
   const breakShiftCodes = breakDealerCodes.length ? breakDealerCodes : breakLegacyCodes;
@@ -129,10 +132,11 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
       // Any working code (incl. custom per-casino codes like "D"); exclude off/leave/absence codes.
       .filter((r: any) => {
         const s = String(r.shift || "").trim().toUpperCase();
-        return !!s && !["O", "OFF", "L", "V", "H", "A", "S", "SP", "X"].includes(s);
+        return !!s && !(applyArushaRosterRules && s === "T")
+          && !["O", "OFF", "L", "V", "H", "A", "S", "SP", "X"].includes(s);
       })
       .map((r: any) => ({ dealerId: r.dealer_id, shift: r.shift as string }));
-  }, [rota]);
+  }, [rota, applyArushaRosterRules]);
 
   // Absent / Sick / Suspend dealer set — attendance value "A", "S" or "SP"
   // hides them from the grid entirely.
@@ -158,11 +162,11 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
 
   const breaklistDealers = useMemo(() => {
     const rotaDealerIds = new Set(rotaDealers.map(r => r.dealerId));
-    // STRICT: only dealers scheduled in the rota (M/N/E) for this date.
-    // Pit Bosses never appear; absent (A) dealers are hidden.
-    // No fallback to "all active dealers" — empty rota = empty grid (forces Pit to fill rota first).
+    // Use scheduled working shifts. Arusha also excludes Training and matches
+    // the HR Pit Boss unit when the operational flag is out of sync.
     const filtered = activeDealers.filter(
-      d => rotaDealerIds.has(d.id) && !(d as any).is_pit_boss && !absentDealerIds.has(d.id),
+      d => rotaDealerIds.has(d.id) && !d.is_pit_boss && !absentDealerIds.has(d.id)
+        && !(applyArushaRosterRules && unitKeyOf("Pit", d.position) === "pit_bosses"),
     );
     const rows = filtered;
 
@@ -188,7 +192,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
       const diff = shiftRank(sa) - shiftRank(sb);
       return dir * (diff !== 0 ? diff : a.name.localeCompare(b.name));
     });
-  }, [activeDealers, rotaDealers, sortBy, sortDir, absentDealerIds, breakShiftCodes]);
+  }, [activeDealers, rotaDealers, sortBy, sortDir, absentDealerIds, breakShiftCodes, applyArushaRosterRules]);
 
   const getDealerShift = (dealerId: string) => {
     return rotaDealers.find(r => r.dealerId === dealerId)?.shift || null;

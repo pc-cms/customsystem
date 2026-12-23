@@ -304,7 +304,7 @@ export const ChipCountPanel = ({ rows, casinoId }: PanelProps) => {
 
 /* ────────────────────────── BREAKLIST (live grid view) ────────────────────────── */
 export const BreaklistPanel = ({ businessDate }: PanelProps) => {
-  return <BreaklistGrid date={businessDate} zoom={75} />;
+  return <BreaklistGrid date={businessDate} zoom={75} reportView />;
 };
 
 /* ────────────────────────── PLAYER STATS (only with result) ────────────────────────── */
