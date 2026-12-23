@@ -28,8 +28,7 @@ import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DateRangePresets, type DatePreset } from "@/components/ui/date-range-presets";
 import { fmtDateOnly } from "@/lib/format-date";
-import PrintPortal from "@/components/cage/PrintPortal";
-import ExpensesDayReport from "@/components/closings/ExpensesDayReport";
+import { ExpenseHistoryTable } from "@/components/expenses/ExpenseHistoryTable";
 import { useCasino } from "@/lib/casino-context";
 import { CategoryCombobox } from "@/components/expenses/CategoryCombobox";
 import { EditExpenseDialog, type EditableExpense } from "@/components/expenses/EditExpenseDialog";
@@ -39,7 +38,7 @@ import { PlayerNameAutocomplete } from "@/components/PlayerNameAutocomplete";
 import { formatCurrency, formatCurrencyExact, formatNumberSpaces } from "@/lib/currency";
 import { hasExpenseManagementAccess, isExpenseSourceLocked } from "@/lib/expense-access";
 import { defaultPostingDate } from "@/lib/office-posting-date";
-import { SmartTable, type ColumnDef, type SortState } from "@/components/ui/smart-table";
+import type { ColumnDef, SortState } from "@/components/ui/smart-table";
 import { filterExpensePrintRows } from "@/lib/expense-print-source";
 
 type SourceVal = "live_game" | "slots" | "office";
@@ -179,10 +178,10 @@ const Expenses = ({
   const [finCategoryFilter, setFinCategoryFilter] = useSessionState<string>("finCategoryFilter", "");
   const [target, setTarget] = useSessionState<ExpenseTarget>("target", "all");
   const [status, setStatus] = useSessionState<ExpenseStatus>("status", "all");
-  const [source, setSource] = useSessionState<ExpenseSourceFilter>(
-    "source",
-    sourceLocked ? roleDefaultSource : "all",
-  );
+  // A fresh view starts at All. Never restore a different role's source or
+  // reset a manager's explicit selection immediately after a filter change.
+  const [selectedSource, setSource] = useState<ExpenseSourceFilter>("all");
+  const source = sourceLocked ? roleDefaultSource : selectedSource;
   const [search, setSearch] = useSessionState<string>("search", "");
   const selectedFrom = officeEmbedded && periodFrom ? periodFrom : from;
   const selectedTo = officeEmbedded && periodTo ? periodTo : to;
@@ -201,16 +200,6 @@ const Expenses = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [businessDate]);
 
-  // Managers/admins: relax any stale per-source filter persisted in
-  // sessionStorage so freshly-created expenses of any source are visible.
-  // Cashiers: force their locked role source if it drifted.
-  useEffect(() => {
-    if (!sourceLocked && source !== "all") {
-      setSource("all");
-    } else if (sourceLocked && source !== roleDefaultSource) {
-      setSource(roleDefaultSource);
-    }
-  }, [roleDefaultSource, setSource, source, sourceLocked]);
   const [sort, setSort] = useSessionState<SortState | null>("expensesSort", { key: "date", dir: "desc" });
 
 
@@ -269,7 +258,12 @@ const Expenses = ({
     },
     [finCatById],
   );
-  const analytics = useExpenseAnalytics(expenses as any, filters, bucketOf);
+  // Apply the same source boundary to the screen, printed rows and totals.
+  const scopedExpenses = useMemo(
+    () => source === "all" ? expenses : filterExpensePrintRows(expenses, source),
+    [expenses, source],
+  );
+  const analytics = useExpenseAnalytics(scopedExpenses as any, filters, bucketOf);
 
 
   const resetFilters = () => {
@@ -902,7 +896,10 @@ const Expenses = ({
                 </Button>
               </div>
             </div>
-            <SmartTable
+            <ExpenseHistoryTable
+              casinoName={activeCasino?.name || "Casino"}
+              from={selectedFrom}
+              to={selectedTo}
               data={analytics.filtered as any[]}
               columns={columns}
               rowKey={(r) => r.id}
@@ -988,19 +985,6 @@ const Expenses = ({
         );
       })()}
 
-
-      {/* Print view — current filtered expenses */}
-      <PrintPortal>
-        <div className="hidden print:block">
-          <ExpensesDayReport
-            casinoName={activeCasino?.name || "Casino"}
-            businessDate={isSingleDay ? from : `${from} – ${to}`}
-            rows={filterExpensePrintRows(analytics.filtered, officeEmbedded ? "office" : sourceLocked ? roleDefaultSource : "cash_desks").sort(
-              (a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at)),
-            ) as any}
-          />
-        </div>
-      </PrintPortal>
 
       <EditExpenseDialog
         open={!!editingExpense}
