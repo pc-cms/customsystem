@@ -62,7 +62,8 @@ def main():
             with warnings.catch_warnings():
                 warnings.simplefilter("error", GetPassWarning)
                 password = getpass("Temporary synthetic Basic password: ")
-            if not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", password):
+            firmware_password = args.site == "arusha" and re.fullmatch(r"[A-Za-z0-9]{16}", password)
+            if not firmware_password and not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", password):
                 print("Invalid fixture password format", file=sys.stderr)
                 return 1
             missing = post(route)

@@ -1,5 +1,7 @@
 import { equal } from "node:assert/strict";
+import { createHmac, randomBytes } from "node:crypto";
 import { receiver } from "../../supabase/functions/hikvision-events/handler.ts";
+import { route } from "./worker.mjs";
 
 Deno.test("TLS transport accepts synthetic Basic without storing an event", async () => {
   const directory = await Deno.makeTempDir({ prefix: "aru-hikvision-auth-" });
@@ -29,15 +31,22 @@ Deno.test("TLS transport accepts synthetic Basic without storing an event", asyn
     const key = await Deno.readTextFile(directory + "/server.key");
     const temporaryPassword = crypto.randomUUID().replaceAll("-", "");
     const region = "eu-central-1";
+    const hostname = "hik.arusha.casinosystem.app";
+    const username = "aruhikvision";
     const gatewayKey = crypto.randomUUID().replaceAll("-", "").repeat(2);
+    const firmwareKey = randomBytes(32);
+    const firmwarePassword = randomBytes(12).toString("hex").slice(0, 16);
+    const derivedPassword = createHmac("sha256", firmwareKey)
+      .update(["hikvision-basic-v1", hostname, username, firmwarePassword].join("\n"))
+      .digest("hex");
     let providerWrites = 0;
     const receive = receiver({
       region, approvedRegion: region, mode: "auth-only",
       exchange(device, event) {
         if (event) providerWrites++;
-        return Promise.resolve(device.hostname === "hik.arusha.casinosystem.app"
-          && device.gatewayKey === gatewayKey && device.username === "aru-hikvision"
-          && device.password === temporaryPassword ? "ready" : "unauthorized");
+        return Promise.resolve(device.hostname === hostname
+          && device.gatewayKey === gatewayKey && device.username === username
+          && [temporaryPassword, derivedPassword].includes(device.password) ? "ready" : "unauthorized");
       },
     });
     server = Deno.serve({ hostname: "127.0.0.1", port: 0, cert, key, signal: abort.signal, onListen() {} }, receive);
@@ -54,9 +63,30 @@ Deno.test("TLS transport accepts synthetic Basic without storing an event", asyn
     equal(denied.status, 401);
     equal(denied.headers.get("WWW-Authenticate"), 'Basic realm="Hikvision attendance"');
     await denied.arrayBuffer();
-    const validated = await request("Basic " + btoa("aru-hikvision:" + temporaryPassword));
+    const validated = await request("Basic " + btoa(username + ":" + temporaryPassword));
     equal(validated.status, 204);
     await validated.arrayBuffer();
+
+    const workerEnv = {
+      HIKVISION_HOST: hostname, HIKVISION_PROJECT_ORIGIN: "https://abcdefghijklmnopqrst.supabase.co",
+      HIKVISION_REGION: region, HIKVISION_GATEWAY_KEY: gatewayKey,
+      HIKVISION_FIRMWARE_HMAC_KEY: firmwareKey.toString("hex"), HIKVISION_MODE: "auth-only",
+    };
+    const workerPost = (password: string, body?: string) => new Request("https://" + hostname + "/api/hikvision/events", {
+      method: "POST", headers: { Authorization: "Basic " + btoa(username + ":" + password) }, body,
+    });
+    let edgeCalls = 0;
+    const send: typeof fetch = (_origin, init) => {
+      edgeCalls++;
+      return fetch(url, { ...init, client });
+    };
+    equal((await route(workerPost(firmwarePassword), workerEnv, send)).status, 204);
+    const wrongPassword = (firmwarePassword[0] === "A" ? "B" : "A") + firmwarePassword.slice(1);
+    equal((await route(workerPost(wrongPassword), workerEnv, send)).status, 401);
+    equal((await route(workerPost(firmwarePassword.slice(1)), workerEnv, send)).status, 401);
+    equal((await route(workerPost(firmwarePassword), { ...workerEnv, HIKVISION_FIRMWARE_HMAC_KEY: gatewayKey }, send)).status, 503);
+    equal((await route(workerPost(firmwarePassword, '{"synthetic":true}'), workerEnv, send)).status, 503);
+    equal(edgeCalls, 2);
     equal(providerWrites, 0);
   } finally {
     client?.close();
