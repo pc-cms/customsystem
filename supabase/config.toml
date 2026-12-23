@@ -74,3 +74,7 @@ verify_jwt = false
 # Hikvision sends Basic credentials over HTTPS. The function authenticates before reading the body.
 [functions.hikvision-events]
 verify_jwt = false
+
+# The gateway verifies the CMS JWT; the function also checks the live user, role and named owner.
+[functions.cms-aru-hikvision-register-inactive]
+verify_jwt = true

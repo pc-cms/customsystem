@@ -7,6 +7,7 @@
  * Finance / Expense Categories were removed from the UI (data untouched).
  */
 import { useAuth } from "@/lib/auth-context";
+import { ArushaHikvisionClosedRegistration } from "@/components/admin/ArushaHikvisionClosedRegistration";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Settings, Shield, Palette, Users, Network, KeyRound } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -66,7 +67,10 @@ const Admin = () => {
         <TabsContent value="casino-settings"><CasinoSettingsPage /></TabsContent>
         <TabsContent value="branding"><BrandingPage /></TabsContent>
         <TabsContent value="users"><UsersAndRolesPage /></TabsContent>
-        {isSuperAdmin && <TabsContent value="cloud"><CloudManagementPage /></TabsContent>}
+        {isSuperAdmin && <TabsContent value="cloud">
+          <CloudManagementPage />
+          <ArushaHikvisionClosedRegistration />
+        </TabsContent>}
         {isSuperAdmin && <TabsContent value="license"><SuperadminLicensePage /></TabsContent>}
       </Tabs>
     </div>
