@@ -41,6 +41,8 @@ const Admin = () => {
         date
       />
 
+      <ArushaHikvisionClosedRegistration />
+
       <Tabs defaultValue="casino-settings" className="space-y-4">
         <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
           <TabsTrigger value="casino-settings" className="gap-1.5">
@@ -67,10 +69,7 @@ const Admin = () => {
         <TabsContent value="casino-settings"><CasinoSettingsPage /></TabsContent>
         <TabsContent value="branding"><BrandingPage /></TabsContent>
         <TabsContent value="users"><UsersAndRolesPage /></TabsContent>
-        {isSuperAdmin && <TabsContent value="cloud">
-          <CloudManagementPage />
-          <ArushaHikvisionClosedRegistration />
-        </TabsContent>}
+        {isSuperAdmin && <TabsContent value="cloud"><CloudManagementPage /></TabsContent>}
         {isSuperAdmin && <TabsContent value="license"><SuperadminLicensePage /></TabsContent>}
       </Tabs>
     </div>
