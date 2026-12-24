@@ -48,6 +48,7 @@ async function containsNoBytes(body) {
 
 export function createProvisionGate({
   authenticate, isSuperAdmin, readStage, register, reportFailure = () => {}, now = Date.now,
+  managedGatewayTerminatesTls = false,
 }) {
   return async function provision(request) {
     const origin = request.headers.get("origin");
@@ -68,7 +69,9 @@ export function createProvisionGate({
     if (origin && origin !== ui) return reply(403);
     if (request.method === "OPTIONS" && origin === ui) return reply(204);
     if (request.method !== "POST") return reply(405);
-    if (new URL(request.url).protocol !== "https:") return rejected("request_scheme_rejected", 400);
+    const protocol = new URL(request.url).protocol;
+    const behindManagedGateway = protocol === "http:" && managedGatewayTerminatesTls && origin === ui;
+    if (protocol !== "https:" && !behindManagedGateway) return rejected("request_scheme_rejected", 400);
     if (![null, "0"].includes(request.headers.get("content-length"))) {
       return rejected("request_length_rejected", 400);
     }

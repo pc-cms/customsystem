@@ -17,6 +17,9 @@ function reportFailure(code: string) {
 }
 
 Deno.serve(createProvisionGate({
+  // Hosted project APIs enforce external HTTPS. The private runtime hop can use HTTP.
+  // This trust comes from the checked runtime context, never client forwarding headers.
+  managedGatewayTerminatesTls: productionContext,
   reportFailure,
   async authenticate(token: string) {
     if (!productionContext || !anonKey) {
