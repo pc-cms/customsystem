@@ -138,14 +138,14 @@ it("keeps the CCTV inbox and warnings inside Incidents",()=>{
 });
 it("keeps manager cases separate from HR review and policy",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
-    "CCTV","Manager","Attendance","Cases"
+    "CCTV","Manager","HR","Attendance","Cases"
   ]);
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
-    .toEqual(["CCTV","Attendance"]);
+    .toEqual(["CCTV","Manager","HR","Attendance"]);
 });
-it("keeps the CCTV entry for surveillance without HR access",()=>{
+it("lets surveillance read all three incident lanes without access to Cases",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["CCTV","Attendance"]);
+  expect(labels()).toEqual(["CCTV","Manager","HR","Attendance"]);
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
@@ -189,9 +189,9 @@ it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
   expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["HR Inbox","CCTV archive","Attendance","Cases","HR policy"]);
 });
 
-it("keeps HR-only review and policy out of the manager menu",()=>{
-  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","Attendance","Cases"]);
-  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Attendance"]);
+it("shows Manager the HR lane and keeps HR policy restricted",()=>{
+  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","HR","Attendance","Cases"]);
+  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","HR","Attendance"]);
 });
 it("keeps manager inbox controls independent of HR records",()=>{
   vi.stubEnv("VITE_CANDIDATES","true");

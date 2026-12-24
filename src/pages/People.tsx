@@ -67,6 +67,14 @@ export function StaffPresencePage() {
   );
 }
 export function DisciplinaryCasesPage() {
+  const { activeCasino } = useCasino();
+  const { casinoId } = useAuth();
+  const [params] = useSearchParams();
+  const view = params.get("view");
+  if (activeCasino?.code === "ARU" && activeCasino.id === casinoId) {
+    if (view === "hr") return <Navigate to="/incidents?cctv=HR" replace />;
+    if (view === "inbox") return <Navigate to="/incidents?cctv=History" replace />;
+  }
   return (
     <RouteView>
       <PageShell className="space-y-0">

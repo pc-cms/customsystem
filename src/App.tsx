@@ -289,7 +289,8 @@ const DeptGroupRedirect = () => {
 };
 
 const RoleGuard = ({ path, children }: { path: string; children: React.ReactNode }) => {
-  const { roles } = useAuth();
+  const { roles, casinoId } = useAuth();
+  const { activeCasino } = useCasino();
   const { data: allowedModules, isLoading, isError, error } = useMyModulePermissions();
   const license = useLicense();
   const isSuper = roles.includes("super_admin");
@@ -323,7 +324,10 @@ const RoleGuard = ({ path, children }: { path: string; children: React.ReactNode
 
   const financeCorrections = path === "/people/staff/corrections"
     && roles.includes("finance_manager") && allowedModules.has("staff_master");
-  if (!allowedModules.has(moduleKey) && !financeCorrections) {
+  const arushaHrIncidents = path === "/incidents" && activeCasino?.code === "ARU" &&
+    activeCasino.id === casinoId && roles.includes("hr") &&
+    licenseHasModule(license, "disciplinary_cases") && allowedModules.has("disciplinary_cases");
+  if (!allowedModules.has(moduleKey) && !financeCorrections && !arushaHrIncidents) {
     const fallback = roles.includes("boss") ? "/boss-dashboard" : roles.includes("cashier") ? "/cage" : roles.includes("cashier_slots") ? "/cage-slots" : "/";
     const target = path === "/" ? fallback : "/";
     // Prevent infinite redirect loop when the fallback itself is not allowed

@@ -1,0 +1,237 @@
+import { Fragment, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Bell, ChevronDown, Plus, RefreshCw, Search } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useModuleWrite } from "@/hooks/use-module-permissions";
+import { useUpdateIncidentFollowup } from "@/hooks/use-incidents";
+import { useAuth } from "@/lib/auth-context";
+import HrWarnings from "@/pages/hr/Warnings";
+import { CctvEntry } from "./CctvEntry";
+import { CctvNotes } from "./CctvNotes";
+import { IncidentPhotoButton } from "./IncidentRegister";
+import { IncidentTaskActions, ReportPhoto } from "./ReportInbox";
+import { addDays, localNow, ref, staffLabel, type List } from "./cctv-model";
+import { peopleRpc, eat } from "./people-api";
+import { HUMAN_STATES } from "./people-types";
+import { usePeopleCommand } from "./use-people-command";
+import { useReportOptions } from "./report-options";
+import "./cctv.css";
+import "./unified-incidents.css";
+
+type Lane = "cctv" | "manager" | "hr";
+type Task = {
+  id: string; employee: string; name: string; stage: string; proposal: string | null;
+  actionable: boolean; sentToManager: string; sentToHr: string | null;
+  hrReviewed: string | null; decidedAt: string | null; closedAt: string | null;
+  matter: string | null; number: string | null; state: string | null; outcome: string | null;
+};
+type Incident = {
+  id: string; at: string; facts: string | null; staff: string | null; manager: string | null;
+  area: string; table: string | null; type: string | null; comment: string | null;
+  photo: string | null; privatePhoto: boolean; structured: boolean; editable: boolean;
+  tasks: Task[]; outcome: string | null;
+};
+type Register = { rows: Incident[]; canAct: boolean };
+
+const laneLabel = {cctv:"CCTV",manager:"Manager",hr:"HR"};
+const outcomes: Record<string,string> = {
+  no_action:"No action", counselling:"Counselling", written_warning:"Written warning",
+  final_warning:"Final warning", other_recorded_action:"Action recorded",
+};
+const stageLabels: Record<string,string> = {
+  Manager:"With Manager", HR:"With HR", Suspension:"With HR", Case:"Case opened", "Next Action":"Manager follow-up",
+};
+
+function taskStatus(task: Task) {
+  return task.state && ["closed","cancelled"].includes(task.state)
+    ? HUMAN_STATES[task.state] : stageLabels[task.stage] ?? task.stage;
+}
+
+export function UnifiedIncidents({site}: {site: string}) {
+  const [params] = useSearchParams();
+  const view = params.get("cctv");
+  const lane: Lane = view === "HR" ? "hr" : view === "Manager Inbox" || view === "Queue" ? "manager" : "cctv";
+  return <IncidentLane key={lane+":"+view} site={site} lane={lane} view={view}/>;
+}
+
+function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}) {
+  const {roles,user} = useAuth();
+  const canWrite = useModuleWrite("incidents");
+  const routing = useReportOptions(site);
+  const [creating, create] = useState(false);
+  const [at, setAt] = useState(localNow);
+  const [end, through] = useState(() => localNow().slice(0,10));
+  const [days, range] = useState(30);
+  const [search, find] = useState("");
+  const [scope, setScope] = useState("all");
+  const [opened, open] = useState("");
+  const [taskOpen, openTask] = useState("");
+  const [notice, setNotice] = useState("");
+  const draft = lane === "cctv" && creating;
+  const author = canWrite && roles.some(role=>["surveillance","super_admin"].includes(role));
+  const options = useQuery({
+    queryKey:["incident-entry",site,user?.id,roles,at],
+    enabled:draft && author, meta:{persist:false}, gcTime:0, retry:false,
+    queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:at}),
+  });
+  const list = useQuery({
+    queryKey:["incident-lane",site,user?.id,roles,lane,days,end],
+    enabled:view !== "Attendance" && !!user, meta:{persist:false}, gcTime:0,
+    refetchInterval:30000, retry:false,
+    queryFn:()=>peopleRpc<Register>("cms_incident_lane",{
+      p_casino:site,p_lane:lane,p_from:addDays(end,1-days),p_until:addDays(end,1),
+    }),
+  });
+  const rows = list.data?.rows ?? [];
+  const isPending = (task: Task) => lane === "manager"
+    ? ["Manager","Next Action"].includes(task.stage) : ["HR","Suspension"].includes(task.stage);
+  const pending = lane === "cctv" ? 0 : rows.reduce((sum,row)=>sum+row.tasks.filter(isPending).length,0);
+  const term = search.trim().toLocaleLowerCase();
+  const visible = rows.filter(row=>
+    (!term || [ref(row.id), row.staff,row.type,row.facts,row.manager,row.area,row.table,
+      ...row.tasks.flatMap(task=>[task.name,task.number,taskStatus(task),task.outcome])].filter(Boolean).join(" ").toLocaleLowerCase().includes(term)) &&
+    (scope === "all" || row.tasks.some(isPending))
+  );
+  const refresh = async () => { await list.refetch({throwOnError:true}); };
+  const closeDraft = () => { create(false); setAt(localNow()); };
+  if (view === "Attendance" && roles.includes("surveillance")) return <HrWarnings cctvView/>;
+
+  return <section className="ct-work ui-incidents" aria-label={laneLabel[lane]+" incidents"}>
+    <div className="ct-bar ui-incidents-tools">
+      <label className="ct-search"><Search size={16}/><input type="search" aria-label="Search incidents"
+        value={search} onChange={event=>find(event.target.value)} placeholder="Search employee, table, incident or case"/></label>
+      {lane !== "cctv" && <select aria-label="Incident status" value={scope} onChange={event=>setScope(event.target.value)}>
+        <option value="all">All statuses</option><option value="pending">Waiting for {laneLabel[lane]}</option>
+      </select>}
+      <select aria-label="Period" value={days} onChange={event=>range(Number(event.target.value))}>
+        {[7,30,90].map(n=><option key={n} value={n}>{n} days</option>)}
+      </select>
+      <label>Through <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
+        onChange={event=>{if(event.target.value)through(event.target.value);}}/></label>
+      <button type="button" aria-label="Refresh incidents" disabled={list.isFetching} onClick={()=>void list.refetch()}><RefreshCw size={15}/></button>
+      {lane === "cctv" && author && !draft && <button type="button" className="ct-main" onClick={()=>{setNotice("");setAt(localNow());create(true);}}><Plus size={16}/> New incident</button>}
+    </div>
+    {draft && (routing.isLoading || options.isLoading ? <p role="status">Opening incident editor…</p> :
+      !routing.data || !options.data || options.isError ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
+      <CctvEntry site={site} inline unified inbox={routing.data} list={options.data} initial="game" at={at} setAt={setAt}
+        loading={options.isFetching} close={closeDraft} done={id=>{
+          setNotice(ref(id)+" sent to Manager."); open(id); closeDraft(); find("");
+          through(at.slice(0,10)); void list.refetch();
+        }}/>)}
+    {notice && <p role="status">{notice}</p>}
+    {list.data && <p role="status" className="ui-incidents-pending">
+      <Bell size={14} aria-hidden="true"/> {lane === "cctv"
+        ? rows.length+" incidents · "+rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length+" with Manager · "+
+          rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length+" with HR"
+        : pending+" waiting for "+laneLabel[lane]}
+    </p>}
+    {list.isError && <p role="alert">Could not load incidents. Refresh to try again.</p>}
+    {list.isPending ? <p role="status">Loading incidents…</p> : !list.isError && visible.length === 0 ?
+      <p role="status">No incidents match these filters.</p> : visible.length>0 && <div className="ui-incidents-table">
+      <table>
+        <thead><tr><th>Time · EAT</th><th>Staff</th><th>Incident</th><th>Status</th><th>Case / outcome</th><th>Action</th></tr></thead>
+        <tbody>{visible.map(row=>{
+          const details = opened === row.id;
+          const statuses = [...new Set(row.tasks.map(taskStatus))];
+          const results = [...new Set(row.tasks.flatMap(task=>[task.number,task.outcome && (outcomes[task.outcome] ?? task.outcome)].filter(Boolean)))];
+          return <Fragment key={row.id}>
+            <tr className="ct-report-row">
+              <td data-label="Time · EAT"><time dateTime={row.at+"+03:00"}>{row.at.slice(0,16).replace("T"," ")}</time></td>
+              <td data-label="Staff">{row.staff || [...new Set(row.tasks.map(task=>task.name))].join(", ") || "—"}</td>
+              <td data-label="Incident"><strong>{row.type || "Incident"}</strong><span className="ui-incidents-subject">{row.facts || row.area}</span></td>
+              <td data-label="Status"><span className={lane !== "cctv" && row.tasks.some(isPending) ? "ct-pending" : "ct-status"}>
+                {statuses.join(" · ") || "Recorded"}
+              </span></td>
+              <td data-label="Case / outcome">{results.join(" · ") || row.outcome || "—"}</td>
+              <td data-label="Action"><div className="ui-incidents-row-actions">
+                {row.photo && <IncidentPhotoButton site={site} row={{
+                  id:row.id,photo_url:row.photo,incident_date:row.at.slice(0,10),incident_time:row.at.slice(11),
+                }}/>}
+                {row.privatePhoto && <ReportPhoto site={site} incident={row.id}/>}
+                <button type="button" aria-expanded={details} onClick={()=>{open(details?"":row.id);openTask("");}}>
+                  <ChevronDown size={14} aria-hidden="true"/>{details?"Close":"Open"}
+                </button>
+              </div></td>
+            </tr>
+            {details && <tr className="ct-report-details-row"><td colSpan={6}><div className="ui-incidents-detail">
+              <p>{ref(row.id)} · {row.area}{row.table && " · "+row.table}{row.manager && " · Manager on duty: "+row.manager}</p>
+              <p className="whitespace-pre-wrap">{row.facts}</p>
+              {row.comment && <p className="whitespace-pre-wrap">Comment · {row.comment}</p>}
+              {row.structured && user && <CctvNotes site={site} incident={row.id} actor={user.id} canWrite={lane==="cctv" && author && row.editable}/>}
+              {!row.structured && row.editable && lane==="cctv" && author && <IncidentComment site={site} row={row} refresh={refresh}/>}
+              {!row.structured && lane==="cctv" && author && routing.data?.shared && <ForwardIncident
+                site={site} row={row} saved={async()=>{setNotice(ref(row.id)+" sent to Manager."); await refresh();}}/>}
+              <ol className="ui-incidents-timeline" aria-label="Incident timeline">
+                <li><strong>CCTV</strong> · {row.at.slice(0,16).replace("T"," ")} EAT · Recorded</li>
+                {row.tasks.map(task=><li key={task.id}>
+                  <strong>{task.name}</strong>
+                  <p>Manager · {eat(task.sentToManager)}{task.proposal && " · "+task.proposal}</p>
+                  {task.sentToHr && <p>Sent to HR · {eat(task.sentToHr)}</p>}
+                  {task.hrReviewed && <p>HR review · {eat(task.hrReviewed)}</p>}
+                  {task.decidedAt && <p>Decision recorded · {eat(task.decidedAt)}</p>}
+                  {task.closedAt && <p>Closed · {eat(task.closedAt)}</p>}
+                  {task.state && <p>{task.number || "Case"} · {HUMAN_STATES[task.state] || task.state}{task.outcome && " · "+(outcomes[task.outcome] ?? task.outcome)}</p>}
+                  {task.matter && <Link to={"/people/cases?employee="+task.employee+"&matter="+task.matter+"&section=history"}>Case history and evidence</Link>}
+                  {lane !== "cctv" && list.data?.canAct && task.actionable && (taskOpen === task.id ?
+                    <IncidentTaskActions site={site} box={lane} task={task.id} changed={refresh}/> :
+                    <button type="button" onClick={()=>openTask(task.id)}>{lane==="manager"?"Choose action for HR":"Review incident"}</button>)}
+                </li>)}
+              </ol>
+            </div></td></tr>}
+          </Fragment>;
+        })}</tbody>
+      </table>
+    </div>}
+
+  </section>;
+}
+
+function IncidentComment({site,row,refresh}: {site: string; row: Incident; refresh: () => Promise<void>}) {
+  const [draft, setDraft] = useState<string>();
+  const [error, setError] = useState("");
+  const update = useUpdateIncidentFollowup();
+  return draft === undefined ? <button type="button" onClick={()=>setDraft(row.comment ?? "")}>{row.comment ? "Edit comment" : "Add comment"}</button> :
+    <form className="ui-incidents-comment" onSubmit={async event=>{
+      event.preventDefault();
+      if(update.isPending) return;
+      setError("");
+      try {
+        await update.mutateAsync({id:row.id,patch:{comments:draft.trim()||null},commentVersion:{casinoId:site,previous:row.comment}});
+        setDraft(undefined);
+        await refresh();
+      } catch { setError("Could not save the comment. Refresh and check the current record."); }
+    }}>
+      <label>Comment<textarea value={draft} maxLength={2000} onChange={e=>setDraft(e.target.value)} rows={2}/></label>
+      <button type="submit" disabled={update.isPending}>Save</button>
+      <button type="button" disabled={update.isPending} onClick={()=>{setDraft(undefined);setError("");}}>Cancel</button>
+      {error && <p role="alert">{error}</p>}
+    </form>;
+}
+
+
+function ForwardIncident({site,row,saved}: {site:string;row:Incident;saved:()=>Promise<void>}) {
+  const {user,roles} = useAuth();
+  const [open, show] = useState(false);
+  const [employee, choose] = useState("");
+  const cmd = usePeopleCommand();
+  const options = useQuery({
+    queryKey:["incident-existing-options",site,user?.id,roles,row.id],
+    enabled:open, meta:{persist:false}, gcTime:0, retry:false,
+    queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:row.at.slice(0,16)}),
+  });
+  if (!open) return <button type="button" onClick={()=>show(true)}>Send to Manager</button>;
+  return <form className="ui-incidents-comment" onSubmit={async event=>{
+    event.preventDefault();
+    if (!employee || cmd.busy) return;
+    const result = await cmd.command("cms_incident_send_existing",{p_casino:site,p_incident:row.id,p_employee:employee});
+    if (result) await saved();
+  }}>
+    <label>Verify employee<select required value={employee} onChange={e=>choose(e.target.value)}>
+      <option value="">{options.isPending?"Loading staff…":"Select employee"}</option>
+      {options.data?.staff.map(person=><option key={person.id} value={person.id}>{staffLabel(person)}</option>)}
+    </select></label>
+    <button type="submit" disabled={!employee || cmd.busy || options.isError}>Confirm and send</button>
+    <button type="button" disabled={cmd.busy} onClick={()=>show(false)}>Cancel</button>
+    {(options.isError || cmd.error) && <p role="alert">{cmd.error || "Staff list unavailable."}</p>}
+  </form>;
+}

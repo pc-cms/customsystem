@@ -4,7 +4,19 @@ import {parseStorageRef} from "@/lib/storage-signed";
 import {peopleRpc} from "./people-api";
 import "./review.css";
 
-function HistoricalPhoto({row,site,actor}:{row:Source;site:string;actor:string}){
+type IncidentPhotoSource = Pick<Source,"id"|"photo_url"|"incident_date"|"incident_time">;
+
+export function IncidentPhotoButton({row,site,label="Photo"}:{row:IncidentPhotoSource;site:string;label?:string}) {
+ const [open,set]=useState(false);
+ const {user}=useAuth();
+ if (!row.photo_url || !user) return null;
+ return <>
+   <button type="button" onClick={()=>set(true)} aria-label={label+" "+row.id.slice(0,8)}>{label}</button>
+   {open&&<Dialog open onOpenChange={set}><HistoricalPhoto row={row} site={site} actor={user.id}/></Dialog>}
+ </>;
+}
+
+function HistoricalPhoto({row,site,actor}:{row:IncidentPhotoSource;site:string;actor:string}){
  const [broken,fail]=useState(false);
  const photo=useQuery({
   queryKey:["report-preview",site,actor,row.id],gcTime:0,meta:{persist:false},retry:false,

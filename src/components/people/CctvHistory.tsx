@@ -59,12 +59,11 @@ export function CctvHistory({
   });
   if (result.isLoading) return <p>Loading reports…</p>;
   if (!result.data || result.isError) return <p>Staff report history unavailable.</p>;
-  const rows = result.data.filter((r) => r.employee === id),
-    observed = rows.filter((r) => r.kind === "Observation").length;
+  const rows = result.data.filter((r) => r.employee === id);
   return (
     <div>
       <p>
-        {observed} observations · {rows.length - observed} incidents · {month}
+        {rows.length} incidents · {month}
       </p>
       {archiveAllowed && archive.isError && <p role="alert">Historical links unavailable.</p>}
       {archiveAllowed && archive.isLoading && <p>Checking historical links…</p>}
@@ -90,7 +89,7 @@ export function CctvHistory({
               className="text-primary underline"
               to={"/people/cases?employee=" + id + "&matter=" + r.matter + "&section=history"}
             >
-              Case history →
+              Case history and evidence
             </Link>
           )}
         </details>

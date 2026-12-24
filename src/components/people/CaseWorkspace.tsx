@@ -1,4 +1,5 @@
 import {CaseReport} from "./ReportInbox";
+import {IncidentPhotoButton} from "./IncidentRegister";
 import {useEffect,useState} from "react";
 import {FileBarChart,Upload,Download,RefreshCw,ChevronRight,CheckCircle2,ShieldAlert} from "lucide-react";
 import {Button} from "@/components/ui/button";
@@ -75,11 +76,24 @@ export function CaseWorkspace({matterId,options,onChanged}:{matterId:string;opti
      <form onSubmit={upload} className="border rounded-md p-4 grid gap-3 sm:grid-cols-2"><label className="grid gap-1 text-sm">Document / evidence type<select className={CONTROL} value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(FILE_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label className="grid gap-1 text-sm">PDF, JPEG or PNG · up to 5 MiB<Input type="file" accept="application/pdf,image/jpeg,image/png" required onChange={e=>setFile(e.target.files?.[0]||null)}/></label><Button className="sm:col-span-2" disabled={cmd.busy||!file}><Upload className="w-4 h-4 mr-2"/>{cmd.busy?"Uploading…":"Upload private attachment"}</Button></form>
      {detail.files.map(f=><div key={f.id} className="border rounded-md p-3 flex items-center justify-between gap-3"><div className="min-w-0"><p className="text-sm font-medium truncate">{f.filename}</p><p className="text-xs text-muted-foreground">{FILE_LABELS[f.category]||f.category} · {eat(f.recorded_at)}</p></div><Button variant="outline" size="sm" disabled={cmd.busy} onClick={()=>void download(f.id)}><Download className="w-4 h-4 mr-2"/>Download</Button></div>)}
     </TabsContent>
-    <TabsContent value="history" className="space-y-3"><div className="space-y-2">{detail.incidents.map(i=><article key={i.id} className="border rounded-md p-3 text-sm">
-      <strong>{String(i.snapshot.violation_type || "Incident")} · {String(i.snapshot.incident_date || "")} {String(i.snapshot.incident_time || "").slice(0,5)}</strong>
-      <p className="whitespace-pre-wrap break-words">{String(i.snapshot.incident || "See source incident")}</p>
-      <small className="text-muted-foreground">#{i.id.slice(0,8)}</small>
-    </article>)}</div><ol className="space-y-3">{detail.events.map(e=><li key={e.id} className="border-l-2 border-primary/30 pl-4 py-1"><p className="font-medium text-sm">{ACTION_COPY[e.kind]?.title||e.kind.replace(/_/g," ")}</p><p className="text-xs text-muted-foreground">{eat(e.recorded_at)} · version {e.version}</p><details className="mt-1"><summary className="text-xs cursor-pointer text-muted-foreground">Recorded details</summary><dl className="text-sm mt-2 space-y-1">{Object.entries(e.data).filter(([,v])=>typeof v==="string"||typeof v==="boolean").map(([k,v])=><div key={k}><dt className="text-xs text-muted-foreground">{k.replace(/_/g," ")}</dt><dd className="whitespace-pre-wrap break-words">{String(v)}</dd></div>)}</dl></details></li>)}</ol></TabsContent>
+    <TabsContent value="history" className="space-y-3">
+     <section className="space-y-2" aria-label="Original incident record">
+       <h4 className="font-medium">Original incident record</h4>
+       {detail.incidents.map(item=><article key={item.id} className="border rounded-md p-3 text-sm space-y-1">
+         <strong>{String(item.snapshot.violation_type||"Incident")} · {String(item.snapshot.incident_date||"")} {String(item.snapshot.incident_time||"").slice(0,5)} EAT</strong>
+         <p className="whitespace-pre-wrap break-words">{String(item.snapshot.incident||"No description recorded.")}</p>
+         {!!item.snapshot.comments&&<p className="whitespace-pre-wrap break-words">Comment · {String(item.snapshot.comments)}</p>}
+         {typeof item.snapshot.photo_url==="string"&&<IncidentPhotoButton label="Original photo" site={detail.matter.casino_id} row={{
+           id:item.id,photo_url:item.snapshot.photo_url,incident_date:String(item.snapshot.incident_date||""),incident_time:String(item.snapshot.incident_time||""),
+         }}/>}
+         <p className="text-muted-foreground">{[item.snapshot.cctv_observer,item.snapshot.manager,item.snapshot.table_name].filter(Boolean).map(String).join(" · ")} · #{item.id.slice(0,8)}</p>
+       </article>)}
+       <div className="flex gap-2 flex-wrap">
+         {detail.files.length>0&&<Button type="button" size="sm" variant="outline" onClick={()=>setTab("files")}>View evidence and attachments ({detail.files.length})</Button>}
+         {detail.documents.length>0&&<Button type="button" size="sm" variant="outline" onClick={()=>setTab("documents")}>View documents ({detail.documents.length})</Button>}
+       </div>
+     </section>
+     <ol className="space-y-3">{detail.events.map(e=><li key={e.id} className="border-l-2 border-primary/30 pl-4 py-1"><p className="font-medium text-sm">{ACTION_COPY[e.kind]?.title||e.kind.replace(/_/g," ")}</p><p className="text-xs text-muted-foreground">{eat(e.recorded_at)} · version {e.version}</p><details className="mt-1"><summary className="text-xs cursor-pointer text-muted-foreground">Recorded details</summary><dl className="text-sm mt-2 space-y-1">{Object.entries(e.data).filter(([,v])=>typeof v==="string"||typeof v==="boolean").map(([k,v])=><div key={k}><dt className="text-xs text-muted-foreground">{k.replace(/_/g," ")}</dt><dd className="whitespace-pre-wrap break-words">{String(v)}</dd></div>)}</dl></details></li>)}</ol></TabsContent>
    </Tabs>
   </>}
   {preview&&<CaseDocumentView document={preview} onClose={()=>setPreview(null)}/>}

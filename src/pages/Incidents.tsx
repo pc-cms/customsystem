@@ -1,6 +1,7 @@
 import { EvidenceAccess } from "@/components/people/ReportInbox";
 import { useReportOptions, checkJournalUpload } from "@/components/people/report-options";
 import {CctvWorkspace} from "@/components/people/CctvWorkspace";
+import { UnifiedIncidents } from "@/components/people/UnifiedIncidents";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useCasino} from "@/lib/casino-context";
 import { DisciplinaryCasesFeature } from "@/components/people/PeopleFeatures";
@@ -103,6 +104,10 @@ const COLS = {
 const Incidents = () => {
   const {roles,user,casinoId}=useAuth();
   const {activeCasino}=useCasino();
+  if (user && casinoId && activeCasino?.id === casinoId && activeCasino.code === "ARU" &&
+    roles.some(role => ["surveillance", "manager", "hr", "super_admin"].includes(role))) {
+    return <UnifiedIncidents key={casinoId+user.id+roles.join(",")} site={casinoId} />;
+  }
   const original=(embedded=false)=><IncidentJournal embedded={embedded} key={activeCasino?.code === "ARU" ? JSON.stringify([casinoId,user?.id,roles]) : undefined}/>;
   return user&&casinoId&&staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","surveillance","super_admin"].includes(r))
     ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original(true)} fallback={original(activeCasino?.code === "ARU")}/>

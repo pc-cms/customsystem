@@ -103,6 +103,34 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
   </>
 }
 
+// Keep the existing versioned workflow and private evidence checks for editing.
+export function IncidentTaskActions({site, box, task, changed}: {
+  site: string; box: "manager" | "hr"; task: string; changed: () => Promise<void>;
+}) {
+  const {user,roles} = useAuth();
+  const query = useQuery({
+    queryKey: ["incident-task",site,user?.id,roles,box,task],
+    meta: {persist:false}, gcTime: 0, retry: false,
+    queryFn: async () => {
+      for (let page = 0; ; page++) {
+        const data = await peopleRpc<{rows:Job[];managers:Option[]}>("cms_report_board", {
+          p_casino:site, p_box:box, p_page:page,
+        });
+        const job = data.rows.find(item=>item.id===task);
+        if (job || data.rows.length < 50) return {job, managers:data.managers ?? []};
+      }
+    },
+  });
+  const job = query.data?.job;
+  if (query.isPending) return <p role="status">Opening actions…</p>;
+  if (!job) return <p role={query.isError?"alert":"status"}>Actions unavailable. Refresh the incident list.</p>;
+  return <div className="ri-detail">
+    {job.photo && <ReportPhoto site={site} incident={job.incident}/>}
+    <ReviewSteps key={job.version} site={site} job={job} box={box} managers={query.data.managers}
+      refresh={async()=>{await changed(); await query.refetch({throwOnError:true});}}/>
+  </div>;
+}
+
 export function ReportInbox({site,box}:{site:string;box:Box}) {
   const {user,roles}=useAuth();
   const [page,move]=useState(0);

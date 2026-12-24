@@ -49,10 +49,15 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/bank-export", "Bank export", Landmark, has("hr","finance_manager"));
   add("/payroll/settings", "Settings", Settings, office);
   const arusha = siteCode==="ARU";
-  add("/incidents", arusha ? "CCTV" : "CCTV Reports", Video, office || has("shift_manager","surveillance"));
-  if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, has("manager"));
-  add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, has("hr"));
-  if (!arusha) add(cases+"?view=inbox", "CCTV archive", ClipboardList, has("hr"));
+  const incidentReader = has("surveillance","manager","hr");
+  add("/incidents", arusha ? "CCTV" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
+  if (arusha) {
+    add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, incidentReader);
+    add("/incidents?cctv=HR", "HR", Mail, incidentReader);
+  } else {
+    add(cases+"?view=hr", "HR Inbox", Mail, has("hr"));
+    add(cases+"?view=inbox", "CCTV archive", ClipboardList, has("hr"));
+  }
   add(issues, "Attendance", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
   if (arusha && has("surveillance") && !office) add("/incidents?cctv=Attendance", "Attendance", AlertTriangle);
   add(cases, "Cases", Briefcase, has("manager","hr"));
@@ -74,7 +79,9 @@ export function usePeopleMenu() {
   const {data: perms} = useMyModulePermissions();
   const menu = peopleMenu(roles, path => {
     const key = moduleKeyForRoute(path);
-    return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key) ||
+    const arushaHrIncidents = path === "/incidents" && activeCasino?.code === "ARU" && activeCasino.id === casinoId &&
+      roles.includes("hr") && hasModule(license, "disciplinary_cases") && !!perms?.has("disciplinary_cases");
+    return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key) || arushaHrIncidents ||
        (path===desk+"/corrections" && roles.includes("finance_manager") && !!perms?.has("staff_master")));
   }, activeCasino?.code);
   return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};

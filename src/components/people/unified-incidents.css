@@ -1,0 +1,20 @@
+.ui-incidents-tools { gap: 6px; }
+.ui-incidents-tools .ct-search { max-width: 520px; }
+.ui-incidents-tools label { white-space: nowrap; }
+.ui-incidents-pending, .ui-incidents-row-actions { display: flex; align-items: center; gap: 6px; }
+.ui-incidents-pending { width: fit-content; padding: 4px 8px; border-radius: 5px; background: hsl(var(--muted)); }
+.ui-incidents-table { min-width: 0; overflow-x: auto; }
+.ui-incidents .ui-incidents-table table { table-layout: auto; width: 100%; }
+.ui-incidents-table td { vertical-align: top; }
+.ui-incidents-subject { display: block; color: hsl(var(--muted-foreground)); max-width: 50ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-incidents-detail, .ui-incidents-comment label { display: grid; gap: 6px; }
+.ui-incidents-detail > button { justify-self: start; }
+.ui-incidents-timeline { display: grid; gap: 6px; list-style: none; padding: 0; }
+.ui-incidents-timeline > li { padding: 6px 10px; border-inline-start: 2px solid hsl(var(--border)); }
+.ui-incidents-detail a { text-decoration: underline; }
+.ui-incidents-comment { display: flex; align-items: end; flex-wrap: wrap; gap: 6px; }
+.ui-incidents-comment label { flex: 1 1 220px; }
+@media (max-width: 640px) {
+  .ui-incidents-subject { max-width: 100%; white-space: normal; }
+  .ui-incidents-tools .ct-search { flex-basis: 100%; }
+}

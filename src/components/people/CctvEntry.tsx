@@ -20,6 +20,7 @@ export function CctvEntry({
   done,
   close,
   loading,
+  unified = false,
 }: {
   site: string;
   inline?: boolean;
@@ -32,6 +33,7 @@ export function CctvEntry({
   done: (id: string, employee: string) => void;
   close: () => void;
   loading: boolean;
+  unified?: boolean;
 }) {
   const { activeCasino } = useCasino();
   const arusha = activeCasino?.code==="ARU" && activeCasino.id===site;
@@ -55,7 +57,7 @@ export function CctvEntry({
     people = candidates(list.staff, area);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
-  const submitLabel = directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
+  const submitLabel = unified ? "Send to Manager" : directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
   const managerRequired = !inbox && !directManager && kind === "Incident";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   const staffFull = loading || staff.length >= (directManager ? 1 : 16);
@@ -112,7 +114,7 @@ export function CctvEntry({
   return (
     <form
       className={inline ? "ct-form ct-draft" : "ct-form"}
-      aria-label={directManager ? "New incident" : "New report"}
+      aria-label={unified || directManager ? "New incident" : "New report"}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!staff.length || loading || uploading || photoFailed || !type || !text.trim() || invalidStaff || (managerRequired && !manager)) return;
