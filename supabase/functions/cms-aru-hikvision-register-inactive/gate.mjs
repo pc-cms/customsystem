@@ -20,6 +20,32 @@ function isApprovedArtifact(a) {
     && hash.test(a.gateway_key_hash) && hash.test(a.device_key_hash) && a.gateway_key_hash !== a.device_key_hash;
 }
 
+async function containsNoBytes(body) {
+  if (!body) return true;
+
+  // A proxy may represent an empty POST as a zero-byte stream rather than null.
+  const reader = body.getReader();
+  let timer;
+  const readFirstBytes = async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength !== 0) return false;
+    }
+  };
+  try {
+    return await Promise.race([
+      readFirstBytes(),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 1000); }),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    void reader.cancel().catch(() => {});
+  }
+}
+
 export function createProvisionGate({
   authenticate, isSuperAdmin, readStage, register, reportFailure = () => {}, now = Date.now,
 }) {
@@ -42,14 +68,17 @@ export function createProvisionGate({
     if (origin && origin !== ui) return reply(403);
     if (request.method === "OPTIONS" && origin === ui) return reply(204);
     if (request.method !== "POST") return reply(405);
-    if (new URL(request.url).protocol !== "https:" || request.body
-      || ![null, "0"].includes(request.headers.get("content-length"))) return reply(400);
+    if (new URL(request.url).protocol !== "https:") return rejected("request_scheme_rejected", 400);
+    if (![null, "0"].includes(request.headers.get("content-length"))) {
+      return rejected("request_length_rejected", 400);
+    }
     const auth = request.headers.get("authorization") ?? "";
     if (!/^Bearer [A-Za-z0-9._-]{20,4096}$/.test(auth)) return reply(401);
     try {
       const userId = await authenticate(auth.slice(7));
       if (!userId) return rejected("authentication_failed", 401);
       if (!await isSuperAdmin(userId)) return rejected("role_denied", 403);
+      if (!await containsNoBytes(request.body)) return rejected("request_body_rejected", 400);
 
       let stage;
       try {
