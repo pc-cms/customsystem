@@ -7,7 +7,7 @@ import { MonthlyReportPanel } from "@/components/boss/monthly-report-panel";
 const { rpc, useAuth } = vi.hoisted(() => ({ rpc: vi.fn(), useAuth: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 vi.mock("@/lib/auth-context", () => ({ useAuth }));
-vi.mock("@/lib/business-day", () => ({ getBusinessDate: () => "2026-12-22" }));
+vi.mock("@/lib/business-day", () => ({ getBusinessDate: () => "2027-01-22" }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/hooks/use-boss-report-extras", () => ({
   useBossReportExtras: () => ({}), useUpsertBossReportExtra: () => ({}), useDeleteBossReportExtra: () => ({}),
@@ -19,7 +19,6 @@ vi.mock("@/components/boss/UnplannedExpensesDialog", () => ({ UnplannedExpensesD
 
 const casinos = ["Arusha", "Dodoma", "Mbeya", "Mwanza"].map((name) => ({ id: name, name, slug: name.toLowerCase() }));
 const profits = [500e6, 200e6, 150e6, 95e6];
-const reportDate = "2026-12-20";
 
 type Fixture = {
   scope?: string[];
@@ -38,6 +37,7 @@ function mockReport({ scope, profit = profits, closed = {}, missingActuals, cost
   rpc.mockImplementation((name, args) => {
     let data: unknown;
     if (name === "boss_monthly_report") {
+      const reportDate = `${args._year}-${String(args._month).padStart(2, "0")}-20`;
       const allowed = casinos.filter((c) => args._casino_ids.includes(c.id) && (!scope || scope.includes(c.id)));
       data = {
         closed_days: [reportDate], closed_days_count: 20, office_bonus_snapshot_tzs: frozenOffice,
@@ -84,7 +84,7 @@ function showReport(props: Partial<ComponentProps<typeof MonthlyReportPanel>> = 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MonthlyReportPanel casinos={casinos} accentFor={() => "gold"} year={2026} month={12} {...props} />
+      <MonthlyReportPanel casinos={casinos} accentFor={() => "gold"} year={2027} month={1} {...props} />
     </QueryClientProvider>,
   );
 }
@@ -105,6 +105,26 @@ afterEach(() => {
 });
 
 describe("Boss TV Company Report", () => {
+  it("omits Office once in open December 2026, including when viewed from January", async () => {
+    showReport({ year: 2026, month: 12 });
+    for (const layout of ["TV", "Desktop"]) {
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${layout}$`) }));
+      expect(cells(await bonusRow("Bonus Managers"))).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
+      expect(screen.queryByText("Bonus Office")).toBeNull();
+      expect(cells(totalRow("Extras Total")).at(-1)).toBe("72 100 000");
+      expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("872 900 000");
+      expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("872 900 000");
+    }
+  });
+
+  it("preserves a closed December company snapshot", async () => {
+    const closed = Object.fromEntries(casinos.map(c => [c.id, { snapshotBonus: 1e6, frozenProfit: 200e6 }]));
+    mockReport({ closed, frozenOffice: 7e6 });
+    showReport({ year: 2026, month: 12 });
+    expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("7 000 000");
+    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("934 000 000");
+  });
+
   it("shows the full labels in TV and Desktop, with Office only in Total and each bonus deducted once", async () => {
     localStorage.setItem("cms.boss-report-view", "tv");
     showReport();
@@ -126,7 +146,7 @@ describe("Boss TV Company Report", () => {
       expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("833 750 000");
     }
     expect(rpc).toHaveBeenCalledWith("fin_balance_snapshot", {
-      p_casino_id: "Arusha", p_period_start: "2026-12-01", p_period_end: "2026-12-22",
+      p_casino_id: "Arusha", p_period_start: "2027-01-01", p_period_end: "2027-01-22",
     });
   });
 
@@ -174,7 +194,7 @@ describe("Boss TV Company Report", () => {
 
   it("preserves a closed manual override including zero, without a retroactive Office estimate", async () => {
     mockReport({ closed: { Arusha: { snapshotBonus: 3e6, overrideBonus: 0 }, Dodoma: { snapshotBonus: 5e6, overrideBonus: 7e6 } } });
-    showReport({ month: 11 });
+    showReport({ year: 2026, month: 11 });
     expect(cells(await bonusRow("Bonus Managers"))).toEqual(["0", "7 000 000", "—", "—", "7 000 000"]);
     expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("—");
     expect(rpc.mock.calls.some(([name]) => name === "fin_balance_snapshot")).toBe(false);
@@ -192,7 +212,7 @@ describe("Boss TV Company Report", () => {
   });
 
   it("uses only the full plan even when posted Unplanned entries exist", async () => {
-    const posting = { amount_tzs: 5e6, business_date: "2026-12-10", paid_business_date: "2026-12-11", paid: true, expense_id: "paid-unplanned" };
+    const posting = { amount_tzs: 5e6, business_date: "2027-01-10", paid_business_date: "2027-01-11", paid: true, expense_id: "paid-unplanned" };
     mockReport({ budget: [10e6, 0, 0, 0], unplanned: { Arusha: [posting, posting, { ...posting, paid: false, expense_id: "unpaid" }] } });
     showReport();
     expect(cells(await bonusRow("Bonus Managers"))).toEqual(["43 400 000", "14 400 000", "9 400 000", "3 900 000", "71 100 000"]);

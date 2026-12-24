@@ -204,7 +204,7 @@ async function readCompanyReport(
   }
 }
 
-export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: number; month?: number }) {
+export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: number; month?: number; bossTV?: boolean }) {
   const { user, session, casinoId, roles } = useAuth();
   const accessToken = session?.access_token;
   const today = getBusinessDate();
@@ -217,10 +217,11 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
   const isCurrentMonth = from.slice(0, 7) === today.slice(0, 7);
   const to = isCurrentMonth ? today : monthEnd;
   const bonusThrough = from >= BOSS_BONUS_POLICY_START && from <= today ? to : null;
+  const decemberTV = opts?.bossTV && year === 2026 && month === 12;
   const ids = casinos.map(c => c.id).sort().join(",");
 
   return useQuery({
-    queryKey: ["boss-monthly-report", "company-table-slot-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today],
+    queryKey: ["boss-monthly-report", "company-table-slot-bonuses", user?.id, casinoId, [...roles].sort(), ids, year, month, today, Boolean(decemberTV)],
     enabled: Boolean(user && accessToken) && casinos.length > 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
@@ -308,8 +309,14 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
 
       // For a filtered view or a user without all four casinos, the company
       // amount is unavailable and must not be charged against the subtotal.
-      const office = bossOfficeBonus([...bonusInputs.values()], readAmount(payload.office_bonus_snapshot_tzs));
-      const officeBonus = office.amount;
+      // Only the open December 2026 TV report omits Office. Keep saved
+      // closed periods and the independent month-close calculation intact.
+      const inputs = [...bonusInputs.values()];
+      const closed = inputs.length > 0 && inputs.every(input => input.closed);
+      const office = decemberTV && !closed
+        ? null
+        : bossOfficeBonus(inputs, readAmount(payload.office_bonus_snapshot_tzs));
+      const officeBonus = office?.amount ?? null;
 
       const extrasTotal = zeroPer();
       const extras: ExtraBucket[] = Array.from(labelMap.entries()).map(([label, per]) => {
@@ -328,6 +335,8 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
           key: "manager-bonus", label: "Bonus Managers", perCasino: managerBonus, total: managerTotal,
           hint: "Open month: Table plus cash desk Slot through the business date less the full Estimated Expenses budget. Closed months use the saved amount, including approved overrides.",
         },
+      );
+      if (office) extras.push(
         {
           key: "office-bonus", label: "Bonus Office", perCasino: {}, total: officeBonus,
           statusLabel: office.status === "provisional" ? "Provisional" : undefined,

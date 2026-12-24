@@ -194,7 +194,7 @@ const EditableLabelCell = ({
 };
 
 export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
-  const { data, isLoading, error, refetch } = useBossMonthlyReport(casinos, { year, month });
+  const { data, isLoading, error, refetch } = useBossMonthlyReport(casinos, { year, month, bossTV: true });
   const [view, setView] = useState<ReportView>(() => {
     if (typeof window === "undefined") return "tv";
     const stored = window.localStorage.getItem(VIEW_KEY);
@@ -402,7 +402,9 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
     `Forecast Result (avg per closed day × ${t.daysInMonth} days) − Estimated Expenses − Extras Total − Collection − CAPEX. ` +
     `Based on ${t.daysElapsed} closed day${t.daysElapsed === 1 ? "" : "s"}.`;
   const balanceHint = "Result − Estimated Expenses − Extras Total − Collection − CAPEX.";
-  const extrasHint = "Manual extra expenses and manager bonuses by casino. The Office Bonus is included once in the company Total.";
+  const extrasHint = summary.extras.some(row => row.key === "office-bonus")
+    ? "Manual extra expenses and manager bonuses by casino. The Office Bonus is included once in the company Total."
+    : "Manual extra expenses and manager bonuses by casino.";
 
 
   const monthLabel = new Date(data.monthStart).toLocaleDateString("en-GB", {
