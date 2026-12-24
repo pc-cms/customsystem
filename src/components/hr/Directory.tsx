@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {DepartmentEditor} from "./DepartmentEditor";
 import {useListPosition,useStaffMemory} from "./staff-view";
 import { ChevronRight, Search, UserPlus, Check, X, AlertCircle, FileText, BadgeCheck, SlidersHorizontal } from "lucide-react";
@@ -27,14 +28,14 @@ const label=(s:string)=>s.replace(/_/g," ").replace(/^./,l=>l.toUpperCase());
 export function Directory({employees,site,photo,canEdit}:{employees:Employee[];site:string;photo:(e:Employee)=>ReactNode;canEdit:boolean}){
  const {roles,user}=useAuth();
  const permissions=useMyEffectivePerms();
- const rights=profileAccess(roles.includes("super_admin"),permissions.isError?undefined:permissions.data);
+ const rights=profileAccess(isHrOperator(roles),permissions.isError?undefined:permissions.data);
  const [params,go]=useSearchParams();
  const scope=site+":"+user?.id;
  useListPosition(scope,params.has("profile"));
  const [query,find]=useStaffMemory(scope,"query",""),[dept,pick]=useStaffMemory(scope,"dept",""),[due,showDue]=useStaffMemory(scope,"due",false);
  const [subset,pickSet]=useStaffMemory(scope,"subset","");
  const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
- const hr=roles.includes("hr")||roles.includes("super_admin"),operator=hr||roles.includes("manager"),cardAccess=hr||roles.includes("finance_manager");
+ const hr=isHrOperator(roles),operator=hr,cardAccess=hr;
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const siteEmployees=employees.filter(e=>e.casino_id===site);
  const hasFormer=import.meta.env.VITE_STAFF_MOBILITY==="true";
@@ -100,7 +101,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir employee-directory">
-   <h1 className="sr-only">Employee List</h1><DepartmentEditor site={site}/>
+   <h1 className="sr-only">Employee List</h1><DepartmentEditor site={site} members={siteEmployees}/>
    <div className="hr-tools hr-toolbar">
      <label className="relative">
        <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>

@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "react-router-dom";
 import "./report-inbox.css";
@@ -33,7 +34,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline
  const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
  const route=useContext(StaffView);
  const [source,setSource]=useState<Source>();
- const reviewAllowed=!!route&&!embedded&&profileLinks&&canRead&&roles.some(r=>["hr","super_admin"].includes(r));
+ const reviewAllowed=!!route&&!embedded&&profileLinks&&canRead&&isHrOperator(roles);
  const isHr = roles.some(role=>["super_admin","hr"].includes(role));
  const requested = route?.view ?? tab;
  const caseView = (requested==="hr"&&isHr) || (requested==="inbox"&&reviewAllowed) || (requested==="policy"&&isHr)

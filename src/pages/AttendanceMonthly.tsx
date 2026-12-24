@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useQuery} from "@tanstack/react-query";
 import {HrMonth} from "@/components/hr/HrMonth";
@@ -78,7 +79,7 @@ const AttendanceMonthly = () => {
   const [exportNotice,setExportNotice]=useState("");
   const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
   const site=activeCasino?.id;
-  const monthEligible=staffUiAtSite(activeCasino,casinoId)&&roles.some(r=>["manager","super_admin","hr"].includes(r));
+  const monthEligible=staffUiAtSite(activeCasino,casinoId)&&isHrOperator(roles);
   const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:monthEligible&&!!site,gcTime:0,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
   const ready=monthEligible&&!!site&&!capable.isError&&capable.data?.staff_actual;
   const [source, setSource] = useState<AttendanceSource>("all");

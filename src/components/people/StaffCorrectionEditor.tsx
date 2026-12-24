@@ -19,7 +19,7 @@ const when=(time?:string|null)=>time?eat(time):"Time unknown";
 export function ChangeList({changes,events=[]}:{changes:ManualChange[];events?:Events}){
  return <ul className="text-sm space-y-1">{changes.map((c,i)=>{
   const event=events.find(e=>e.event_id===c.target_event_id);
-  const label=event?STAFF_ACTIONS[event.kind]+" · "+when(event.occurred_at):"Attendance event";
+  const label=c.old_kind?STAFF_ACTIONS[c.old_kind]+" · "+when(c.old_occurred_at):event?STAFF_ACTIONS[event.kind]+" · "+when(event.occurred_at):"Attendance event";
   return <li key={i}>{c.event_kind?STAFF_ACTIONS[c.event_kind]+" · "+when(c.occurred_at):
    c.operation==="void"?"Void "+label:label+" → "+when(c.occurred_at)}</li>;
  })}</ul>;
@@ -46,7 +46,7 @@ type Props={inline?:boolean;simpleReview?:boolean;hint?:CorrectionHint;missingCh
 export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,missingCheckIn,initialDecision,searchHistory,initialEmployee,initialSession,context,casinoId,proposal,close,saved}:Props){
  const [employee,setEmployee]=useState(proposal?.employee_id||initialEmployee||"");
  const [session,setSession]=useState(proposal?.session_id||initialSession||(proposal?"new":""));
- const [history,setHistory]=useState<{session:string;events:Events}|null>(null);
+ const [history,setHistory]=useState<{session:string;events:Events;fingerprint?:string}|null>(null);
  const [drafts,setDrafts]=useState<Draft[]>([blank(initialSession==="new"?"start":"")]);
  const [reason,setReason]=useState(""),[source,setSource]=useState(""),[confirmed,setConfirmed]=useState(false);
  const [rejection,setRejection]=useState("");
@@ -88,7 +88,7 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
   setHistory(null);setError("");
   if(session&&session!=="new"){
    peopleRpc<StaffContext>("cms_staff_correction_context",{p_casino:casinoId,p_session:session}).then(c=>{
-    if(live)setHistory({session,events:c.events});
+    if(live)setHistory({session,events:c.events,fingerprint:c.fingerprint});
    }).catch(e=>{if(live)setError(e.message);});
   }
   return ()=>{live=false;};
@@ -107,7 +107,7 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
     p_confirmed_actual_record:approve&&(confirmed||explicitDecision),p_note:reason.trim()},saved);
    return;
   }
-  if(!events||(!missingCheckout&&session!=="new"&&!source.trim())||!employeeLabel||!session)return;
+  if(!events||(!context.can_save_direct&&!missingCheckout&&session!=="new"&&!source.trim())||!employeeLabel||!session)return;
   if(missingCheckout&&!checkoutReady)return;
   if(missingCheckIn&&(!Number.isFinite(checkInAt)||checkInPending))return;
   if(session!=="new"&&!sessions.some(s=>s.id===session)){setError("The shift list has changed. Select a shift again.");return;}
@@ -116,8 +116,8 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
    :drafts.map(encode);
   const error=validate(events,changes);
   if(error){setError(error);return;}
-  await cmd.command("cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
-   p_changes:changes,p_reason:reason.trim(),p_source_reference:(missingCheckout||session==="new"?reason:source).trim()},saved);
+  await cmd.command(context.can_save_direct?"cms_staff_correction_save":"cms_staff_correction_propose",{p_casino:casinoId,p_employee:employee,p_session:session==="new"?null:session,
+   ...(context.can_save_direct?{p_fingerprint:history?.fingerprint??null}:{}),p_changes:changes,p_reason:reason.trim(),p_source_reference:(context.can_save_direct||missingCheckout||session==="new"?reason:source).trim()},saved);
  }
  const sessionContext=context.sessions.find(item=>item.id===proposal?.session_id);
  const localHint=proposal&&events?correctionHint(proposal,{
@@ -149,7 +149,7 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
      placeholder="Example: Verified in the terminal log" onChange={e=>setReason(e.target.value)}/></label>
     <div className="flex flex-wrap items-center gap-2">
      <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
-     <Button type="submit" size="compact" disabled={!employeeLabel||!reason.trim()||!Number.isFinite(checkInAt)||checkInPending}>Submit correction</Button>
+     <Button type="submit" size="compact" disabled={!employeeLabel||!reason.trim()||!Number.isFinite(checkInAt)||checkInPending}>{context.can_save_direct?"Save":"Submit correction"}</Button>
     </div>
     {checkInPending&&<p role="status" className="col-span-full text-muted-foreground">A correction for this check-in is already pending.</p>}
     {cmd.error&&<p role="alert" className="col-span-full text-destructive">{cmd.error}</p>}
@@ -169,7 +169,7 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
      placeholder="Reason and any source checked" onChange={e=>setReason(e.target.value)}/></label>
     <div className="flex flex-wrap items-center gap-2 sm:pt-4">
      <Button type="button" variant="ghost" size="compact" onClick={close}>Cancel</Button>
-     <Button type="submit" size="compact" disabled={!checkoutReady||!reason.trim()||!employeeLabel}>Submit correction</Button>
+     <Button type="submit" size="compact" disabled={!checkoutReady||!reason.trim()||!employeeLabel}>{context.can_save_direct?"Save":"Submit correction"}</Button>
     </div>
     {!!events?.length&&<div className="col-span-full"><RecordedEventSources events={events}/></div>}
     {!events&&!cmd.error&&<p role="status" className="col-span-full text-xs text-muted-foreground">Loading recorded attendance…</p>}
@@ -282,14 +282,14 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
      <Button variant="outline" type="button" size="sm" disabled={drafts.length>=50} onClick={()=>setDrafts(ds=>[...ds,blank()])}>+ Add another event</Button>
     </>}
     {(events||proposal)&&<>
-     <label className="block">{proposal?(inline?"Decision note":"Review note"):session==="new"?"Reason and source":"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
-     {!proposal&&session!=="new"&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
+     <label className="block">{proposal?(inline?"Decision note":"Review note"):context.can_save_direct||session==="new"?"Reason and source":"Reason"}<input className={field} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+     {!proposal&&!context.can_save_direct&&session!=="new"&&<label className="block">Supporting record<input className={field} placeholder="Signed log or other source reference" required value={source} onChange={e=>setSource(e.target.value)}/></label>}
     </>}
     {cmd.error&&<p role="alert" className="text-destructive">{cmd.error}</p>}
     <div className="flex flex-wrap gap-2 justify-end">
      <Button type="button" variant="outline" onClick={close}>Cancel</Button>
-     <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||(session!=="new"&&!source.trim())||!employeeLabel)}>
-      {cmd.busy?"Saving…":!proposal?(inline?"Submit correction":"Send for review"):decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
+     <Button type="submit" disabled={!reason.trim()||(proposal?!reviewReady:!events||(!context.can_save_direct&&session!=="new"&&!source.trim())||!employeeLabel)}>
+      {cmd.busy?"Saving…":!proposal?(context.can_save_direct?"Save":inline?"Submit correction":"Send for review"):decision==="reject"?"Confirm rejection":approve?"Confirm approval":"Choose a decision"}
      </Button>
     </div>
    </fieldset></form>;
@@ -300,7 +300,7 @@ export function StaffCorrectionEditor({inline,simpleReview,hint,missingCheckout,
  return <Dialog open onOpenChange={v=>{if(!v&&!cmd.busy)close();}}>
   <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
    <DialogHeader><DialogTitle>{title}</DialogTitle>
-    <DialogDescription>{proposal?"Check the source and the proposed change before deciding.":"Attendance changes when an authorised user approves."}</DialogDescription>
+    <DialogDescription>{proposal?"Check the source and the proposed change before deciding.":context.can_save_direct?"Save the actual time and reason. Changes are recorded in the history.":"Attendance changes when an authorised user approves."}</DialogDescription>
    </DialogHeader>
    {form}
   </DialogContent>

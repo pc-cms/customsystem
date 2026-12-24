@@ -20,9 +20,18 @@ it("assigns an employee's department without changing shift rules",async()=>{
  fireEvent.change(screen.getByLabelText("Employee department"),{target:{value:"support"}});
  await waitFor(()=>expect(state.rpc).toHaveBeenCalledWith("hr_employee_department_set",{_employee:"employee",_department:"support"}));
 });
-it.each(["manager","finance_manager"])("keeps department management unavailable to %s",role=>{
+it.each(["reception","pit","surveillance"])("keeps department management unavailable to %s",role=>{
  state.roles=[role];render(<DepartmentEditor site="synthetic"/>);expect(screen.queryByRole("button")).toBeNull();
 });
 it("does not edit another location's catalogue",()=>{
  state.site="other";render(<DepartmentEditor site="synthetic"/>);expect(screen.queryByRole("button")).toBeNull();
+});
+
+it.each(["manager","shift_manager","finance_manager","general_manager","boss","super_admin","hr"])("shows department management to local %s",role=>{
+ state.roles=[role];render(<DepartmentEditor site="synthetic"/>);expect(screen.getByRole("button",{name:"Manage departments"})).toBeVisible();
+});
+it("lists employees belonging to the selected department",()=>{
+ render(<DepartmentEditor site="synthetic" members={[{id:"one",full_name:"Synthetic One",department:"Office",hr_department_id:"support"},{id:"two",full_name:"Synthetic Two",department:"Office",hr_department_id:"office"}]}/>);
+ fireEvent.click(screen.getByRole("button",{name:"Manage departments"}));fireEvent.click(screen.getByRole("button",{name:"Edit Support"}));
+ expect(screen.getByText("Employees in Support (1)")).toBeVisible();expect(screen.getByText("Synthetic One")).toBeVisible();expect(screen.queryByText("Synthetic Two")).toBeNull();
 });
