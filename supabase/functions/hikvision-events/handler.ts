@@ -117,6 +117,7 @@ type Config = {
   region: string | undefined;
   approvedRegion: string | undefined;
   mode: string | undefined;
+  managedArushaGateway?: boolean;
   exchange: (device: Device, event: Event | null) => Promise<string>;
 };
 
@@ -131,15 +132,48 @@ const confirmed = new Set([
   "review_mapping", "review_order", "review_plan", "review_time",
 ]);
 
+async function hasEmptyProbeBody(request: Request): Promise<boolean> {
+  const length = request.headers.get("content-length");
+  if (length !== null && length !== "0") return false;
+  if (!request.body) return true;
+
+  const reader = request.body.getReader();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  async function readEmptyStream() {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      if (value.byteLength !== 0) return false;
+    }
+  }
+  try {
+    return await Promise.race([
+      readEmptyStream(),
+      new Promise<boolean>((resolve) => { timeout = setTimeout(() => resolve(false), 1000); }),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+    void reader.cancel().catch(() => {});
+  }
+}
+
 export function receiver(config: Config): (request: Request) => Promise<Response> {
   return async (request) => {
     const url = new URL(request.url);
     if (url.pathname !== "/hikvision-events" && url.pathname !== "/functions/v1/hikvision-events") return reply(404);
     if (request.method !== "POST") return reply(405);
-    if (url.protocol !== "https:" || !config.region || config.region !== config.approvedRegion
+    const arushaManagedHop = url.protocol === "http:" && config.managedArushaGateway
+      && config.mode === "auth-only"
+      && request.headers.get("x-hikvision-host") === "hik.arusha.casinosystem.app"
+      && request.headers.get("x-hikvision-probe") === "1";
+    if ((url.protocol !== "https:" && !arushaManagedHop) || !config.region || config.region !== config.approvedRegion
       || (config.mode !== "auth-only" && config.mode !== "live")) return reply(503);
     const device = identify(request.headers);
     if (!device) return reply(401, true);
+    const probe = config.mode === "auth-only" || request.headers.get("x-hikvision-probe") === "1";
+    if (probe && !await hasEmptyProbeBody(request)) return reply(503);
     try {
       const auth = await config.exchange(device, null);
       if (auth === "unauthorized") return reply(401, true);
@@ -147,11 +181,7 @@ export function receiver(config: Config): (request: Request) => Promise<Response
     } catch {
       return reply(503);
     }
-    if (config.mode === "auth-only" || request.headers.get("x-hikvision-probe") === "1") {
-      // Only an empty, explicitly framed probe is accepted. Never parse or forward an event in this mode.
-      if (request.headers.get("content-length") !== "0") return reply(503);
-      return reply(204);
-    }
+    if (probe) return reply(204);
     let event: Event | null;
     try {
       const { media, text } = await readHikvisionEnvelope(request);

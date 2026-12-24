@@ -2,6 +2,7 @@ import { receiver, type Device, type Event } from "./handler.ts";
 
 const projectUrl = Deno.env.get("SUPABASE_URL");
 const publicKey = Deno.env.get("SUPABASE_ANON_KEY");
+const region = Deno.env.get("SB_REGION");
 
 async function exchange(device: Device, event: Event | null): Promise<string> {
   if (!projectUrl || !/^https:\/\/[a-z]{20}\.supabase\.co\/?$/.test(projectUrl) || !publicKey) {
@@ -27,8 +28,11 @@ async function exchange(device: Device, event: Event | null): Promise<string> {
 }
 
 Deno.serve(receiver({
-  region: Deno.env.get("SB_REGION"),
+  region,
   approvedRegion: Deno.env.get("HIKVISION_APPROVED_REGION"),
+  // The hosted Supabase API enforces public TLS before the private runtime hop.
+  managedArushaGateway: projectUrl?.replace(/\/$/, "") === "https://rpehngjvwcnipvkouluu.supabase.co"
+    && region === "eu-central-1",
   mode: Deno.env.get("HIKVISION_PUSH_MODE"),
   exchange,
 }));
