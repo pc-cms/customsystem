@@ -165,9 +165,10 @@ export function receiver(config: Config): (request: Request) => Promise<Response
     if (url.pathname !== "/hikvision-events" && url.pathname !== "/functions/v1/hikvision-events") return reply(404);
     if (request.method !== "POST") return reply(405);
     const arushaManagedHop = url.protocol === "http:" && config.managedArushaGateway
-      && config.mode === "auth-only"
       && request.headers.get("x-hikvision-host") === "hik.arusha.casinosystem.app"
-      && request.headers.get("x-hikvision-probe") === "1";
+      && (config.mode === "live" || (
+        config.mode === "auth-only" && request.headers.get("x-hikvision-probe") === "1"
+      ));
     if ((url.protocol !== "https:" && !arushaManagedHop) || !config.region || config.region !== config.approvedRegion
       || (config.mode !== "auth-only" && config.mode !== "live")) return reply(503);
     const device = identify(request.headers);
