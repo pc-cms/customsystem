@@ -20,7 +20,9 @@ function isApprovedArtifact(a) {
     && hash.test(a.gateway_key_hash) && hash.test(a.device_key_hash) && a.gateway_key_hash !== a.device_key_hash;
 }
 
-export function createProvisionGate({ authenticate, isSuperAdmin, readStage, register, now = Date.now }) {
+export function createProvisionGate({
+  authenticate, isSuperAdmin, readStage, register, reportFailure = () => {}, now = Date.now,
+}) {
   return async function provision(request) {
     const origin = request.headers.get("origin");
     const headers = { "Cache-Control": "no-store", "Vary": "Origin" };
@@ -32,6 +34,11 @@ export function createProvisionGate({ authenticate, isSuperAdmin, readStage, reg
     const reply = (status, result) => new Response(result ? JSON.stringify({ status: result }) : null,
       { status, headers: { ...headers, ...(result ? { "Content-Type": "application/json" } : {}) } });
 
+    const rejected = (code, status = 503) => {
+      reportFailure(code);
+      return reply(status);
+    };
+
     if (origin && origin !== ui) return reply(403);
     if (request.method === "OPTIONS" && origin === ui) return reply(204);
     if (request.method !== "POST") return reply(405);
@@ -41,23 +48,30 @@ export function createProvisionGate({ authenticate, isSuperAdmin, readStage, reg
     if (!/^Bearer [A-Za-z0-9._-]{20,4096}$/.test(auth)) return reply(401);
     try {
       const userId = await authenticate(auth.slice(7));
-      if (!userId) return reply(401);
-      if (!await isSuperAdmin(userId)) return reply(403);
+      if (!userId) return rejected("authentication_failed", 401);
+      if (!await isSuperAdmin(userId)) return rejected("role_denied", 403);
 
-      const stage = readStage();
-      const expiry = Date.parse(stage?.expires_at);
+      let stage;
+      try {
+        stage = readStage();
+      } catch {
+        return rejected("stage_unreadable");
+      }
+      if (!stage) return rejected("stage_unavailable");
+      const expiry = Date.parse(stage.expires_at);
       const current = now();
-      if (!uuid.test(stage?.owner_user_id ?? "") || !Number.isFinite(expiry)
-        || expiry <= current || expiry - current > 60 * 60 * 1000) return reply(503);
-      if (stage.owner_user_id !== userId) return reply(403);
-      if (!isApprovedArtifact(stage.verifier)) return reply(503);
+      if (!uuid.test(stage.owner_user_id ?? "") || !Number.isFinite(expiry)
+        || expiry - current > 60 * 60 * 1000) return rejected("stage_metadata_invalid");
+      if (expiry <= current) return rejected("stage_expired");
+      if (stage.owner_user_id !== userId) return rejected("stage_owner_mismatch", 403);
+      if (!isApprovedArtifact(stage.verifier)) return rejected("stage_verifier_rejected");
 
       const result = await register(stage.verifier, userId);
-      if (result !== "registered_inactive" && result !== "already_inactive") return reply(503);
+      if (result !== "registered_inactive" && result !== "already_inactive") return rejected("db_registration_failed");
       return reply(200, result);
     } catch {
-      // No exception text, parameters, request bodies or environment values in output or logs.
-      return reply(503);
+      // Do not expose error objects, client input or environment values.
+      return rejected("registration_exception");
     }
   };
 }

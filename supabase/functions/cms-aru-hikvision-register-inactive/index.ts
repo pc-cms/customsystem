@@ -11,34 +11,71 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const authOptions = { auth: { autoRefreshToken: false, persistSession: false } };
 const productionContext = projectUrl === expectedProject && Deno.env.get("SB_REGION") === "eu-central-1";
 
+function reportFailure(code: string) {
+  // All callers pass fixed codes. No values from the request, secrets or caught errors.
+  console.warn("aru_hikvision_registration " + code);
+}
+
 Deno.serve(createProvisionGate({
+  reportFailure,
   async authenticate(token: string) {
-    if (!productionContext || !anonKey) return null;
+    if (!productionContext || !anonKey) {
+      reportFailure(!productionContext ? "edge_context_rejected" : "auth_environment_unavailable");
+      return null;
+    }
     const { data, error } = await createClient(expectedProject, anonKey, authOptions).auth.getUser(token);
     return error ? null : data.user?.id ?? null;
   },
   async isSuperAdmin(userId: string) {
-    if (!productionContext || !serviceKey) return false;
+    if (!productionContext || !serviceKey) {
+      reportFailure(!productionContext ? "edge_context_rejected" : "role_environment_unavailable");
+      return false;
+    }
     const admin = createClient(expectedProject, serviceKey, authOptions);
     const [role, profile] = await Promise.all([
       admin.rpc("has_role", { _user_id: userId, _role: "super_admin" }),
       admin.from("profiles").select("disabled_at").eq("user_id", userId).maybeSingle(),
     ]);
-    return !role.error && role.data === true && !profile.error && profile.data?.disabled_at === null;
+    if (role.error || profile.error) {
+      reportFailure("role_lookup_failed");
+      return false;
+    }
+    return role.data === true && profile.data?.disabled_at === null;
   },
   readStage() {
     if (!productionContext) return null;
     const value = Deno.env.get("CMS_ARU_HIKVISION_PROVISION_STAGE_V2");
-    return value && value.length <= 8192 ? JSON.parse(value) : null;
+    if (!value) return null;
+    if (value.length > 8192) throw new Error("Stage exceeds application limit");
+    return JSON.parse(value);
   },
   async register(artifact: unknown, callerId: string) {
     if (!productionContext) return null;
     const databaseUrl = Deno.env.get("SUPABASE_DB_URL");
-    if (!databaseUrl) return null;
-    const client = new pg.Client(connectionConfig(databaseUrl));
+    if (!databaseUrl) {
+      reportFailure("db_environment_unavailable");
+      return null;
+    }
+    let client: pg.Client;
     try {
-      await client.connect();
-      return await registerInactive(client, artifact, callerId, registrationSql);
+      client = new pg.Client(connectionConfig(databaseUrl));
+    } catch {
+      reportFailure("db_connection_config_rejected");
+      return null;
+    }
+    try {
+      try {
+        await client.connect();
+      } catch {
+        reportFailure("db_connection_failed");
+        return null;
+      }
+      try {
+        return await registerInactive(client, artifact, callerId, registrationSql);
+      } catch {
+        reportFailure("db_transaction_failed");
+        return null;
+      }
     } finally {
       await client.end().catch(() => {});
     }
