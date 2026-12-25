@@ -1,3 +1,4 @@
+import {EmployeePhotoPreview} from "@/components/EmployeePhotoPreview";
 import {isHrOperator} from "@/lib/hr-access";
 import {DepartmentEditor} from "./DepartmentEditor";
 import {useListPosition,useStaffMemory} from "./staff-view";
@@ -148,7 +149,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
          const correctionLink="/people/staff/corrections?"+new URLSearchParams({employee:e.id});
          return <tr key={e.id}>
            <td><div className="hr-name">
-             <span className="hr-photo" title={canEdit && !e.photo_url ? "Add photo" : undefined}>{photo(e)}</span>
+             <span className="hr-photo" title={canEdit && !e.photo_url ? "Add photo" : undefined}><EmployeePhotoPreview employeeId={e.id} name={e.full_name} photoUrl={e.photo_url}>{photo(e)}</EmployeePhotoPreview></span>
              <Link to={"/staff/master?profile="+e.id}><span>{e.full_name}{numberMap?.[e.id]&&<small className="ml-2 text-muted-foreground break-all">{numberMap[e.id]}</small>}</span><ChevronRight aria-hidden/></Link>
            </div></td>
            

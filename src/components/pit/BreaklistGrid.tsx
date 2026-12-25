@@ -1,3 +1,5 @@
+import {EmployeePhotoPreview,employeePhotoSource} from "@/components/EmployeePhotoPreview";
+import {SignedImage} from "@/components/SignedImage";
 import { useState, useMemo, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -716,7 +718,15 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
                     </td>
                     <td className={`px-3 py-1 text-xs font-medium text-card-foreground sticky left-[60px] z-10 ${stickyBg}`}>
                       <div className="flex items-center justify-between">
-                        <span>{dealer.name}</span>
+                        <span className="inline-flex items-center gap-1.5">
+                          {employeePhotoSource(dealer.id,dealer.photo_url) && <span className="inline-flex shrink-0 print:hidden">
+                            <EmployeePhotoPreview employeeId={dealer.id} name={dealer.name} photoUrl={dealer.photo_url}>
+                              <SignedImage src={dealer.photo_url} bucket="employee-photos" alt={dealer.name}
+                                className="w-5 h-5 rounded-full object-cover"/>
+                            </EmployeePhotoPreview>
+                          </span>}
+                          <span>{dealer.name}</span>
+                        </span>
                         {lockedCount > 0 && (
                           <span className="text-[9px] text-yellow-600 dark:text-yellow-400 flex items-center gap-0.5">
                             <LockKeyhole className="w-2.5 h-2.5" />{lockedCount}
