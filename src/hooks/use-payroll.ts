@@ -127,7 +127,7 @@ export const useUpsertEmployee = () => {
         uniform_issued: !!emp.uniform_issued,
       };
       if (employeeId) {
-        const { error } = await supabase.from("employees").update({
+        const payload: Record<string, unknown> = {
           full_name: emp.full_name,
           ...(emp.first_name !== undefined ? { first_name: emp.first_name } : {}),
           ...(emp.last_name  !== undefined ? { last_name:  emp.last_name  } : {}),
@@ -142,7 +142,12 @@ export const useUpsertEmployee = () => {
           nssf_number: emp.nssf_number, tax_id: emp.tax_id, gepf_number: emp.gepf_number,
           basic_salary: emp.basic_salary ?? 0, payroll_status: emp.payroll_status ?? "active",
           ...extended,
-        } as any).eq("id", employeeId);
+        };
+        // Photo/name-only saves must not clear unrelated saved employee fields.
+        for (const key of Object.keys(payload)) {
+          if (emp[key] === undefined && !(key === "employment_date" && emp.onboarding_date !== undefined)) delete payload[key];
+        }
+        const { error } = await supabase.from("employees").update(payload as any).eq("id", employeeId);
         if (error) throw error;
       } else {
         const { data, error } = await supabase.from("employees").insert({

@@ -23,6 +23,7 @@ import { useUpsertWarningCommentByKey } from "@/hooks/use-staff-warnings";
 import { isExtraShift } from "@/lib/shift-colors";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { unitKeyOf } from "@/lib/staff-units";
+import { deriveCategory } from "@/lib/staff-dictionaries";
 
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -114,7 +115,10 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const { isManager, roles } = useAuth();
   const isPit = roles.includes("pit");
 
-  const activeDealers = dealers.filter(d => d.is_active);
+  // The legacy mapper defaults a missing category to dealer; retain the saved HR position in live Arusha.
+  const activeDealers = dealers.filter(d => d.is_active).map(d => applyArushaRosterRules
+    ? { ...d, category: deriveCategory("Pit", d.position ?? null).dealer_category ?? d.category }
+    : d);
   const openTables = tables.filter(t => t.status === "open");
   // For displaying existing breaklist assignments — include closed tables too,
   // so per-table assignments (P1, R1, etc.) remain visible after a table is closed mid-day.

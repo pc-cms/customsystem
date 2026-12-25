@@ -70,7 +70,12 @@ vi.mock("@/hooks/use-scroll-memory", () => ({
 }));
 
 vi.mock("@/components/SignedImage",()=>({SignedImage:({alt}:{alt:string})=><img src="/synthetic.jpg" alt={alt}/> }));
-afterEach(()=>{cleanup();fixture.dealers.forEach(d=>d.photo_url=null);});
+afterEach(()=>{
+  cleanup();
+  fixture.dealers.forEach(d=>d.photo_url=null);
+  fixture.dealers.find(d=>d.id==="dealer")!.position="Dealer";
+  fixture.dealers.find(d=>d.id==="inspector")!.category="inspector";
+});
 
 function renderBreaklist(casinoCode: string, reportView = false) {
   fixture.casinoCode = casinoCode;
@@ -82,6 +87,20 @@ function renderBreaklist(casinoCode: string, reportView = false) {
 }
 
 describe("PIT Break List Arusha", () => {
+  it.each([["ARU",false,"I","T"],["DOD",false,"D","D"],["MBY",false,"D","D"],["MWZ",false,"D","D"],["ARU",true,"D","D"]] as const)(
+    "uses the saved position only for live Arusha category display: %s report %s",
+    (site,report,inspectorLabel,traineeLabel)=>{
+      // The shared dealer mapper defaults a missing category to dealer.
+      fixture.dealers.find(d=>d.id==="inspector")!.category="dealer";
+      fixture.dealers.find(d=>d.id==="dealer")!.position="Trainee";
+      renderBreaklist(site,report);
+      const inspector=screen.getByText("Working inspector").closest("tr")!;
+      const trainee=screen.getByText("Working dealer").closest("tr")!;
+      expect(within(inspector).getByText(inspectorLabel,{exact:true})).toBeInTheDocument();
+      expect(within(trainee).getByText(traineeLabel,{exact:true})).toBeInTheDocument();
+      expect(within(inspector).getByTitle("ARi @ American Roulette")).toBeInTheDocument();
+    },
+  );
   it("shows the scoped employee photo beside the eligible dealer without changing the roster",()=>{
     fixture.dealers.find(d=>d.id==="dealer")!.photo_url="dealer/portrait.jpg";
     fixture.dealers.find(d=>d.id==="training")!.photo_url="training/portrait.jpg";

@@ -11,6 +11,7 @@ import { logAction } from "@/lib/logging";
 import { offlineMutation } from "@/lib/offline-mutation";
 import { toast } from "sonner";
 import { buildDisplayNames, splitFullName } from "@/lib/display-name";
+import { deriveCategory } from "@/lib/staff-dictionaries";
 import { invalidateEmployeeCaches } from "@/lib/invalidate-employees";
 import { liveQueryOptions } from "@/lib/live-query-options";
 
@@ -46,7 +47,7 @@ export const mapEmployeeToDealer = (e: any): DealerRow => {
     salary: e.basic_salary != null ? Number(e.basic_salary) : null,
     contract_start: e.contract_start,
     contract_end: e.contract_end,
-    category: (e.dealer_category as any) ?? "dealer",
+    category: e.dealer_category ?? deriveCategory(e.department, e.position ?? null).dealer_category ?? "dealer",
     is_pit_boss: !!e.is_pit_boss,
     position: e.position ?? null,
     onboarding_date: e.onboarding_date,
