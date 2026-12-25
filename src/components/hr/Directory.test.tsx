@@ -89,3 +89,18 @@ it("groups Transfer with Edit, enlarges the portrait and requires explicit end-o
   expect(await screen.findByRole("heading",{name:"Employee List"})).toBeTruthy();
   client.clear();
 });
+
+
+it("offers an enlarged photo from the normal scoped Employee List without opening the profile",()=>{
+ m.rpc.mockResolvedValue(null);
+ const staff=[{id:"photo",casino_id:"local",full_name:"Synthetic portrait",department:"Pit",position:"Dealer",payroll_status:"active",photo_url:"photo/portrait.jpg"},
+  {id:"outside",casino_id:"other",full_name:"Other location",photo_url:"outside/portrait.jpg"}] as Employee[];
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<MemoryRouter initialEntries={["/staff/master"]}><QueryClientProvider client={client}>
+  <Directory employees={staff} site="local" canEdit={false} photo={e=><img src="/synthetic.jpg" alt={e.full_name}/>}/>
+ </QueryClientProvider></MemoryRouter>);
+ expect(screen.getByLabelText("Photo preview for Synthetic portrait")).toBeInTheDocument();
+ expect(screen.queryByText("Other location")).toBeNull();
+ expect(screen.queryByRole("figure")).toBeNull();
+ expect(screen.queryByRole("heading",{name:"Synthetic portrait"})).toBeNull();
+});

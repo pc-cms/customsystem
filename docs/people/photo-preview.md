@@ -1,0 +1,9 @@
+# Employee photo previews — 1.3.834
+
+Hover a portrait in the Check-in desk or Employee List to see a larger photo. Break List includes a small portrait beside the existing dealer name with the same preview. The preview is portalled outside the scroll container and uses viewport collision handling. It closes after pointer leave; focusable list portraits also close with Escape. Tapping or clicking the existing Check-in profile action stays unchanged. Missing photos keep the existing placeholder/upload action.
+
+Only existing employee-photos references under the matching employee ID are eligible. Images use the existing signed-storage reader and its existing permissions. The larger image mounts only when the preview opens. No new data query, mutation, role permission, database migration, attendance change, roster change or financial change is included. Break List keeps its existing Training/Pit Boss/absence filters and assignments. Added thumbnails and popup content are hidden when printing.
+
+Validation: 37 focused tests pass across EmployeePhotoPreview, normal Employee List, normal Staff entry lists, Break List roster and table-role regression suites. TypeScript and the production Vite build pass. A broader run reproduces six existing failures on the unchanged release baseline 0b587db9a: four legacy Reception correction/CCTV tests and two legacy People entry-point tests expect the superseded workflow. Those files are unchanged. Local cloud browser access to a separate synthetic fixture server returned 404, so its visual result is not claimed; verify the deployed normal screens after publication.
+
+Frontend-only release. Base is the connected release/arusha-hr-1.3.818 branch, including Incidents 0128/0129; never replace it with the stale default main branch. No Lovable agent Build or new credits are needed. Rollback is a normal revert of this frontend commit followed by publication; no records need restoration.

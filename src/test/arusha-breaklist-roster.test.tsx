@@ -5,7 +5,7 @@ import BreaklistGrid from "@/components/pit/BreaklistGrid";
 
 const { fixture } = vi.hoisted(() => {
   const employee = (id: string, name: string, position: string, is_pit_boss = false) =>
-    ({ id, name, position, is_active: true, category: position === "Inspector" ? "inspector" : "dealer", is_pit_boss });
+    ({ id, name, position, is_active: true, category: position === "Inspector" ? "inspector" : "dealer", is_pit_boss, photo_url: null as string|null });
   return {
     fixture: {
       casinoCode: "ARU",
@@ -69,7 +69,8 @@ vi.mock("@/hooks/use-scroll-memory", () => ({
   useScrollMemory: () => ({ ref: { current: null }, onScroll: () => {}, hasSaved: false }),
 }));
 
-afterEach(cleanup);
+vi.mock("@/components/SignedImage",()=>({SignedImage:({alt}:{alt:string})=><img src="/synthetic.jpg" alt={alt}/> }));
+afterEach(()=>{cleanup();fixture.dealers.forEach(d=>d.photo_url=null);});
 
 function renderBreaklist(casinoCode: string, reportView = false) {
   fixture.casinoCode = casinoCode;
@@ -81,6 +82,16 @@ function renderBreaklist(casinoCode: string, reportView = false) {
 }
 
 describe("PIT Break List Arusha", () => {
+  it("shows the scoped employee photo beside the eligible dealer without changing the roster",()=>{
+    fixture.dealers.find(d=>d.id==="dealer")!.photo_url="dealer/portrait.jpg";
+    fixture.dealers.find(d=>d.id==="training")!.photo_url="training/portrait.jpg";
+    renderBreaklist("ARU");
+    const row=screen.getByText("Working dealer").closest("tr")!;
+    expect(within(row).getByRole("img",{name:"Working dealer"})).toBeInTheDocument();
+    expect(within(row).getByLabelText("Photo preview for Working dealer")).toBeInTheDocument();
+    expect(screen.queryByRole("img",{name:"Training inspector"})).toBeNull();
+    expect(screen.queryByRole("figure")).toBeNull();
+  });
   it("excludes T Training, Pit Boss by profile or flag, and keeps regular shifts and table roles", () => {
     renderBreaklist("ARU");
     for (const name of ["Training inspector", "Pit boss by title", "Pit boss by flag", "Absent dealer", "Off dealer"]) {
