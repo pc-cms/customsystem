@@ -43,6 +43,7 @@ export function staffSnapshot(live:LiveProfile|undefined,id:string){
  return {presence,plans,records,latest,plan,matters,active,corrections,employee};
 }
 export function clockFacts(s:StaffSession,plans:StaffBoard["plans"]){
+ if(s.classification==="visit")return {seconds:0,late:null,breakTime:0};
  const slots=plans.filter(p=>!!s.plan_key && p.employee_id===s.employee_id && p.plan_key===s.plan_key);
  const start=Date.parse(s.check_in_at??""), end=Date.parse(s.check_out_at??"");
  const expected=Date.parse(slots.length===1?slots[0].starts_at??"":"");

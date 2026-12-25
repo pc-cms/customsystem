@@ -136,12 +136,12 @@ it("keeps the CCTV inbox and warnings inside Incidents",()=>{
   fireEvent.click(screen.getByText("Cases"));
   expect(current()).toBe("Cases");
 });
-it("keeps manager cases separate from HR review and policy",()=>{
+it("gives the approved manager the HR navigation",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
-    "CCTV","Manager","Attendance","Cases"
+    "CCTV","Manager","HR","Attendance","Cases","HR policy"
   ]);
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
-    .toEqual(["CCTV","Attendance"]);
+    .toEqual(["CCTV","Manager","Attendance"]);
 });
 it("keeps the CCTV entry for surveillance without HR access",()=>{
   state.roles=["surveillance"]; open("/incidents");
@@ -167,9 +167,9 @@ it("keeps fallback access and hides management and denied destinations",()=>{
   const menu=peopleMenu(["hr"],p=>!["/incidents","/payroll/bank-export","/attendance/floor"].includes(p));
   expect(menu.tabs.Incidents[0].to).toBe("/people/cases?view=hr");
   expect(menu.tabs.Payroll.some(t=>t.label==="Bank export")).toBe(false);
-  expect(menu.departments.some(d=>d.name==="Management")).toBe(false);
+  expect(menu.departments.some(d=>d.name==="Management")).toBe(true);
   expect(menu.departments.flatMap(d=>d.rows)).not.toContain("/attendance/floor");
-  expect(peopleMenu(["shift_manager"],()=>true).tabs.Incidents.some(t=>t.to==="/hr/warnings")).toBe(false);
+  expect(peopleMenu(["shift_manager"],()=>true).tabs.Incidents.some(t=>t.to==="/hr/warnings")).toBe(true);
   const items=[{to:"/people/staff",label:"Staff Check-in",section:"STAFF"}];
   expect(groupPeople(items,peopleMenu(["reception"],()=>true),"/people/staff","HR")).toEqual(items);
 });
@@ -189,16 +189,16 @@ it("uses the case inbox when HR can view issues but not the CCTV journal",()=>{
   expect(menu.tabs.Incidents.map(t=>t.label)).toEqual(["HR Inbox","CCTV archive","Attendance","Cases","HR policy"]);
 });
 
-it("keeps HR-only review and policy out of the manager menu",()=>{
-  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","Attendance","Cases"]);
-  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Attendance"]);
+it("shows HR review and policy to managers",()=>{
+  expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","HR","Attendance","Cases","HR policy"]);
+  expect(peopleMenu(["hr"],p=>p!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label)).toEqual(["CCTV","Manager","Attendance"]);
 });
-it("keeps manager inbox controls independent of HR records",()=>{
+it("shows the same staff pages for all approved operator roles",()=>{
   vi.stubEnv("VITE_CANDIDATES","true");
   try {
     const staff=(roles:string[],access=true)=>peopleMenu(roles,()=>access).tabs.Staff.map(t=>t.label);
-    expect(staff(["manager"])).toContain("HR inbox");
-    expect(staff(["manager"])).not.toContain("Candidates");
+    expect(staff(["manager"])).toContain("Candidates");
+    expect(staff(["manager"])).not.toContain("HR inbox");
     expect(staff(["manager"],false)).not.toContain("HR inbox");
     expect(staff(["reception"])).not.toContain("HR inbox");
     expect(staff(["hr"])).toContain("Candidates");

@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {BusinessDesk} from "./BusinessDesk";
 import {businessStaff} from "./business-staff";
 import {createPortal} from "react-dom";
@@ -25,7 +26,7 @@ import {STAFF_ACTIONS,staffDeskDevice,staffDepartment,staffRows,staffClock,prima
 export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{casinoId:string;standalone?:boolean;actual?:boolean}){
  const view=useContext(StaffView),{activeCasino}=useCasino();
  const route=staffUiAtSite(activeCasino,casinoId)?view:null;
- const {roles}=useAuth(),canManage=roles.some(r=>["manager","hr","super_admin"].includes(r));
+ const {roles}=useAuth(),canManage=isHrOperator(roles);
  const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[localTab,setLocalTab]=useState<string>(()=>{const page=standalone?new URLSearchParams(location.search).get("view"):null;return page==="rota"||canManage&&(page==="confirmations"||page==="cards")?page:"desk"}),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;requested?:StaffPlan;cardEntry?:string}|null>(null);
  const tab=route?(["rota","confirmations"].includes(route.view)||canManage&&route.view==="cards"?route.view:"desk"):localTab;
  const setTab=(v:string)=>route?route.change(v):setLocalTab(v);

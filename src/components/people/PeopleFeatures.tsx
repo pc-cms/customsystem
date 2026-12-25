@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import { useEffect, useState } from "react";
 import { useCasino } from "@/lib/casino-context";
@@ -13,13 +14,13 @@ export function ReceptionStaffFeature({ unavailable, standalone = false }: { una
   const { activeCasino } = useCasino();
   // Presentation only. The existing server still checks role and location for each operation.
   const Desk = staffUiAtSite(activeCasino,casinoId) ? StaffPresencePanel : PreviousStaffDesk;
-  if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !roles.some(r => ["reception","manager","hr","super_admin"].includes(r))) return unavailable ?? null;
+  if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !(isHrOperator(roles)||roles.includes("reception"))) return unavailable ?? null;
   return <Enabled key={casinoId + user.id} casinoId={casinoId} area="presence" fallback={unavailable} pilot={<StaffPresencePanel actual casinoId={casinoId} standalone={standalone} />}><Desk casinoId={casinoId} standalone={standalone} /></Enabled>;
 }
 export function DisciplinaryCasesFeature({ incidents, unavailable, embedded = false }: { incidents: IncidentChoice[]; unavailable?: React.ReactNode; embedded?: boolean }) {
   const { casinoId, user, roles } = useAuth();
-  if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !roles.some(r => ["surveillance","manager","hr","super_admin"].includes(r))) return unavailable ?? null;
-  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="intake" fallback={unavailable}><CaseQueuePanel casinoId={casinoId} incidents={incidents} embedded={embedded} canRead={roles.some(r => ["manager","hr","super_admin"].includes(r))} /></Enabled>;
+  if (!PEOPLE_BUILD_ENABLED || !casinoId || !user || !(isHrOperator(roles)||roles.includes("surveillance"))) return unavailable ?? null;
+  return <Enabled key={casinoId + user.id} casinoId={casinoId} area="intake" fallback={unavailable}><CaseQueuePanel casinoId={casinoId} incidents={incidents} embedded={embedded} canRead={isHrOperator(roles)} /></Enabled>;
 }
 function Enabled({ casinoId, area, children, fallback, pilot }: { casinoId: string; area: string; children: React.ReactNode; fallback?: React.ReactNode; pilot?:React.ReactNode }) {
   const [actual,setActual]=useState(false);
