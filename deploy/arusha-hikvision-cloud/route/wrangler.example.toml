@@ -1,0 +1,16 @@
+name = "arusha-hikvision-route"
+main = "worker.mjs"
+compatibility_date = "2026-12-22"
+workers_dev = false
+preview_urls = false
+
+# Owner must choose one binding only. Deploy without enabling any real attendance payloads.
+# Primary, only after supported Lovable proxy conversion is approved and tested:
+# routes = [{ pattern = "https://arusha.casinosystem.app/api/hikvision/events", zone_name = "casinosystem.app" }]
+# Independent alternative:
+# routes = [{ pattern = "hikvision.arusha.casinosystem.app", custom_domain = true }]
+
+[vars]
+HIKVISION_HOST = "arusha.casinosystem.app"
+HIKVISION_MODE = "probe"
+HIKVISION_UPSTREAM_REGION = "eu-central-1"
