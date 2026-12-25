@@ -15315,6 +15315,25 @@ export type Database = {
         Returns: Json
       }
       cms_hr_read_access: { Args: { p_casino: string }; Returns: boolean }
+      cms_incident_lane: {
+        Args: {
+          p_casino: string
+          p_from: string
+          p_lane: string
+          p_pending_only?: boolean
+          p_until: string
+        }
+        Returns: Json
+      }
+      cms_incident_send_existing: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_incident: string
+          p_request: string
+        }
+        Returns: Json
+      }
       cms_matter_refer: {
         Args: {
           p_casino: string
