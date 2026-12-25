@@ -35,3 +35,8 @@ it("lists employees belonging to the selected department",()=>{
  fireEvent.click(screen.getByRole("button",{name:"Manage departments"}));fireEvent.click(screen.getByRole("button",{name:"Edit Support"}));
  expect(screen.getByText("Employees in Support (1)")).toBeVisible();expect(screen.getByText("Synthetic One")).toBeVisible();expect(screen.queryByText("Synthetic Two")).toBeNull();
 });
+
+it("does not report an empty department when the roster was not supplied",()=>{
+ render(<DepartmentEditor site="synthetic"/>);fireEvent.click(screen.getByRole("button",{name:"Manage departments"}));fireEvent.click(screen.getByRole("button",{name:"Edit Support"}));
+ expect(screen.queryByText("No employees assigned.")).toBeNull();expect(screen.getByText("Open Employee List and select this department to view its members.")).toBeVisible();
+});

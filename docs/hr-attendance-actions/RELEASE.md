@@ -10,20 +10,20 @@ Departments can be created or renamed from Employee List > Manage departments. S
 
 ## Validation
 
-- 99 targeted Vitest tests covering the normal Staff route, all seven operator roles, Check-out, observed visits, departments, monthly aggregation and existing corrections.
+- 100 targeted Vitest tests covering the normal Staff route, all seven operator roles, Check-out, observed visits, departments, monthly aggregation and existing corrections.
 - TypeScript with `tsc --noEmit -p tsconfig.app.json`.
 - Production build with Vite.
 - `node tests/sql/hr_attendance_actions/run.mjs` uses an in-memory PGlite database and synthetic identities only. It exercises the normal Drizzle migrator, replay, recovery before use, changed-definition preflight failure, direct save and replay, chronological validation, unchanged original facts, annotation history, future-time rejection and scoped access.
 
 ## Installation
 
-The synced release baseline is `49d99685347b8ebc514362f11d3338ae1db14114` on `release/arusha-hr-1.3.818`. The production Drizzle maximum timestamp checked during preparation is `1797983688696` with 127 ledger rows. The pending entry is 0126. Verify the latest repository and database again immediately before installation.
+The synced release baseline is `288066510bc7457ad344870e0fc563e97bbd76f8` on `release/arusha-hr-1.3.818`. The production Drizzle maximum timestamp checked during preparation is `1797983688696` with 127 ledger rows. The pending entry is 0126. Verify the latest repository and database again immediately before installation.
 
 Apply 0126 using the project's supported migration runner. The migration checks exact definitions of every function it replaces and retains those definitions and the role-default configuration in a private recovery schema. A mismatch aborts the migration transaction. The migration creates new append-only annotation structures and scoped read policies. It does not run a financial calculation or change existing attendance records during installation.
 
 Publish the UI only after installation succeeds. Verify the installed ledger and function definitions, then read the four production hosts to confirm their delivered version. Real attendance and payroll must not be used for smoke-test writes.
 
-No new Lovable Build was spent during preparation. A new Build needs the owner's separate credit approval. The supported connector explicitly prohibits installing DDL directly into a Drizzle-managed project through its SQL query tool.
+One owner-approved Lovable run spent 2.1 credits during preflight and added the missing pg@8.16.3 dependency before the PR was synced. It applied no HR migration and performed no publication. That dependency is preserved. A further paid run requires separate owner approval. The supported connector explicitly prohibits installing DDL directly into a Drizzle-managed project through its SQL query tool.
 
 ## Recovery
 
