@@ -15314,6 +15314,7 @@ export type Database = {
         Args: { p_casino: string; p_employee?: string; p_number?: string }
         Returns: Json
       }
+      cms_hr_read_access: { Args: { p_casino: string }; Returns: boolean }
       cms_matter_refer: {
         Args: {
           p_casino: string
@@ -15453,6 +15454,33 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_correction_save: {
+        Args: {
+          p_casino: string
+          p_changes: Json
+          p_employee: string
+          p_fingerprint?: string
+          p_reason: string
+          p_request: string
+          p_session: string
+          p_source_reference: string
+        }
+        Returns: Json
+      }
+      cms_staff_departure_save: {
+        Args: {
+          p_casino: string
+          p_departure_reason: string
+          p_employee: string
+          p_fingerprint: string
+          p_previous: string
+          p_reason: string
+          p_request: string
+          p_session: string
+          p_time: string
+        }
+        Returns: Json
+      }
       cms_staff_manual_record: {
         Args: {
           p_casino: string
@@ -15481,6 +15509,22 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_session_note: {
+        Args: {
+          p_casino: string
+          p_category: string
+          p_departure_reason: string
+          p_previous: string
+          p_reason: string
+          p_request: string
+          p_session: string
+        }
+        Returns: Json
+      }
+      cms_staff_session_notes: {
+        Args: { p_casino: string; p_session: string }
+        Returns: Json
+      }
       cms_staff_shift_decide: {
         Args: {
           p_casino: string
@@ -15498,6 +15542,15 @@ export type Database = {
       }
       cms_staff_shift_decisions: { Args: { p_casino: string }; Returns: Json }
       cms_staff_site_permitted: { Args: { c: string }; Returns: boolean }
+      cms_staff_visit_save: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_reason: string
+          p_request: string
+        }
+        Returns: Json
+      }
       compute_cage_slots_balance: {
         Args: { p_shift_id: string }
         Returns: Json
