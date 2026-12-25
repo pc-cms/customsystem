@@ -160,6 +160,7 @@ export function HrMonth({casino,month,rows,decemberMaster=false,rotaExportBlock,
       {s.events.map((e,i)=><span key={i}>{STAFF_ACTIONS[e.kind]} <b>{e.time?eat(e.time):"Unknown"}</b> <small>{attendanceSource(e.method)}{e.corrected?" · corrected":""}</small></span>)}
       {Number(timing(s,d.slots).late)>0&&<span className="text-amber-500">Late {duration(timing(s,d.slots).late)}</span>}
       {Number(timing(s,d.slots).early)>0&&<span className="text-amber-500">Early out {duration(timing(s,d.slots).early)}</span>}
+      {s.departure_reason&&<span>Departure reason · {s.departure_reason}{s.departure_note?" · "+s.departure_note:""}</span>}
       <span>{s.status} · {duration(s.seconds)} · Break {duration(breaks(s))}</span>
       {canEdit&&<Button size="sm" variant="outline" onClick={()=>void correct(person.id,s)}>Request correction</Button>}
      </div>)}

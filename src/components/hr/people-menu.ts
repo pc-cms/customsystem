@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import { Mail, Users, UserPlus, UserMinus, LogIn, AlertTriangle, Clock3,
   Video, ClipboardList, FileText, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
@@ -25,17 +26,17 @@ export function sectionOf(path: string): Block | undefined {
 export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean, siteCode?:string|null) {
   const admin = roles.includes("super_admin");
   const has = (...r:string[]) => admin || r.some(role => roles.includes(role));
-  const office = has("hr","manager","finance_manager");
+  const office = isHrOperator(roles);
   const tabs: Record<Block, Tab[]> = {Staff:[], "Attendance":[], Payroll:[], Incidents:[]};
   const add = (to:string, label:string, icon: typeof Users, eligible=true) => {
     const path = to.split("?")[0];
     if (eligible && can(path)) tabs[sectionOf(path)!].push({to,label,icon});
   };
   const showMaster = (office || has("shift_manager")) && can(master);
-  const hr = has("hr") && showMaster;
+  const hr = office && showMaster;
   add(master, hr ? "Employee List" : "Staff Master", Users, showMaster);
   add(notes, "Employee List", Users, !admin && !showMaster && (office || has("shift_manager","surveillance")));
-  const hasDesk=has("manager","hr","reception")&&can(desk);
+  const hasDesk=(office||has("reception"))&&can(desk);
   add(desk, "Check-in", LogIn, hasDesk);
   add(desk+"/corrections", "Corrections", ClipboardList, roles.includes("finance_manager")&&!hasDesk);
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
@@ -46,26 +47,27 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/hr/advances", "Advances", HandCoins, office);
   add("/payroll/dashboard", "Dashboard", BarChart3, office);
   add("/payroll/loans", "Loans", BookOpen, office);
-  add("/payroll/bank-export", "Bank export", Landmark, has("hr","finance_manager"));
+  add("/payroll/bank-export", "Bank export", Landmark, office);
   add("/payroll/settings", "Settings", Settings, office);
   const arusha = siteCode==="ARU";
   const incidentReader = has("surveillance","manager","hr");
   add("/incidents", arusha ? "CCTV" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
-  if (arusha) {
-    add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, incidentReader);
-    add("/incidents?cctv=HR", "HR", Mail, incidentReader);
+  if (arusha && incidentReader) {
+    add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList);
+    add("/incidents?cctv=HR", "HR", Mail);
   } else {
-    add(cases+"?view=hr", "HR Inbox", Mail, has("hr"));
-    add(cases+"?view=inbox", "CCTV archive", ClipboardList, has("hr"));
+    if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, office);
+    add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, office);
+    if (!arusha) add(cases+"?view=inbox", "CCTV archive", ClipboardList, office);
   }
-  add(issues, "Attendance", AlertTriangle, office && (admin || !roles.includes("shift_manager")));
+  add(issues, "Attendance", AlertTriangle, office);
   if (arusha && has("surveillance") && !office) add("/incidents?cctv=Attendance", "Attendance", AlertTriangle);
-  add(cases, "Cases", Briefcase, has("manager","hr"));
-  add(cases+"?view=policy", "HR policy", FileText, has("hr"));
+  add(cases, "Cases", Briefcase, office);
+  add(cases+"?view=policy", "HR policy", FileText, office);
   const departments: {name:string; rows:string[]}[] = [];
   for (const name of ["Live","Floor","Security","Office","Management"]) {
     const unit = name.toLowerCase();
-    if (!can("__dept:"+unit+"__") || (unit==="management" && !has("boss","general_manager","manager","shift_manager","surveillance"))) continue;
+    if (!can("__dept:"+unit+"__") || (unit==="management" && !office && !has("boss","general_manager","manager","shift_manager","surveillance"))) continue;
     const rows = ["/rota/","/attendance/"].map(prefix => prefix+unit).filter(can);
     if (rows.length) departments.push({name,rows});
   }

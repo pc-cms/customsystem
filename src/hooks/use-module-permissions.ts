@@ -34,7 +34,7 @@ const fetchEffective = async (userId: string): Promise<EffectivePerm[]> => {
 export const useMyEffectivePerms = () => {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["my-effective-perms", user?.id],
+    queryKey: ["my-effective-perms", user?.id, "hr-0126"],
     queryFn: async () => {
       if (!user?.id) return [] as EffectivePerm[];
       return fetchEffective(user.id);

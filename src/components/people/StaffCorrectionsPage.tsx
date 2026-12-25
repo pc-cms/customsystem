@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import {ArrowLeft,ChevronDown,RefreshCw} from "lucide-react";
@@ -24,7 +25,7 @@ const when=(time:string|null|undefined)=>time?correctionTime(time):"Unknown";
 
 export function StaffCorrectionsFeature({unavailable}:{unavailable?:React.ReactNode}){
  const {casinoId,user,roles}=useAuth(),{activeCasino}=useCasino();
- const allowed=PEOPLE_BUILD_ENABLED&&!!casinoId&&!!user&&roles.some(r=>["reception","manager","hr","super_admin","finance_manager"].includes(r));
+ const allowed=PEOPLE_BUILD_ENABLED&&!!casinoId&&!!user&&(isHrOperator(roles)||roles.includes("reception"));
  const [caps,setCaps]=useState<{presence:boolean;actual:boolean;decisions:boolean}|null>(null);
  useEffect(()=>{
   let live=true;setCaps(null);
@@ -37,7 +38,7 @@ export function StaffCorrectionsFeature({unavailable}:{unavailable?:React.ReactN
  if(!activeCasino||!caps)return null;
  if(activeCasino.id!==casinoId||(!caps.presence&&!caps.decisions))return <>{unavailable??null}</>;
  return <StaffCorrections key={casinoId+user!.id} casinoId={casinoId!} actual={caps.actual} desk={caps.presence}
-  canManage={roles.some(r=>["manager","hr","super_admin"].includes(r))}/>;
+  canManage={isHrOperator(roles)}/>;
 }
 
 type Panel =

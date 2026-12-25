@@ -4,9 +4,13 @@ BEGIN;
 DELETE FROM people_private.report_rules WHERE casino_id=test.id('aru');
 -- @unified-migration
 SELECT test.ok((SELECT enabled AND shared_city FROM people_private.report_rules WHERE casino_id=test.id('aru')),'Arusha routing enabled');
-SELECT test.ok(NOT has_function_privilege('anon','public.cms_incident_lane(uuid,text,date,date)','EXECUTE'),'anonymous denied');
+SELECT test.ok(NOT has_function_privilege('anon','public.cms_incident_lane(uuid,text,date,date,boolean)','EXECUTE'),'anonymous denied');
 INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_at,business_date)
-VALUES(test.id('late-legacy'),test.id('aru'),'Historical row after cutoff','2026-12-20','03:46','2026-12-21 09:00+03','2026-12-19');
+VALUES(test.id('late-legacy'),test.id('aru'),'Historical row after cutoff','2026-12-20','03:46','2026-12-21 09:00+03','2026-12-19'),
+      (test.id('unrouted-legacy'),test.id('aru'),'Unrouted prior entry','2026-12-19','10:00','2026-12-19 10:15+03','2026-12-19');
+ALTER TABLE public.incidents ENABLE ROW LEVEL SECURITY;
+GRANT SELECT,INSERT,UPDATE ON public.incidents TO authenticated;
+CREATE POLICY test_incidents_permissions ON public.incidents FOR ALL TO authenticated USING (true) WITH CHECK (true);
 INSERT INTO public.employees(id,casino_id,full_name,department,position,basic_salary)
 VALUES(test.id('lab10'),test.id('aru'),'Synthetic employee','Pit','Dealer',0),
       (test.id('legacy-person'),test.id('aru'),'Historical employee','Floor','Server',0);
@@ -14,7 +18,8 @@ VALUES(test.id('lab10'),test.id('aru'),'Synthetic employee','Pit','Dealer',0),
 -- Model the released HR account: discipline access without a separate incidents grant.
 CREATE OR REPLACE FUNCTION public.effective_module_perms(p_user_id uuid)
 RETURNS TABLE(module_key text,can_view boolean,can_write boolean,day_horizon public.day_horizon)
-LANGUAGE sql AS $$ SELECT k, NOT(k='incidents' AND p_user_id=test.id('hr')),true,'all'::public.day_horizon
+LANGUAGE sql AS $$ SELECT k, NOT(p_user_id=test.id('hr') AND (k='incidents' OR
+  (k='disciplinary_cases' AND coalesce(current_setting('test.hr_cases',true),'on')='off'))),true,'all'::public.day_horizon
 FROM unnest(ARRAY['staff_master','disciplinary_cases','incidents','staff_presence']) k $$;
 
 CREATE FUNCTION test.incident_lane(lane text) RETURNS jsonb LANGUAGE sql STABLE AS $$
@@ -46,6 +51,13 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub',test.id('manager2')::text,true);
 SELECT test.denied($q$SELECT public.cms_report_submit(test.id('aru'),(test.payload(10)-'code'-'catalog')||'{"manager_label":"Duty"}',test.id('manager-submit'))$q$,'Manager cannot act as CCTV');
 SELECT test.ok(test.incident_task('manager',test.report(10))->>'actionable'='true','Manager receives the action');
+SELECT test.denied($q$SELECT public.cms_cctv_write(test.id('aru'),'Record',test.payload(10)||'{"kind":"Observation","manager_label":"Duty","photo":""}',test.id('manager-legacy-record'))$q$,'Manager cannot create via the older intake');
+SELECT test.denied($q$INSERT INTO public.incidents(id,casino_id,incident,incident_date,incident_time,created_by) VALUES(test.id('direct-source'),test.id('aru'),'Direct source','2026-12-19','10:00',auth.uid())$q$,'direct source creation is denied at Arusha');
+SELECT test.denied($q$UPDATE public.incidents SET incident='Changed' WHERE id=test.report(10)$q$,'original facts cannot be updated');
+SELECT test.denied($q$SELECT public.cms_case_open_v2(test.id('aru'),test.id('unrouted-legacy'),test.id('legacy-person'),test.id('manager2'),test.id('hr'),test.id('legacy-direct-case'))$q$,'existing source needs Manager and HR handoff');
+SELECT test.ok((public.cms_incident_lane(test.id('aru'),'manager','2026-12-20','2026-12-23')->>'pending')::int>=1
+ AND EXISTS(SELECT FROM jsonb_array_elements(public.cms_incident_lane(test.id('aru'),'manager','2026-12-20','2026-12-23',true)->'rows') i
+             WHERE i->>'id'=test.report(10)::text),'pending queue and total include earlier dates');
 SELECT public.cms_report_step(test.id('aru'),test.task(10),1,'Make Action','{"action":"Schedule Hearing","reason":"Private manager rationale"}',test.id('unified-handoff'));
 
 SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,true);
@@ -56,6 +68,37 @@ SELECT public.cms_report_step(test.id('aru'),test.task(10),2,'Review','{"reason"
 SELECT test.ok(test.incident_task('hr',test.report(10))->>'number' LIKE 'CASE-%','HR review creates a numbered case');
 SELECT test.ok(length(public.cms_report_photo(test.id('aru'),test.report(10)))>0,'HR original evidence access is retained');
 RESET ROLE;
+INSERT INTO people_private.files(id,matter_id,category,filename,mime,bytes,sha256,actor_id)
+SELECT test.id('unified-file'),matter_id,'incident_evidence','Synthetic evidence.jpg','image/jpeg',
+       decode('ffd8ffffd9','hex'),encode(sha256(decode('ffd8ffffd9','hex')),'hex'),test.id('hr')
+FROM people_private.report_tasks WHERE id=test.task(10);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,true);
+SELECT test.ok(public.cms_case_file_download(test.id('unified-file'),test.id('unified-download'))->>'filename'='Synthetic evidence.jpg',
+ 'entitled HR can download case evidence');
+SET LOCAL test.hr_cases='off';
+SELECT test.denied($q$SELECT public.cms_case_file_download(test.id('unified-file'),test.id('unified-download'))$q$,
+ 'revoked case permission also denies download replay');
+SELECT test.denied($q$SELECT public.cms_case_inbox_v2(test.id('aru'))$q$,'revoked case permission denies the detailed case list');
+SET LOCAL test.hr_cases='on';
+SELECT set_config('request.jwt.claim.sub',test.id('manager')::text,true);
+SELECT test.denied($q$SELECT public.cms_case_file_download(test.id('unified-file'),test.id('unassigned-download'))$q$,
+ 'unassigned Manager cannot download private case evidence');
+SELECT test.ok(NOT EXISTS(SELECT FROM jsonb_array_elements(public.cms_case_inbox_v2(test.id('aru'))) c
+ WHERE c->>'incident_ids' LIKE '%'||test.report(10)::text||'%'),'unassigned case is absent from the private case queue');
+SELECT set_config('request.jwt.claim.sub',test.id('manager2')::text,true);
+SELECT public.cms_report_step(test.id('aru'),(test.incident_task('manager',test.id('late-legacy'))->>'id')::uuid,1,
+ 'Make Action','{"action":"No Action","reason":"No follow-up proposed"}',test.id('propose-no-action'));
+SELECT test.ok(test.incident_task('hr',test.id('late-legacy'))->>'number' IS NULL,'proposal alone cannot number or close a case');
+SELECT set_config('request.jwt.claim.sub',test.id('hr')::text,true);
+SELECT public.cms_report_step(test.id('aru'),(test.incident_task('hr',test.id('late-legacy'))->>'id')::uuid,2,
+ 'Review','{"reason":"Confirmed no follow-up"}',test.id('confirm-no-action'));
+SELECT test.ok(test.incident_task('hr',test.id('late-legacy'))->>'number' LIKE 'CASE-%'
+ AND test.incident_task('hr',test.id('late-legacy'))->>'outcome'='no_action','HR confirmation closes a numbered case with no action');
+RESET ROLE;
+SELECT test.ok(NOT EXISTS(SELECT FROM people_private.decisions d JOIN people_private.report_tasks t ON t.matter_id=d.matter_id WHERE t.incident_id=test.id('late-legacy'))
+ AND NOT EXISTS(SELECT FROM people_private.warnings w JOIN people_private.report_tasks t ON t.matter_id=w.matter_id WHERE t.incident_id=test.id('late-legacy')),
+ 'no action records no formal finding or sanction');
 
 WITH selected AS (SELECT matter_id FROM people_private.report_tasks WHERE id=test.task(10)),
  decision AS (INSERT INTO people_private.decisions(matter_id,outcome,findings,reasons,challenge_route,challenge_deadline,actor_id)

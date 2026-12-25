@@ -1,3 +1,4 @@
+import {isHrOperator} from "@/lib/hr-access";
 import { useCasino } from "@/lib/casino-context";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth-context";
@@ -36,7 +37,7 @@ export function CctvHistory({
   });
   const {activeCasino}=useCasino();
   const archiveAllowed=activeCasino?.code==="ARU" && activeCasino.id===site && casinoId===site && user?.id===actor &&
-    (roles.includes("super_admin") || (roles.includes("hr") && ["incidents","staff_master","disciplinary_cases"].every(key=>
+    (roles.includes("super_admin") || (isHrOperator(roles) && ["incidents","staff_master","disciplinary_cases"].every(key=>
       perms?.some(p=>p.module_key===key && p.can_view && p.day_horizon==="all"))));
   const archive=useQuery({
     queryKey:["hr-cctv",site,actor,id,month,"archive"],
@@ -84,14 +85,14 @@ export function CctvHistory({
             {ref(r.id)} · {r.kind} · {r.duty} · {r.shift || "No assigned shift"}
           </p>
           {opened===r.id && canRead && <p className="my-2 whitespace-pre-wrap break-words">{facts.isError ? "Report unavailable" : facts.data || "Loading facts…"}</p>}
-          {r.matter && (
-            <Link
-              className="text-primary underline"
-              to={"/people/cases?employee=" + id + "&matter=" + r.matter + "&section=history"}
-            >
-              Case history and evidence
+          {r.matter && <div className="flex flex-wrap gap-3 text-primary">
+            <Link className="underline" to={"/people/cases?employee="+id+"&matter="+r.matter+"&section=history"}>
+              Case history &amp; original incident
             </Link>
-          )}
+            <Link className="underline" to={"/people/cases?employee="+id+"&matter="+r.matter+"&section=files"}>
+              Evidence &amp; attachments
+            </Link>
+          </div>}
         </details>
       ))}
       <small>Reports with a verified employee link. A report alone is not a finding.</small>

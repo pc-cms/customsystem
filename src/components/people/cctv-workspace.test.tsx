@@ -130,6 +130,7 @@ it.each(["/incidents","/incidents?cctv=Manager%20Inbox"])(
 
 it.each([true,false])("opens only a verified participant's source under incident access %s",async allowed=>{
   state.all=allowed;
+  state.roles=allowed?["manager"]:["hr"];
   const eq=vi.fn().mockReturnThis();
   state.source.mockReturnValue({select:vi.fn().mockReturnThis(),eq,maybeSingle:async()=>({data:{incident:"Synthetic facts"}})});
   const report={employee:"p",id:"source",at:"2026-12-16T12:00",state:"Logged",type:"Table check",matter:"case"};
@@ -144,7 +145,8 @@ it.each([true,false])("opens only a verified participant's source under incident
     expect(await screen.findByText("Synthetic facts")).toBeTruthy();
     expect(eq.mock.calls).toEqual([["casino_id","aru"],["id","source"]]);
   } else expect(state.source).not.toHaveBeenCalled();
-  expect(screen.getByRole("link",{name:/Case history/}).getAttribute("href")).toContain("employee=p&matter=case&section=history");
+  expect(screen.getByRole("link",{name:/Case history/})).toHaveAttribute("href","/people/cases?employee=p&matter=case&section=history");
+  expect(screen.getByRole("link",{name:"Evidence & attachments"})).toHaveAttribute("href","/people/cases?employee=p&matter=case&section=files");
 });
 
 it("unlocks only the author's pending report and relocks after one scoped update", async()=>{

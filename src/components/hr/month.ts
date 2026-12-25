@@ -3,7 +3,7 @@ import type { MonthlyAttendanceRow } from "@/hooks/use-attendance-monthly";
 
 export type Session = {
  id:string;plan_key?:string|null;employee_id:string;day:string;shift:string|null;start_at:string|null;end_at:string|null;
- status:"closed"|"open"|"review";seconds:number|null;
+ status:"closed"|"open"|"review"|"visit";classification?:"work"|"visit";departure_reason?:string|null;departure_note?:string|null;seconds:number|null;
  events:{kind:StaffAction;time:string|null;method:string;corrected:boolean}[];
 };
 export type Leave = {id:string;employee_id:string;first_day:string;last_day:string;kind:string;days:number;
@@ -33,7 +33,7 @@ export function breaks(s:Session){
 export function timing(s:Session,slots:StaffPlan[]){
  const matched=slots.filter(p=>s.plan_key?p.plan_key===s.plan_key:s.plan_key===undefined&&slots.length===1&&s.shift===p.shift_code);
  const p=matched.length===1?matched[0]:undefined;
- if(!p?.starts_at||!p.ends_at||s.status==="review"||!s.start_at)return {late:null,early:null};
+ if(!p?.starts_at||!p.ends_at||s.status==="review"||s.status==="visit"||!s.start_at)return {late:null,early:null};
  return {late:Math.max(0,(Date.parse(s.start_at)-Date.parse(p.starts_at))/1000),
   early:s.status==="closed"&&s.end_at?Math.max(0,(Date.parse(p.ends_at)-Date.parse(s.end_at))/1000):null};
 }

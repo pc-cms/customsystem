@@ -21,7 +21,7 @@ import "./unified-incidents.css";
 type Lane = "cctv" | "manager" | "hr";
 type Task = {
   id: string; employee: string; name: string; stage: string; proposal: string | null;
-  actionable: boolean; sentToManager: string; sentToHr: string | null;
+  pending: boolean; actionable: boolean; sentToManager: string; sentToHr: string | null;
   hrReviewed: string | null; decidedAt: string | null; closedAt: string | null;
   matter: string | null; number: string | null; state: string | null; outcome: string | null;
 };
@@ -31,7 +31,7 @@ type Incident = {
   photo: string | null; privatePhoto: boolean; structured: boolean; editable: boolean;
   tasks: Task[]; outcome: string | null;
 };
-type Register = { rows: Incident[]; canAct: boolean };
+type Register = { rows: Incident[]; canAct: boolean; pending: number };
 
 const laneLabel = {cctv:"CCTV",manager:"Manager",hr:"HR"};
 const outcomes: Record<string,string> = {
@@ -43,6 +43,7 @@ const stageLabels: Record<string,string> = {
 };
 
 function taskStatus(task: Task) {
+  if (task.state === "cancelled" && task.outcome === "no_action") return "Closed";
   return task.state && ["closed","cancelled"].includes(task.state)
     ? HUMAN_STATES[task.state] : stageLabels[task.stage] ?? task.stage;
 }
@@ -63,7 +64,8 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   const [end, through] = useState(() => localNow().slice(0,10));
   const [days, range] = useState(30);
   const [search, find] = useState("");
-  const [scope, setScope] = useState("all");
+  const [scope, setScope] = useState("pending");
+  const pendingOnly = lane !== "cctv" && scope === "pending";
   const [opened, open] = useState("");
   const [taskOpen, openTask] = useState("");
   const [notice, setNotice] = useState("");
@@ -75,22 +77,20 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
     queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:at}),
   });
   const list = useQuery({
-    queryKey:["incident-lane",site,user?.id,roles,lane,days,end],
+    queryKey:["incident-lane",site,user?.id,roles,lane,days,end,pendingOnly],
     enabled:view !== "Attendance" && !!user, meta:{persist:false}, gcTime:0,
     refetchInterval:30000, retry:false,
     queryFn:()=>peopleRpc<Register>("cms_incident_lane",{
-      p_casino:site,p_lane:lane,p_from:addDays(end,1-days),p_until:addDays(end,1),
+      p_casino:site,p_lane:lane,p_from:addDays(end,1-days),p_until:addDays(end,1),p_pending_only:pendingOnly,
     }),
   });
   const rows = list.data?.rows ?? [];
-  const isPending = (task: Task) => lane === "manager"
-    ? ["Manager","Next Action"].includes(task.stage) : ["HR","Suspension"].includes(task.stage);
-  const pending = lane === "cctv" ? 0 : rows.reduce((sum,row)=>sum+row.tasks.filter(isPending).length,0);
+  const pending = list.data?.pending ?? 0;
   const term = search.trim().toLocaleLowerCase();
   const visible = rows.filter(row=>
-    (!term || [ref(row.id), row.staff,row.type,row.facts,row.manager,row.area,row.table,
-      ...row.tasks.flatMap(task=>[task.name,task.number,taskStatus(task),task.outcome])].filter(Boolean).join(" ").toLocaleLowerCase().includes(term)) &&
-    (scope === "all" || row.tasks.some(isPending))
+    !term || [ref(row.id), row.staff,row.type,row.facts,row.manager,row.area,row.table,
+      ...row.tasks.flatMap(task=>[task.name,task.number,taskStatus(task),task.outcome && outcomes[task.outcome]])]
+      .filter(Boolean).join(" ").toLocaleLowerCase().includes(term)
   );
   const refresh = async () => { await list.refetch({throwOnError:true}); };
   const closeDraft = () => { create(false); setAt(localNow()); };
@@ -101,13 +101,15 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
       <label className="ct-search"><Search size={16}/><input type="search" aria-label="Search incidents"
         value={search} onChange={event=>find(event.target.value)} placeholder="Search employee, table, incident or case"/></label>
       {lane !== "cctv" && <select aria-label="Incident status" value={scope} onChange={event=>setScope(event.target.value)}>
-        <option value="all">All statuses</option><option value="pending">Waiting for {laneLabel[lane]}</option>
+        <option value="pending">Needs action</option><option value="all">All statuses</option>
       </select>}
+      {pendingOnly ? <span>All dates</span> : <>
       <select aria-label="Period" value={days} onChange={event=>range(Number(event.target.value))}>
         {[7,30,90].map(n=><option key={n} value={n}>{n} days</option>)}
       </select>
       <label>Through <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
         onChange={event=>{if(event.target.value)through(event.target.value);}}/></label>
+      </>}
       <button type="button" aria-label="Refresh incidents" disabled={list.isFetching} onClick={()=>void list.refetch()}><RefreshCw size={15}/></button>
       {lane === "cctv" && author && !draft && <button type="button" className="ct-main" onClick={()=>{setNotice("");setAt(localNow());create(true);}}><Plus size={16}/> New incident</button>}
     </div>
@@ -139,7 +141,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
               <td data-label="Time · EAT"><time dateTime={row.at+"+03:00"}>{row.at.slice(0,16).replace("T"," ")}</time></td>
               <td data-label="Staff">{row.staff || [...new Set(row.tasks.map(task=>task.name))].join(", ") || "—"}</td>
               <td data-label="Incident"><strong>{row.type || "Incident"}</strong><span className="ui-incidents-subject">{row.facts || row.area}</span></td>
-              <td data-label="Status"><span className={lane !== "cctv" && row.tasks.some(isPending) ? "ct-pending" : "ct-status"}>
+              <td data-label="Status"><span className={lane !== "cctv" && row.tasks.some(task=>task.pending) ? "ct-pending" : "ct-status"}>
                 {statuses.join(" · ") || "Recorded"}
               </span></td>
               <td data-label="Case / outcome">{results.join(" · ") || row.outcome || "—"}</td>
@@ -174,7 +176,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
                   {task.matter && <Link to={"/people/cases?employee="+task.employee+"&matter="+task.matter+"&section=history"}>Case history and evidence</Link>}
                   {lane !== "cctv" && list.data?.canAct && task.actionable && (taskOpen === task.id ?
                     <IncidentTaskActions site={site} box={lane} task={task.id} changed={refresh}/> :
-                    <button type="button" onClick={()=>openTask(task.id)}>{lane==="manager"?"Choose action for HR":"Review incident"}</button>)}
+                    <button type="button" onClick={()=>openTask(task.id)}>{lane==="manager"?"Choose action for HR":task.proposal==="No Action"?"Review no-action proposal":"Review incident"}</button>)}
                 </li>)}
               </ol>
             </div></td></tr>}

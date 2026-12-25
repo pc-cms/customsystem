@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UnifiedIncidents } from "./UnifiedIncidents";
@@ -24,7 +24,7 @@ const task = {
   id:"task",employee:"employee",name:"Sample Employee",stage:"Case",proposal:"Schedule Hearing",
   sentToManager:"Manager timestamp",sentToHr:"HR timestamp",hrReviewed:"Reviewed timestamp",
   decidedAt:"Decision timestamp",closedAt:"Closed timestamp",state:"closed",outcome:"no_action",
-  number:"CASE-1",matter:null,actionable:false,
+  number:"CASE-1",matter:null,pending:false,actionable:false,
 };
 
 function mount(query="") {
@@ -49,6 +49,7 @@ it("puts pre-existing and new incidents in the same journal and opens exactly on
 it.each(["Manager%20Inbox","HR"])("lets CCTV read the completed %s workflow without actions or case access",async(tab)=>{
   state.rpc.mockResolvedValue({rows:[{...incident,tasks:[task]}],canAct:false});
   mount("?cctv="+tab);
+  fireEvent.change(await screen.findByLabelText("Incident status"),{target:{value:"all"}});
   expect(await screen.findByText("CASE-1 · No action")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"Open"}));
   expect(screen.getByText("Closed · Closed timestamp")).toBeInTheDocument();
@@ -59,10 +60,42 @@ it.each(["Manager%20Inbox","HR"])("lets CCTV read the completed %s workflow with
 
 it("shows the HR action on the original incident row",async()=>{
   state.roles=["hr"];
-  state.rpc.mockResolvedValue({rows:[{...incident,tasks:[{...task,stage:"HR",state:null,outcome:null,actionable:true}]}],canAct:true});
+  state.rpc.mockResolvedValue({rows:[{...incident,tasks:[{...task,stage:"HR",state:null,outcome:null,pending:true,actionable:true}]}],canAct:true,pending:1});
   mount("?cctv=HR");
   expect(await screen.findByText("1 waiting for HR")).toBeInTheDocument();
+  expect(screen.getByLabelText("Incident status")).toHaveValue("pending");
+  expect(screen.queryByLabelText("Period")).toBeNull();
+  expect(state.rpc).toHaveBeenCalledWith("cms_incident_lane",expect.objectContaining({p_pending_only:true}));
   fireEvent.click(screen.getByRole("button",{name:"Open"}));
   expect(screen.getByRole("button",{name:"Review incident"})).toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"New incident"})).toBeNull();
+});
+
+it.each([
+  {role:"manager", tab:"Manager%20Inbox", stage:"Manager", step:"Make Action", open:"Choose action for HR", submit:"Send to HR"},
+  {role:"hr", tab:"HR", stage:"HR", step:"Review", open:"Review no-action proposal", submit:"Confirm no action"},
+])("records no action using the existing $role handoff", async ({role,tab,stage,step,open,submit})=>{
+  state.roles=[role];
+  const proposal=stage==="HR"?"No Action":null;
+  state.rpc.mockImplementation(async (name)=>{
+    if(name==="cms_incident_lane") return {rows:[{...incident,tasks:[{
+      ...task,stage,proposal,state:null,outcome:null,pending:true,actionable:true,
+    }]}],canAct:true,pending:1};
+    if(name==="cms_report_board") return {rows:[{
+      id:task.id,version:2,shared:true,stage,action:proposal,mine:role==="manager",history:[],
+    }],managers:[]};
+    return {version:3};
+  });
+  mount("?cctv="+tab);
+  fireEvent.click(await screen.findByRole("button",{name:"Open"}));
+  fireEvent.click(screen.getByRole("button",{name:open}));
+  const button=await screen.findByRole("button",{name:submit});
+  if(role==="manager") fireEvent.change(screen.getByLabelText("Action"),{target:{value:"No Action"}});
+  fireEvent.change(screen.getByLabelText("Reason"),{target:{value:"Synthetic review"}});
+  fireEvent.click(button);
+  await waitFor(()=>expect(state.rpc).toHaveBeenCalledWith("cms_report_step",expect.objectContaining({
+    p_task:task.id,p_step:step,p_data:expect.objectContaining({
+      reason:"Synthetic review",...(role==="manager"?{action:"No Action"}:{}),
+    }),
+  })));
 });

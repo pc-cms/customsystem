@@ -46,8 +46,11 @@ await db.unsafe('RESET ROLE; RESET ALL;'+read('tests/sql/people-release/incident
 name='HR workspaces'
 await db.unsafe('RESET ROLE; RESET ALL;'+read('tests/sql/people-release/hr-workspaces.sql').replace(/^\\ir (.+)$/gm,(_,f)=>read(f.trim()))).simple()
 name='unified incidents'
-await db.unsafe('RESET ROLE; RESET ALL;'+read('tests/sql/people-release/unified-incidents.sql')
- .replace('-- @unified-migration',()=>read('drizzle/migrations/0126_unified_aru_incidents.sql'))).simple()
+const hrOperator=read('drizzle/migrations/0126_hr_attendance_actions.sql')
+ .split('--> statement-breakpoint').find(sql=>sql.includes('CREATE FUNCTION people_private.hr_operator('))
+if(!hrOperator)throw Error('Missing current HR role helper')
+await db.unsafe('RESET ROLE; RESET ALL;'+hrOperator+read('tests/sql/people-release/unified-incidents.sql')
+ .replace('-- @unified-migration',()=>read('drizzle/migrations/0128_unified_aru_incidents.sql'))).simple()
 console.log('All assertions',notices.length,notices.at(-1))
 if(process.env.LINKS_SQL_ONLY==="1")return
 const peer=postgres({host:'127.0.0.1',port,username:'lab',password:pw,database:'postgres',ssl:false,max:1})

@@ -252,7 +252,7 @@ describe("corrections page",()=>{
   const table=await screen.findByRole("table",{name:"Attendance corrections"});
   expect(within(table).getAllByRole("button",{name:"Reject"})).toHaveLength(2);
   expect(screen.queryByRole("tab",{name:/Open shifts/})).toBeNull();
-  expect(screen.queryByRole("button",{name:"New correction"})).toBeNull();
+  expect(screen.getByRole("button",{name:"New correction"})).toBeVisible();
   expect(m.rpc.mock.calls.map(([name])=>name)).not.toContain("cms_staff_actual_desk");
  });
  it("replaces the popup: Staff Check-in opens the page",async()=>{

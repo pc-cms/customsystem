@@ -11,6 +11,7 @@ import { useReportBuild, useReportOptions } from "./report-options";
 import "./report-inbox.css";
 
 const guides = {
+  "No Action": "HR confirms the outcome and keeps the numbered case in the employee history.",
   "Verbal Warning": "Check the dated conversation in History. Record the review in the case.",
   "Request Written Explanation": "Print the request. Record delivery, then attach the signed response or record refusal separately.",
   "Written Warning (Notification)": "Review the facts and decision first. Print the approved warning, then record delivery with the signed copy or refusal record.",
@@ -85,13 +86,15 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
         <p>Select one route for HR review. This does not issue a sanction.</p>
         {form("Make Action",<>
           <label>Action<select name="action" required value={action} onChange={e=>choose(e.target.value)}>
-            <option value="">Choose action</option>{Object.keys(guides).map(v=><option key={v}>{v}</option>)}
+            <option value="">Choose action</option>
+            {Object.keys(guides).filter(value=>value!=="No Action" || (j.shared && j.stage==="Manager" && !j.matter))
+              .map(value=><option key={value} value={value}>{value==="No Action"?"No action":value}</option>)}
           </select></label>
           {action==="Verbal Warning" && <label>Conversation · EAT<input name="spoken" type="datetime-local" max={localNow()} required/></label>}
-        </>)}
+        </>,j.shared?"Send to HR":"Make Action")}
       </>}
       {review && j.stage==="HR" && !j.unassigned && form("Review", !j.matter &&
-        <details><summary>Existing unrelated matter</summary><label>HR / legal review grounds<input name="unrelated" maxLength={2000}/></label></details>,j.matter?"Record HR review":"Review & open case")}
+        <details><summary>Existing unrelated matter</summary><label>HR / legal review grounds<input name="unrelated" maxLength={2000}/></label></details>,j.action==="No Action"?"Confirm no action":j.matter?"Record HR review":"Review & open case")}
       {review && j.controller && j.stage==="Suspension" && form("Record suspension",<>
         <label>Start · EAT<input type="datetime-local" name="start" required/></label>
         <label>End · EAT<input type="datetime-local" name="end" required/></label>
