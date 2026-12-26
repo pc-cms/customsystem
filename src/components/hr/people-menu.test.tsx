@@ -14,8 +14,8 @@ vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data
 vi.mock("@/hooks/use-license",()=>({useLicense:()=>({}),hasModule:(_:unknown,key:string)=>key!==state.denied}));
 afterEach(()=>{cleanup();state.roles=["super_admin"];state.site="demo";state.code="ARU";state.denied=""});
 const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><StaffNavigation/></MemoryRouter>);
-const labels=()=>screen.queryAllByRole("link").map(a=>a.textContent);
-const current=()=>document.querySelector("[aria-current=page]")?.textContent;
+const labels=()=>Array.from(document.querySelectorAll("nav:not(.hr-section-navigation) > .staff-tab a, nav[aria-label$=departments] a")).map(a=>a.textContent);
+const current=()=>document.querySelector("nav:not(.hr-section-navigation) [aria-current=page]")?.textContent;
 
 it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff at %s",code=>{
   state.code=code;
@@ -209,7 +209,7 @@ it("shows the same staff pages for all approved operator roles",()=>{
 it("keeps a single plain title on desktop across sidebar transitions",()=>{
   render(<MemoryRouter initialEntries={["/staff/master"]}><Link to="/incidents">Sidebar</Link><StaffNavigation/></MemoryRouter>);
   const shell=document.querySelector(".staff-shell");
-  expect(shell?.firstElementChild?.tagName).toBe("STRONG");
+  expect(shell?.querySelector(":scope > strong")?.textContent).toBe("Staff");
   fireEvent.click(screen.getByText("Sidebar"));
   expect(document.querySelector(".staff-shell")).toBe(shell);
   expect(shell?.firstElementChild?.textContent).toBe("Incidents");

@@ -49,7 +49,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
    b.attendance=b.attendance.map(s=>{
     const match=keyed.get(s.session_id);
     return match&&match.employee_id===s.employee_id
-     ?{...s,plan_key:match.plan_snapshot?.plan_key??s.plan_key??null}
+     ?{...s,plan_key:match.plan_snapshot?.plan_key??s.plan_key??null,rollover:match.rollover}
      :s;
    });
    if(live.current&&ticket===serial.current){setBoard(b);setContext(c);setError("");return b;}
@@ -65,6 +65,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  const daily=route&&board&&context?businessStaff(board,rows,context):null;
  const pending=context?.proposals.filter(p=>!p.review)||[];
  function open(row:StaffRow,requested?:StaffPlan){setSelected({id:row.person.id,action:primaryStaffAction(row.presence?.state),requested});setNotice("");}
+ const navigationHost=useStaffHeaderSlot("hr-staff-tabs",!!route);
  const clockHost=useStaffHeaderSlot("staff-clock",!!route);
  const clock=<div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-xs font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{clockHost ? <span>{displayDay(board.date)} &middot; </span> : displayDay(board.date)+" \u00b7 "}{staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>;
  const Heading=standalone?"h1":"h2";
@@ -79,7 +80,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
    {board&&context&&<>
-    {daily&&tab!=="cards"?<BusinessDesk key={casinoId+":"+(tab==="rota"?"rota":"desk")+daily.day.date} board={board} daily={daily} rows={rows}
+    {daily&&tab!=="cards"?<BusinessDesk correctionsInHeader={!!navigationHost} updated={async()=>{await refresh(true);}} key={casinoId+":"+(tab==="rota"?"rota":"desk")+daily.day.date} board={board} daily={daily} rows={rows}
       rota={tab==="rota"} corrections={()=>setTab("confirmations")} pending={pending.length} open={open} canManage={canManage} casinoId={casinoId}/>:<>
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
     <RotaList key={"rota-"+board.date} board={board} rows={rows} open={open}/>

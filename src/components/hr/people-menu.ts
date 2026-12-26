@@ -38,7 +38,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add(notes, "Employee List", Users, !admin && !showMaster && (office || has("shift_manager","surveillance")));
   const hasDesk=(office||has("reception"))&&can(desk);
   add(desk, "Check-in", LogIn, hasDesk);
-  add(desk+"/corrections", "Corrections", ClipboardList, roles.includes("finance_manager")&&!hasDesk);
+  add(desk+"/corrections", "Corrections", ClipboardList, (office&&hasDesk)||(roles.includes("finance_manager")&&!hasDesk));
   add(master+"?view=candidates", "Candidates", UserPlus, hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=inbox", "HR inbox", Mail, roles.includes("manager") && !hr && import.meta.env.VITE_CANDIDATES === "true");
   add(master+"?view=former", "Former employees", UserMinus, hr && import.meta.env.VITE_STAFF_MOBILITY === "true");

@@ -18,7 +18,7 @@ export function StaffShiftDecisionEditor({casinoId,shift,action,previous,close,s
  const [reason,setReason]=useState("");
  const {busy,error,command}=usePeopleCommand();
  const {label,explanation}=actions[action];
- return <form aria-label={label+" for "+shift.full_name} className="shift-decision-editor"
+ return <form aria-label={label+" for "+shift.full_name} className="shift-decision-editor staff-row-editor"
   onSubmit={ev=>{
    ev.preventDefault();
    if(!reason.trim()||busy)return;
@@ -32,8 +32,8 @@ export function StaffShiftDecisionEditor({casinoId,shift,action,previous,close,s
   <label>Reason<input required maxLength={500} autoFocus value={reason} disabled={busy}
    onChange={e=>setReason(e.target.value)} /></label>
   <div className="flex flex-wrap gap-1.5">
-   <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={close}>Back</Button>
-   <Button type="submit" size="xs" disabled={busy||!reason.trim()}>{busy?"Saving…":label}</Button>
+   <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
+   <Button type="submit" size="xs" disabled={busy||!reason.trim()}>{busy?"Saving…":"Save"}</Button>
   </div>
   {error&&<p role="alert" className="text-destructive">{error}</p>}
  </form>;

@@ -202,3 +202,10 @@ html:not(.dark) .staff-shell[data-section="Incidents"] {--tone:20 91% 32%;}
 .staff-shell ~ main :is(.people-periods,.people-issues) td {overflow-wrap:anywhere;}
 .staff-shell ~ main .people-periods :is(th,td) {padding-inline:8px;}
 .staff-shell ~ main .people-issues td:last-child {min-width:0;}
+
+/* HR Staff only. Schedule and other HR sections retain their existing shell. */
+.staff-shell[data-section="Staff"] {height:auto;min-height:48px;flex-wrap:wrap;gap:0 10px;}
+.staff-shell[data-section="Staff"] > nav:not(.hr-section-navigation) {height:44px;}
+.staff-shell[data-section="Staff"] > .hr-section-navigation {flex:1 0 100%;height:36px;gap:4px;border-bottom:1px solid hsl(var(--border));overflow-x:auto;}
+.staff-shell[data-section="Staff"] > .hr-section-navigation strong {font-size:13px;margin-right:8px;color:hsl(var(--muted-foreground));}
+.staff-shell[data-section="Staff"] > .hr-section-navigation a {padding:0 10px;}

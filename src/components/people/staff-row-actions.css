@@ -1,0 +1,11 @@
+/* Staff only: preserve the CMS surface, typography and permission-aware controls. */
+.staff-row-editor {display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding:12px;font-size:13px;}
+.staff-row-editor-title,.staff-row-editor > p {flex-basis:100%;margin:0;}
+.staff-row-editor > label {display:grid;gap:4px;flex:1 1 160px;min-width:0;}
+.staff-row-editor .staff-row-reason {flex:2 1 220px;}
+.staff-row-editor input,.staff-row-editor select {height:36px;min-width:0;width:100%;padding:0 8px;border:1px solid hsl(var(--border));border-radius:6px;background:hsl(var(--background));}
+.staff-row-editor-buttons {display:flex;gap:4px;align-items:center;}
+.staff-row-editor button {min-height:36px;}
+@media(max-width:640px){.staff-row-editor > label{flex-basis:100%;}.staff-row-editor-buttons{margin-left:auto;}}
+.staff-list[data-desk="visits"] .hr-tools :is(input,select,button),
+.staff-list[data-desk="visits"] .staff-actions button {height:36px;min-height:36px;}

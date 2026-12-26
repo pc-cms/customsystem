@@ -1,6 +1,9 @@
 import {Fragment,useEffect,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {ClipboardCheck,LogIn} from "lucide-react";
+import {ClipboardCheck,LogIn,ChevronDown} from "lucide-react";
+import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from "@/components/ui/dropdown-menu";
+import {StaffMissingActionEditor,type MissingAction} from "./StaffMissingActionEditor";
+import "./staff-row-actions.css";
 import {Button} from "@/components/ui/button";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {getShiftColor} from "@/lib/shift-colors";
@@ -13,7 +16,7 @@ import type {businessStaff} from "./business-staff";
 import {fullTime,personName,shiftHours,staffDepartment,staffClock,type StaffBoard,type StaffRow,type StaffPlan} from "./staff-desk";
 
 type Props={board:StaffBoard;daily:ReturnType<typeof businessStaff>;rows:StaffRow[];rota:boolean;corrections:()=>void;
-  open:(row:StaffRow,plan?:StaffPlan)=>void;pending:number;canManage:boolean;casinoId?:string};
+  open:(row:StaffRow,plan?:StaffPlan)=>void;pending:number;canManage:boolean;casinoId?:string;correctionsInHeader?:boolean;updated?:()=>Promise<void>};
 const visits={name:"Employee",department:"Department",status:"Status",start:"In",end:"Out"};
 const decisionColumns={name:"Employee",department:"Department",status:"Status",start:"Shift start",end:"Shift end",reason:"Reason"};
 const missingColumns={name:"Employee",department:"Department",shift:"Shift",start:"Start",end:"End"};
@@ -27,7 +30,7 @@ const nameOf=(row:StaffRow)=>row.person.full_name||personName(row.person.label);
 const duration=(mins:number|null)=>mins==null||mins<=0?"—":Math.floor(mins/60)+"h"+(mins%60?" "+mins%60+"m":"");
 const text=(row:StaffRow)=>[nameOf(row),staffDepartment(row.person),row.person.position,row.person.employee_no].join(" ").toLowerCase();
 type Key=keyof typeof shifts|"reason";
-export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,canManage,casinoId}:Props){
+export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,canManage,casinoId,updated,correctionsInHeader=false}:Props){
   const [params,setParams]=useSearchParams();
   const requestedEmployee=params.get("employee"),requestedPlan=params.get("plan");
   const [search,find]=useState(""),[department,pick]=useState(""),[filter,select]=useState(()=>!rota&&params.get("filter")==="missing"?"No check-in":"");
@@ -45,29 +48,34 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
   const [picker,toggle]=useState(false),[query,lookup]=useState("");
   const {day,entries,plans,partial,prior,missing}=daily;
   const decisions=useShiftDecisions(casinoId,board.observed_at);
-  const [decisionEdit,editDecision]=useState<{key:string;shift:StaffPlan;action:ShiftDecision;previous?:ShiftDecisionRow}|null>(null);
+  const [decisionEdit,editDecision]=useState<{key:string;shift:StaffPlan;action:ShiftDecision|MissingAction;previous?:ShiftDecisionRow}|null>(null);
   const [decisionNotice,setDecisionNotice]=useState("");
   const activeDecisions=new Map(decisions.rows.filter(item=>item.status!=="withdrawn").map(item=>[shiftIdentity(item),item]));
   const showDecisions=!rota&&filter==="Shift decisions";
   const changeFilter=(value:string)=>{
     select(value);order(value==="No check-in"?"start":"status");reverse(false);editDecision(null);
   };
-  const draft=(shift:StaffPlan,action:ShiftDecision,previous?:ShiftDecisionRow)=>{
+  const draft=(shift:StaffPlan,action:ShiftDecision|MissingAction,previous?:ShiftDecisionRow)=>{
     setDecisionNotice("");editDecision({key:previous?.id||shiftIdentity(shift),shift,action,previous});
   };
   const renderDecisionEditor=(key:string,columns:number)=>{
     if(!casinoId||!decisions.can_decide||decisionEdit?.key!==key)return null;
     return <tr className="shift-decision-detail"><td colSpan={columns}>
+      {decisionEdit.action==="manual"||decisionEdit.action==="change"?<StaffMissingActionEditor key={key+decisionEdit.action}
+       casinoId={casinoId} shift={decisionEdit.shift} action={decisionEdit.action} people={rows.map(r=>r.person)}
+       close={()=>editDecision(null)} saved={async()=>{await updated?.();await decisions.reload();editDecision(null);setDecisionNotice("Staff attendance updated.");}}/>:
       <StaffShiftDecisionEditor key={key+decisionEdit.action} casinoId={casinoId} shift={decisionEdit.shift}
        action={decisionEdit.action} previous={decisionEdit.previous} close={()=>editDecision(null)} saved={async()=>{
         const action=decisionEdit.action;
         setDecisionNotice(action==="absent"?"Marked absent.":action==="cancelled"?"Shift cancelled.":"Shift decision withdrawn.");
         await decisions.reload();editDecision(null);
         if(action!=="withdrawn")changeFilter("Shift decisions");
-       }}/>
+       }}/>}
     </td></tr>;
   };
   const showMissing=!rota&&filter==="No check-in";
+  const incomplete=rows.flatMap(row=>row.sessions.filter(s=>s.state==="incomplete").map(session=>({row,session})));
+  const showIncomplete=!rota&&filter==="Incomplete";
   const term=search.trim().toLowerCase();
   const scoped=(rota?plans.map(({plan,row,status,period,hours})=>({
     row,plan,status:shiftDecisionLabel[activeDecisions.get(shiftIdentity(plan))?.status]||status,period,duration:hours,shift:plan.shift_code,name:plan.full_name,department:plan.department,
@@ -75,6 +83,8 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
   })):showMissing?missing.filter(({plan})=>!activeDecisions.has(shiftIdentity(plan))).map(({plan,row})=>({
     row,plan,department:plan.department,status:"No check-in",name:nameOf(row),
     start:plan.starts_at,end:plan.ends_at,period:"",duration:null,shift:plan.shift_code,
+  })):showIncomplete?incomplete.map(({row,session})=>({
+    row,department:staffDepartment(row.person),status:"Incomplete",name:nameOf(row),start:session.check_in_at,end:null,plan:undefined,period:"",duration:null,shift:"",
   })):entries.map(({row,department,state,entry,exit})=>({
     row,department,status:state==="inside"?"In":state==="away"?"Temp out":"Out",name:nameOf(row),
     start:entry,end:exit,plan:undefined,period:"",duration:null,shift:""
@@ -113,20 +123,21 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
         <option value="">All shifts</option><option value="now">Scheduled now</option><option value="upcoming">Upcoming</option>
         <option value="earlier">Finished</option><option value="unknown">Hours missing</option>
       </select>:<div className="hr-filters" role="group" aria-label="Attendance status">
-        {["","In","Temp out","Out","No check-in"].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>changeFilter(k)}>
+        {["","In","No check-in"].map(k=><button key={k} aria-pressed={filter===k} onClick={()=>changeFilter(k)}>
           {k||"All"} <b data-tone={tones[k]}>{k==="No check-in"?matchingMissing:visitCount(k)}</b>
         </button>)}
       </div>}
+      {!rota&&<select aria-label="More attendance views" value={["Temp out","Out","Incomplete","Shift decisions"].includes(filter)?filter:""} onChange={e=>changeFilter(e.target.value)}>
+        <option value="">More views</option><option value="Temp out">Temporary exits</option><option value="Out">Checked out</option>
+        <option value="Incomplete">Incomplete ({incomplete.length})</option><option value="Shift decisions">Shift decisions ({decisions.rows.length})</option>
+      </select>}
       {(filter||department||search)&&<Button variant="ghost" size="xs" onClick={()=>{changeFilter("");pick("");find("")}}>Reset</Button>}
       {rota&&<small className="business-date ml-auto text-muted-foreground">Business day · {displayDay(day.date)}{rota?" · "+filtered.length+" shifts":""}</small>}
       {!rota&&<div className="visit-buttons">
-        <Button variant="outline" size="xs" onClick={corrections}><ClipboardCheck/>Corrections{pending>0?" ("+pending+")":""}</Button>
+        {(!canManage||!correctionsInHeader)&&<Button variant="outline" size="xs" onClick={corrections}><ClipboardCheck/>Corrections{pending>0?" ("+pending+")":""}</Button>}
         <Button className="hr-primary" size="xs" onClick={()=>{lookup("");toggle(true)}}><LogIn/>Check in</Button>
       </div>}
       {!rota&&<div className="shift-decision-meta">
-        {decisions.rows.length>0&&<button type="button" aria-pressed={showDecisions} onClick={()=>changeFilter(showDecisions?"":"Shift decisions")}>
-          Shift decisions <b>{decisions.rows.length}</b>{pendingReview>0&&<span> · {pendingReview} to review</span>}
-        </button>}
         <small className="business-date text-muted-foreground"><span className="sr-only">Business day </span>{displayDay(day.date)}</small>
       </div>}
     </div>
@@ -162,8 +173,8 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
         const previous=!!row?.presence&&prior.includes(row);
         const canOpen=row&&row.person.active!==false;
         const label=<PersonLabel id={row?.person.id||plan!.employee_id} name={name} photo={row?.person.photo_url}/>;
-        return <Fragment key={plan?.plan_key||row!.person.id}><tr>
-          <td><div className="hr-name">{canOpen?<button onClick={()=>open(row,plan)}>{label}</button>:label}</div></td>
+        return <Fragment key={plan?.plan_key||row!.person.id+":"+start}><tr>
+          <td><div className="hr-name">{canOpen&&!showMissing&&!showIncomplete?<button onClick={()=>open(row,plan)}>{label}</button>:label}</div></td>
           <td data-field="Department">{d||"—"}{row?.person.position&&<small className="ml-2 sm:ml-0 sm:block text-muted-foreground">{row.person.position}</small>}</td>
           {(rota||showMissing)&&<td data-field="Shift"><span className={"hr-tag "+getShiftColor(shift)} title={plan?shiftHours(plan):undefined}>{shift}</span></td>}
           {!rota&&!showMissing&&<td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td>}
@@ -171,18 +182,17 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
           <td data-field={rota||showMissing?"End":"Out"}>{mark(end,day.date)}</td>
           {rota?<><td data-field="Hours">{duration(mins)}</td><td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td></>:
             <td className="staff-actions">{showMissing&&row&&plan?<div className="missing-visit-actions">
-              {row.plans.some(p=>p.plan_key===plan.plan_key)&&<Button variant="outline" size="xs" onClick={()=>open(row,plan)}>Check in manually</Button>}
-              {canManage&&<Button variant="ghost" size="xs" asChild><Link to={"/people/staff/corrections?"+new URLSearchParams({employee:row.person.id,action:"check-in"})}>Correct time</Link></Button>}
-              {decisions.can_decide&&<>
-                <Button variant="outline" size="xs" aria-expanded={decisionEdit?.key===shiftIdentity(plan)&&decisionEdit.action==="absent"}
-                 onClick={()=>draft(plan,"absent")}>{shiftDecisionActionLabel("absent")}</Button>
-                {plan.ends_at&&Date.parse(plan.ends_at)>Date.parse(board.observed_at)&&
-                 <Button variant="outline" size="xs" aria-expanded={decisionEdit?.key===shiftIdentity(plan)&&decisionEdit.action==="cancelled"}
-                  onClick={()=>draft(plan,"cancelled")}>{shiftDecisionActionLabel("cancelled")}</Button>}
-              </>}
-              {!canManage&&!row.plans.some(p=>p.plan_key===plan.plan_key)&&<span className="text-xs text-muted-foreground">Ask a manager to correct this shift</span>}
+              {canManage&&decisions.can_decide?<DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="outline" size="xs" aria-label={"Actions for "+name}>Actions<ChevronDown className="ml-1 h-3.5 w-3.5"/></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  {plan.starts_at&&plan.ends_at&&<DropdownMenuItem onSelect={()=>draft(plan,"manual")}>Manual check-in</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={()=>draft(plan,"change")}>Change shift</DropdownMenuItem>
+                  {plan.ends_at&&Date.parse(plan.ends_at)>Date.parse(board.observed_at)&&<DropdownMenuItem onSelect={()=>draft(plan,"cancelled")}>Cancel shift</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={()=>draft(plan,"absent")}>Mark absent</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>:<span className="text-xs text-muted-foreground">HR action required</span>}
             </div>
-              :<Button variant="outline" size="sm" disabled={!canOpen} onClick={()=>row&&open(row)}>
+              :showIncomplete?<Button variant="outline" size="sm" asChild><Link to={"/people/staff/corrections?"+new URLSearchParams({employee:row!.person.id,tab:"open"})}>Correct record</Link></Button>:<Button variant="outline" size="sm" disabled={!canOpen} onClick={()=>row&&open(row)}>
                 {previous?"Review":status==="Out"?"Check in again":status==="Temp out"?"Return":"Check-out"}
               </Button>}</td>}
         </tr>{showMissing&&plan&&renderDecisionEditor(shiftIdentity(plan),6)}</Fragment>;

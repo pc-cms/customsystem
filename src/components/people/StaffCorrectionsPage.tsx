@@ -86,7 +86,8 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
  const all=useMemo(()=>context?correctionRows(context):[],[context]);
  const prior=useMemo(()=>{
   if(!board||!context)return [];
-  return openShiftRows(businessStaff(board,staffRows(board,context.employees),context).prior,context,canManage);
+  const rows=staffRows(board,context.employees);
+  return openShiftRows(businessStaff(board,rows,context).prior,context,canManage,rows);
  },[board,context,canManage]);
  const open=useMemo(()=>{
   const term=query.trim().toLowerCase();
@@ -191,7 +192,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
    <Tabs value={tab} onValueChange={v=>{close();patch({tab:v==="open"?"open":"",sort:"",dir:""});}}>
     <TabsList className="h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs">
      <TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="corrections">Corrections{pending>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending}</Badge>}</TabsTrigger>
-     {desk&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="open">Open shifts<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{prior.length}</Badge></TabsTrigger>}
+     {desk&&<TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="open">Incomplete shifts<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{prior.length}</Badge></TabsTrigger>}
     </TabsList>
    </Tabs>
    <StaffToolbar compact query={query} setQuery={setQuery} department={department} setDepartment={v=>patch({dept:v})}
@@ -234,10 +235,13 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
     {open.map(r=><CorrectionTableRow key={r.id} detail={openDetail(r)} columns={6}>
      <td className="font-medium">{r.employee}</td>
      <td data-field="Department">{r.department||"—"}</td>
-     <td className="hr-status"><span className="hr-tag" data-tone={r.state==="inside"?"good":"warn"}>{STAFF_STATUS[r.state].label}</span></td>
-     <td data-field="Issue"><IssueHint hint={guidance.get(pendingCheckout.get(r.id)?.id||"")||
-      openShiftHint(r.openedAt,r.row.latest?.events.find(event=>event.kind==="start"))}/></td>
-     <td data-field="Last event">{when(r.row.presence?.effective_last_event_at)}</td>
+     <td className="hr-status"><span className="hr-tag" data-tone={r.state==="inside"?"good":"warn"}>{r.state==="incomplete"?"Incomplete":STAFF_STATUS[r.state].label}</span></td>
+     <td data-field="Issue">{r.state==="incomplete"?<div>No recorded check-out
+      {r.row.latest?.rollover&&<details><summary>History</summary><p>{r.row.latest.rollover.reason}</p>
+       <small>{r.row.latest.rollover.actor_name} · {when(r.row.latest.rollover.recorded_at)}</small></details>}
+     </div>:<IssueHint hint={guidance.get(pendingCheckout.get(r.id)?.id||"")||
+      openShiftHint(r.openedAt,r.row.latest?.events.find(event=>event.kind==="start"))}/>}</td>
+     <td data-field="Last event">{when(r.row.presence?.effective_last_event_at??r.row.latest?.last_event_at)}</td>
      <td className="staff-actions">{openAction(r)}</td>
     </CorrectionTableRow>)}
    </StaffTable>}
