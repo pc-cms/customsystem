@@ -21,6 +21,7 @@ export type DealerRow = {
   id: string;
   casino_id: string;
   name: string;
+  surname?: string;
   is_active: boolean;
   salary: number | null;
   contract_start: string | null;
@@ -43,6 +44,7 @@ export const mapEmployeeToDealer = (e: any): DealerRow => {
     id: e.id,
     casino_id: e.casino_id,
     name: displayName,
+    surname: String(e.last_name ?? "").trim() || split.last?.trim().split(/\s+/).at(-1),
     is_active: e.payroll_status === "active",
     salary: e.basic_salary != null ? Number(e.basic_salary) : null,
     contract_start: e.contract_start,
