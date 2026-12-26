@@ -184,3 +184,18 @@
 }
 .employee-directory .hr-toolbar > select {min-width:9.5rem;max-width:100%}
 .staff-shell ~ main .employee-directory .hr-toolbar > select {min-width:9.5rem;max-width:100%}
+
+/* Keep the Check-in filter bar and row actions aligned independently of Rota. */
+.staff-list[data-desk=visits] .hr-tools.hr-toolbar :is(input,select,button),
+.staff-list[data-desk=visits] .hr-table .staff-actions :is(button,a) {
+  min-height: 36px;
+}
+@media (max-width: 768px) {
+  .staff-list[data-desk=visits] .hr-tools.hr-toolbar :is(input,select,button),
+  .staff-list[data-desk=visits] .hr-table .staff-actions :is(button,a) {
+    min-height: 44px;
+  }
+}
+.staff-list[data-desk=visits] .hr-tools.hr-toolbar :is(input,select,button) {
+  height: 36px;
+}

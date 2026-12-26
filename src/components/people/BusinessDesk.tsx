@@ -161,9 +161,10 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
       {filtered.map(({row,plan,name,department:d,status,start,end,shift,duration:mins})=>{
         const previous=!!row?.presence&&prior.includes(row);
         const canOpen=row&&row.person.active!==false;
+        const actionLabel=previous?"Review":status==="Out"?"Check in again":status==="Temp out"?"Return":"Check-out";
         const label=<PersonLabel id={row?.person.id||plan!.employee_id} name={name} photo={row?.person.photo_url}/>;
         return <Fragment key={plan?.plan_key||row!.person.id}><tr>
-          <td><div className="hr-name">{canOpen?<button onClick={()=>open(row,plan)}>{label}</button>:label}</div></td>
+          <td><div className="hr-name">{canOpen&&(rota||(showMissing&&!row.plans.some(p=>p.plan_key===plan?.plan_key)))?<button onClick={()=>open(row,plan)}>{label}</button>:label}</div></td>
           <td data-field="Department">{d||"—"}{row?.person.position&&<small className="ml-2 sm:ml-0 sm:block text-muted-foreground">{row.person.position}</small>}</td>
           {(rota||showMissing)&&<td data-field="Shift"><span className={"hr-tag "+getShiftColor(shift)} title={plan?shiftHours(plan):undefined}>{shift}</span></td>}
           {!rota&&!showMissing&&<td className="hr-status"><span className="hr-tag" data-tone={tones[status]}>{status}</span></td>}
@@ -182,8 +183,8 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
               </>}
               {!canManage&&!row.plans.some(p=>p.plan_key===plan.plan_key)&&<span className="text-xs text-muted-foreground">Ask a manager to correct this shift</span>}
             </div>
-              :<Button variant="outline" size="sm" disabled={!canOpen} onClick={()=>row&&open(row)}>
-                {previous?"Review":status==="Out"?"Check in again":status==="Temp out"?"Return":"Check-out"}
+              :<Button variant="outline" size="sm" aria-label={actionLabel+" "+name} disabled={!canOpen} onClick={()=>row&&open(row)}>
+                {actionLabel}
               </Button>}</td>}
         </tr>{showMissing&&plan&&renderDecisionEditor(shiftIdentity(plan),6)}</Fragment>;
       })}
