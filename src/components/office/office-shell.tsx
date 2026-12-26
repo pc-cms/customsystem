@@ -211,9 +211,9 @@ export function OfficeShell({
         {!hideToolbar && (
         <div className="sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur border-b border-border">
           {/* Single row: tabs left · [tab actions] [Close Month — Report only] [status] [month dropdown] right. */}
-          <div className="flex items-center gap-3 flex-nowrap">
-            <Tabs value={tab} onValueChange={onTabChange} className="min-w-0 overflow-x-auto">
-              <TabsList className="h-9 flex-nowrap">
+          <div className={cn("flex items-center gap-3", tab === "wallets" ? "flex-wrap" : "flex-nowrap")}>
+            <Tabs value={tab} onValueChange={onTabChange} className={tab === "wallets" ? "max-w-full" : "min-w-0 overflow-x-auto"}>
+              <TabsList className={tab === "wallets" ? "h-auto max-w-full flex-wrap justify-start [&_button]:px-2" : "h-9 flex-nowrap"}>
                 {tabs.map((t) => (
                   <TabsTrigger
                     key={t.value}
@@ -227,7 +227,7 @@ export function OfficeShell({
             </Tabs>
             <div className="flex-1" />
             {/* Tab actions portal — renders left of the month controls. */}
-            <div ref={headerActionsRef} className="empty:hidden" />
+            <div ref={headerActionsRef} className={cn("empty:hidden", tab === "wallets" && "max-w-full")} />
             {/* Month control lives ONLY on the Report tab. */}
             {showPeriod && monthControl && monthStatus === "not_opened" && canOpenMonth && (
               <Button
