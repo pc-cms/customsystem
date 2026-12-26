@@ -953,6 +953,13 @@
       "when": 1798323300000,
       "tag": "0135_hr_no_rota",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798326108934,
+      "tag": "0136_apply_pending_hr_0134_0135",
+      "breakpoints": true
     }
   ]
 }

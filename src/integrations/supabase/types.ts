@@ -15313,6 +15313,7 @@ export type Database = {
         Args: { p_device_username: string; p_event: Json; p_hostname: string }
         Returns: Json
       }
+      cms_hr_cctv_directory: { Args: { p_casino: string }; Returns: Json }
       cms_hr_leave: {
         Args: { p_action: string; p_casino: string; p_data: Json; p_id: string }
         Returns: string
@@ -15325,7 +15326,12 @@ export type Database = {
         Args: { p_casino: string; p_employee?: string; p_number?: string }
         Returns: Json
       }
+      cms_hr_raw_employee_allowed: {
+        Args: { p_casino: string }
+        Returns: boolean
+      }
       cms_hr_read_access: { Args: { p_casino: string }; Returns: boolean }
+      cms_hr_today: { Args: { p_casino: string }; Returns: Json }
       cms_incident_lane: {
         Args: {
           p_casino: string
