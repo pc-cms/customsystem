@@ -40,6 +40,10 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
   if (!enabled || !links.length) return null;
   return (
     <div className="staff-shell no-print" data-section={block}>
+      {block==="Staff"&&<nav className="hr-section-navigation" aria-label="HR sections"><strong>HR</strong>
+        {(["Staff","Attendance","Payroll","Incidents"] as const).filter(name=>tabs[name].length>0).map(name=>
+          <Link key={name} to={tabs[name][0].to} aria-current={name===block?"page":undefined}>{name}</Link>)}
+      </nav>}
       {showPages ? <DropdownMenu>
         <DropdownMenuTrigger className="staff-section" aria-label={block+" pages"}>
           <strong>{block}</strong><ChevronDown size={15}/>
@@ -56,7 +60,7 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
         </DropdownMenuContent>
       </DropdownMenu> : <strong>{block}</strong>}
       {block==="Attendance" ? <nav aria-label="Attendance navigation" id="monthly-navigation"/> : (
-        <nav key={block} ref={strip} id={block==="Incidents"?"incident-navigation":undefined} aria-label={block+" navigation"}>
+        <nav key={block} ref={strip} id={block==="Incidents"?"incident-navigation":block==="Staff"?"hr-staff-tabs":undefined} aria-label={block+" navigation"}>
           {links.map(({to,label,icon:Icon})=>(
             <div className="staff-tab" key={to} data-page={to}>
               <Link to={to} aria-current={active===to?"page":undefined}>

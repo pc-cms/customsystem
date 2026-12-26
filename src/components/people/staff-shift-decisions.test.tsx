@@ -47,11 +47,11 @@ describe("per-shift decisions in Check-in",()=>{
  it.each([["Mark absent","absent","Marked absent."],["Cancel shift","cancelled","Shift cancelled."]] as const)(
   "saves %s inline for the selected shift and retains the reason",async(label,action,notice)=>{
    render(desk());
-   const [button]=await screen.findAllByRole("button",{name:label});
-   fireEvent.click(button);
+   fireEvent.keyDown(await screen.findByRole("button",{name:"Actions for Avery Example"}),{key:"ArrowDown"});
+   fireEvent.click(await screen.findByRole("menuitem",{name:label}));
    const form=await screen.findByRole("form",{name:label+" for Avery Example"});
    expect(screen.queryByRole("dialog")).toBeNull();
-   const save=within(form).getByRole("button",{name:label});
+   const save=within(form).getByRole("button",{name:"Save"});
    expect(save).toBeDisabled();
    fireEvent.change(within(form).getByLabelText("Reason"),{target:{value:"Verified with shift manager"}});
    fireEvent.click(save);fireEvent.click(save);
@@ -77,19 +77,20 @@ describe("per-shift decisions in Check-in",()=>{
  it("shows a late check-in decision in review and withdraws it with the current audit id",async()=>{
   entries=[{...plans[0],business_date:day,recorded_at:board.observed_at,id:"late-absence",decision:"absent",status:"review",reason:"Original reason"}];
   render(desk());
-  fireEvent.click(await screen.findByRole("button",{name:/Shift decisions/}));
-  expect(within(tableRow("Avery Example")).getByText("Needs review")).toBeVisible();
+  fireEvent.change(screen.getByRole("combobox",{name:"More attendance views"}),{target:{value:"Shift decisions"}});
+  expect(within(await screen.findByRole("row",{name:/Avery Example/})).getByText("Needs review")).toBeVisible();
   fireEvent.click(screen.getByRole("button",{name:"Withdraw decision"}));
   const form=screen.getByRole("form",{name:"Withdraw decision for Avery Example"});
   fireEvent.change(within(form).getByLabelText("Reason"),{target:{value:"Hikvision check-in confirmed"}});
-  fireEvent.click(within(form).getByRole("button",{name:"Withdraw decision"}));
+  fireEvent.click(within(form).getByRole("button",{name:"Save"}));
   expect(await screen.findByText("Shift decision withdrawn.")).toBeVisible();
   expect(mock.rpc.mock.calls.find(([method])=>method==="cms_staff_shift_decide")?.[1])
    .toMatchObject({p_decision:"withdrawn",p_previous:"late-absence",p_reason:"Hikvision check-in confirmed"});
  });
  it("still offers absence after the shift ends, with no cancellation action",async()=>{
   render(desk({...board,observed_at:day+"T16:00:00Z"}));
-  expect(await screen.findAllByRole("button",{name:"Mark absent"})).toHaveLength(2);
-  expect(screen.queryByRole("button",{name:"Cancel shift"})).toBeNull();
+  fireEvent.keyDown(await screen.findByRole("button",{name:"Actions for Avery Example"}),{key:"ArrowDown"});
+  expect(await screen.findByRole("menuitem",{name:"Mark absent"})).toBeVisible();
+  expect(screen.queryByRole("menuitem",{name:"Cancel shift"})).toBeNull();
  });
 });

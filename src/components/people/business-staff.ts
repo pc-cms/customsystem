@@ -76,7 +76,7 @@ export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffCont
       if(!current||entry.at>current.at)late.set(row.person.id,entry);
     }
     const unlinked=row.sessions.some(session=>!session.plan_key&&day.includes(session.check_in_at));
-    if(status==="No linked check-in"&&!linked&&!unlinked&&!row.presence)missing.push({plan,row});
+    if(status==="No linked check-in"&&!linked&&!unlinked&&(!row.presence||row.latest?.plan_key!==plan.plan_key))missing.push({plan,row});
   }
   const entries=Array.from(visits.values()).map(v=>({...v,department:staffDepartment(v.row.person)}));
   return {day,entries,plans,prior,missing,late,partial:board.date!==day.date&&context.sessions.length>=200};

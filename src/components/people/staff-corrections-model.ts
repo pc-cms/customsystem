@@ -64,16 +64,24 @@ export function sortCorrections(rows:CorrectionRow[],key:CorrectionSort,desc:boo
 }
 
 export type OpenShiftRow={id:string;row:StaffRow;employee:string;department:string;openedAt:string|null;opened:number|null;last:number|null;
- state:"inside"|"away";correctable:boolean;checkoutRequested:boolean};
-export function openShiftRows(prior:StaffRow[],context:StaffContext,canManage:boolean):OpenShiftRow[]{
+ state:"inside"|"away"|"incomplete";correctable:boolean;checkoutRequested:boolean};
+export function openShiftRows(prior:StaffRow[],context:StaffContext,canManage:boolean,allRows:StaffRow[]=[]):OpenShiftRow[]{
  const requested=new Set(context.proposals.filter(p=>!p.review&&p.changes.some(c=>c.operation==="append_manual"&&c.event_kind==="end")).map(p=>p.session_id));
- return prior.filter(r=>r.presence).map(row=>{
+ const active:OpenShiftRow[]=prior.filter(r=>r.presence).map(row=>{
   const p=row.presence!,openedAt=p.effective_opened_at??null;
   return {id:p.session_id,row,employee:row.person.full_name||personName(row.person.label),department:staffDepartment(row.person),
    openedAt,opened:openedAt?Date.parse(openedAt):null,last:p.effective_last_event_at?Date.parse(p.effective_last_event_at):null,state:p.state,
    checkoutRequested:requested.has(p.session_id),
    correctable:canManage&&context.sessions.some(s=>s.id===p.session_id&&s.employee_id===row.person.id)};
  });
+ const incomplete:OpenShiftRow[]=allRows.flatMap(row=>row.sessions.filter(s=>s.state==="incomplete").map(s=>({
+  id:s.session_id,row:{...row,presence:undefined,latest:{...s,rollover:context.sessions.find(item=>item.id===s.session_id)?.rollover},sessions:[s]},
+  employee:row.person.full_name||personName(row.person.label),department:staffDepartment(row.person),
+  openedAt:s.check_in_at,opened:s.check_in_at?Date.parse(s.check_in_at):null,last:s.last_event_at?Date.parse(s.last_event_at):null,
+  state:"incomplete",checkoutRequested:requested.has(s.session_id),
+  correctable:canManage&&context.sessions.some(item=>item.id===s.session_id&&item.employee_id===row.person.id),
+ })));
+ return [...active,...incomplete];
 }
 export const OPEN_SORTS=["employee","department","opened","last","status"] as const;
 export type OpenSort=typeof OPEN_SORTS[number];

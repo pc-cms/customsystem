@@ -32,6 +32,7 @@ function setup(write=true){
   rpc.mockImplementation(async(name,args)=>{
     if(name==="cms_people_capabilities")return {presence:true,staff_actual:true};
     if(name==="cms_staff_actual_desk")return board;
+    if(name==="cms_staff_shift_decisions")return {can_decide:write,rows:[]};
     if(name==="cms_staff_correction_context")return context;
     if(name==="cms_staff_mobility"||name==="cms_former_staff")return former.map((row,index)=>({...row,profile:index===0?"former-0":null}));
     if(args.p_action==="List")return {write,rows:[candidate]};
@@ -75,11 +76,14 @@ it("shows actual attendance only and opens corrections as a page",async()=>{
   const due = within(table).getByText(people[4].label).closest("tr")!;
   expect(within(due).getByText("N")).toBeVisible();
   expect(within(due).getByText("21:00")).toBeVisible();
-  fireEvent.click(within(due).getByRole("button",{name:"Check in manually"}));
-  expect(screen.getByRole("dialog")).toBeVisible();
+  fireEvent.keyDown(await within(due).findByRole("button",{name:"Actions for "+people[4].label}),{key:"ArrowDown"});
+  fireEvent.click(await screen.findByRole("menuitem",{name:"Manual check-in"}));
+  const editor=screen.getByRole("form",{name:"Manual check-in for "+people[4].label});
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(within(editor).getAllByLabelText("Reason")).toHaveLength(1);
   expect(rpc.mock.calls.some(([name])=>name.endsWith("_record"))).toBe(false);
-  fireEvent.keyDown(document,{key:"Escape"});
-  fireEvent.click(screen.getByRole("button",{name:"Corrections"}));
+  fireEvent.click(within(editor).getByRole("button",{name:"Cancel"}));
+  fireEvent.click(screen.getByRole("link",{name:"Corrections"}));
   expect(await screen.findByRole("table",{name:"Attendance corrections"})).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button",{name:"New correction"})).toBeTruthy();
