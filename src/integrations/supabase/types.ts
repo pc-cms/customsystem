@@ -15206,6 +15206,17 @@ export type Database = {
         Returns: Json
       }
       cms_case_detail_v2: { Args: { p_matter: string }; Returns: Json }
+      cms_case_direct: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_facts: string
+          p_hr: string
+          p_manager: string
+          p_request: string
+        }
+        Returns: Json
+      }
       cms_case_document_access: {
         Args: { p_action: string; p_document: string }
         Returns: Json
@@ -15342,6 +15353,29 @@ export type Database = {
           p_reference: string
         }
         Returns: string
+      }
+      cms_observation_decide: {
+        Args: {
+          p_casino: string
+          p_choice: string
+          p_report: string
+          p_request: string
+        }
+        Returns: Json
+      }
+      cms_observation_submit: {
+        Args: { p_casino: string; p_data: Json; p_request: string }
+        Returns: Json
+      }
+      cms_observations: {
+        Args: {
+          p_casino: string
+          p_from: string
+          p_image?: string
+          p_pending: boolean
+          p_until: string
+        }
+        Returns: Json
       }
       cms_people_capabilities: { Args: { p_casino: string }; Returns: Json }
       cms_people_month_dashboard: {
