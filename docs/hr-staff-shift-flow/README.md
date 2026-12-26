@@ -2,7 +2,7 @@
 
 Base: `release/arusha-hr-1.3.818`, integrated through `25226266314d610e0a515f8d505d41dc95fb16c7` (1.3.837). Original implementation started at 1.3.835 / PR106.
 
-**HOLD:** cross-consumer acceptance is RED. See [compatibility-hold.md](compatibility-hold.md). Ordinary passing HR tests do not establish release readiness.
+**HOLD:** isolated consumer checks passed. Authenticated deployed TEST acceptance is pending. See [compatibility-hold.md](compatibility-hold.md). Ordinary passing HR tests do not establish release readiness.
 
 ## Confirmed defect
 
@@ -23,7 +23,7 @@ The HR list additionally excluded a missing planned shift whenever the employee 
 
 ## Strict latest scope
 
-**No changes** to `/attendance/*`, `/rota/*`, their table layouts, filters, navigation, sorting or calculation screens. Earlier exploratory changes to `AttendanceMonthly`, `HrMonth` and external schedule navigation were removed after the owner's 15:09 instruction. No change to `people_private.plans`, configured shifts, positions, employee profile fields, payroll, month close, Incidents, terminal settings or IBM mode.
+**No changes** to `/attendance/*`, `/rota/*`, their table layouts, filters, navigation, sorting or calculation screens. Earlier exploratory changes to `AttendanceMonthly`, `HrMonth` and external schedule navigation were removed after the owner's 15:09 instruction. No change to `people_private.plans`, configured shifts, positions, employee profile fields, payroll formulas, month close, Incidents screens, terminal settings or IBM mode. The approved compatibility work changes only the monthly interval classifier and CCTV presence predicate in candidate migration 0130.
 
 The explicit HR **Change Shift action** writes the selected assignment through the current freeze rules; it does not change Rota screen behavior or disable locks. A frozen assignment is refused with the existing authorised Rota correction workflow as the next step.
 
@@ -55,7 +55,7 @@ Commands:
 
 ```sh
 node tests/sql/hr_staff_shift_flow/run.mjs --baseline # expected regression failure on deployed baseline
-node tests/sql/hr_staff_shift_flow/run.mjs
+node tests/sql/hr_staff_shift_flow/run.mjs --compatibility
 npx vitest run src/components/people/StaffMissingActionEditor.test.tsx src/components/people/staff-shift-flow.test.ts src/components/people/staff-shift-decisions.test.tsx src/components/hr/people-menu.test.tsx src/components/people/staff-corrections.test.tsx src/components/people/StaffAttendanceManagement.test.tsx src/components/hr/staff-lists.test.tsx
 npx tsc -p tsconfig.app.json --noEmit
 npx vite build
