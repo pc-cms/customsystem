@@ -1,3 +1,4 @@
+import {hrPages} from "./workspace";
 import {isHrOperator} from "@/lib/hr-access";
 import { Mail, Users, UserPlus, UserMinus, LogIn, AlertTriangle, Clock3,
   Video, ClipboardList, FileText, Briefcase, BarChart3, Wallet, HandCoins, Settings, Landmark, BookOpen } from "lucide-react";
@@ -71,7 +72,9 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
     const rows = ["/rota/","/attendance/"].map(prefix => prefix+unit).filter(can);
     if (rows.length) departments.push({name,rows});
   }
-  return {tabs, departments, office, admin};
+  const camera=roles.includes("surveillance")&&!office;
+  const workspace=arusha && has("hr","manager","surveillance") && Object.values(tabs).some(group=>group.length);
+  return {tabs, departments, office, admin, camera, workspace, policy:has("hr")};
 }
 
 export function usePeopleMenu() {
@@ -86,7 +89,7 @@ export function usePeopleMenu() {
     return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key) || arushaHrIncidents ||
        (path===desk+"/corrections" && roles.includes("finance_manager") && !!perms?.has("staff_master")));
   }, activeCasino?.code);
-  return {...menu, site:activeCasino?.name, scope:JSON.stringify([user?.id, casinoId, roles]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
+  return {...menu, site:activeCasino?.name, siteId:activeCasino?.id, scope:JSON.stringify([user?.id, activeCasino?.id, casinoId, roles, [...(perms??[])].sort()]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }
 
 // Only collapse destinations which can still be reached from the section.
@@ -110,4 +113,16 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
   const index = rest.findIndex(i=>i.section===section);
   rest.splice(index<0 ? rest.length : index,0,...grouped);
   return rest;
+}
+
+export function desktopPeople<T extends {to:string;label:string;section:string}>(items:T[],menu:ReturnType<typeof peopleMenu>,current:string,section:T["section"]){
+  if(!menu.workspace)return groupPeople(items,menu,current,section);
+  const links=new Set(Object.values(menu.tabs).flat().map(t=>t.to.split("?")[0]));
+  const entry=items.find(i=>links.has(i.to));
+  if(!entry||hrPages(menu).pages.length<2)return items;
+  const remaining=items.filter(i=>!links.has(i.to)&&i.to!==notes&&!(menu.camera&&sectionOf(i.to)&&!/^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(i.to)));
+  const active=current==="/hr"||links.has(current)||current.startsWith("/payroll/")||current==="/staff/employees";
+  remaining.splice(items.slice(0,items.indexOf(entry)).filter(i=>remaining.includes(i)).length,0,
+    {...entry,to:"/hr",section,label:"HR",blockActive:active});
+  return remaining;
 }

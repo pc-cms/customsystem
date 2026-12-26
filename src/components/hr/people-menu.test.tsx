@@ -24,6 +24,14 @@ it.each(["ARU","DOD","MBY","MWZ"])("keeps attendance flags separate from Staff a
   expect(labels()).not.toContain("Rota");
   for(const title of ["Payroll","Advances","Cases","CCTV","Attendance"]) expect(labels()).not.toContain(title);
   expect(screen.queryByRole("combobox")).toBeNull();
+  if(code==="ARU"){
+    expect(labels()).toContain("Directory");
+    fireEvent.click(screen.getByRole("link",{name:"Attendance"}));
+    expect(labels()).toEqual(["Check-in","Corrections","Monthly"]);
+    fireEvent.click(screen.getByRole("link",{name:"Employees"}));
+    expect(current()).toBe("Directory");
+    return;
+  }
   fireEvent.click(screen.getByText("Check-in"));
   expect(current()).toBe("Check-in");
   fireEvent.click(screen.getByText("Employee List"));
@@ -53,7 +61,7 @@ it("stays inside Payroll on period and advance details",()=>{
   expect(current()).toBe("Advances");
 });
 it.each([
-  ...["live", "floor", "security", "office", "management", "monthly"].map(dept => ["attendance", dept] as const),
+  ...["live", "floor", "security", "office", "management"].map(dept => ["attendance", dept] as const),
   ...["live", "floor", "security", "office", "management"].map(dept => ["rota", dept] as const),
 ])("shows %s department links with no Staff header on %s", (mode, dept) => {
   const path = `/${mode}/${dept}`;
@@ -128,13 +136,13 @@ it("shows independent Auto and Device filters and respects device availability",
   fireEvent.click(screen.getByRole("button", { name: "Device" }));
   expect(choose).toHaveBeenCalledWith("device");
 });
-it("keeps the CCTV inbox and warnings inside Incidents",()=>{
+it("maps the legacy inbox to the register",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["CCTV","Manager","HR","Attendance","Cases","HR policy"]);
-  expect(current()).toBe("CCTV");
+  expect(labels()).toEqual(["Register","Case workspace","HR policy"]);
+  expect(current()).toBe("Register");
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.click(screen.getByText("Cases"));
-  expect(current()).toBe("Cases");
+  fireEvent.click(screen.getByText("Case workspace"));
+  expect(current()).toBe("Case workspace");
 });
 it("gives the approved manager the HR navigation",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
@@ -143,9 +151,10 @@ it("gives the approved manager the HR navigation",()=>{
   expect(peopleMenu(["hr"],path=>path!=="/people/cases","ARU").tabs.Incidents.map(t=>t.label))
     .toEqual(["CCTV","Manager","HR","Attendance"]);
 });
-it("lets surveillance read all three incident lanes without access to Cases",()=>{
+it("keeps surveillance in the register without the private case workspace",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["CCTV","Manager","HR","Attendance"]);
+  expect(labels()).toEqual(["Register"]);
+  expect(screen.queryByText("Payroll")).toBeNull();
 });
 it("honours site and licence checks even for an admin",()=>{
   state.site="other";open("/staff/master");expect(labels()).toEqual([]);
@@ -177,9 +186,10 @@ it("keeps fallback access and hides management and denied destinations",()=>{
 it("returns via local tabs without duplicating the sidebar",()=>{
   open("/incidents");
   fireEvent.click(screen.getByText("Attendance"));
-  expect(current()).toBe("Attendance");
-  fireEvent.click(screen.getByRole("link",{name:"CCTV"}));
-  expect(current()).toBe("CCTV");
+  fireEvent.change(screen.getByLabelText("Attendance view"),{target:{value:"/hr/warnings"}});
+  expect(screen.getByLabelText("Attendance view")).toHaveValue("/hr/warnings");
+  fireEvent.click(screen.getByRole("link",{name:"Incidents"}));
+  expect(current()).toBe("Register");
   cleanup();open("/payroll/settings");
   fireEvent.click(screen.getByRole("link",{name:"Periods"}));
   expect(current()).toBe("Periods");
@@ -209,12 +219,12 @@ it("shows the same staff pages for all approved operator roles",()=>{
 it("keeps a single plain title on desktop across sidebar transitions",()=>{
   render(<MemoryRouter initialEntries={["/staff/master"]}><Link to="/incidents">Sidebar</Link><StaffNavigation/></MemoryRouter>);
   const shell=document.querySelector(".staff-shell");
-  expect(shell?.querySelector(":scope > strong")?.textContent).toBe("Staff");
+  expect(shell?.getAttribute("data-section")).toBe("Employees");
   fireEvent.click(screen.getByText("Sidebar"));
   expect(document.querySelector(".staff-shell")).toBe(shell);
-  expect(shell?.firstElementChild?.textContent).toBe("Incidents");
+  expect(shell?.getAttribute("data-section")).toBe("Incidents");
   expect(shell?.querySelector("button[aria-haspopup=menu]")).toBeNull();
-  expect(current()).toBe("CCTV");
+  expect(current()).toBe("Register");
 });
 it("keeps the correct tab for a trailing slash",()=>{
   open("/people/staff/?view=rota");
@@ -233,4 +243,19 @@ it("offers the staff pages but no office shortcuts to reception on mobile",async
   render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation mobile/></MemoryRouter>);
   expect(screen.queryByRole("button",{name:"Staff pages"})).toBeNull();
   expect(screen.queryByRole("link",{name:"Rota"})).toBeNull();
+});
+
+it("keeps the desktop section links and monthly controls together across HR",()=>{
+  open("/attendance/monthly");
+  const nav=screen.getByRole("navigation",{name:"HR sections"});
+  expect(nav.querySelector("[aria-current]")).toHaveTextContent("Attendance");
+  expect(document.getElementById("monthly-navigation")).toBeTruthy();
+  for(const section of ["Overview","Payroll","Incidents","Employees","Attendance"]){
+    fireEvent.click(nav.querySelectorAll("a")[["Overview","Employees","Attendance","Incidents","Payroll"].indexOf(section)]);
+    expect(nav.querySelector("[aria-current]")).toHaveTextContent(section);
+  }
+});
+it("preserves the standalone mobile schedule",()=>{
+  render(<MemoryRouter initialEntries={["/attendance/monthly"]}><StaffNavigation mobile/></MemoryRouter>);
+  expect(document.querySelector(".staff-shell")).toBeNull();
 });

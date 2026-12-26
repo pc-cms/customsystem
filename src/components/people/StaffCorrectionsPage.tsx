@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import {isHrOperator} from "@/lib/hr-access";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
@@ -19,7 +20,7 @@ import {CORRECTION_SORTS,CORRECTION_TYPES,OPEN_SORTS,correctionRows,filterCorrec
 
 const DESK="/people/staff";
 const STATUSES=[
- ["Pending","Pending"],["Approved","Approved"],["Rejected","Rejected"],
+ ["Pending","Pending"],["Approved","Approved"],["Rejected","Denied (rejected)"],
 ] as const;
 const when=(time:string|null|undefined)=>time?correctionTime(time):"Unknown";
 
@@ -46,9 +47,11 @@ type Panel =
  | {kind:"details"|"correct"|"approve"|"reject";id:string};
 const detailClass="sticky left-0 max-w-[min(100%,calc(100vw_-_3rem),56rem)] py-1";
 function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actual:boolean;desk:boolean;canManage:boolean}){
- const [params,setParams]=useSearchParams();
+ const [url,setParams]=useSearchParams();
+ const [rememberedFilters,saveFilters]=useListValue("corrections.filters","");
+ const params=url.toString() ? url : new URLSearchParams(rememberedFilters);
  const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null);
- const [error,setError]=useState(""),[notice,setNotice]=useState(""),[query,setQuery]=useState("");
+ const [error,setError]=useState(""),[notice,setNotice]=useState(""),[query,setQuery]=useListValue(params.has("employee") ? null : "corrections.query", "");
  const [panel,setPanel]=useState<Panel|null>(()=>canManage&&params.get("employee")&&params.get("action")==="check-in"?{kind:"check-in"}:null);
  const serial=useRef(0),live=useRef(true);
  async function refresh(wasSaved=false){
@@ -76,11 +79,16 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
  const sort=sorts.includes(requestedSort||"")?requestedSort!:tab==="open"?"opened":"status";
  const desc=params.has("dir")?params.get("dir")==="desc":sort==="submitted";
  // Staff names stay out of the address; only list settings are kept there.
- const patch=(values:Record<string,string>)=>setParams(prev=>{
-  const next=new URLSearchParams(prev);
+ const patch=(values:Record<string,string>)=>{
+  const next=new URLSearchParams(params);
   for(const [k,v] of Object.entries(values))if(v)next.set(k,v);else next.delete(k);
-  return next;
- },{replace:true});
+  if(!next.has("employee")&&!next.has("action")){
+   const settings=new URLSearchParams();
+   for(const key of ["dept","status","type","sort","dir","tab"])if(next.has(key))settings.set(key,next.get(key)!);
+   saveFilters(settings.toString());
+  }
+  setParams(next,{replace:true});
+ };
  const order=(key:string,descending:boolean)=>patch({sort:key,dir:descending?"desc":"asc"});
 
  const all=useMemo(()=>context?correctionRows(context):[],[context]);
@@ -179,16 +187,16 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
  };
  const filtered=!!(query||department||status||type||employeeId);
  return <section aria-labelledby="staff-corrections-title" className="hr-dir staff-list hr-corrections w-full min-w-0 max-w-[72rem]">
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-2">
+  <div className="hr-correction-heading flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border pb-2">
    {desk&&<Button asChild variant="ghost" size="compact" className="px-2"><Link to={DESK}><ArrowLeft aria-hidden/>Back to Check-in</Link></Button>}
    <h1 id="staff-corrections-title" className="text-lg font-semibold tracking-tight">Attendance corrections</h1>
-   <Button variant="ghost" size="icon" className="ml-auto h-8 w-8" aria-label="Refresh corrections" onClick={()=>{setNotice("");void refresh();}}><RefreshCw className="w-3.5 h-3.5"/></Button>
+   {!context&&<Button variant="ghost" size="icon" className="ml-auto h-8 w-8" aria-label="Refresh corrections" onClick={()=>{setNotice("");void refresh();}}><RefreshCw className="w-3.5 h-3.5"/></Button>}
   </div>
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
   {notice&&!error&&<p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{notice}</p>}
   {!context&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading corrections…</div>}
   {context&&<>
-   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+   <div className="hr-correction-tools flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
    <Tabs value={tab} onValueChange={v=>{close();patch({tab:v==="open"?"open":"",sort:"",dir:""});}}>
     <TabsList className="h-auto flex-wrap justify-start gap-0.5 bg-transparent p-0 [&>button]:h-8 [&>button]:px-3 [&>button]:text-xs">
      <TabsTrigger className="data-[state=active]:bg-muted data-[state=active]:text-primary" value="corrections">Corrections{pending>0&&<Badge className="ml-1 text-[10px] px-1.5 py-0" variant="secondary">{pending}</Badge>}</TabsTrigger>
@@ -207,6 +215,7 @@ function StaffCorrections({casinoId,actual,desk,canManage}:{casinoId:string;actu
      </select>
     </>}
     {canManage&&<Button size="sm" className="col-span-2 h-9 justify-self-start" disabled={!!error} onClick={()=>setPanel({kind:"new"})}>New correction</Button>}
+   <Button variant="ghost" size="icon" className="h-9 w-9" aria-label="Refresh corrections" onClick={()=>{setNotice("");void refresh();}}><RefreshCw className="w-3.5 h-3.5"/></Button>
    </StaffToolbar>
    </div>
    {employeeId&&<p className="text-sm text-muted-foreground">{context.employees.find(e=>e.id===employeeId)?.full_name||"Selected employee"}</p>}

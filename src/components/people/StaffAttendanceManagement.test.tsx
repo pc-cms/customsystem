@@ -48,3 +48,18 @@ it("records a new observed visit without reclassifying a completed working shift
  expect(state.rpc).toHaveBeenCalledWith("cms_staff_visit_save",expect.objectContaining({p_employee:"employee",p_casino:"site"}));
  expect(state.rpc.mock.calls.some(([name])=>name==="cms_staff_session_note")).toBe(false);
 });
+
+it("confirms one unplanned arrival without closing the previous shift",async()=>{
+ mock();
+ const saved=vi.fn();
+ render(<StaffCheckInProfile casinoId="site" station="Synthetic desk" row={row} now="2026-12-25T04:00:00Z"
+  initialAction="start" restartId="session" canRestart onClose={vi.fn()} onSaved={saved}/>);
+ const confirm=screen.getByRole("button",{name:"Confirm Check-in"});
+ expect(confirm).toBeDisabled();
+ fireEvent.change(screen.getByLabelText("Reason for unplanned arrival"),{target:{value:"Extra cover"}});
+ fireEvent.click(confirm);
+ await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
+ expect(state.rpc.mock.calls.filter(([name])=>name.endsWith("_record"))).toEqual([
+  ["cms_staff_manual_record",expect.objectContaining({p_kind:"start",p_employee:"employee",p_plan_key:null,p_unplanned_reason:"Extra cover"})]
+ ]);
+});

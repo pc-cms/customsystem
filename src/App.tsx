@@ -1,3 +1,4 @@
+import {isHrOperator as hrOperatorRole} from "@/lib/hr-access";
 import { lazy, Suspense, useEffect } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { QueryClient } from "@tanstack/react-query";
@@ -164,6 +165,7 @@ const AceAnalytics = lazy(() => import("@/pages/analytics/AceAnalytics"));
 const AceControl = lazy(() => import("@/pages/analytics/AceControl"));
 
 const TipsAndBonuses = lazy(() => import("@/pages/TipsAndBonuses"));
+const HrWorkspace = lazy(() => import("@/components/hr/HrWorkspace"));
 const HrWarnings = lazy(() => import("@/pages/hr/Warnings"));
 const HrAdvances = lazy(() => import("@/pages/hr/Advances"));
 const StaffMaster = lazy(() => import("@/pages/StaffMaster"));
@@ -296,6 +298,9 @@ const RoleGuard = ({ path, children }: { path: string; children: React.ReactNode
   const isSuper = roles.includes("super_admin");
 
   const moduleKey = resolveRouteModule(path);
+  const hrPath=/^\/(payroll(?:\/|$)|hr\/(advances|warnings)|staff\/(master|employees)|people\/(staff|cases)|attendance\/monthly)/.test(path);
+  if(activeCasino?.code==="ARU" && !isSuper && hrPath &&
+    (isError || roles.includes("surveillance") && !hrOperatorRole(roles))) return <Navigate to="/hr" replace/>;
 
   // License gate: applies to everyone including super_admin, EXCEPT for the
   // license management page itself and admin (so super_admin can always fix
@@ -601,6 +606,7 @@ const ProtectedRoutes = () => {
           <Route path="/weekly-bonus" element={<Navigate to="/tips-and-bonuses?tab=weekly" replace />} />
           <Route path="/monthly-tips" element={<Navigate to="/tips-and-bonuses?tab=monthly" replace />} />
           <Route path="/tips-and-bonuses" element={<RoleGuard path="/tips-and-bonuses"><ErrorBoundary><TipsAndBonuses /></ErrorBoundary></RoleGuard>} />
+          <Route path="/hr" element={<ErrorBoundary><HrWorkspace /></ErrorBoundary>} />
           <Route path="/hr/warnings" element={<RoleGuard path="/hr/warnings"><ErrorBoundary><HrWarnings /></ErrorBoundary></RoleGuard>} />
           <Route path="/hr/advances" element={<RoleGuard path="/hr/advances"><ErrorBoundary><HrAdvances /></ErrorBoundary></RoleGuard>} />
 

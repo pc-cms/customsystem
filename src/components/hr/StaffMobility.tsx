@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -35,11 +36,11 @@ export function FormerEmployees({ site }: { site: string }) {
   const profileId = params.get("profile");
   const [rows, setRows] = useState<Previous[]>(),
     [failed, fail] = useState(false);
-  const [q, setQ] = useState(""),
-    [branch, pick] = useState(""),
-    [department, choose] = useState(""),
-    [by, sort] = useState<Key>("left"),
-    [desc, reverse] = useState(true);
+  const [q, setQ] = useListValue("former.q", ""),
+    [branch, pick] = useListValue("former.branch", ""),
+    [department, choose] = useListValue("former.department", ""),
+    [by, sort] = useListValue<Key>("former.by", "left"),
+    [desc, reverse] = useListValue("former.desc", true);
   useEffect(() => {
     let alive = true;
     setRows(undefined); fail(false);

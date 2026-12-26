@@ -164,7 +164,18 @@ const SortHeader = ({
   );
 };
 
+import {CameraDirectory} from "@/components/hr/CameraDirectory";
+import {isHrOperator as hasHrRole} from "@/lib/hr-access";
 export default function EmployeePlaylist() {
+  const {roles,casinoId}=useAuth();
+  const {activeCasino,isSummaryMode}=useCasino();
+  if(roles.includes("surveillance")&&!hasHrRole(roles)){
+    if(isSummaryMode||!casinoId||activeCasino?.id!==casinoId)return <p role="alert">Select your assigned site.</p>;
+    if(activeCasino.code==="ARU")return <CameraDirectory key={casinoId} site={casinoId}/>;
+  }
+  return <FullPlaylist/>;
+}
+function FullPlaylist() {
   const {roles,casinoId,user:viewer}=useAuth();
   const [params]=useSearchParams();
   const [period,setPeriod]=useState(()=>new Date(Date.now()+10800000).toISOString().slice(0,7));

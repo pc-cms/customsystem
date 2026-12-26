@@ -84,7 +84,7 @@ export const AppLayout = () => {
         <PWAUpdateNotification />
         {isMobile && <div className="no-print"><MobileHeader /></div>}
 
-        <StaffNavigation mobile={isMobile} />
+        <StaffNavigation mobile={isMobile}>
         <main className="flex-1 min-h-0 overflow-y-auto">
           {isFullWidth ? (
             <div className="p-3 sm:p-4 animate-fade-in h-full">
@@ -104,6 +104,7 @@ export const AppLayout = () => {
             </div>
           )}
         </main>
+        </StaffNavigation>
 
       </div>
     </div>

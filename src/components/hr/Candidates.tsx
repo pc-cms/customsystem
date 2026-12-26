@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {Button} from "@/components/ui/button";
 import {StaffTable} from "./StaffTable";
@@ -251,12 +252,12 @@ export function Candidates({
     [detail, show] = useState<Detail>(),
     [busy, wait] = useState(false),
     [error, warn] = useState("");
-  const [search, find] = useState(""),
-    [position, pick] = useState(""),
-    [stage, filter] = useState(""),
-    [only, review] = useState(false);
-  const [sort, order] = useState<keyof typeof candidateColumns|"last">("last"),
-    [desc, reverse] = useState(true),
+  const [search, find] = useListValue("candidates.search", ""),
+    [position, pick] = useListValue("candidates.position", ""),
+    [stage, filter] = useListValue("candidates.stage", ""),
+    [only, review] = useListValue("candidates.only", false);
+  const [sort, order] = useListValue<keyof typeof candidateColumns|"last">("candidates.sort", "last"),
+    [desc, reverse] = useListValue("candidates.desc", true),
     [mail, settings] = useState(false);
   const [available, setAvailable] = useState<boolean>();
   const request = useRef(crypto.randomUUID()),

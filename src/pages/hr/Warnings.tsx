@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import {useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {useQuery} from "@tanstack/react-query";
@@ -37,12 +38,13 @@ export default function HrWarnings({cctvView=false}:{cctvView?:boolean}={}){
  });
  const rows=(issues.data||[]).filter(w=>w.casino_id===site).map(w=>({...w,review:enabled?decisions.data?.find(r=>
    r.issue===w.id&&r.kind===w.kind&&r.employee===w.employee_id&&r.date===w.business_date):undefined}));
- const [status,setStatus]=useState("");
+ const selectedDay=params.get("day");
+ const [status,setStatus]=useListValue(selectedDay?null:"issues.status",selectedDay&&enabled?"open":"");
  const list=usePeopleList<Row>(rows,[
    ["Date",r=>r.business_date],["Employee",r=>r.employees?.full_name],["Department",r=>r.employees?.department],
    ["Issue",r=>kinds[r.kind]],["Comment",r=>r.comment]
- ],[["All departments",r=>r.employees?.department||""],["All issues",r=>kinds[r.kind]]],true);
- const shown=list.rows.filter(w=>!status||(status==="done")===!!w.review)
+ ],[["All departments",r=>r.employees?.department||""],["All issues",r=>kinds[r.kind]]],true,undefined,selectedDay?undefined:"attendance-issues");
+ const shown=list.rows.filter(w=>(!selectedDay||selectedDay===w.business_date)&&(!status||(status==="done")===!!w.review))
    .sort((a,b)=>Number(!!a.review)-Number(!!b.review));
  const ready=enabled&&Array.isArray(decisions.data)&&!decisions.isError;
  const busy=issues.isLoading||enabled&&decisions.isLoading;
@@ -51,7 +53,8 @@ export default function HrWarnings({cctvView=false}:{cctvView?:boolean}={}){
    <h1 className="issue-title">Attendance issues</h1>
    <section className="review-panel">
     <div className="review-tools">
-     <ReviewMonth value={value} change={v=>{const next=new URLSearchParams(params);next.set("y",v.slice(0,4));next.set("m",v.slice(5));setParams(next,{replace:true})}}/>
+     <ReviewMonth value={value} change={v=>{const next=new URLSearchParams(params);next.delete("day");next.set("y",v.slice(0,4));next.set("m",v.slice(5));setParams(next,{replace:true})}}/>
+     {selectedDay&&<Button size="sm" variant="outline" onClick={()=>{const next=new URLSearchParams(params);next.delete("day");setParams(next)}}>{selectedDay} ×</Button>}
      {list.controls("Search name, department or comment",false)}
      {ready&&<select aria-label="Resolution" value={status} onChange={e=>setStatus(e.target.value)}>
       <option value="">All statuses</option><option value="open">Needs action</option><option value="done">Resolved</option>
@@ -98,14 +101,14 @@ function IssueRow({row:w,edit,enabled,ready,refresh}:{row:Row;edit:boolean;enabl
    <td data-label="Department">{w.employees?.department||"—"}</td>
    <td data-label="Issue"><span className="review-chip" data-kind={w.kind}>{kinds[w.kind]}</span></td>
    <td data-label="Comment">{edit&&!w.review?<div className="review-note">
-     <input maxLength={2000} aria-label={"Comment for "+name} value={reason} disabled={busy} placeholder="Add comment…" onChange={e=>change(e.target.value)}/>
+     <input readOnly={open} maxLength={2000} aria-label={"Comment for "+name} value={reason} disabled={busy} placeholder="Add comment…" onChange={e=>change(e.target.value)}/>
      {stale?<button onClick={()=>type(undefined)}>Changed · reload</button>:draft&&draft.text!==w.comment&&<button disabled={busy} onClick={()=>void save(false)}>Save</button>}
    </div>:w.review?.note||w.comment||"—"}{error&&!open&&<p role="alert">{error}</p>}</td>
    {enabled&&<td data-label="Action">{w.review?<div className="review-result">
      <b>{actions[w.review.action]}</b><small>{w.review.action==="excused"?"Resolved":w.review.reviewed?"Resolved · HR reviewed":"Resolved · Sent to HR"}</small>
-   </div>:<Button size="sm" variant="outline" disabled={busy||!ready||stale} onClick={()=>{toggle(true);pick("");fail("")}}>Make action</Button>}
+   </div>:<Button size="sm" variant="outline" disabled={busy||!ready||stale} onClick={()=>{toggle(true);pick("");fail("")}}>Review</Button>}
    {open&&!w.review&&<Dialog open onOpenChange={v=>{if(!busy)toggle(v)}}><DialogContent className="max-w-md">
-    <DialogHeader><DialogTitle>Attendance action</DialogTitle><DialogDescription>{name} · {fmtDate(w.business_date)} · {kinds[w.kind]}</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Review attendance issue</DialogTitle><DialogDescription>{name} · {fmtDate(w.business_date)} · {kinds[w.kind]}</DialogDescription></DialogHeader>
     <label className="grid gap-1">Comment<textarea className="border bg-background rounded p-2" maxLength={2000} value={reason} onChange={e=>change(e.target.value)} disabled={busy}/></label>
     <label className="grid gap-1">Action<select className="h-10 rounded border bg-background px-2" value={action} disabled={busy} onChange={e=>pick(e.target.value as Action)}>
       <option value="">Select an action</option>

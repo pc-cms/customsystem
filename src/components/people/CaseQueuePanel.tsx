@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import { NewCase } from "./NewCase";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import {isHrOperator} from "@/lib/hr-access";
@@ -34,7 +35,7 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline
  const profileLinks=staffUiAtSite(activeCasino,casinoId);
  const aru=activeCasino?.id===casinoId && activeCasino.code==="ARU";
  const [options,setOptions]=useState<LinkOptions>({employees:[],managers:[],hr:[]}),[cases,setCases]=useState<MatterSummary[]>([]),[loading,setLoading]=useState(true);
- const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useState(""),[filter,setFilter]=useState("open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
+ const [incident,setIncident]=useState(""),[employee,setEmployee]=useState(""),[manager,setManager]=useState(""),[hr,setHr]=useState(""),[related,setRelated]=useState(""),[reason,setReason]=useState(""),[selected,setSelected]=useState(""),[query,setQuery]=useListValue("cases.query", ""),[filter,setFilter]=useListValue("cases.filter", "open"),[tab,setTab]=useState(()=>!embedded&&canRead&&new URLSearchParams(location.search).get("view")==="reports"?"reports":"cases"),[linkOpen,setLinkOpen]=useState(false);
  const route=useContext(StaffView);
  const [source,setSource]=useState<Source>();
  const reviewAllowed=!!route&&!embedded&&profileLinks&&canRead&&isHrOperator(roles);
@@ -71,8 +72,13 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline
  }
  const [subject,setSubject]=useState(()=>embedded||!profileLinks?"":new URLSearchParams(location.search).get("employee")||"");
  const term=query.trim().toLocaleLowerCase();
- const [caseOrder,orderCases]=useState("date:desc");
- const [department,pickDept]=useState("");
+ const [caseOrder,orderCases]=useListValue("cases.caseOrder", "date:desc");
+ const [department,pickDept]=useListValue("cases.department", "");
+ useEffect(()=>{
+  if(!embedded&&new URLSearchParams(location.search).get("filter")==="open"){
+   setFilter("open");setQuery("");pickDept("");setSelected("");
+  }
+ },[embedded,location.search,setFilter,setQuery,pickDept]);
  const visible=cases.filter(c=>{const completed=["closed","cancelled"].includes(c.state);const inView=filter==="all"||(filter==="closed"?completed:filter==="hold"?c.referred:!completed&&!c.referred);return (!numbers||!!numbers[c.id]||!!subject)&&( !department||department===c.department)&&(subject?c.employee_id===subject:inView)&&(c.full_name+" "+c.department+" "+(numbers?.[c.id]||"")).toLocaleLowerCase().includes(term);}).sort((a,b)=>{const [field,dir]=caseOrder.split(":");const value=(r:MatterSummary)=>field==="name"?r.full_name:field==="department"?r.department:field==="status"?r.referred?"CMA / Court hold":HUMAN_STATES[r.state]:field==="count"?r.incident_ids.length:Date.parse(r.created_at);const x=value(a),y=value(b);return (dir==="desc"?-1:1)*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))||a.id.localeCompare(b.id);});
  const linkable = embedded && aru && !selection ? incidents.filter(i=>i.created_at && Date.parse(i.created_at)<=Date.parse(archiveEnd(true)) && !cases.some(c=>c.incident_ids.includes(i.id))) : incidents;
  const mentions = source ? staffMentions(source,options.employees) : [];

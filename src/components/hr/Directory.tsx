@@ -7,7 +7,7 @@ import "./directory.css";
 import {EmployeeProfile} from "./EmployeeProfile";
 import {profileAccess} from "./profile-model";
 import {useMyEffectivePerms} from "@/hooks/use-module-permissions";
-import {useState,type ReactNode} from "react";
+import {useEffect,useState,type ReactNode} from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import {useQuery} from "@tanstack/react-query";
 import {Button} from "@/components/ui/button";
@@ -36,6 +36,11 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
  const [query,find]=useStaffMemory(scope,"query",""),[dept,pick]=useStaffMemory(scope,"dept",""),[due,showDue]=useStaffMemory(scope,"due",false);
  const [subset,pickSet]=useStaffMemory(scope,"subset","");
  const [sort,order]=useStaffMemory<Key>(scope,"sort","full_name"),[reverse,flip]=useStaffMemory(scope,"reverse",false);
+ useEffect(()=>{
+   if(params.get("filter")!=="contracts")return;
+   find("");pick("");pickSet("");showDue(true);order("contract_end");flip(false);
+   const next=new URLSearchParams(params);next.delete("filter");go(next,{replace:true});
+ },[params,go,find,pick,pickSet,showDue,order,flip]);
  const hr=isHrOperator(roles),operator=hr,cardAccess=hr;
  const today=todayEAT(),until=new Date(Date.parse(today)+30*86400000).toISOString().slice(0,10);
  const siteEmployees=employees.filter(e=>e.casino_id===site);
@@ -102,7 +107,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
    </button>;
  };
  return <PageShell className="hr-dir employee-directory">
-   <h1 className="sr-only">Employee List</h1><DepartmentEditor site={site} members={siteEmployees}/>
+   <h1 className="sr-only">Employee List</h1>
    <div className="hr-tools hr-toolbar">
      <label className="relative">
        <Search className="absolute top-2.5 left-3 text-muted-foreground" size={16}/>
@@ -117,6 +122,7 @@ export function Directory({employees,site,photo,canEdit}:{employees:Employee[];s
      </Button>
      {filtered && <Button variant="ghost" size="compact" onClick={reset}><X/>Reset</Button>}
      <span role="status" className="ml-auto text-sm text-muted-foreground">{visible.length} of {roster.length} employees</span>
+     <DepartmentEditor site={site} members={siteEmployees}/>
      {canEdit && <Button size="compact" asChild className="hr-primary">
        <Link to="/staff/master?view=sheet&focus=new"><UserPlus/>Add employee</Link>
      </Button>}

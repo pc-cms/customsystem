@@ -34,7 +34,7 @@ export function StaffCardScan({casinoId,onClose,onMatched,onRegister}:{casinoId:
  </DialogContent></Dialog>;
 }
 
-export function StaffCheckInProfile({casinoId,station,row,now,requested,initialAction,cardEntry,onClose,onSaved,onBusyChange}:{casinoId:string;station:string;row:StaffRow;now:string;requested?:StaffPlan;initialAction:StaffAction;cardEntry?:string;onClose:()=>void;onSaved:(action?:StaffAction,recordedAt?:string)=>Promise<void>;onBusyChange?:(busy:boolean)=>void}){
+export function StaffCheckInProfile({casinoId,station,row,now,restartId,canRestart,requested,initialAction,cardEntry,onClose,onSaved,onBusyChange}:{casinoId:string;station:string;row:StaffRow;now:string;restartId?:string;canRestart?:boolean;requested?:StaffPlan;initialAction:StaffAction;cardEntry?:string;onClose:()=>void;onSaved:(action?:StaffAction,recordedAt?:string)=>Promise<void>;onBusyChange?:(busy:boolean)=>void}){
  const [action,setAction]=useState(initialAction),[plan,setPlan]=useState(()=>requested?requested.plan_key:row.sessions.some(s=>s.planned&&!s.plan_key)&&row.plans.length?"choose":suggestedPlan(row.plans,now)),[reason,setReason]=useState(""),[byCard,setByCard]=useState(!!cardEntry),[uid,setUid]=useState(cardEntry||""),[verified,setVerified]=useState(!!cardEntry),[finding,setFinding]=useState(false),[error,setError]=useState("");
  const {roles}=useAuth();
  const [departureReason,setDepartureReason]=useState("");
@@ -45,10 +45,10 @@ export function StaffCheckInProfile({casinoId,station,row,now,requested,initialA
  const picked=requested&&row.plans.find(p=>p.employee_id===row.person.id&&p.plan_key===requested.plan_key&&
   p.starts_at===requested.starts_at&&p.ends_at===requested.ends_at&&p.shift_code===requested.shift_code&&p.plan_date===requested.plan_date);
  const otherSession=requested&&row.presence&&row.latest?.plan_key!==requested.plan_key;
- const unavailable=requested&&(!picked||otherSession||originalSession.current!==row.presence?.session_id||
+ const unavailable=restartId?(!canRestart||row.presence?.session_id!==restartId):requested&&(!picked||otherSession||originalSession.current!==row.presence?.session_id||
   (!row.presence&&row.sessions.some(s=>s.planned&&!s.plan_key)));
  const summary=requested?row.sessions.find(s=>s.plan_key===requested.plan_key):row.latest;
- const serial=useRef(0),input=useRef<HTMLInputElement>(null),cmd=usePeopleCommand();const actions=staffActions(row.presence?.state),validAction=!unavailable&&actions.includes(action)&&(action!=="start"||!plan||row.plans.some(p=>p.plan_key===plan)),status=STAFF_STATUS[row.status];
+ const serial=useRef(0),input=useRef<HTMLInputElement>(null),cmd=usePeopleCommand();const actions=staffActions(restartId?undefined:row.presence?.state),validAction=!unavailable&&actions.includes(action)&&(action!=="start"||!plan||row.plans.some(p=>p.plan_key===plan)),status=STAFF_STATUS[row.status];
  useEffect(()=>()=>{serial.current++;},[]);
  useEffect(()=>{if(byCard&&!verified)input.current?.focus();},[byCard,verified]);
  useEffect(()=>{onBusyChange?.(cmd.busy||finding);},[cmd.busy,finding,onBusyChange]);
@@ -93,6 +93,7 @@ export function StaffCheckInProfile({casinoId,station,row,now,requested,initialA
   <div className="flex items-center justify-between"><h3 className="text-sm font-medium text-muted-foreground">Staff profile</h3><Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>{requested?"Back to rota":"Back to staff list"}</Button></div>
   <div className="flex items-start gap-4"><div className="flex-1 min-w-0 space-y-2"><div className="flex items-center flex-wrap gap-2"><Badge variant="outline">{staffDepartment(row.person)}</Badge><Badge className={status.className}>{status.label}</Badge></div><h2 className="text-xl sm:text-2xl font-bold break-words">{personName(row.person.label)}</h2>{row.person.position&&<p className="text-sm text-muted-foreground">{row.person.position}</p>}<p className="text-xs text-muted-foreground">{row.person.has_card?"Personal staff card registered":"Manual confirmation available"}</p>
   </div><StaffPhoto person={row.person} large/></div>
+   {restartId&&!unavailable&&<p role="status">A new check-in will leave the previous shift incomplete for review.</p>}
    {requested&&<div className="rounded-md border px-3 py-2 text-sm">Selected shift · {requested.shift_code} · {displayDay(requested.plan_date)} · {shiftHours(requested,true)} EAT</div>}
    {summary?.events.length>0&&<p className="text-xs text-muted-foreground">Last source · {attendanceSource(summary.events[summary.events.length-1].method)}</p>}
    <dl className="grid grid-cols-2 gap-3 pt-2 text-sm"><div><dt className="text-muted-foreground text-xs">Check-in</dt><dd className="font-medium tabular-nums">{summary?summary.check_in_at?eat(summary.check_in_at):"Actual time unknown":"Not recorded"}</dd></div><div><dt className="text-muted-foreground text-xs">Check-out</dt><dd className="font-medium tabular-nums">{summary?.state==="ended"?summary.check_out_at?eat(summary.check_out_at):"Actual time unknown":"Not recorded"}</dd></div></dl>

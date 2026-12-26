@@ -1,5 +1,6 @@
+import {useListValue} from "@/components/hr/list-memory";
 import { ReportQueue, type Observation } from "./ReportQueue";
-import { Fragment, useState } from "react";
+import { Fragment, useState,useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronDown, Plus, RefreshCw, Search } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -53,28 +54,32 @@ export function UnifiedIncidents({site}: {site: string}) {
   const [params] = useSearchParams();
   const view = params.get("cctv");
   const lane: Lane = view === "HR" ? "hr" : view === "Manager Inbox" || view === "Queue" ? "manager" : "cctv";
-  return <IncidentLane key={site+":"+lane+":"+view} site={site} lane={lane} view={view}/>;
+  return <IncidentLane key={site+":"+lane+":"+params.toString()} site={site} lane={lane} view={view}/>;
 }
 
 function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}) {
   const {roles,user} = useAuth();
   const canWrite = useModuleWrite("incidents");
   const routing = useReportOptions(site);
-  const [creating, create] = useState<"report"|"incident"|null>(null);
+  const [params]=useSearchParams();
+  const target=params.get("incident")||params.get("report");
+  const direct=!!target||params.has("pending")||params.has("create");
+  const [creating, create] = useState<"report"|"incident"|null>(()=>params.get("create")==="report"?"report":params.get("create")==="incident"?"incident":null);
   const [at, setAt] = useState(localNow);
-  const [end, through] = useState(() => localNow().slice(0,10));
-  const [days, range] = useState(30);
-  const [search, find] = useState("");
-  const [scope, setScope] = useState("pending");
+  const [end, through] = useListValue(direct?null:lane+".end", () => localNow().slice(0,10));
+  const [days, range] = useListValue(direct?null:lane+".days", [7,30,90].includes(Number(params.get("days")))?Number(params.get("days")):30);
+  const [search, find] = useListValue(direct?null:lane+".search", "");
+  const [scope, setScope] = useListValue(direct?null:lane+".scope", target?"all":"pending");
   const pendingOnly = lane !== "cctv" && scope === "pending";
-  const [opened, open] = useState("");
+  const [reportId,showReport]=useState(params.get("report")||"");
+  const [opened, open] = useState(params.get("incident")||"");
   const [taskOpen, openTask] = useState("");
   const [notice, setNotice] = useState("");
 
   const author = canWrite && roles.some(role=>["surveillance","super_admin"].includes(role));
   const manager = canWrite && roles.some(role=>["manager","super_admin"].includes(role));
   const draft = creating==="report" ? author && lane==="cctv" : creating==="incident" && manager && lane!=="hr";
-  const showReports = lane!=="hr" && (manager || author);
+  const showReports = lane!=="hr" && (manager || author || roles.includes("surveillance"));
   const from=addDays(end,1-days), until=addDays(end,1);
   const reports=useQuery({
     queryKey:["observations",site,user?.id,roles,from,until,pendingOnly],
@@ -95,7 +100,25 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
     }),
   });
   const rows = list.data?.rows ?? [];
+  useEffect(()=>{
+    if(!target||list.isLoading||reports.isLoading)return;
+    const item=document.getElementById((params.has("report")?"report-":"incident-")+target);
+    if(item)item.scrollIntoView?.({block:"center"});
+    else setNotice("Record unavailable in this period or for this role.");
+  },[target,list.isLoading,reports.isLoading,params]);
   const pending = list.data?.pending ?? 0;
+  const observations = showReports && Array.isArray(reports.data) ? reports.data : [];
+  const awaiting = observations.filter(r=>!r.decision && !r.incident).length;
+  const sources = new Map(observations.filter(r=>r.incident).map(r=>[r.incident,r.id]));
+  const jump = (kind:"report"|"incident",id:string) => {
+    find(""); openTask("");
+    if (kind==="report") showReport(id); else open(id);
+    requestAnimationFrame(()=>{
+      const target=document.getElementById(kind+"-"+id);
+      target?.scrollIntoView?.({block:"center"});
+      target?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus({preventScroll:true});
+    });
+  };
   const term = search.trim().toLocaleLowerCase();
   const visible = rows.filter(row=>
     !term || [ref(row.id), row.staff,row.type,row.facts,row.manager,row.area,row.table,
@@ -136,6 +159,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
     {notice && <p role="status">{notice}</p>}
     {showReports && !draft && (reports.isError?<p role="alert">Could not load reports.</p>:Array.isArray(reports.data)&&reports.data.length>0&&
       <ReportQueue key={site+user?.id+roles.join()} rows={reports.data.filter(r=>[r.staff,r.type,r.facts,r.table,r.author,r.incident].join(" ").toLocaleLowerCase().includes(term))}
+        incidentIds={new Set(rows.map(row=>row.id))} expanded={reportId} show={showReport} openIncident={id=>jump("incident",id)}
         site={site} from={from} until={until} changed={incident=>{
           setNotice(incident?"Incident "+ref(incident)+" created.":"Saved as report only.");
           if(incident)open(incident);
@@ -145,7 +169,9 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
       <Bell size={14} aria-hidden="true"/> {lane === "cctv"
         ? rows.length+" incidents · "+rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length+" with Manager · "+
           rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length+" with HR"
-        : pending+" waiting for "+laneLabel[lane]}
+        : lane==="manager" && showReports
+          ? (reports.isError?"Reports unavailable":reports.isPending?"Loading reports…":awaiting+(awaiting===1?" report":" reports")+" awaiting Manager")+" · "+pending+(pending===1?" incident":" incidents")+" awaiting Manager"
+          : pending+" waiting for "+laneLabel[lane]}
     </p>}
     {list.isError && <p role="alert">Could not load incidents. Refresh to try again.</p>}
     {list.isPending ? <p role="status">Loading incidents…</p> : !list.isError && visible.length === 0 ?
@@ -157,7 +183,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
           const statuses = [...new Set(row.tasks.map(taskStatus))];
           const results = [...new Set(row.tasks.flatMap(task=>[task.number,task.outcome && (outcomes[task.outcome] ?? task.outcome)].filter(Boolean)))];
           return <Fragment key={row.id}>
-            <tr className="ct-report-row">
+            <tr id={"incident-"+row.id} className="ct-report-row">
               <td data-label="Time · EAT"><time dateTime={row.at+"+03:00"}>{row.at.slice(0,16).replace("T"," ")}</time></td>
               <td data-label="Staff">{row.staff || [...new Set(row.tasks.map(task=>task.name))].join(", ") || "—"}</td>
               <td data-label="Incident"><strong>{row.type || "Incident"}</strong><span className="ui-incidents-subject">{row.facts || row.area}</span></td>
@@ -176,6 +202,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
               </div></td>
             </tr>
             {details && <tr className="ct-report-details-row"><td colSpan={6}><div className="ui-incidents-detail">
+              {sources.has(row.id)&&<button type="button" onClick={()=>jump("report",sources.get(row.id)!)}>Open source report</button>}
               <p>{ref(row.id)} · {row.area}{row.table && " · "+row.table}{row.manager && " · Manager on duty: "+row.manager}</p>
               <p className="whitespace-pre-wrap">{row.facts}</p>
               {row.comment && <p className="whitespace-pre-wrap">Comment · {row.comment}</p>}

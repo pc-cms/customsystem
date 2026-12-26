@@ -1,0 +1,86 @@
+/* Only the desktop HR shell. Wide calendars scroll inside their own viewport. */
+@media screen and (min-width: 768px) {
+  .staff-shell[data-section] {height:auto; flex-wrap:wrap; gap:0 10px; padding-inline:16px}
+  .staff-shell[data-section] > .hr-section-navigation {
+    flex:1 0 100%; height:36px; gap:4px; border-bottom:1px solid hsl(var(--border));
+  }
+  .staff-shell[data-section] > .hr-section-navigation strong {font-size:13px;margin-right:8px;color:hsl(var(--muted-foreground))}
+  .staff-shell[data-section] > .hr-section-navigation a {padding-inline:10px}
+  .staff-shell[data-section] > nav:not(.hr-section-navigation) {height:40px}
+  .staff-shell #monthly-navigation {flex:1;min-width:0;overflow:auto}
+  .staff-shell #monthly-navigation header {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    min-height:40px; margin:0; padding:0; border:0; min-width:max-content;
+  }
+  .staff-shell #monthly-navigation header h1 {display:none}
+  .staff-shell #monthly-navigation header button {min-height:34px}
+  .staff-shell ~ main > div:first-child {max-width:none;padding:12px 16px}
+  .staff-shell ~ main :is(.employee-directory,.hr-corrections,.candidate-list .hr-table,
+     .hr-table:has(.former-profile-row),.people-periods,.people-issues,.am-table[data-layout="summary"]) {
+    width:100%; max-width:none;
+  }
+  .staff-shell ~ main :is(.hr-toolbar,.people-controls,.ui-incidents-tools,.hr-correction-tools) {
+    display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0;
+  }
+  .staff-shell ~ main :is(.hr-toolbar,.people-controls,.ui-incidents-tools,.hr-correction-tools,.hr-period-tools)
+    :is(input:not([type=checkbox],[type=radio]),select,button,a) {min-height:36px;font-size:13px}
+  .staff-shell ~ main :is(.hr-toolbar,.people-controls,.ui-incidents-tools,.hr-correction-tools) select {
+    padding-right:28px; max-width:100%; text-overflow:ellipsis;
+  }
+  .staff-shell ~ main :is(.hr-table,.people-periods,.people-issues,.am-table[data-layout="summary"],.ui-incidents-table table) th {height:40px}
+  .staff-shell ~ main :is(.hr-table,.people-periods,.people-issues,.am-table[data-layout="summary"],.ui-incidents-table table) tbody tr {height:44px}
+  .staff-shell ~ main .hr-period-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  .staff-shell ~ main .hr-period-tools .people-controls {flex:1 1 auto;margin:0}
+  .staff-shell ~ main .hr-period-tools .cms-page-header {order:2;margin:0;padding:0;border:0}
+  .staff-shell ~ main :is(.hr-period-tools .cms-page-header-row > div:first-child,.hr-correction-heading > h1) {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+  .staff-shell ~ main .hr-corrections {display:flex;flex-direction:column;gap:10px}
+  .staff-shell ~ main .hr-corrections > * {margin-block:0}
+  .staff-shell ~ main .hr-correction-heading {display:contents}
+  .staff-shell ~ main .hr-correction-heading > a {display:none}
+  .staff-shell ~ main .hr-correction-heading > button {align-self:flex-end}
+  .staff-shell ~ main .hr-correction-tools {flex:1;min-width:0}
+  .staff-shell ~ main .hr-correction-tools input[type=search] {padding-right:8px}
+  .staff-shell ~ main :is(.hr-period-list,.employee-directory) > :not([hidden]) ~ :not([hidden]) {margin-top:10px}
+  .staff-shell ~ main .employee-directory > .hr-tools.hr-toolbar {margin-top:0}
+}
+
+@media screen and (min-width:768px) {
+  .staff-shell ~ main .am-toolbar + .am-scroll {margin-top:10px}
+  .staff-shell ~ main .am-toolbar.people-controls input[type=search] {
+    flex:1 1 120px; min-width:120px; max-width:340px;
+  }
+  .staff-shell ~ main .am-toolbar.people-controls {gap:6px}
+  .staff-shell ~ main .am-toolbar.people-controls button {padding-inline:6px}
+}
+@media screen and (min-width:768px){
+ .hr-desktop > nav {width:100%;min-width:0;overflow-x:auto}
+ .hr-desktop > nav > span {white-space:nowrap;padding-inline:12px}
+ .hr-desktop #monthly-navigation {overflow:visible;min-width:max-content}
+ .hr-desktop > nav select {border:1px solid hsl(var(--border));border-radius:5px;height:34px;background:hsl(var(--background))}
+ .hr-work {font-size:13px;display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
+ .hr-work h2 {font-size:15px;font-weight:600}
+ .hr-work :is(a,button) {color:hsl(var(--primary));font-weight:500}
+ .hr-work :is(a,button):hover {text-decoration:underline}
+ .hr-work .hr-tools {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ .hr-work :is(select,input) {background:hsl(var(--background));border:1px solid hsl(var(--input));border-radius:6px;height:36px;padding:0 10px;min-width:130px}
+ .hr-work select {padding-right:26px}
+ .hr-work input {width:clamp(200px,26vw,340px)}
+ .hr-work .hr-scroll {overflow-x:auto;border:1px solid hsl(var(--border));border-radius:7px}
+ .hr-work table {width:100%;text-align:left;font-variant-numeric:tabular-nums}
+ .hr-work th {background:hsl(var(--muted));font-size:12px;height:40px;white-space:nowrap}
+ .hr-work :is(th,td) {padding:6px 10px}
+ .hr-work td {height:42px;border-top:1px solid hsl(var(--border));overflow-wrap:anywhere}
+ .hr-work tbody tr:hover {background:hsl(var(--muted)/.4)}
+ .hr-work .hr-queues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+ .hr-queues a {display:flex;justify-content:space-between;align-items:center;height:42px;border-bottom:1px solid hsl(var(--border));color:inherit}
+ .hr-queues b {color:hsl(var(--primary))}
+}
+
+@media screen and (min-width:768px){
+ .hr-desktop #hr-context .hr-tools {display:flex;align-items:center;gap:10px}
+ .hr-desktop #hr-context a {font-weight:600;color:hsl(var(--primary));background:none}
+ .hr-desktop #hr-context button {height:34px}
+ .hr-desktop ~ main .hr-period-tools select:not(.hidden) {min-width:130px}
+}

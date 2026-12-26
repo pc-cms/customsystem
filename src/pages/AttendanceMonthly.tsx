@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import {isHrOperator} from "@/lib/hr-access";
 import {staffUiAtSite} from "@/components/hr/aruDirectory";
 import {useQuery} from "@tanstack/react-query";
@@ -61,7 +62,7 @@ const AttendanceMonthly = () => {
 
   const profileParams = staffUiAtSite(activeCasino,casinoId) ? new URLSearchParams(location.search) : null;
   const profileEmployee = profileParams?.get("employee");
-  const [cursor, setCursor] = useState<Date>(() => {
+  const [cursor, setCursor] = useListValue<Date>(profileEmployee ? null : "monthly.cursor", () => {
     const month=profileParams?.get("month");
     if(profileEmployee && month && /^20\d{2}-(0[1-9]|1[0-2])$/.test(month))return new Date(month+"-01T12:00:00");
     const d = aru?today():new Date();
@@ -75,14 +76,14 @@ const AttendanceMonthly = () => {
   const { data: holidays = [] } = useHolidays(monthStr);
   const setHours = useSetAttendanceHours();
   const setCode = useSetAttendanceCode();
-  const [sheet,showSheet]=useState(false);
+  const [sheet,showSheet]=useListValue(profileEmployee ? null : "monthly.sheet", false);
   const [exportNotice,setExportNotice]=useState("");
   const [editCell,setEditCell]=useState<{cell:MonthlyAttendanceRow;value:string}|null>(null);
   const site=activeCasino?.id;
   const monthEligible=staffUiAtSite(activeCasino,casinoId)&&isHrOperator(roles);
   const capable=useQuery({queryKey:["hr-enabled",site,roles,user?.id],enabled:monthEligible&&!!site,gcTime:0,queryFn:()=>peopleRpc<{staff_actual?:boolean}>("cms_people_capabilities",{p_casino:site}),retry:false});
   const ready=monthEligible&&!!site&&!capable.isError&&capable.data?.staff_actual;
-  const [source, setSource] = useState<AttendanceSource>("all");
+  const [source, setSource] = useListValue<AttendanceSource>(profileEmployee ? null : "monthly.source", "all");
   const sources = useAttendanceSources(monthStr, source);
   const december = monthStr === "2026-12-01";
   const rows = useMemo(() => december ? decemberAttendanceRows(postedRows, aru, sources.checkInDays) : postedRows,
@@ -97,7 +98,7 @@ const AttendanceMonthly = () => {
 
   const [holidayOpen, setHolidayOpen] = useState(false);
 
-  const [unitFilter, setUnitFilter] = useState<string>("all");
+  const [unitFilter, setUnitFilter] = useListValue<string>(profileEmployee ? null : "monthly.unitFilter", "all");
 
   // Group rows by employee
   const allEmployees = useMemo(() => {

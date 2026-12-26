@@ -1,3 +1,4 @@
+import {useListValue} from "@/components/hr/list-memory";
 import {Fragment,useEffect,useRef,useState} from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import {ClipboardCheck,LogIn,ChevronDown} from "lucide-react";
@@ -16,7 +17,7 @@ import type {businessStaff} from "./business-staff";
 import {fullTime,personName,shiftHours,staffDepartment,staffClock,type StaffBoard,type StaffRow,type StaffPlan} from "./staff-desk";
 
 type Props={board:StaffBoard;daily:ReturnType<typeof businessStaff>;rows:StaffRow[];rota:boolean;corrections:()=>void;
-  open:(row:StaffRow,plan?:StaffPlan)=>void;pending:number;canManage:boolean;casinoId?:string;correctionsInHeader?:boolean;updated?:()=>Promise<void>};
+  open:(row:StaffRow,plan?:StaffPlan,restartId?:string)=>void;pending:number;canManage:boolean;casinoId?:string;correctionsInHeader?:boolean;updated?:()=>Promise<void>};
 const visits={name:"Employee",department:"Department",status:"Status",start:"In",end:"Out"};
 const decisionColumns={name:"Employee",department:"Department",status:"Status",start:"Shift start",end:"Shift end",reason:"Reason"};
 const missingColumns={name:"Employee",department:"Department",shift:"Shift",start:"Start",end:"End"};
@@ -33,7 +34,8 @@ type Key=keyof typeof shifts|"reason";
 export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,canManage,casinoId,updated,correctionsInHeader=false}:Props){
   const [params,setParams]=useSearchParams();
   const requestedEmployee=params.get("employee"),requestedPlan=params.get("plan");
-  const [search,find]=useState(""),[department,pick]=useState(""),[filter,select]=useState(()=>!rota&&params.get("filter")==="missing"?"No check-in":"");
+  const listKey = (name:string) => params.has("filter") || requestedEmployee ? null : (rota?"schedule.":"desk.")+name;
+  const [search,find]=useListValue(listKey("search"), ""),[department,pick]=useListValue(listKey("department"), ""),[filter,select]=useListValue(listKey("filter"), ()=>!rota&&params.get("filter")==="missing"?"No check-in":"");
   const targetUsed=useRef("");
   useEffect(()=>{
     if(rota||!requestedEmployee||!requestedPlan)return;
@@ -44,7 +46,7 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
     setParams(prev=>{const next=new URLSearchParams(prev);next.delete("employee");next.delete("plan");return next;},{replace:true});
     if(target)open(target.row,target.plan);
   },[rota,requestedEmployee,requestedPlan,daily.missing,open,setParams]);
-  const [sort,order]=useState<Key>(rota||filter==="No check-in"?"start":"status"),[desc,reverse]=useState(false);
+  const [sort,order]=useListValue<Key>(listKey("sort"), rota||filter==="No check-in"?"start":"status"),[desc,reverse]=useListValue(listKey("desc"), false);
   const [picker,toggle]=useState(false),[query,lookup]=useState("");
   const {day,entries,plans,partial,prior,missing}=daily;
   const decisions=useShiftDecisions(casinoId,board.observed_at);
@@ -110,7 +112,7 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
     return delta||(sort==="status"?byText(b.end||b.start||"",a.end||a.start||""):0)||byText(a.name,b.name);
   });
   const departments=choices(rota?plans.map(p=>p.plan.department):[...entries.map(v=>v.department),...missing.map(v=>v.plan.department),...decisions.rows.map(item=>item.department)]);
-  const available=rows.filter(r=>r.person.active!==false&&!r.presence&&text(r).includes(query.toLowerCase().trim()))
+  const available=rows.filter(r=>r.person.active!==false&&(!r.presence||daily.restart.has(r.presence.session_id))&&text(r).includes(query.toLowerCase().trim()))
     .sort((a,b)=>byText(nameOf(a),nameOf(b)));
   return <section className="hr-dir staff-list" data-desk={rota?"rota":"visits"} data-filter-missing={showMissing||undefined}>
     <div className="hr-toolbar hr-tools">
@@ -205,9 +207,9 @@ export function BusinessDesk({board,daily,rows,rota,corrections,open,pending,can
       <StaffSearch value={query} change={lookup} label="Find an employee"/>
       <div className="max-h-[55dvh] overflow-auto divide-y">{available.map(row=>
         <button className="flex items-center justify-between gap-2 w-full text-left p-2 hover:bg-muted" key={row.person.id}
-          onClick={()=>{toggle(false);open(row)}}>
+          onClick={()=>{toggle(false);open(row,undefined,row.presence?.session_id)}}>
           <PersonLabel id={row.person.id} name={nameOf(row)} photo={row.person.photo_url}/>
-          <small>{staffDepartment(row.person)} · {row.person.position||"—"}</small>
+          <small>{row.presence?'Previous shift open · ':''}{staffDepartment(row.person)} · {row.person.position||"—"}</small>
         </button>)}
         {!available.length&&<p className="p-3">No matching employees available to check in.</p>}
       </div>

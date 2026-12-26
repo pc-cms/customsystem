@@ -1,21 +1,26 @@
+import {DesktopHeader} from "./DesktopHeader";
 import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { MapPin, ChevronDown } from "lucide-react";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { sectionOf, usePeopleMenu } from "./people-menu";
 import "./staff-navigation.css";
+import "./desktop.css";
+import { HrListMemory } from "./list-memory";
+import type { ReactNode } from "react";
 
-export function StaffNavigation({mobile=false}: {mobile?:boolean}) {
+export function StaffNavigation({mobile=false,children}: {mobile?:boolean;children?:ReactNode}) {
   const { pathname } = useLocation();
-  const block = sectionOf(pathname);
-  const isSchedule = /^\/(attendance|rota)(\/|$)/.test(pathname);
-  return block && !isSchedule ? <Header block={block} mobile={mobile} /> : null;
+  const block = pathname==="/hr"?"Staff":sectionOf(pathname);
+  if (!block || (/^\/(attendance|rota)\//.test(pathname) && (mobile || block!=="Attendance"))) return <>{children}</>;
+  return <Header block={block} mobile={mobile}>{children}</Header>;
 }
 
-function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<typeof sectionOf>>}) {
+function Header({block,mobile,children}: {children?:ReactNode; mobile:boolean; block: NonNullable<ReturnType<typeof sectionOf>>}) {
   const {pathname: path,search} = useLocation();
   const pathname = path.replace(/\/+$/, "");
-  const {tabs,enabled,site} = usePeopleMenu();
+  const menu=usePeopleMenu();
+  const {tabs,enabled,site,scope}=menu;
   const links = tabs[block];
   const params = new URLSearchParams(search);
   const view = params.get("view");
@@ -37,10 +42,12 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
     else if (el.offsetLeft + el.offsetWidth > bar.scrollLeft + bar.clientWidth)
       bar.scrollLeft = el.offsetLeft + el.offsetWidth - bar.clientWidth;
   }, [active, links.length, mobile]);
-  if (!enabled || !links.length) return null;
+  if(enabled && menu.workspace && !mobile) return <HrListMemory scope={scope}><DesktopHeader menu={menu}/>{children}</HrListMemory>;
+  if (!enabled || !links.length) return <>{children}</>;
   return (
+    <HrListMemory scope={mobile ? null : scope}>
     <div className="staff-shell no-print" data-section={block}>
-      {block==="Staff"&&<nav className="hr-section-navigation" aria-label="HR sections"><strong>HR</strong>
+      {(!mobile || block==="Staff")&&<nav className="hr-section-navigation" aria-label="HR sections"><strong>HR</strong>
         {(["Staff","Attendance","Payroll","Incidents"] as const).filter(name=>tabs[name].length>0).map(name=>
           <Link key={name} to={tabs[name][0].to} aria-current={name===block?"page":undefined}>{name}</Link>)}
       </nav>}
@@ -59,12 +66,12 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
           ))}
         </DropdownMenuContent>
       </DropdownMenu> : <strong>{block}</strong>}
-      {block==="Attendance" ? <nav aria-label="Attendance navigation" id="monthly-navigation"/> : (
+      {block==="Attendance" ? <div id="monthly-navigation"/> : (
         <nav key={block} ref={strip} id={block==="Incidents"?"incident-navigation":block==="Staff"?"hr-staff-tabs":undefined} aria-label={block+" navigation"}>
           {links.map(({to,label,icon:Icon})=>(
             <div className="staff-tab" key={to} data-page={to}>
               <Link to={to} aria-current={active===to?"page":undefined}>
-                <Icon size={16}/>{label}
+                <Icon size={16}/>{!mobile && block==="Incidents" && label==="Attendance" ? "Attendance issues" : label}
               </Link>
             </div>
           ))}
@@ -73,5 +80,7 @@ function Header({block,mobile}: {mobile:boolean; block: NonNullable<ReturnType<t
       {pathname==="/people/staff" && <div id="staff-clock"/>}
       <span><MapPin size={14}/>{site}</span>
     </div>
+    {children}
+    </HrListMemory>
   );
 }

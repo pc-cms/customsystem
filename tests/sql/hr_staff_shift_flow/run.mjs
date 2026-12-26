@@ -50,6 +50,17 @@ try {
   await db.exec('CREATE TRIGGER rota_freeze BEFORE UPDATE OR INSERT OR DELETE ON public.staff_rota FOR EACH ROW EXECUTE FUNCTION public.guard_staff_rota_lock();');
   const before=entries.find(row=>row.idx===129);
   await db.query('INSERT INTO drizzle.__drizzle_migrations(hash,created_at) VALUES($1,$2)',[createHash('sha256').update(fs.readFileSync('drizzle/migrations/'+before.tag+'.sql')).digest('hex'),before.when]);
+  if(process.argv.includes('--handover')) {
+    for(const idx of [130,131,135]) await exec('drizzle/migrations/'+entries.find(e=>e.idx===idx).tag+'.sql');
+    const fixture=fs.readFileSync('tests/sql/hr_staff_shift_flow/test.sql','utf8').split("SELECT test.ok(test.flow('6'")[0];
+    if(!fixture.includes("'changed replay rejected'"))throw Error('Missing boundary fixture');
+    await db.exec(fixture.replace("'D','09:00','18:00'","'D','07:00','16:00'").replaceAll('T09:00:','T07:00:'));
+    console.log('PASS planned check-ins at 07:00 EAT after open shift and open break');
+    await exec('tests/sql/hr_staff_shift_flow/no-rota.sql');
+    await exec('docs/hr-desktop/rollback-0135.sql');
+    await db.exec("SELECT test.ok(test.flow('790','EXTRA','2026-12-26T07:00:00+03:00','start')='review_order','rollback restores prior rule'); SELECT test.ok((SELECT count(*)=5 FROM people_private.staff_session_rollovers),'rollback retains audit')");
+    console.log('PASS rollback after use, all five rollover records retained');
+  } else {
   if(!process.argv.includes('--baseline')) {
     const beforeData=await db.dumpDataDir();
     const drift=new PGlite({loadDataDir:beforeData});
@@ -107,5 +118,6 @@ try {
     if(!denied||!(await used.query('select count(*)>0 ok from people_private.staff_session_rollovers')).rows[0].ok)throw Error('Rollback allowed destruction of new audit history');
     await used.close();
     console.log('PASS after-use rollback refused without losing history');
+  }
   }
 } catch(error) {console.error('FAIL',error.cause?.message??error.message,error.cause?.where??error.where??'',error.cause?.detail??error.detail??'');process.exitCode=1;} finally {await db.close();}

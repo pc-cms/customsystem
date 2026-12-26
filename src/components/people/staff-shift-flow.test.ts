@@ -29,3 +29,17 @@ describe("HR shift visibility",()=>{
   expect(businessStaff(board,staffRows(board,[person]),context).missing).toEqual([]);
  });
 });
+
+it.each(["inside","away"] as const)("offers ARU check-in at 07:00 after %s without Rota",state=>{
+ const board:StaffBoard={date:"2026-12-26",observed_at:"2026-12-26T06:59:59+03:00",people:[person],plans:[],attendance:[],
+  presence:[{session_id:"old",employee_id:person.id,full_name:person.full_name,department:"Office",state,effective_opened_at:old.check_in_at,
+   effective_last_event_at:old.last_event_at,last_recorded_at:old.last_recorded_at,has_unknown_times:false,review_required:true,planned:false}]};
+ const eligible=(code="ARU",ctx=context)=>businessStaff(board,staffRows(board,[person]),ctx,code).restart.has("old");
+ expect(eligible()).toBe(false);
+ board.observed_at="2026-12-26T07:00:00+03:00";
+ expect(eligible()).toBe(true);
+ expect(eligible("DOD")).toBe(false);
+ expect(eligible("ARU",{...context,sessions:[{...context.sessions[0],plan_snapshot:{ends_at:"2026-12-26T08:00:00+03:00"}}]})).toBe(false);
+ board.presence[0].has_unknown_times=true;
+ expect(eligible()).toBe(false);
+});

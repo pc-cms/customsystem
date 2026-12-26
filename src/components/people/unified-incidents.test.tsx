@@ -111,7 +111,28 @@ it.each([["Keep as report","report_only"],["Create incident","incident"]])("Mana
   expect(screen.getByRole("button",{name:"New incident"})).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button",{name:/Awaiting Manager/}));
   fireEvent.click(screen.getByRole("button",{name:label}));
+  if(choice==="report_only"){
+    expect(state.rpc.mock.calls.some(([name])=>name==="cms_observation_decide")).toBe(false);
+    fireEvent.click(screen.getByRole("button",{name:"Confirm report only"}));
+  }
   await waitFor(()=>expect(state.rpc).toHaveBeenCalledWith("cms_observation_decide",expect.objectContaining({
     p_report:"report-a",p_choice:choice,p_casino:"aru",p_request:expect.any(String)
   })));
+});
+
+it("separates manager counts and links a loaded incident to its source report",async()=>{
+  state.roles=["manager"];
+  const report={id:"r",at:incident.at,staff:"Sample",type:"Procedure",decision:"incident",incident:incident.id,canDecide:false};
+  state.rpc.mockImplementation(async name=>name==="cms_observations"?
+    [report,{...report,id:"waiting",incident:null,decision:null},{...report,id:"old",staff:"Outside period",incident:"other"}]:{rows:[incident],pending:2,canAct:true});
+  mount("?cctv=Manager%20Inbox");
+  fireEvent.change(screen.getByLabelText("Incident status"),{target:{value:"all"}});
+  expect(await screen.findByText(/1 report awaiting Manager · 2 incidents awaiting Manager/)).toBeVisible();
+  fireEvent.click(await screen.findByRole("button",{name:"Open"}));
+  fireEvent.click(screen.getByRole("button",{name:"Open source report"}));
+  fireEvent.click(screen.getByRole("button",{name:/Open incident /}));
+  expect(screen.getByRole("button",{name:"Open source report"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:/Outside period/}));
+  expect(screen.queryByRole("button",{name:/Open incident /})).toBeNull();
+  expect(screen.getByText("Linked incident is unavailable in this view.")).toBeVisible();
 });

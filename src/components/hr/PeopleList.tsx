@@ -1,4 +1,5 @@
-import {useState} from "react";
+import {useListValue} from "@/components/hr/list-memory";
+
 import {ArrowDown, ArrowUp, ArrowUpDown} from "lucide-react";
 import {StaffPhoto} from "../people/StaffPhoto";
 import {Button} from "@/components/ui/button";
@@ -16,10 +17,10 @@ type Column<T> = [string, (row:T)=>Value];
 type Filter<T> = [string, (row:T)=>string];
 const compare=new Intl.Collator("en",{numeric:true,sensitivity:"base"});
 
-export function usePeopleList<T>(items:T[], columns:Column<T>[], filters:Filter<T>[]=[], newest=false, searchText?:(row:T)=>string){
- const [query,search]=useState("");
- const [selected,set]=useState<Record<string,string>>({});
- const [order,sort]=useState({index:0,desc:newest});
+export function usePeopleList<T>(items:T[], columns:Column<T>[], filters:Filter<T>[]=[], newest=false, searchText?:(row:T)=>string,memory?:string){
+ const [query,search]=useListValue(memory ? memory+".query" : null, "");
+ const [selected,set]=useListValue<Record<string,string>>(memory ? memory+".selected" : null, {});
+ const [order,sort]=useListValue(memory ? memory+".order" : null, {index:0,desc:newest});
  const term=query.trim().toLowerCase();
  const rows=items.filter(r=>filters.every(([key,get])=>!selected[key]||selected[key]===get(r)) &&
    (!term||(searchText?searchText(r).toLowerCase().includes(term):columns.some(([,get])=>String(get(r)??"").toLowerCase().includes(term)))));

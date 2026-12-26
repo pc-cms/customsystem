@@ -31,7 +31,7 @@ const Payroll = () => {
   const list=usePeopleList(periods,[
     ["Period",p=>p.year*12+p.month],["Status",p=>p.status.replace(/_/g," ")],
     ["HR approved",p=>p.hr_approved_at],["Manager approved",p=>p.manager_approved_at],["Locked",p=>p.locked_at]
-  ],[["All years",p=>String(p.year)],["All statuses",p=>p.status.replace(/_/g," ")]],true,p=>[MONTHS[p.month-1],p.year,p.status.replace(/_/g," ")].join(" "));
+  ],[["All years",p=>String(p.year)],["All statuses",p=>p.status.replace(/_/g," ")]],true,p=>[MONTHS[p.month-1],p.year,p.status.replace(/_/g," ")].join(" "),"periods");
   const create = useCreatePayrollPeriod();
   const duplicate = useDuplicatePayrollPeriod();
   const [newOpen, setNewOpen] = useState(false);
@@ -54,7 +54,8 @@ const Payroll = () => {
   };
 
   return (
-    <PageShell>
+    <PageShell className="hr-period-list">
+      <div className="hr-period-tools">
       <PageHeader icon={Wallet} title="Monthly payroll periods">
         {canCreate && (
           <Button size="sm" onClick={() => setNewOpen(true)}><Plus className="w-4 h-4 mr-1"/>New Month</Button>
@@ -62,17 +63,18 @@ const Payroll = () => {
       </PageHeader>
 
       {list.controls("Search period or status")}
+      </div>
       <PageSection card={false}>
         {isLoading ? (
           <div className="text-sm text-muted-foreground p-4">Loading…</div>
         ) : (
           <DataTable className="people-periods">
             <DTHead><DTRow>
-              {list.headers}<DTHeader>Action</DTHeader>
+              {list.headers}{canCreate && <DTHeader>Action</DTHeader>}
             </DTRow></DTHead>
             <DTBody>
               {list.rows.length === 0 && (
-                <DTRow><DTCell colSpan={6} className="text-center text-muted-foreground py-8">{periods.length?"No matching periods":"No payroll periods yet"}</DTCell></DTRow>
+                <DTRow><DTCell colSpan={canCreate?6:5} className="text-center text-muted-foreground py-8">{periods.length?"No matching periods":"No payroll periods yet"}</DTCell></DTRow>
               )}
               {list.rows.map(p => (
                 <DTRow key={p.id} className="cursor-pointer" onClick={() => nav(`/payroll/${p.id}`)}>
@@ -81,13 +83,11 @@ const Payroll = () => {
                   <DTCell className="text-xs text-muted-foreground">{p.hr_approved_at ? fmtDateTime(p.hr_approved_at) : "—"}</DTCell>
                   <DTCell className="text-xs text-muted-foreground">{p.manager_approved_at ? fmtDateTime(p.manager_approved_at) : "—"}</DTCell>
                   <DTCell className="text-xs text-muted-foreground">{p.locked_at ? fmtDateTime(p.locked_at) : "—"}</DTCell>
-                  <DTCell>
-                    {canCreate && (
+                  {canCreate && <DTCell>
                       <Button size="sm" variant="outline" onClick={e => { e.stopPropagation(); setDupSource(p.id); }}>
                         <Copy className="w-3 h-3 mr-1"/> Duplicate
                       </Button>
-                    )}
-                  </DTCell>
+                  </DTCell>}
                 </DTRow>
               ))}
             </DTBody>

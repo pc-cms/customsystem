@@ -1,3 +1,6 @@
+import {createPortal} from "react-dom";
+import {useStaffHeaderSlot} from "../hr/staff-view";
+
 import type { ReactNode } from "react";
 import { Printer } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
@@ -20,7 +23,8 @@ export function printAttendance() {
 export function ScheduleToolbar({ title, month, actions }: {
   title: "Attendance" | "Rota"; month: ReactNode; actions: ReactNode;
 }) {
-  return (
+  const host = useStaffHeaderSlot("monthly-navigation", title==="Attendance");
+  const toolbar = (
     <header className="no-print mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-b border-border pb-2">
       <h1 className="col-start-1 row-start-1 text-sm font-semibold">{title}</h1>
       <div className="col-start-2 row-start-1 flex items-center justify-self-center whitespace-nowrap">{month}</div>
@@ -32,6 +36,7 @@ export function ScheduleToolbar({ title, month, actions }: {
       </div>
     </header>
   );
+  return host ? createPortal(toolbar,host) : toolbar;
 }
 
 export function ScheduleDepartmentLinks({ mode = "attendance" }: { mode?: "attendance" | "rota" }) {

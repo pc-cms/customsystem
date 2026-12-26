@@ -10,7 +10,7 @@ export function staffDay(observed:string) {
   return {date,from,until:from+dayMs,includes};
 }
 
-export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffContext){
+export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffContext,siteCode?:string|null){
   const day=staffDay(board.observed_at);
   const byId=new Map(rows.map(r=>[r.person.id,r]));
   const visits=new Map<string,{row:StaffRow;entry:string|null;exit:string|null;state:"inside"|"away"|"out";last:string}>();
@@ -79,5 +79,18 @@ export function businessStaff(board:StaffBoard,rows:StaffRow[],context:StaffCont
     if(status==="No linked check-in"&&!linked&&!unlinked&&(!row.presence||row.latest?.plan_key!==plan.plan_key))missing.push({plan,row});
   }
   const entries=Array.from(visits.values()).map(v=>({...v,department:staffDepartment(v.row.person)}));
-  return {day,entries,plans,prior,missing,late,partial:board.date!==day.date&&context.sessions.length>=200};
+  // Offer an explicit new arrival only. Keep the original presence for review and departure.
+  const restart=new Set<string>();
+  if(siteCode==="ARU"){
+    const snapshots=new Map(context.sessions.map(s=>[s.id,s]));
+    for(const row of rows){
+      const p=row.presence;
+      if(!p||p.has_unknown_times||!p.effective_opened_at||!p.effective_last_event_at)continue;
+      const s=snapshots.get(p.session_id);
+      const end=s?.employee_id===row.person.id?s.plan_snapshot?.ends_at:null;
+      if(Date.parse(p.effective_opened_at)<day.from&&Date.parse(p.effective_last_event_at)<Date.parse(board.observed_at)
+        &&(!end||Date.parse(end)<=Date.parse(board.observed_at))&&!s?.projection?.voided)restart.add(p.session_id);
+    }
+  }
+  return {restart,day,entries,plans,prior,missing,late,partial:board.date!==day.date&&context.sessions.length>=200};
 }

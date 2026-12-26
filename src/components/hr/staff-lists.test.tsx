@@ -61,10 +61,10 @@ it("keeps a verified earlier departure after midnight and ignores voided shifts"
 });
 it("shows actual attendance only and opens corrections as a page",async()=>{
   setup();
-  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation/><Routes>
+  render(<MemoryRouter initialEntries={["/people/staff"]}><StaffNavigation><Routes>
     <Route path="/people/staff" element={<StaffPresencePage/>}/>
     <Route path="/people/staff/corrections" element={<StaffCorrectionsPage/>}/>
-  </Routes></MemoryRouter>);
+  </Routes></StaffNavigation></MemoryRouter>);
   const table=await screen.findByRole("table",{name:"Staff check-in list"});
   expect(within(table).getAllByRole("row")).toHaveLength(4);
   const checkedIn = within(table).getByText(people[0].label).closest("tr")!;
@@ -87,6 +87,9 @@ it("shows actual attendance only and opens corrections as a page",async()=>{
   expect(await screen.findByRole("table",{name:"Attendance corrections"})).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button",{name:"New correction"})).toBeTruthy();
+  fireEvent.click(screen.getByRole("link",{name:"Check-in"}));
+  await screen.findByRole("table",{name:"Staff check-in list"});
+  expect(screen.getByRole("button",{name:/No check-in/})).toHaveAttribute("aria-pressed","true");
   expect(rpc.mock.calls.some(([name])=>name.endsWith("_record"))).toBe(false);
 });
 it("keeps scheduled shifts and actual visits separate",async()=>{

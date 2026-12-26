@@ -1,3 +1,4 @@
+import {useIsMobile as useHrMobile} from "@/hooks/use-mobile";
 import { useState } from "react";
 import { NavLink, useLocation, useSearchParams } from "react-router-dom";
 import { useUiV2Stored, setUiV2 } from "@/v2/ui-version";
@@ -16,7 +17,7 @@ import { resetPWACache } from "@/lib/pwa-register";
 import { useTheme } from "@/lib/theme";
 import { useDensity } from "@/lib/density";
 import { useAuth } from "@/lib/auth-context";
-import { groupPeople, sectionOf, usePeopleMenu } from "../hr/people-menu";
+import { desktopPeople, groupPeople, sectionOf, usePeopleMenu } from "../hr/people-menu";
 import { isLocalMode } from "@/lib/runtime-config";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
@@ -502,7 +503,7 @@ const SidebarSections = ({
         // label with its items always visible. Only virtual groups (Attendance,
         // Rota) keep their own expand/collapse chevrons because they have real
         // nested sub-items.
-        if (section === FLAT_SECTION) {
+        if (section === FLAT_SECTION || (section === "HR" && items.length === 1 && items[0].to === "/hr")) {
           return (
             <div
               key={section}
@@ -625,8 +626,9 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
     return allowedModules.has(mk);
   }).map(item=>item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
   const menu = usePeopleMenu();
+  const groupMenu=useHrMobile()?groupPeople:desktopPeople;
   const visibleItems = menu.enabled
-    ? groupPeople<NavItem>(permittedItems, menu, location.pathname, "HR")
+    ? groupMenu<NavItem>(permittedItems, menu, location.pathname, "HR")
     : permittedItems;
   const nativeManager = roles.includes("manager" as AppRole);
 
