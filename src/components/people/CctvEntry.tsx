@@ -21,6 +21,7 @@ export function CctvEntry({
   close,
   loading,
   unified = false,
+  observation = false,
 }: {
   site: string;
   inline?: boolean;
@@ -34,6 +35,7 @@ export function CctvEntry({
   close: () => void;
   loading: boolean;
   unified?: boolean;
+  observation?: boolean;
 }) {
   const { activeCasino } = useCasino();
   const arusha = activeCasino?.code==="ARU" && activeCasino.id===site;
@@ -57,7 +59,7 @@ export function CctvEntry({
     people = candidates(list.staff, area);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
-  const submitLabel = unified ? "Send to Manager" : directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
+  const submitLabel = observation ? "Send to Manager" : unified ? "Create incident" : directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
   const managerRequired = !inbox && !directManager && kind === "Incident";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   const staffFull = loading || staff.length >= (directManager ? 1 : 16);
@@ -114,14 +116,14 @@ export function CctvEntry({
   return (
     <form
       className={inline ? "ct-form ct-draft" : "ct-form"}
-      aria-label={unified || directManager ? "New incident" : "New report"}
+      aria-label={observation ? "New report" : unified || directManager ? "New incident" : "New report"}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!staff.length || loading || uploading || photoFailed || !type || !text.trim() || invalidStaff || (managerRequired && !manager)) return;
-        const result = inbox ? await cmd.command<{ id: string }>("cms_report_submit", {
+        const result = inbox ? await cmd.command<{ id: string }>(observation ? "cms_observation_submit" : "cms_report_submit", {
           p_casino: site,
           p_data: { at, area, type, table, people: staff, description: text, image: photo, code, catalog: inbox.catalog,
-            ...(inbox.shared ? { manager_label: reportedManager } : {}) },
+            ...(inbox.shared ? { manager_label: unified && !observation ? list.observer : reportedManager } : {}) },
         }) : await cmd.command<{ id: string }>("cms_cctv_write", {
           p_casino: site,
           p_action: "Record",
@@ -149,10 +151,10 @@ export function CctvEntry({
         />
       </label>
       {inline && <div className="ct-draft-operator">
-        <span>{directManager ? "Manager on duty" : "CCTV operator"}</span>
+        <span>{directManager || (unified && !observation) ? "Manager on duty" : "CCTV operator"}</span>
         <strong title={list.observer}>{list.observer}</strong>
       </div>}
-      {inbox?.shared && <label className="ct-draft-manager">
+      {inbox?.shared && (!unified || observation) && <label className="ct-draft-manager">
         Manager on duty
         <select required value={reportedManager} onChange={(e) => setReportedManager(e.target.value)}>
           <option value="">Select manager</option>
@@ -281,9 +283,9 @@ export function CctvEntry({
             className="ct-main"
             aria-label={submitLabel}
             title={submitLabel}
-            disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !type || !staff.length || !text.trim() || (managerRequired && !manager) || (!!inbox?.shared && !reportedManager)}
+            disabled={cmd.busy || uploading || photoFailed || invalidStaff || loading || !type || !staff.length || !text.trim() || (managerRequired && !manager) || (!!inbox?.shared && (!unified || observation) && !reportedManager)}
           >
-            {inline && !directManager ? "Send" : submitLabel}
+            {inline && !directManager && !unified ? "Send" : submitLabel}
           </button>
           <button type="button" disabled={cmd.busy || uploading} onClick={close}>
             Cancel

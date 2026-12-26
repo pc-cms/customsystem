@@ -18,3 +18,11 @@
   .ui-incidents-subject { max-width: 100%; white-space: normal; }
   .ui-incidents-tools .ct-search { flex-basis: 100%; }
 }
+
+.ct-work.ui-incidents .ct-search input[type=search] {
+  border:0!important;
+  box-shadow:none!important;
+  outline:none;
+  background:transparent;
+}
+.ct-work.ui-incidents .ct-search:focus-within {outline:2px solid hsl(var(--primary));}
