@@ -1,3 +1,4 @@
+import { breaklistNames } from "./breaklist-names";
 import {EmployeePhotoPreview,employeePhotoSource} from "@/components/EmployeePhotoPreview";
 import {SignedImage} from "@/components/SignedImage";
 import { useState, useMemo, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from "react";
@@ -200,6 +201,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
     });
   }, [activeDealers, rotaDealers, sortBy, sortDir, absentDealerIds, breakShiftCodes, applyArushaRosterRules]);
 
+  const visibleNames = useMemo(() => breaklistNames(breaklistDealers), [breaklistDealers]);
   const getDealerShift = (dealerId: string) => {
     return rotaDealers.find(r => r.dealerId === dealerId)?.shift || null;
   };
@@ -729,7 +731,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
                                 className="w-5 h-5 rounded-full object-cover"/>
                             </EmployeePhotoPreview>
                           </span>}
-                          <span>{dealer.name}</span>
+                          <span title={dealer.name} aria-label={dealer.name} className="whitespace-nowrap">{visibleNames.get(dealer.id)}</span>
                         </span>
                         {lockedCount > 0 && (
                           <span className="text-[9px] text-yellow-600 dark:text-yellow-400 flex items-center gap-0.5">
