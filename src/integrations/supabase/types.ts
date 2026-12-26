@@ -15512,8 +15512,34 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_missing_action: {
+        Args: {
+          p_action: string
+          p_casino: string
+          p_employee: string
+          p_ends_at: string
+          p_plan_date: string
+          p_plan_key: string
+          p_reason: string
+          p_replacement?: string
+          p_request: string
+          p_shift?: string
+          p_starts_at: string
+          p_time?: string
+        }
+        Returns: Json
+      }
       cms_staff_mobility: {
         Args: { p_action: string; p_casino: string; p_data?: Json }
+        Returns: Json
+      }
+      cms_staff_plan_options: {
+        Args: {
+          p_casino: string
+          p_employee: string
+          p_plan_date: string
+          p_plan_key: string
+        }
         Returns: Json
       }
       cms_staff_presence_record: {
