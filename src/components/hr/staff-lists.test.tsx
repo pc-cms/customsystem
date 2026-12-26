@@ -67,6 +67,9 @@ it("shows actual attendance only and opens corrections as a page",async()=>{
   </Routes></MemoryRouter>);
   const table=await screen.findByRole("table",{name:"Staff check-in list"});
   expect(within(table).getAllByRole("row")).toHaveLength(4);
+  const checkedIn = within(table).getByText(people[0].label).closest("tr")!;
+  expect(within(checkedIn).getAllByRole("button")).toHaveLength(1);
+  expect(within(checkedIn).getByRole("button",{name:"Check-out Avery Example"})).toBeEnabled();
   expect(screen.queryByText("Staff cards")).toBeNull();
   expect(screen.queryByText("EXPECTED")).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:/No check-in/}));

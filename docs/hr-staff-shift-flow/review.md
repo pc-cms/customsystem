@@ -1,3 +1,7 @@
+# Blocking follow-up review
+
+Release1.3.837 / PR107 integrated without rewriting history. The new consumer regression reproduces 4 failures: two later real closed shifts incorrectly Review, their 12 confirmed hours excluded by closed-only consumers, and stale CCTV presence. See [compatibility-hold.md](compatibility-hold.md). No consumer or Payroll changes were made under the HR-only restriction. HOLD; migration0130 is not approved for TEST deployment or PROD.
+
 # Review — HR Staff candidate
 
 Reviewed the final diff against release087cdb809, not stale main.

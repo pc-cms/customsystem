@@ -72,6 +72,23 @@ try {
   await exec('tests/sql/hr_staff_shift_flow/test.sql');
   if(!process.argv.includes('--baseline')) {
     await exec('tests/sql/hr_staff_shift_flow/actions.sql');
+    if(process.argv.includes('--compatibility')) {
+      await exec('tests/sql/hr_staff_shift_flow/compatibility.sql');
+      const month=(await db.query(`SELECT public.cms_staff_actual_month(test.id('flow-aru'),'2026-12-01') result`)).rows[0].result;
+      const id=(await db.query(`SELECT test.id('flow-compat') id`)).rows[0].id;
+      const rows=month.filter(s=>s.employee_id===id);
+      // Exact existing CCTV presence predicate, with permission=true; no UI/RLS changes.
+      const cctv=(await db.query(`SELECT EXISTS(SELECT FROM people_private.sessions s JOIN people_private.staff_projections v ON v.session_id=s.id AND NOT v.voided AND NOT v.has_unknown_times CROSS JOIN LATERAL(SELECT a.kind FROM people_private.staff_effective(s.id) a WHERE a.occurred_at<='2026-12-26T15:00:00+03:00' ORDER BY a.ledger_order DESC LIMIT 1) last_mark WHERE s.employee_id=test.id('flow-compat') AND v.effective_opened_at<='2026-12-26T15:00:00+03:00' AND(s.state<>'ended' OR v.effective_last_event_at>='2026-12-26T15:00:00+03:00') AND last_mark.kind IN('start','return')) present`)).rows[0].present;
+      const evidence={rows:rows.map(({day,status,seconds,end_at})=>({day,status,seconds,end_at})),cctv_present_after_all_real_exits:cctv,closed_hours:rows.filter(s=>s.status==='closed').reduce((n,s)=>n+Number(s.seconds),0)/3600};
+      console.log('COMPATIBILITY EVIDENCE',JSON.stringify(evidence));
+      const failures=[];
+      if(rows.filter(s=>s.day==='2026-12-25'&&s.status==='closed'&&Number(s.seconds)===32400).length!==1)failures.push('Dec25 confirmed 9h was not closed');
+      if(rows.filter(s=>s.day==='2026-12-26'&&s.status==='closed'&&Number(s.seconds)===10800).length!==1)failures.push('Dec26 confirmed 3h was not closed');
+      if(cctv)failures.push('CCTV reports presence from historical incomplete');
+      if(evidence.closed_hours!==12)failures.push('Existing closed-only consumer loses confirmed 12h');
+      for(const failure of failures)console.error('COMPATIBILITY FAIL',failure);
+      if(failures.length)throw Error('Release blocked: existing consumer contract needs explicitly scoped compatibility approval');
+    }
     const used=new PGlite({loadDataDir:await db.dumpDataDir()});
     let denied=false;
     try{await used.exec('BEGIN;'+fs.readFileSync('docs/hr-staff-shift-flow/rollback-before-use.sql','utf8')+'COMMIT;');}catch{denied=true;await used.exec('ROLLBACK;');}

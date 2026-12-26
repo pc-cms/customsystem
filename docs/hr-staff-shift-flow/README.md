@@ -1,6 +1,8 @@
 # HR Staff shift flow — TEST candidate
 
-Base: `release/arusha-hr-1.3.818` at `087cdb809c80ee2dee2d6c0982771248b1000add` (1.3.835 / PR106).
+Base: `release/arusha-hr-1.3.818`, integrated through `25226266314d610e0a515f8d505d41dc95fb16c7` (1.3.837). Original implementation started at 1.3.835 / PR106.
+
+**HOLD:** cross-consumer acceptance is RED. See [compatibility-hold.md](compatibility-hold.md). Ordinary passing HR tests do not establish release readiness.
 
 ## Confirmed defect
 

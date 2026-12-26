@@ -16,3 +16,11 @@ Verified: 83 focused UI/model tests; isolated SQL install/replay/recovery, sourc
 Unfinished acceptance: authenticated deployed TEST check; authoritative per-site HR rule for unplanned arrivals without a configured interval. Synthetic Chrome before/after screenshots and one-save interactions are verified. Keep draft, no release.
 
 Latest boundary: external Attendance/Rota files restored to base. Shared Staff navigation remains disabled on their routes exactly as before.
+
+
+## Independent review follow-up — HOLD
+- [x] Integrate release1.3.837 and retain PR107 row-action/accessibility behavior without rewriting history.
+- [x] Reproduce next closed shifts incorrectly Review and stale CCTV presence with exact existing consumer logic.
+- [x] Re-run 83 HR UI tests and isolated apply/replay/drift/recovery.
+- [ ] Obtain exact scope for two backend consumer compatibility changes described in compatibility-hold.md; current HR-only scope forbids them.
+- [ ] Make compatibility gate green, then authenticated deployed TEST acceptance. No release.

@@ -612,12 +612,14 @@ export default function FinancesWalletsPage() {
             variant="default"
             size="sm"
             className="h-8"
+            title={`Closing Inbox · ${pendingInboxes.length} pending`}
+            aria-label={`Closing Inbox · ${pendingInboxes.length} pending`}
             onClick={() => {
               setInboxDate(pendingInboxes[0].business_date);
               setInboxOpen(true);
             }}
           >
-            <Inbox className="w-4 h-4" /> Closing Inbox · {pendingInboxes.length} pending
+            <Inbox className="w-4 h-4" /> Inbox · {pendingInboxes.length}
           </Button>
         )}
         <Button variant="outline" size="sm" className="h-8" onClick={() => setMorningOpen(true)}>
