@@ -9,3 +9,7 @@
 @media(max-width:640px){.staff-row-editor > label{flex-basis:100%;}.staff-row-editor-buttons{margin-left:auto;}}
 .staff-list[data-desk="visits"] .hr-tools :is(input,select,button),
 .staff-list[data-desk="visits"] .staff-actions button {height:36px;min-height:36px;}
+
+.staff-list[data-desk="visits"][data-filter-missing="true"] .hr-table tbody > tr:not(.shift-decision-detail) > td {padding-block:2px;}
+.staff-list[data-desk="visits"][data-filter-missing="true"] .hr-table .staff-actions button {height:36px;min-height:36px;}
+@media(max-width:640px){.staff-list[data-desk="visits"][data-filter-missing="true"] .hr-table .staff-actions button{height:40px;min-height:40px;}}

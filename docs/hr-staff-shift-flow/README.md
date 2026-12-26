@@ -66,7 +66,13 @@ Mutation check: temporarily removed the device handover helper call; the suite f
 ## Still required before acceptance
 
 1. **Unplanned / missing Rota:** no new business-day cutoff is invented. The current HR UI/decision code contains 07:00 EAT, but that is not proof of the intended per-site policy. If neither old nor new work has a reliable configured interval, the candidate leaves the ambiguous event in review instead of guessing a checkout or a new day. Confirm the authoritative HR day rule per site before widening automatic handover to this case.
-2. **Real UI / screenshots:** the current authorised Chrome HR tab is held by the independent audit session and was reported on cached 1.3.834. This worker did not take it over. Cloud CUA cannot reach the executor's loopback TEST server (`ERR_CONNECTION_REFUSED`). A standalone synthetic preview builds successfully, but before/after desktop/mobile screenshots and interactive browser acceptance are **not claimed**. Library materialisation to Windows also failed before reserving a directory; it was not retried.
+2. **Authenticated TEST acceptance:** real Staff components were subsequently tested in Chrome on a local synthetic-only fixture, against release 1.3.835 before/after at 1920 and 390 px. Manual arrival and replacement each saved once with one reason, no second dialog; keyboard menu and mobile navigation worked. Desktop rows measure 42–43 px with 36 px controls; mobile has no page overflow. Six before/after/inline screenshots are retained in Library. This is synthetic browser evidence, not authenticated acceptance of a deployed TEST backend. The independent cached PROD tab was not taken over.
 3. Latest owner scope excludes external Attendance/Rota. Their independently reported overflow, disappearing navigation and filter-reset defects remain in the audit backlog, not this PR.
 
 Keep the PR draft until these acceptance boundaries are resolved. No production readiness claim, release or paid Lovable run is made.
+
+## Browser QA follow-up
+
+The fixture now uses explicit Vite aliases for its synthetic runtime (specific aliases precede `@`) and the actual responsive navigation hook. `HR_FLOW_SOURCE` supports comparison against an owned baseline worktree. All requests remain isolated from CMS. The compact row padding is scoped to HR Not Check-in only.
+
+Windows `npm ci` exposed an existing package/lock mismatch (missing pg 8.16.3); neither manifest nor lock was changed. Temporary dependencies were installed without lifecycle scripts or saving. A Windows repeat of Vitest encountered a native SWC cache ownership restriction; the successful authoritative 83-test run was on the isolated cloud workspace. No cache permissions were weakened.

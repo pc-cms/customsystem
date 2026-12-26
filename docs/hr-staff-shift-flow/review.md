@@ -22,7 +22,7 @@ Evidence:
 
 Not approved for release:
 
-- Desktop/mobile browser screenshots, visual clipping and actual authenticated TEST navigation still need browser acceptance. The independent before-audit used cached Chrome1.3.834; it is not a verification of this candidate.
+- Synthetic Chrome desktop/mobile before/after and inline screenshots now verify this candidate against release1.3.835: one reason/save, keyboard Actions menu, responsive navigation, 42–43 px desktop rows and no mobile page overflow. Actual authenticated deployed TEST navigation remains an acceptance step; cached PROD1.3.834 is not used as candidate evidence.
 - The authoritative per-site HR boundary for ambiguous **unplanned / missing-Rota** sessions remains unresolved. This candidate deliberately auto-hands-over only when a later configured interval proves the separation, and retains other ambiguous events for review.
 - No external Attendance/Rota screen changes. Their audit findings remain deferred by the owner's newest instruction.
 
