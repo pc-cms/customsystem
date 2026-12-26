@@ -42,7 +42,7 @@ it("puts pre-existing and new incidents in the same journal and opens exactly on
   expect(await screen.findByText("Procedure")).toBeInTheDocument();
   expect(screen.getByText("New observation")).toBeInTheDocument();
   expect(screen.queryByText(/Old|Journal/)).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:"New incident"}));
+  fireEvent.click(screen.getByRole("button",{name:"New report"}));
   expect(await screen.findAllByRole("form",{name:"Inline incident editor"})).toHaveLength(1);
 });
 
@@ -97,5 +97,21 @@ it.each([
     p_task:task.id,p_step:step,p_data:expect.objectContaining({
       reason:"Synthetic review",...(role==="manager"?{action:"No Action"}:{}),
     }),
+  })));
+});
+
+it.each([["Keep as report","report_only"],["Create incident","incident"]])("Manager can choose %s or open a direct incident",async(label,choice)=>{
+  state.roles=["manager"];
+  state.rpc.mockImplementation(async name=>{
+    if(name==="cms_observations")return [{id:"report-a",at:"2026-12-26T12:00",staff:"Test",facts:"Observed",canDecide:true}];
+    if(name==="cms_observation_decide")return {incident:null};
+    return {rows:[],canAct:true};
+  });
+  mount("?cctv=Manager%20Inbox");
+  expect(screen.getByRole("button",{name:"New incident"})).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button",{name:/Awaiting Manager/}));
+  fireEvent.click(screen.getByRole("button",{name:label}));
+  await waitFor(()=>expect(state.rpc).toHaveBeenCalledWith("cms_observation_decide",expect.objectContaining({
+    p_report:"report-a",p_choice:choice,p_casino:"aru",p_request:expect.any(String)
   })));
 });

@@ -64,7 +64,8 @@ export default function HrWarnings({cctvView=false}:{cctvView?:boolean}={}){
     {enabled&&decisions.isError&&<p role="alert">Actions unavailable. <button onClick={()=>void refresh()}>Retry</button></p>}
     {issues.isError?<p role="alert">Could not load attendance issues.</p>:busy?<p role="status">Loading…</p>:
     !shown.length?<p role="status">{rows.length?"No matches":"No attendance issues this month"}</p>:
-     <table className="review-table"><thead><tr>{list.headers}{enabled&&<th>Action</th>}</tr></thead>
+     <table className="review-table incident-issues">
+      <colgroup><col/><col/><col/><col/><col/>{enabled&&<col/>}</colgroup><thead><tr>{list.headers}{enabled&&<th>Action</th>}</tr></thead>
       <tbody>{shown.map(w=><IssueRow key={w.id+value} row={w} edit={edit} enabled={enabled} ready={ready} refresh={refresh}/>)}</tbody>
      </table>}
    </section>

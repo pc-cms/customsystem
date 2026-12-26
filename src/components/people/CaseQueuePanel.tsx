@@ -1,3 +1,5 @@
+import { NewCase } from "./NewCase";
+import { useModuleWrite } from "@/hooks/use-module-permissions";
 import {isHrOperator} from "@/lib/hr-access";
 import {useQuery} from "@tanstack/react-query";
 import {Link} from "react-router-dom";
@@ -27,6 +29,7 @@ type Incident={created_at?: string;id:string;incident_date:string;incident_time:
 export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline=false,selection,onLinked}:{selection?:{id:string;employee:string;manager:string|null};onLinked?:(linked?:boolean)=>void;casinoId:string;incidents:Incident[];canRead:boolean;embedded?:boolean;inline?:boolean}){
  const {roles,user}=useAuth();
  const actorId=user?.id;
+ const canOpenDirect=useModuleWrite("disciplinary_cases") && roles.some(role=>["manager","hr","super_admin"].includes(role));
  const {activeCasino}=useCasino();
  const profileLinks=staffUiAtSite(activeCasino,casinoId);
  const aru=activeCasino?.id===casinoId && activeCasino.code==="ARU";
@@ -134,17 +137,19 @@ export function CaseQueuePanel({casinoId,incidents,canRead,embedded=false,inline
        </select>
        <select aria-label="Case department" value={department} onChange={e=>pickDept(e.target.value)}><option value="">All departments</option>{Array.from(new Set(cases.map(c=>c.department).filter(Boolean))).sort().map(d=><option key={d}>{d}</option>)}</select>
        <select aria-label="Sort cases" value={caseOrder} onChange={e=>orderCases(e.target.value)}>{Object.entries({date:"Opened",name:"Employee",department:"Department",count:"Incident count",status:"Status"}).flatMap(([k,l])=>["asc","desc"].map(d=><option key={k+d} value={k+":"+d}>{l} {d==="asc"?"↑":"↓"}</option>))}</select>
+       {canOpenDirect&&actorId&&!loading&&<NewCase key={casinoId+actorId} site={casinoId} actor={actorId} options={options}
+         created={id=>{setSelected(id);void refresh().catch(()=>cmd.setError("Case saved. Reload the queue."));}}/>}
        {(query||department)&&<Button size="sm" variant="ghost" onClick={()=>{setQuery("");pickDept("")}}>Reset</Button>}
       </div>
      {(loading||caseNumbers.isLoading)&&<p className="text-sm text-muted-foreground">Loading cases…</p>}
-     {!loading&&!visible.length&&<div className="cms-panel p-8 text-center text-muted-foreground"><ClipboardList className="w-8 h-8 mx-auto mb-2"/><p>No cases in this view.</p><p className="text-xs mt-1">Reviewed cases appear here.</p></div>}
+     {!loading&&!visible.length&&<div className="cms-panel p-8 text-center text-muted-foreground"><ClipboardList className="w-8 h-8 mx-auto mb-2"/><p>No cases in this view.</p><p className="text-xs mt-1">Try another status or clear the search.</p></div>}
      <section className="ri-list" aria-label="Case register">
        {!caseNumbers.isLoading&&visible.map(item=><article key={item.id}>
          <div className="ri-line"><button className="ri-toggle case-inbox-row" onClick={()=>setSelected(item.id)}>
            <ChevronRight size={15} aria-hidden="true"/>
            <strong title={item.id}>{numbers?.[item.id]||"Case "+item.id.slice(0,8)}</strong>
            <span>{item.full_name} · {item.department}</span>
-           <span>{item.incident_ids.length} {item.incident_ids.length===1?"incident":"incidents"}</span>
+           <span>{item.incident_ids.length ? item.incident_ids.length+(item.incident_ids.length===1?" incident":" incidents") : "Direct case"}</span>
            <b>{item.referred?"CMA / Court hold":HUMAN_STATES[item.state]}</b>
            <span>{!item.referred && item.action_due_at ? "Due "+eat(item.action_due_at) : "Opened "+eat(item.created_at)}</span>
          </button></div>

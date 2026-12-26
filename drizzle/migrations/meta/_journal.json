@@ -925,6 +925,13 @@
       "when": 1798305016466,
       "tag": "0131_apply_pending_hr_0130",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1798306500000,
+      "tag": "0132_incident_lifecycle",
+      "breakpoints": true
     }
   ]
 }

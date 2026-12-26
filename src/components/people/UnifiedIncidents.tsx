@@ -1,3 +1,4 @@
+import { ReportQueue, type Observation } from "./ReportQueue";
 import { Fragment, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronDown, Plus, RefreshCw, Search } from "lucide-react";
@@ -52,14 +53,14 @@ export function UnifiedIncidents({site}: {site: string}) {
   const [params] = useSearchParams();
   const view = params.get("cctv");
   const lane: Lane = view === "HR" ? "hr" : view === "Manager Inbox" || view === "Queue" ? "manager" : "cctv";
-  return <IncidentLane key={lane+":"+view} site={site} lane={lane} view={view}/>;
+  return <IncidentLane key={site+":"+lane+":"+view} site={site} lane={lane} view={view}/>;
 }
 
 function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}) {
   const {roles,user} = useAuth();
   const canWrite = useModuleWrite("incidents");
   const routing = useReportOptions(site);
-  const [creating, create] = useState(false);
+  const [creating, create] = useState<"report"|"incident"|null>(null);
   const [at, setAt] = useState(localNow);
   const [end, through] = useState(() => localNow().slice(0,10));
   const [days, range] = useState(30);
@@ -69,11 +70,20 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   const [opened, open] = useState("");
   const [taskOpen, openTask] = useState("");
   const [notice, setNotice] = useState("");
-  const draft = lane === "cctv" && creating;
+
   const author = canWrite && roles.some(role=>["surveillance","super_admin"].includes(role));
+  const manager = canWrite && roles.some(role=>["manager","super_admin"].includes(role));
+  const draft = creating==="report" ? author && lane==="cctv" : creating==="incident" && manager && lane!=="hr";
+  const showReports = lane!=="hr" && (manager || author);
+  const from=addDays(end,1-days), until=addDays(end,1);
+  const reports=useQuery({
+    queryKey:["observations",site,user?.id,roles,from,until,pendingOnly],
+    enabled:showReports && !!user && view!=="Attendance", gcTime:0,meta:{persist:false},retry:false,refetchInterval:30000,
+    queryFn:()=>peopleRpc<Observation[]>("cms_observations",{p_casino:site,p_from:from,p_until:until,p_pending:pendingOnly}),
+  });
   const options = useQuery({
     queryKey:["incident-entry",site,user?.id,roles,at],
-    enabled:draft && author, meta:{persist:false}, gcTime:0, retry:false,
+    enabled:draft, meta:{persist:false}, gcTime:0, retry:false,
     queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:at}),
   });
   const list = useQuery({
@@ -93,7 +103,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
       .filter(Boolean).join(" ").toLocaleLowerCase().includes(term)
   );
   const refresh = async () => { await list.refetch({throwOnError:true}); };
-  const closeDraft = () => { create(false); setAt(localNow()); };
+  const closeDraft = () => { create(null); setAt(localNow()); };
   if (view === "Attendance" && roles.includes("surveillance")) return <HrWarnings cctvView/>;
 
   return <section className="ct-work ui-incidents" aria-label={laneLabel[lane]+" incidents"}>
@@ -110,17 +120,27 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
       <label>Through <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
         onChange={event=>{if(event.target.value)through(event.target.value);}}/></label>
       </>}
-      <button type="button" aria-label="Refresh incidents" disabled={list.isFetching} onClick={()=>void list.refetch()}><RefreshCw size={15}/></button>
-      {lane === "cctv" && author && !draft && <button type="button" className="ct-main" onClick={()=>{setNotice("");setAt(localNow());create(true);}}><Plus size={16}/> New incident</button>}
+      <button type="button" aria-label="Refresh incidents" disabled={list.isFetching} onClick={()=>{void list.refetch();if(showReports)void reports.refetch();}}><RefreshCw size={15}/></button>
+      {lane === "cctv" && author && !draft && <button type="button" className="ct-main" onClick={()=>{setNotice("");setAt(localNow());create("report");}}><Plus size={16}/> New report</button>}
+      {manager && lane!=="hr" && !draft && <button type="button" className="ct-main" onClick={()=>{setNotice("");setAt(localNow());create("incident");}}><Plus size={16}/> New incident</button>}
     </div>
     {draft && (routing.isLoading || options.isLoading ? <p role="status">Opening incident editor…</p> :
       !routing.data || !options.data || options.isError ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
-      <CctvEntry site={site} inline unified inbox={routing.data} list={options.data} initial="game" at={at} setAt={setAt}
+      <CctvEntry site={site} inline unified observation={creating==="report"} inbox={routing.data} list={options.data} initial="game" at={at} setAt={setAt}
         loading={options.isFetching} close={closeDraft} done={id=>{
-          setNotice(ref(id)+" sent to Manager."); open(id); closeDraft(); find("");
+          setNotice(creating==="report"?"Report sent to Manager.":"Incident "+ref(id)+" created.");
+          if(creating==="report") void reports.refetch(); else open(id);
+          closeDraft(); find("");
           through(at.slice(0,10)); void list.refetch();
         }}/>)}
     {notice && <p role="status">{notice}</p>}
+    {showReports && !draft && (reports.isError?<p role="alert">Could not load reports.</p>:Array.isArray(reports.data)&&reports.data.length>0&&
+      <ReportQueue key={site+user?.id+roles.join()} rows={reports.data.filter(r=>[r.staff,r.type,r.facts,r.table,r.author,r.incident].join(" ").toLocaleLowerCase().includes(term))}
+        site={site} from={from} until={until} changed={incident=>{
+          setNotice(incident?"Incident "+ref(incident)+" created.":"Saved as report only.");
+          if(incident)open(incident);
+          void reports.refetch();void list.refetch();
+        }}/>)}
     {list.data && <p role="status" className="ui-incidents-pending">
       <Bell size={14} aria-hidden="true"/> {lane === "cctv"
         ? rows.length+" incidents · "+rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length+" with Manager · "+
@@ -129,7 +149,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
     </p>}
     {list.isError && <p role="alert">Could not load incidents. Refresh to try again.</p>}
     {list.isPending ? <p role="status">Loading incidents…</p> : !list.isError && visible.length === 0 ?
-      <p role="status">No incidents match these filters.</p> : visible.length>0 && <div className="ui-incidents-table">
+      <p role="status">No incidents match these filters. {pendingOnly&&<button onClick={()=>setScope("all")}>Show all statuses</button>}</p> : visible.length>0 && <div className="ui-incidents-table">
       <table>
         <thead><tr><th>Time · EAT</th><th>Staff</th><th>Incident</th><th>Status</th><th>Case / outcome</th><th>Action</th></tr></thead>
         <tbody>{visible.map(row=>{

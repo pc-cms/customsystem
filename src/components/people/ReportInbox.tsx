@@ -11,7 +11,7 @@ import { useReportBuild, useReportOptions } from "./report-options";
 import "./report-inbox.css";
 
 const guides = {
-  "No Action": "HR confirms the outcome and keeps the numbered case in the employee history.",
+  "No Action": "HR confirms the outcome and closes the incident without opening a case.",
   "Verbal Warning": "Check the dated conversation in History. Record the review in the case.",
   "Request Written Explanation": "Print the request. Record delivery, then attach the signed response or record refusal separately.",
   "Written Warning (Notification)": "Review the facts and decision first. Print the approved warning, then record delivery with the signed copy or refusal record.",
@@ -93,7 +93,7 @@ function ReviewSteps({site, job:j, box, managers, refresh}:{
           {action==="Verbal Warning" && <label>Conversation · EAT<input name="spoken" type="datetime-local" max={localNow()} required/></label>}
         </>,j.shared?"Send to HR":"Make Action")}
       </>}
-      {review && j.stage==="HR" && !j.unassigned && form("Review", !j.matter &&
+      {review && j.stage==="HR" && !j.unassigned && form("Review", !j.matter && j.action!=="No Action" &&
         <details><summary>Existing unrelated matter</summary><label>HR / legal review grounds<input name="unrelated" maxLength={2000}/></label></details>,j.action==="No Action"?"Confirm no action":j.matter?"Record HR review":"Review & open case")}
       {review && j.controller && j.stage==="Suspension" && form("Record suspension",<>
         <label>Start · EAT<input type="datetime-local" name="start" required/></label>
