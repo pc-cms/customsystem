@@ -439,9 +439,8 @@ export const useBreaklistData = (date: string, currentDay: boolean) => {
       return (await fetchBreaklistRows(casinoId, date)).map(aliasBreaklistRow);
     },
     enabled: !!casinoId && pendingBreaklistMutations === 0,
-    // Смена дня не должна гасить сетку: старые строки остаются на экране,
-    // новые подгружаются фоном.
-    placeholderData: (previous, query) => query?.queryKey[1] === casinoId ? previous : undefined,
+    // Never display another business date while this key is loading.
+    placeholderData: () => undefined,
     // Safety net for realtime: even if the websocket drops a postgres_changes
     // event (token refresh edge cases, network blips), Pit operators on two PCs
     // must converge within seconds — not after a manual reload.
@@ -523,12 +522,9 @@ export const useSetBreaklistCell = () => {
       return { offline: result.offline };
     },
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: ["breaklist", casinoId] });
-      // Scope optimistic update to THIS casino only — otherwise a Mwanza edit
-      // would inject a fake cell into the Arusha breaklist cache and the Arusha
-      // grid would treat that slot as "occupied" and block the operator.
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["breaklist"] })
-        .filter(([key]) => (key as any[])[1] === casinoId);
+      const scope = { queryKey: ["breaklist", casinoId, input.date], exact: true };
+      await qc.cancelQueries(scope);
+      const queries = qc.getQueriesData<any[]>(scope);
       queries.forEach(([key, data]) => {
         if (!data) return;
         const idx = data.findIndex((b: any) => b.dealer_id === input.dealer_id && b.time_slot === input.time_slot);
@@ -609,9 +605,9 @@ export const useClearBreaklistCell = () => {
       await logAction(casinoId, "breaklist", "CELL_CLEARED", input);
     },
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: ["breaklist", casinoId] });
-      const queries = qc.getQueriesData<any[]>({ queryKey: ["breaklist"] })
-        .filter(([key]) => (key as any[])[1] === casinoId);
+      const scope = { queryKey: ["breaklist", casinoId, input.date], exact: true };
+      await qc.cancelQueries(scope);
+      const queries = qc.getQueriesData<any[]>(scope);
       queries.forEach(([key, data]) => {
         if (!data) return;
         const updated = data.map((b: any) =>

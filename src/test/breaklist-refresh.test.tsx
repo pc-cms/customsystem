@@ -15,7 +15,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{from:(table:string)=>{
 const wait=(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms)});
 function mount(){
  const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:Infinity}}});
- const hook=renderHook(({active})=>useBreaklistData('2026-12-26',active),{initialProps:{active:true},wrapper:({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>});
+ const hook=renderHook(({active,date='2026-12-26'}:{active:boolean;date?:string})=>useBreaklistData(date,active),{initialProps:{active:true} as {active:boolean;date?:string},wrapper:({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>});
  return {client,...hook};
 }
 afterEach(()=>{cleanup();focusManager.setFocused(undefined);vi.useRealTimers();env.site='a';env.read.mockClear()});
@@ -37,4 +37,18 @@ it('pauses refresh until local cell editing has settled',async()=>{
  const write=a.client.getMutationCache().build(a.client,{mutationKey:['breaklist-cell'],mutationFn:()=>new Promise<void>(resolve=>{finish=resolve}),onSettled:()=>a.client.invalidateQueries({queryKey:['breaklist']})});
  const saving=write.execute(undefined);await wait(20);await wait(3100);expect(env.read).toHaveBeenCalledTimes(1);
  await act(async()=>{finish();await saving});await wait(20);expect(env.read).toHaveBeenCalledTimes(2);
+});
+
+it('does not expose yesterday during an uncached date switch at the same casino',async()=>{
+ vi.useFakeTimers();
+ env.records=[{employee_id:'one',role:'BR'}];
+ const a=mount(); await wait(10);
+ expect(a.result.current.data?.[0].role).toBe('BR');
+ env.records=[{employee_id:'one',role:'TR'}];
+ a.rerender({active:true,date:'2026-12-27'});
+ expect(a.result.current.data).toBeUndefined();
+ expect(a.result.current.isSuccess).toBe(false);
+ await wait(10);
+ expect(a.result.current.data?.[0].role).toBe('TR');
+ expect(a.client.getQueryData(['breaklist','a','2026-12-26'])).toMatchObject([{role:'BR'}]);
 });
