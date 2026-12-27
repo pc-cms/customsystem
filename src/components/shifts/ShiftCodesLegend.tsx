@@ -23,7 +23,7 @@ export function ShiftCodesLegend({ attendance = false, codes, configured, labels
   return (
     <AttendanceLegend>
       {attendance ? <div className="flex flex-wrap items-center gap-3 text-xs">
-        <span>h:mm · Worked time</span><span>◷ Open</span><span>! Review</span><span>· No record</span>
+        <span>Hours · h or h:mm</span><span>◷ Open</span><span>! Review</span><span>Blank · No record</span>
       </div> : <details>
         <summary className="cursor-pointer text-xs font-medium">Shift codes · {codes.join(" · ")}</summary>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

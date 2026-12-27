@@ -67,3 +67,69 @@
   .schedule-panel .shift-summary td:not(.sticky) span {background:transparent;color:inherit}
   .schedule-panel td.schedule-hours span {font-size:13px}
 }
+
+@media screen {
+  .schedule-panel {
+    --grid-line:hsl(var(--foreground) / .105);
+    --week-line:hsl(var(--foreground) / .26);
+    --guide:hsl(var(--primary) / .14);
+    --guide-edge:hsl(var(--primary));
+    --today:#f1c46f;
+  }
+  .schedule-panel :is(td,th)[data-day] {
+    border:0;
+    border-left:1px solid var(--grid-line);
+    border-bottom:1px solid var(--grid-line);
+    background-color:transparent;
+    text-align:center;
+  }
+  .schedule-panel tbody tr:nth-child(even):has(td[data-day]) {background:hsl(var(--foreground) / .025)}
+  .schedule-panel :is(th,td)[data-week="weekend"] {background-color:hsl(var(--foreground) / .055)}
+  .schedule-panel :is(th,td)[data-week="start"] {border-left-color:var(--week-line)}
+  .schedule-panel :is(th,td).schedule-hours {
+    border-right:1px solid var(--week-line);
+    border-bottom:1px solid var(--grid-line);
+  }
+  .schedule-panel[data-scrolled] .schedule-hours {box-shadow:inset 1px 0 var(--grid-line),4px 0 8px -3px #0005}
+  .schedule-panel td.sticky {background-color:hsl(var(--card));border-bottom:1px solid var(--grid-line)}
+  .schedule-panel td.sticky[colspan] > div.flex {height:100%; align-items:center}
+  .schedule-panel td.sticky[colspan]:has(> div.flex) {background:hsl(var(--muted))}
+  .schedule-panel [data-mode="attendance"] .schedule-today ~ [data-day], .schedule-panel [data-next-month] [data-day] {background-color:hsl(var(--muted) / .42)}
+  .schedule-panel td[data-day] button {border-radius:3px; font-variant-numeric:tabular-nums}
+  .schedule-panel [data-mode="rota"] td[data-day] {padding:2px}
+  .schedule-panel td[data-day] button {height:30px}
+  .schedule-panel td[data-day] > div.relative {display:flex; align-items:center}
+  .schedule-panel [data-mode="attendance"] td[data-day] {padding-block:2px}
+  .schedule-panel td[data-day] > [data-attendance-source] {display:flex; min-height:30px; justify-content:center}
+  .schedule-panel .schedule-extra::before {
+    content:""; position:absolute; top:1px; right:0; width:5px; height:5px;
+    background:#8c51cf; border-radius:50%;
+  }
+  .dark .schedule-panel .schedule-extra::before {background:#bc95f5}
+  html:not(.dark) .schedule-panel {--guide-edge:#945e12;--guide:#ba780e24}
+  html:not(.dark) :is(.schedule-panel .text-primary, .schedule-panel td span[data-state="open"],
+    nav[data-schedule-nav] [aria-current],main:has(.schedule-panel) button[aria-pressed="true"]) {
+    color:#815009;
+  }
+  .schedule-panel [data-mode="rota"] td[data-lit] {box-shadow:inset 1px 0 var(--guide-edge),inset -1px 0 var(--guide-edge)}
+  .schedule-panel [data-mode="rota"] tbody tr:is(:hover,:focus-within) td[data-day] {border-bottom-color:var(--guide-edge)}
+  .schedule-panel td[data-day]:is(:hover,:focus-within) button {filter:brightness(1.08)}
+  html:not(.dark) .schedule-panel td[data-day]:is(:hover,:focus-within) button {filter:brightness(.94)}
+  .schedule-panel [data-attendance-source] {color:hsl(var(--card-foreground));font-weight:700}
+  .schedule-panel td span[data-state="open"] {color:hsl(var(--primary));font-size:17px}
+  .schedule-panel td span[data-state="review"] {color:#bb360c;font-size:16px;font-weight:800}
+  .dark .schedule-panel td span[data-state="review"] {color:#ff9968}
+  .schedule-panel td[data-day].schedule-today {background-color:#e3ab3826}
+  .schedule-panel th[data-day].schedule-today {background:var(--today)}
+  .schedule-panel th[data-day].schedule-today div {color:#262014}
+  .schedule-panel :is(td,th)[data-lit],
+  .schedule-panel tbody tr:is(:hover,:focus-within) > :is(td[data-day],td.sticky,td.schedule-hours) {
+    background-image:linear-gradient(var(--guide),var(--guide));
+  }
+  .schedule-panel th[data-lit],
+  .schedule-panel tbody tr:is(:hover,:focus-within) > td.sticky {box-shadow:inset 0 -2px var(--guide-edge)}
+  .schedule-panel td[data-day]:is(:hover,:focus-within) {
+    outline:2px solid var(--guide-edge);
+    outline-offset:-2px;
+  }
+}

@@ -89,8 +89,8 @@ export function DeviceAttendanceCell({ day }: { day: DeviceAttendanceDay }) {
   const review = day.status === "review";
   const title = hours != null ? "Device · " + hours + " (h:mm)" : review ? "Needs review" : "Open shift";
   return (
-    <span className="inline-flex min-h-8 items-center justify-center font-mono text-xs font-semibold text-primary"
-      title={title} aria-label={title} data-attendance-source="device">
+    <span className="inline-flex min-h-8 items-center justify-center font-mono text-xs font-semibold text-foreground"
+      title={title} aria-label={title} data-attendance-source="device" data-state={day.status}>
       {hours ?? (review ? "!" : "◷")}
     </span>
   );

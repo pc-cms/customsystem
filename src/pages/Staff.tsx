@@ -1,3 +1,4 @@
+import { dayProps, gridEvents, markScroll, scheduleStatusColors } from "@/components/attendance/schedule-grid";
 import { ShiftSummaryToggle, TodayButton, ordered, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 import { type ReactNode, useState, useMemo, useEffect, useRef } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -33,7 +34,7 @@ import { Trash2 } from "lucide-react";
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-import { UNIFIED_ATT_COLORS, getShiftColor } from "@/lib/shift-colors";
+import { getShiftColor } from "@/lib/shift-colors";
 import { predictedShiftHours } from "@/lib/shift-hours";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import { useUnitHoursMaps, useShiftCodes, useAllShiftCodes, formatShiftCodeLegend, SHIFT_CODES_FROM, type ShiftDept , sortShiftsByTime } from "@/hooks/use-shift-codes";
@@ -44,7 +45,7 @@ import { CellPicker } from "@/components/grids/CellPicker";
 import { useRotaLock, type RotaScope } from "@/hooks/use-rota-lock";
 import RotaLockButton from "@/components/rota/RotaLockButton";
 import RotaExcelButtons from "@/components/rota/RotaExcelButtons";
-const ATT_COLORS = UNIFIED_ATT_COLORS;
+const ATT_COLORS = scheduleStatusColors;
 
 const DEPT_BADGE_COLORS: Record<string, string> = {
   security: "bg-red-100 text-red-700 border-red-300 dark:bg-red-500/20 dark:text-red-400 dark:border-red-500/30",
@@ -216,7 +217,7 @@ const Staff = ({ forcedTab, forcedGroup }: StaffProps = {}) => {
                 </Button>
                 <span className="text-sm font-semibold text-card-foreground min-w-24 text-center inline-flex items-center justify-center gap-1.5">
                   {monthLabel}
-                  {isPast && !canEditRota && <Lock className="w-3 h-3 text-muted-foreground" />}
+                  {((isLocked) || (isPast && !canEditRota)) && <Lock aria-label="Month locked or read-only" className="w-3 h-3 text-muted-foreground" />}
                 </span>
                 <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
                   <ChevronRight className="w-4 h-4" />
@@ -756,7 +757,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
           const isToday = isCurrentMonth && day === todayDay;
           const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
           return (
-            <th key={day} className={cn("text-center px-0 py-1", isToday ? ROTA_CURRENT_DAY_HEADER : cn("border-l border-border/25", isWeekend && "bg-muted/30"))}>
+            <th key={day} {...dayProps(month, day)} className={cn("text-center px-0 py-1", isToday ? ROTA_CURRENT_DAY_HEADER : cn("border-l border-border/25", isWeekend && "bg-muted/30"))}>
               <div className="text-[9px] text-muted-foreground leading-tight">{weekday}</div>
               <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
             </th>
@@ -813,7 +814,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
         return (
           <div
             key={dept}
-            className={`cms-panel schedule-panel overflow-x-auto print-target ${deptIdx < visibleDepts.length - 1 ? "mb-3" : ""} ${shouldBreakAfter(dept, deptIdx) ? "print-page-break" : ""}`}
+            onScroll={markScroll} className={`cms-panel schedule-panel overflow-x-auto print-target ${deptIdx < visibleDepts.length - 1 ? "mb-3" : ""} ${shouldBreakAfter(dept, deptIdx) ? "print-page-break" : ""}`}
           >
             {/* Print header — visible only when printing, shown at top of each page section */}
             {isFirstOnPage && (
@@ -833,7 +834,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                 </div>
               </div>
             )}
-            <table className="w-full min-w-max border-collapse table-fixed">
+            <table {...gridEvents} data-mode="rota" className="w-full min-w-max border-collapse table-fixed">
               {renderTableHeader(dept)}
               <tbody>
                 <DepartmentBlock
@@ -868,8 +869,8 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
       })}
 
       {/* Summary per day */}
-      <div className="cms-panel schedule-panel overflow-x-auto print-target print-summary-section mt-3">
-        <table className="w-full min-w-max border-collapse table-fixed">
+      <div onScroll={markScroll} className="cms-panel schedule-panel overflow-x-auto print-target print-summary-section mt-3">
+        <table {...gridEvents} data-mode="rota" className="w-full min-w-max border-collapse table-fixed">
           {renderTableHeader()}
           <tbody>
             <tr>
@@ -881,7 +882,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                   const sh = getDisplayShift(s.id, day)?.shift;
                   return sh && isWorking(sh, s.department) && summaryShifts.includes(sh);
                 }).length;
-                 return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
+                 return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
               })}
               {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
             </tr>
@@ -892,7 +893,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                 {days.map(day => {
                   const filteredStaff = filterDept === "all" ? activeStaff : activeStaff.filter(s => s.department === filterDept);
                   const count = filteredStaff.filter(s => isWorking(shiftKey, s.department) && getDisplayShift(s.id, day)?.shift === shiftKey).length;
-                   return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
+                   return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
                 })}
                 {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
               </tr>
@@ -951,7 +952,7 @@ const DepartmentBlock = ({
             const dateObj = new Date(y, m - 1, day);
             const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
             return (
-              <td key={day} className={cn("px-0.5 py-0.5 text-center", isToday ? ROTA_CURRENT_DAY_CELL : cn("border-l border-border/25", isWeekend && "bg-muted/15"))}>
+              <td key={day} {...dayProps(month, day)} className={cn("px-0.5 py-0.5 text-center", isToday ? ROTA_CURRENT_DAY_CELL : cn("border-l border-border/25", isWeekend && "bg-muted/15"))}>
                 <CellPicker
                   value={display?.shift ?? null}
                   display={display?.shift || "·"}
@@ -1170,7 +1171,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
         empty={visibleStaff.length === 0} />}
-       <div className="cms-panel schedule-panel overflow-x-auto print-target">
+       <div onScroll={markScroll} className="cms-panel schedule-panel overflow-x-auto print-target">
         {/* Print header for attendance */}
         <div className="hidden print-header">
           <span className="print-header-title">{group.label} Attendance{filterDept !== "all" ? ` — ${DEPARTMENT_LABELS[filterDept as StaffDepartment]}` : ""}</span>
@@ -1180,7 +1181,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
             <span style={{ background: "#ffedd5", color: "#c2410c" }}>S = Sick</span>
           </div>
         </div>
-        <table className="w-full min-w-max border-collapse table-fixed">
+        <table {...gridEvents} data-mode="attendance" data-next-month={month > (effectiveBusinessDate || getBusinessDate()).slice(0, 7) || undefined} className="w-full min-w-max border-collapse table-fixed">
         <thead>
           <tr className="border-b border-border">
             <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-0 bg-card z-10 w-[180px]">
@@ -1193,7 +1194,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
               const isToday = isCurrentMonth && day === todayDay;
               const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
               return (
-                <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_HEADER : isWeekend ? "bg-muted/30" : ""}`}>
+                <th key={day} {...dayProps(month, day)} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_HEADER : isWeekend ? "bg-muted/30" : ""}`}>
                   <div className="text-[9px] text-muted-foreground leading-tight">{weekday}</div>
                   <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
                 </th>
@@ -1239,7 +1240,7 @@ const StaffAttendanceGrid = ({ month, monthLabel, groupKey = "floor", readOnly =
                 const n = Number(v);
                 return !isNaN(n) && n > 0;
               }).length;
-              return <td key={day} className="text-center text-[11px] font-mono font-bold text-primary">{count || ""}</td>;
+              return <td key={day} {...dayProps(month, day)} className="text-center text-[11px] font-mono font-bold text-primary">{count || ""}</td>;
             })}
             <td colSpan={3} />
           </tr>
@@ -1306,14 +1307,14 @@ const AttendanceDepartmentBlock = ({
               ? `Sick — worked ${formatAttendanceHours(parsed.hours)} then went home`
               : isHoursLate ? `Late — worked ${formatAttendanceHours(parsed.hours)}` : undefined;
             return (
-              <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_CELL : isWeekend ? "bg-muted/15" : ""}`}>
-                {!matchesSource(staff.id, day) ? <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+              <td key={day} {...dayProps(month, day)} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_CELL : isWeekend ? "bg-muted/15" : ""}`}>
+                {!matchesSource(staff.id, day) ? <span aria-hidden="true" className="text-muted-foreground/40"></span>
                   : getDevice(staff.id, day) ? <DeviceAttendanceCell day={getDevice(staff.id, day)!} />
-                  : source === "auto" ? <span className="font-mono text-xs">{attendanceLabel(val)}</span>
+                  : source === "auto" ? <span title="Auto" className="font-mono text-xs">{attendanceLabel(val)}</span>
                   : <CellPicker
                   value={val || null}
-                  display={attendanceLabel(val) || "·"}
-                  title={cellTitle || (isScheduled && isEmpty ? "Planned " + rotaShift + " · No recorded time" : undefined)}
+                  display={attendanceLabel(val) || ""}
+                  title={cellTitle || (isHours ? "Recorded · " + attendanceLabel(val) : undefined) || (isScheduled && isEmpty ? "Planned " + rotaShift + " · No recorded time" : undefined)}
                   rows={[
                     { options: [
                       { value: "A", label: "A", className: ATT_COLORS["A"] },

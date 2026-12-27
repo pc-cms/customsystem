@@ -1,3 +1,4 @@
+import { dayProps, gridEvents, markScroll, scheduleStatusColors } from "@/components/attendance/schedule-grid";
 import { ordered, type ScheduleOrder } from "@/components/attendance/ScheduleTools";
 import { attendanceLabel, formatAttendanceHours } from "@/lib/attendance-sources";
 /**
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { CellPicker } from "@/components/grids/CellPicker";
 import { useAllShiftCodes, SHIFT_CODES_FROM, sortShiftsByTime } from "@/hooks/use-shift-codes";
-import { UNIFIED_ATT_COLORS, UNIFIED_SHIFT_COLORS, getShiftColor } from "@/lib/shift-colors";
+import { UNIFIED_SHIFT_COLORS, getShiftColor } from "@/lib/shift-colors";
 import { cn } from "@/lib/utils";
 import { ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
 import {
@@ -195,7 +196,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
 
   const hourOpt = (h: number) => ({ value: String(h), label: formatAttendanceHours(h), title: `${formatAttendanceHours(h)} worked`, className: "bg-muted text-foreground" });
   const attRows = [
-    { label: "Status", options: (["A", "L", "S"] as const).map((v) => ({ value: v, label: v, className: UNIFIED_ATT_COLORS[v] })) },
+    { label: "Status", options: (["A", "L", "S"] as const).map((v) => ({ value: v, label: v, className: scheduleStatusColors[v] })) },
     { label: "Hours", options: Array.from({ length: 12 }, (_, i) => hourOpt(i + 1)) },
     { label: "", options: Array.from({ length: 12 }, (_, i) => hourOpt(i + 13)) },
   ];
@@ -356,12 +357,12 @@ export default function ManagementGrid({ order = "default", month, mode, busines
     const auto = worked ? (isCctv ? String(CCTV_HOURS) : String(mgmtHours(slot.casino_id, r!.shift || "D"))) : "";
     if (attendanceSource === "auto") {
       return <span className="inline-flex h-6 w-full items-center justify-center font-mono text-[10px]">
-        {!manual && auto ? attendanceLabel(auto) : "·"}
+        {!manual && auto ? attendanceLabel(auto) : ""}
       </span>;
     }
-    const display = attendanceLabel(manual || auto || "·");
+    const display = attendanceLabel(manual || auto || "");
     const cls = manual
-      ? isHours(manual) ? "bg-primary/20 text-foreground font-bold" : UNIFIED_ATT_COLORS[manual]
+      ? isHours(manual) ? "bg-primary/20 text-foreground font-bold" : scheduleStatusColors[manual]
       : worked
         ? "bg-muted/60 text-foreground"
         : "text-muted-foreground/40";
@@ -418,8 +419,8 @@ export default function ManagementGrid({ order = "default", month, mode, busines
   if (isLoading) return <div className="p-4 text-sm text-muted-foreground">Loading…</div>;
 
   return (
-    <div className="schedule-panel print-target overflow-x-auto border border-border rounded-lg">
-      <table className="w-full border-collapse text-[11px]">
+    <div onScroll={markScroll} className="schedule-panel print-target overflow-x-auto border border-border rounded-lg">
+      <table {...gridEvents} data-mode={mode} data-next-month={mode === "attendance" && month > businessToday.slice(0, 7) || undefined} className="w-full border-collapse text-[11px]">
         <thead className="sticky top-0 z-10 bg-card">
           <tr>
             <th className="sticky left-0 z-20 bg-card border-b border-r border-border px-2 py-1 text-left font-semibold min-w-[160px]">
@@ -432,7 +433,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
               const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
               const isToday = d === businessToday;
               return (
-                <th key={d} className={cn("border-b border-border px-0.5 py-1 font-mono font-normal min-w-[30px]", isToday ? ROTA_CURRENT_DAY_HEADER : weekend && "bg-muted/40")}>
+                <th key={d} {...dayProps(month, Number(d.slice(-2)))} className={cn("border-b border-border px-0.5 py-1 font-mono font-normal min-w-[30px]", isToday ? ROTA_CURRENT_DAY_HEADER : weekend && "bg-muted/40")}>
                   <div className="text-[11px] text-muted-foreground">{dow}</div>
                   <div className="text-xs font-bold">{Number(d.slice(-2))}</div>
                 </th>
@@ -506,7 +507,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                         const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
                         const isToday = d === businessToday;
                         return (
-                          <td key={d} className={cn("border-b border-border p-0.5", isToday ? ROTA_CURRENT_DAY_CELL : weekend && "bg-muted/20")}>
+                          <td key={d} {...dayProps(month, Number(d.slice(-2)))} className={cn("border-b border-border p-0.5", isToday ? ROTA_CURRENT_DAY_CELL : weekend && "bg-muted/20")}>
                             {person ? cellFor(slot, d, isCctv) : <div className="h-6" />}
                           </td>
                         );

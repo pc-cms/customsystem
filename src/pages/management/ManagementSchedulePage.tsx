@@ -1,3 +1,4 @@
+import { scheduleStatusColors } from "@/components/attendance/schedule-grid";
 import { TodayButton, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 /**
  * Management Rota / Attendance — one network-wide page for all casinos.
@@ -21,7 +22,6 @@ import { getBusinessDate } from "@/lib/business-day";
 import { useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
 import { MGMT_SHIFT_LABELS } from "@/hooks/use-management-rota";
 import { useShiftCodes } from "@/hooks/use-shift-codes";
-import { UNIFIED_ATT_COLORS } from "@/lib/shift-colors";
 
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -101,7 +101,7 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
             {mode === "attendance" && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {([["A", "Absent"], ["L", "Leave"], ["S", "Sick"]] as const).map(([code, label]) => (
-                  <span key={code} className={`rounded px-2 py-0.5 font-mono text-[10px] ${UNIFIED_ATT_COLORS[code]}`}>
+                  <span key={code} className={`rounded px-2 py-0.5 font-mono text-[10px] ${scheduleStatusColors[code]}`}>
                     <strong>{code}</strong> {label}
                   </span>
                 ))}
