@@ -1,3 +1,5 @@
+import { ordered, type ScheduleOrder } from "@/components/attendance/ScheduleTools";
+import { attendanceLabel, formatAttendanceHours } from "@/lib/attendance-sources";
 /**
  * ManagementGrid — network-wide monthly grid for managers & CCTV.
  *
@@ -78,7 +80,7 @@ export const parseAttHours = (tok: string): string | undefined => {
 };
 const isHours = (v: string | null | undefined) => !!v && /^[0-9]/.test(v);
 
-export default function ManagementGrid({ month, mode, businessToday, canEdit, cctvOnly = false, canEditBlock, attendanceSource = "all" }: Props) {
+export default function ManagementGrid({ order = "default", month, mode, businessToday, canEdit, cctvOnly = false, canEditBlock, attendanceSource = "all" }: Props & { order?: ScheduleOrder }) {
   const blockEditable = (block: MgmtBlock, casinoId: string | null) =>
     canEditBlock ? canEditBlock(block, casinoId) : canEdit && (!cctvOnly || block === "cctv");
   const { data: allCodes = [] } = useAllShiftCodes();
@@ -191,7 +193,7 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
           })),
         }];
 
-  const hourOpt = (h: number) => ({ value: String(h), label: String(h), title: `${h}h worked`, className: "bg-muted text-foreground" });
+  const hourOpt = (h: number) => ({ value: String(h), label: formatAttendanceHours(h), title: `${formatAttendanceHours(h)} worked`, className: "bg-muted text-foreground" });
   const attRows = [
     { label: "Status", options: (["A", "L", "S"] as const).map((v) => ({ value: v, label: v, className: UNIFIED_ATT_COLORS[v] })) },
     { label: "Hours", options: Array.from({ length: 12 }, (_, i) => hourOpt(i + 1)) },
@@ -354,10 +356,10 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
     const auto = worked ? (isCctv ? String(CCTV_HOURS) : String(mgmtHours(slot.casino_id, r!.shift || "D"))) : "";
     if (attendanceSource === "auto") {
       return <span className="inline-flex h-6 w-full items-center justify-center font-mono text-[10px]">
-        {!manual && auto ? auto : "·"}
+        {!manual && auto ? attendanceLabel(auto) : "·"}
       </span>;
     }
-    const display = manual || (auto ? auto : "·");
+    const display = attendanceLabel(manual || auto || "·");
     const cls = manual
       ? isHours(manual) ? "bg-primary/20 text-foreground font-bold" : UNIFIED_ATT_COLORS[manual]
       : worked
@@ -369,7 +371,7 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
         display={display}
         disabled={!editable}
         rows={attRows}
-        title={manual ? (isHours(manual) ? `${manual}h worked (manual)` : undefined) : worked ? `${auto}h (auto)` : undefined}
+        title={manual ? (isHours(manual) ? `${attendanceLabel(manual)} worked (manual)` : undefined) : worked ? `${attendanceLabel(auto)} (auto from plan)` : undefined}
         cellClassName={`w-full h-6 rounded text-[10px] font-mono focus:outline-none focus:ring-1 focus:ring-primary ${cls} ${editable ? "hover:ring-1 hover:ring-primary" : ""}`}
         onSelect={(v) => applyValue(slot, date, v)}
         onKeyDown={(e) => editable && handleKeyDown(e, slot, date, isCctv, manual || null)}
@@ -416,26 +418,26 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
   if (isLoading) return <div className="p-4 text-sm text-muted-foreground">Loading…</div>;
 
   return (
-    <div className="print-target overflow-x-auto border border-border rounded-lg">
+    <div className="schedule-panel print-target overflow-x-auto border border-border rounded-lg">
       <table className="w-full border-collapse text-[11px]">
         <thead className="sticky top-0 z-10 bg-card">
           <tr>
             <th className="sticky left-0 z-20 bg-card border-b border-r border-border px-2 py-1 text-left font-semibold min-w-[160px]">
-              Name
+              Employee
             </th>
             {dates.map((d) => {
               const dt = new Date(d + "T12:00:00Z");
               const dow = WEEKDAYS[dt.getUTCDay()];
               const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
-              const isToday = mode === "rota" && d === businessToday;
+              const isToday = d === businessToday;
               return (
                 <th key={d} className={cn("border-b border-border px-0.5 py-1 font-mono font-normal min-w-[30px]", isToday ? ROTA_CURRENT_DAY_HEADER : weekend && "bg-muted/40")}>
-                  <div className="text-[11px] font-bold">{d.slice(-2)}</div>
-                  <div className="text-[9px] text-muted-foreground">{dow}</div>
+                  <div className="text-[11px] text-muted-foreground">{dow}</div>
+                  <div className="text-xs font-bold">{Number(d.slice(-2))}</div>
                 </th>
               );
             })}
-            <th className="border-b border-l border-border bg-muted px-2 py-1 text-right font-semibold min-w-[110px]">Total</th>
+            <th className="schedule-hours border-b border-l border-border bg-muted px-2 py-1 text-right font-semibold min-w-[110px]">Total</th>
           </tr>
         </thead>
         <tbody>
@@ -469,7 +471,7 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
                     )}
                   </td>
                 </tr>
-                {b.slots.map((slot) => {
+                {ordered(b.slots, order, slot => peopleById.get(slot.person_id || "")?.name || "").map((slot) => {
                   const person = slot.person_id ? peopleById.get(slot.person_id) : null;
                   const t = totalsFor(slot, isCctv);
                   const slotEditable = blockEditable(slot.block, slot.casino_id);
@@ -500,18 +502,18 @@ export default function ManagementGrid({ month, mode, businessToday, canEdit, cc
                       {dates.map((d) => {
                         const dt = new Date(d + "T12:00:00Z");
                         const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
-                        const isToday = mode === "rota" && d === businessToday;
+                        const isToday = d === businessToday;
                         return (
                           <td key={d} className={cn("border-b border-border p-0.5", isToday ? ROTA_CURRENT_DAY_CELL : weekend && "bg-muted/20")}>
                             {person ? cellFor(slot, d, isCctv) : <div className="h-6" />}
                           </td>
                         );
                       })}
-                      <td className="border-b border-l border-border bg-muted/30 px-2 py-0.5 text-right font-mono text-[11px] whitespace-nowrap">
+                      <td className="schedule-hours border-b border-l border-border bg-muted/30 px-2 py-0.5 text-right font-mono text-[11px] whitespace-nowrap">
                         {person ? (
                           <div title={t.formula ? `${t.formula} = ${t.hours}h` : undefined}>
                             <span className="font-bold">{t.days}d</span>{" "}
-                            <span className="text-muted-foreground">{t.hours}h</span>
+                            <span className="text-muted-foreground">{formatAttendanceHours(t.hours)}</span>
                             {!isCctv && t.shifts.size > 0 && <div className="flex justify-end gap-0.5 pt-0.5">{[...t.shifts.entries()].map(([code, count]) => <span key={code} className={`inline-flex items-center justify-center rounded px-1 font-mono text-[10px] ${getShiftColor(code)}`}>{code} {count}</span>)}</div>}
                             {t.cityText && <div className="text-[9px] text-muted-foreground">{t.cityText}</div>}
                           </div>

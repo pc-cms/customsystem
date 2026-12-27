@@ -1,3 +1,4 @@
+import { isExpenseSourceLocked } from "@/lib/expense-access";
 import { DesktopMenu } from "./DesktopMenu";
 import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -321,6 +322,9 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
       return [item, ...OFFICE_SUBITEMS.map(sub => ({
         ...item, label: sub.label, icon: sub.icon, to: "/office?tab=" + sub.tab,
       }))];
+    }
+    if (item.to === "/expenses" && isExpenseSourceLocked(roles, managerOverride.active)) {
+      return [{ ...item, section: "CASHIER" }];
     }
     if (!subs) return [item];
     return subs.filter(sub => {

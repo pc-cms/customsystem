@@ -1,3 +1,4 @@
+import { TodayButton, ordered, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 import React, { useState, useMemo, useCallback, useRef, useEffect, Suspense } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import { CardSkeleton, TableSkeleton } from "@/components/LoadingSkeletons";
@@ -6,7 +7,7 @@ import AttendanceImportDialog from "@/components/attendance/AttendanceImportDial
 import { ScheduleFilters, scheduleUnitDots } from "@/components/schedule/ScheduleControls";
 import { ScheduleDepartmentLinks, AttendanceSourceFilters, AttendanceSourceStatus, ScheduleToolbar, DeviceAttendanceCell } from "@/components/attendance/AttendanceToolbar";
 import { useAttendanceSources } from "@/hooks/use-attendance-sources";
-import { attendanceDate, attendanceDayKey, displayedAttendanceValue, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
+import { attendanceDate, attendanceDayKey, displayedAttendanceValue, attendanceLabel, formatAttendanceHours, matchesAttendanceSource, type AttendanceSource } from "@/lib/attendance-sources";
 import { useDealers, useCreateDealer, useUpdateDealer, useDeleteDealer, usePitRotaRange, useSetPitRota, useDeletePitRota, useSetDealerAttendance, useDealerAttendanceRange } from "@/hooks/use-casino-data";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
@@ -43,29 +44,6 @@ import RotaExcelButtons from "@/components/rota/RotaExcelButtons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 /** Compact sort switcher rendered inside the "Name" table header. */
-const NameSortHeader = ({ value, onChange }: { value: "category" | "name"; onChange: (v: "category" | "name") => void }) => (
-  <div className="flex items-center justify-between gap-1">
-    <span>Name</span>
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          title={`Sort: ${value === "category" ? "Category" : "Name (A–Z)"}`}
-          className={`no-print inline-flex h-5 w-5 items-center justify-center rounded hover:bg-muted ${value === "category" ? "text-primary" : "text-muted-foreground"}`}
-        >
-          <ArrowUpDown className="h-3 w-3" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[140px]">
-        <DropdownMenuItem onClick={() => onChange("category")}>Category</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onChange("name")}>Name (A–Z)</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  </div>
-);
-
-
-
 const ROTA_SHIFTS = ["M", "SW", "N", "L", "EM", "ESW", "EN", "O"] as const;
 
 /** Legacy Live Game grid (non-Arusha casinos). */
@@ -159,7 +137,8 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
     const [y, m] = businessToday.split("-").map(Number);
     return `${y}-${String(m).padStart(2, "0")}`;
   }, [businessToday]);
-  const [month, setMonth] = useSessionState<string>("month", currentMonth);
+  const { activeCasinoId: scheduleSite } = useCasino();
+  const [month, setMonth] = useSessionState<string>("month", currentMonth, "schedule:" + scheduleSite);
 
   const navigateMonth = (delta: number) => {
     const [y, m] = month.split("-").map(Number);
@@ -253,6 +232,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
         <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => canGoNext && navigateMonth(1)} disabled={!canGoNext}>
           <ChevronRight className="w-4 h-4" />
         </Button>
+          <TodayButton reset={() => setMonth(currentMonth)} />
       </div>
     </div>
   ) : showDatePicker ? (
@@ -334,7 +314,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
     </>
   );
   const shiftLegend = (
-    <ShiftCodesLegend codes={pitVisibleShifts} configured={pitLegendCodes} labels={pitLabels}>
+    <ShiftCodesLegend attendance={activeTab === "attendance"} codes={pitVisibleShifts} configured={pitLegendCodes} labels={pitLabels}>
       {activeTab === "attendance" && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {([["A", "Absent"], ["S", "Sick"], ["SP", "Suspend"], ["L", "Late"]] as const).map(([code, label]) => (
@@ -343,7 +323,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
             </span>
           ))}
           <span className="rounded bg-muted/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-            <strong>8L / 8S</strong> hours + incident
+            <strong>8:00L / 8:00S</strong> hours + incident
           </span>
         </div>
       )}
@@ -723,11 +703,11 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
     });
   }, [dealers, rolesAtMonth]);
 
-  const [rotaSort, setRotaSort] = useSessionState<"category" | "name">("pitRotaSort", "category");
+  const {order, sort} = useScheduleOrder();
   const dealerRoster = dealersForMonth.filter(d => d.is_active && !d.is_pit_boss);
   const bossRoster = dealersForMonth.filter(d => d.is_active && d.is_pit_boss);
-  const activeDealers = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, rotaSort);
-  const pitBosses = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, rotaSort);
+  const activeDealers = pitUnit === "pit_bosses" ? [] : ordered(sortByCategory(dealerRoster, "category"), order, person => person.name || "");
+  const pitBosses = pitUnit === "dealers" ? [] : ordered(sortByCategory(bossRoster, "category"), order, person => person.name || "");
 
   const currentBusinessDay = currentBusinessDayInMonth(month, businessToday);
   const todayDay = currentBusinessDay ?? -1;
@@ -942,7 +922,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
             {summaryShifts.map(code => (
               <td key={code} className="px-1 py-1 text-center border-l border-border/25"><span className={stats.counts[code] && isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-xs font-mono ${getShiftColor(code)}` : ""}>{isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? stats.counts[code] || "" : ""}</span></td>
             ))}
-            <td className="px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours || ""}</span></td>
+            <td className="schedule-hours px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span></td>
           </tr>
         );
       })}
@@ -954,14 +934,15 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
       <div className="print-title hidden">{`Live Game Rota — ${month}`}</div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks mode="rota" />
+        {sort}
         <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
       </div>
-      <div className="cms-panel overflow-x-auto print-target">
+      <div className="cms-panel schedule-panel schedule-live overflow-x-auto print-target">
       <table className="w-full min-w-max border-collapse table-fixed">
         <thead>
           <tr className="border-b border-border">
             <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
-            <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]"><NameSortHeader value={rotaSort as "category" | "name"} onChange={setRotaSort} /></th>
+            <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
 
             {days.map(day => {
               const dateObj = new Date(y, m - 1, day);
@@ -976,7 +957,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
               );
             })}
             {summaryShifts.map(code => <th key={code} title={labelForUnit(code, pitUnit === "pit_bosses" ? "pit_bosses" : "dealers")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
-            <th className="text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Σh</th>
+            <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
           </tr>
         </thead>
         <tbody>
@@ -1012,7 +993,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                   );
                 })}
                 {summaryShifts.map(code => <th key={code} title={labelForUnit(code, "pit_bosses")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
-                <th className="text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Σh</th>
+                <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
               </tr>
               {renderDealerRows(pitBosses, "Pit Bosses", "border-purple-400 dark:border-purple-500/50 text-purple-600 dark:text-purple-400", "no-print", true)}
               {[...shiftsForUnit("pit_bosses").filter(c => days.some(day => pitBosses.some(d => getDisplayShift(d.id, day)?.shift === c))), "All"].map((code, index) => (
@@ -1061,11 +1042,11 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
     setAttendanceRaw.mutate(v);
   } };
 
-  const [attSort, setAttSort] = useSessionState<"category" | "name">("pitAttSort", "category");
+  const {order, sort} = useScheduleOrder();
   const dealerRoster = dealers.filter(d => d.is_active && !d.is_pit_boss);
   const bossRoster = dealers.filter(d => d.is_active && d.is_pit_boss);
-  const dealersInUnit = pitUnit === "pit_bosses" ? [] : sortByCategory(dealerRoster, attSort);
-  const bossesInUnit = pitUnit === "dealers" ? [] : sortByCategory(bossRoster, attSort);
+  const dealersInUnit = pitUnit === "pit_bosses" ? [] : ordered(sortByCategory(dealerRoster, "category"), order, person => person.name || "");
+  const bossesInUnit = pitUnit === "dealers" ? [] : ordered(sortByCategory(bossRoster, "category"), order, person => person.name || "");
   const [source, setSource] = useState<AttendanceSource>("all");
   const sources = useAttendanceSources(month, source);
   const sourceKey = (id: string, day: number) => attendanceDayKey(id, attendanceDate(month, day));
@@ -1092,9 +1073,8 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
     return isWorkingRotaCode(s, dealerCodeHours(dealerId)) ? s : null;
   };
 
-  const today = new Date();
-  const todayDay = today.getDate();
-  const isCurrentMonth = today.getFullYear() === y && today.getMonth() + 1 === m;
+  const todayDay = currentBusinessDayInMonth(month, effectiveBusinessDate || getBusinessDate()) ?? -1;
+  const isCurrentMonth = todayDay !== -1;
 
   const getRecordedValue = (dealerId: string, day: number) => {
     const dateStr = `${month}-${String(day).padStart(2, "0")}`;
@@ -1233,17 +1213,17 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
               const isScheduled = !!rotaShift;
               const isEmpty = val === "";
               const cellTitle = isHoursSick
-                ? `Sick — worked ${parsed.hours}h then went home`
-                : isHoursLate ? `Late — worked ${parsed.hours}h` : undefined;
+                ? `Sick — worked ${formatAttendanceHours(parsed.hours)} then went home`
+                : isHoursLate ? `Late — worked ${formatAttendanceHours(parsed.hours)}` : undefined;
               return (
-                <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? "bg-primary/25" : isWeekend ? "bg-muted/15" : ""}`}>
+                <td key={day} className={`px-0.5 py-0.5 text-center border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_CELL : isWeekend ? "bg-muted/15" : ""}`}>
                   {!matchesSource(dealer.id, day) ? <span aria-hidden="true" className="text-muted-foreground/40">·</span>
                     : getDevice(dealer.id, day) ? <DeviceAttendanceCell day={getDevice(dealer.id, day)!} />
-                    : source === "auto" ? <span className="font-mono text-xs">{val}</span>
+                    : source === "auto" ? <span className="font-mono text-xs">{attendanceLabel(val)}</span>
                     : <CellPicker
                     value={val || null}
-                    display={val || (isScheduled && isEmpty ? rotaShift! : "·")}
-                    title={cellTitle}
+                    display={attendanceLabel(val) || "·"}
+                    title={cellTitle || (isScheduled && isEmpty ? "Planned " + rotaShift + " · No recorded time" : undefined)}
 
                     rows={[
                       { options: [
@@ -1305,7 +1285,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
               );
             })}
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">{totals.shifts || ""}</span></td>
-            <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
+            <td className="schedule-hours px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">{totals.absent || ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">{totals.sick || ""}</span></td>
           </tr>
@@ -1333,17 +1313,18 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
       <div className="print-title hidden">{`Live Game Attendance — ${month}`}</div>
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks />
+        {sort}
         <PitUnitTabs value={pitUnit} onChange={setPitUnit} dealers={dealerRoster.length} pitBosses={bossRoster.length} />
         <AttendanceSourceFilters value={source} onChange={setSource} deviceEnabled={sources.deviceEnabled} />
       </div>
       {source !== "all" && <AttendanceSourceStatus loading={sources.loading} unavailable={sources.unavailable}
         empty={activeDealers.length + pitBosses.length === 0} />}
-       <div className="cms-panel overflow-x-auto print-target">
+       <div className="cms-panel schedule-panel schedule-live overflow-x-auto print-target">
        <table className="w-full min-w-max border-collapse table-fixed">
         <thead>
           <tr className="border-b border-border">
             <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
-            <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]"><NameSortHeader value={attSort as "category" | "name"} onChange={setAttSort} /></th>
+            <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
 
             {days.map(day => {
               const dateObj = new Date(y, m - 1, day);
@@ -1351,14 +1332,14 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
               const isToday = isCurrentMonth && day === todayDay;
               const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
               return (
-                <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? "bg-primary/40" : isWeekend ? "bg-muted/30" : ""}`}>
+                <th key={day} className={`text-center px-0 py-1 border-l border-border/25 ${isToday ? ROTA_CURRENT_DAY_HEADER : isWeekend ? "bg-muted/30" : ""}`}>
                    <div className="text-[10px] text-muted-foreground leading-tight">{weekday}</div>
                   <div className={`text-xs font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
                 </th>
               );
             })}
             <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σsh</th>
-            <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σh</th>
+            <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
             <th className="text-center text-[10px] font-medium text-rose-600 dark:text-rose-400 uppercase px-1 py-2 w-8">A</th>
             <th className="text-center text-[10px] font-medium text-amber-600 dark:text-amber-400 uppercase px-1 py-2 w-8">S</th>
           </tr>
@@ -1389,14 +1370,14 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
                   const isToday = isCurrentMonth && day === todayDay;
                   const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
                   return (
-                    <th key={day} className={`text-center px-0 py-1 ${isToday ? "bg-primary/40" : isWeekend ? "bg-muted/30" : ""}`}>
+                    <th key={day} className={`text-center px-0 py-1 ${isToday ? ROTA_CURRENT_DAY_HEADER : isWeekend ? "bg-muted/30" : ""}`}>
                       <div className="text-[8px] text-muted-foreground leading-tight">{weekday}</div>
                       <div className={`text-[10px] font-mono leading-tight ${isToday ? "text-primary font-bold" : "text-card-foreground"}`}>{day}</div>
                     </th>
                   );
                 })}
                 <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σsh</th>
-                <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σh</th>
+                <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
                 <th className="text-center text-[10px] font-medium text-rose-600 dark:text-rose-400 uppercase px-1 py-2 w-8">A</th>
                 <th className="text-center text-[10px] font-medium text-amber-600 dark:text-amber-400 uppercase px-1 py-2 w-8">S</th>
               </tr>

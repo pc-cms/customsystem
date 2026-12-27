@@ -30,7 +30,7 @@ function mount(path="/staff/master", mobile=false, collapsed=false) {
 }
 afterEach(()=>{cleanup();localStorage.clear();state.roles=["manager"]; state.denied="";state.modules.add("staff_attendance")});
 
-it("keeps the original department links reachable from one desktop entry",()=>{
+it("keeps the original department links reachable across both desktop entries",()=>{
   mount();
   const nav=within(screen.getByRole("navigation",{name:"Modules"}));
   fireEvent.click(nav.getByRole("link",{name:"Rota"}));
@@ -38,9 +38,9 @@ it("keeps the original department links reachable from one desktop entry",()=>{
     const group=within(screen.getByRole("navigation",{name:"Rota"}));
     fireEvent.click(group.getByRole("link",{name:label}));
     for(const name of ["Attendance","Rota"]){
-      fireEvent.click(group.getByRole("link",{name}));
+      fireEvent.click(nav.getByRole("link",{name}));
       expect(document.querySelector("output")?.textContent).toBe("/"+name.toLowerCase()+"/"+key);
-      expect(group.getByRole("link",{name}).getAttribute("aria-current")).toBe("page");
+      expect(within(screen.getByRole("navigation",{name})).getByRole("link",{name:label})).toHaveAttribute("aria-current","page");
     }
   }
 });
@@ -52,7 +52,7 @@ it("keeps management hidden for HR and respects module and licence",()=>{
     expect(group.queryByRole("link",{name:"Management"})).toBeNull();
     for(const name of ["Floor","Live Game"]){
       fireEvent.click(group.getByRole("link",{name}));
-      expect(group.queryByRole("link",{name:"Attendance"})).toBeNull();
+      expect(within(screen.getByRole("navigation",{name:"Modules"})).queryByRole("link",{name:"Attendance"})).toBeNull();
     }
     cleanup();
   }

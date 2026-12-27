@@ -1,3 +1,4 @@
+import "./schedule.css";
 import {createPortal} from "react-dom";
 import {useStaffHeaderSlot} from "../hr/staff-view";
 
@@ -25,11 +26,11 @@ export function ScheduleToolbar({ title, month, actions }: {
 }) {
   const host = useStaffHeaderSlot("monthly-navigation", title==="Attendance");
   const toolbar = (
-    <header className="no-print mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-2 border-b border-border pb-2">
+    <header className="no-print mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-x-2 gap-y-2 border-b border-border pb-2">
       <h1 className="col-start-1 row-start-1 text-sm font-semibold">{title}</h1>
       <div className="col-start-2 row-start-1 flex items-center justify-self-center whitespace-nowrap">{month}</div>
-      <div role="group" aria-label={`${title} actions`} className="col-span-3 row-start-2 min-w-0 max-w-full justify-self-end overflow-x-auto lg:col-span-1 lg:col-start-3 lg:row-start-1">
-        <div className="flex w-max items-center gap-1.5 whitespace-nowrap px-px py-px">
+      <div role="group" aria-label={`${title} actions`} className="col-span-3 row-start-2 min-w-0 max-w-full justify-self-end overflow-x-auto xl:overflow-visible xl:col-span-1 xl:col-start-3 xl:row-start-1">
+        <div className="flex w-max flex-wrap max-w-full xl:max-w-none items-center justify-end gap-1.5 whitespace-nowrap px-px py-px">
           <Button {...scheduleAction("print")} onClick={printAttendance}><Printer size={14} /> Print</Button>
           {actions}
         </div>
@@ -42,15 +43,12 @@ export function ScheduleToolbar({ title, month, actions }: {
 export function ScheduleDepartmentLinks({ mode = "attendance" }: { mode?: "attendance" | "rota" }) {
   const { pathname } = useLocation();
   const current = pathname.replace(/\/+$/, "");
-  const { enabled, departments, tabs } = usePeopleMenu();
+  const { enabled, departments } = usePeopleMenu();
   const entries = departments.flatMap(({ name, rows }) =>
     rows.filter(path => path.startsWith(`/${mode}/`)).map(path => ({ path, name })));
-  if (mode === "attendance") {
-    for (const tab of tabs["Attendance"]) entries.push({ path: tab.to, name: "Monthly" });
-  }
   if (!enabled || entries.length === 0) return null;
   return (
-    <nav aria-label={mode === "rota" ? "Rota departments" : "Attendance departments"} className="no-print flex flex-wrap items-center gap-1">
+    <nav aria-label={mode === "rota" ? "Rota departments" : "Attendance departments"} className="schedule-fallback no-print flex flex-wrap items-center gap-1">
       {entries.map(({ path, name }) => (
         <Button key={path} asChild size="xs" variant={path === current ? "default" : "outline"}>
           <Link to={path} aria-current={path === current ? "page" : undefined}>{name}</Link>
@@ -86,21 +84,14 @@ export function AttendanceLegend({ children }: { children: ReactNode }) {
   );
 }
 
-const eatTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Dar_es_Salaam", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-});
-
 export function DeviceAttendanceCell({ day }: { day: DeviceAttendanceDay }) {
-  const time = day.checkIn ? eatTime.format(new Date(day.checkIn)) : null;
   const hours = day.seconds == null ? null : formatAttendanceHours(day.seconds / 3600);
-  const title = [time && `Check In ${time} EAT`,
-    hours != null ? `${hours} hours` : day.status === "review" ? "Needs review" : "Awaiting Check Out"
-  ].filter(Boolean).join(" · ");
+  const review = day.status === "review";
+  const title = hours != null ? "Device · " + hours + " (h:mm)" : review ? "Needs review" : "Open shift";
   return (
-    <span className="inline-flex min-h-8 flex-col items-center justify-center rounded px-1 font-mono leading-tight text-primary"
+    <span className="inline-flex min-h-8 items-center justify-center font-mono text-xs font-semibold text-primary"
       title={title} aria-label={title} data-attendance-source="device">
-      <span className="text-xs font-semibold">{hours ?? (day.status === "review" ? "Review" : "IN")}</span>
-      {hours == null && time && <span className="text-[9px] tabular-nums">{time}</span>}
+      {hours ?? (review ? "!" : "◷")}
     </span>
   );
 }

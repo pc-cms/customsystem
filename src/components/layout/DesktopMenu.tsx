@@ -34,7 +34,7 @@ const clusters = [
   ["Tables", "OPERATIONS", "/table-tracker", "/tables"],
   ["Office", "FINANCE", "/office"],
   ["Guests", "RECEPTION", "/reception", "/guests", "/blacklist"],
-  ["Cage", "CASHIER", "/cage", "/cage-slots", "/reports/blanks"],
+  ["Cage", "CASHIER", "/cage", "/cage-slots"],
   [
     "Admin",
     "SYSTEM",
@@ -48,6 +48,7 @@ const labels: Record<string, string> = {
   "/": "Desktop",
   "/boss-dashboard": "TV",
   "/boss-phone": "Phone",
+  "/reports/blanks": "Forms",
   "/cage": "Live",
   "/cage-slots": "Slots",
   "/tables": "Tracking",
@@ -72,6 +73,7 @@ export function buildNavigation(
   admin: boolean,
   path: string,
   search: string,
+  drawer = false,
 ) {
   const groups: Group[] = [];
   const tab = new URLSearchParams(search).get("tab");
@@ -121,7 +123,9 @@ export function buildNavigation(
       );
       continue;
     }
-    const label = rota ? "Rota" : (cluster?.[0] ?? entry.label);
+    const label = rota
+      ? !drawer && item.to.startsWith("/attendance/") ? "Attendance" : "Rota"
+      : cluster?.[0] ?? entry.label;
     const prev =
       (cluster || rota) &&
       groups.find((g) => g.label === label && g.section === section);
@@ -155,13 +159,14 @@ export function DesktopMenu({
   onNavigate?: () => void;
 }) {
   const { pathname, search } = useLocation();
-  const groups = buildNavigation(items, admin, pathname, search);
+  const groups = buildNavigation(items, admin, pathname, search, !!onNavigate);
   const current = groups.find((g) => g.active);
   const [open, setOpen] = useState(() => !!onNavigate && current?.section === "Legacy");
   // Phones have no desktop tab host. Keep every permitted destination reachable.
   const [expanded, setExpanded] = useState<string | undefined>(current?.label);
   const link = (g: Group) => {
-    const first = g.entries[0],
+    const schedule = /^(Rota|Attendance)$/.test(g.label);
+    const first = (schedule && g.entries.find(e => e.to.split("/")[2] === dept)) || g.entries[0],
       Icon = first.icon;
     const singleDepartment = !!onNavigate && g.label === "Rota";
     const label =
@@ -295,32 +300,12 @@ export function DesktopMenu({
         createPortal(
           <nav
             aria-label={current.label}
+            data-schedule-nav={/^(Rota|Attendance)$/.test(current.label) || undefined}
             className="flex items-center flex-wrap px-4 border-b bg-card no-print"
           >
-            {current.label === "Rota" ? (
-              <>
-                {current.entries
-                  .filter(
-                    (e, i, a) =>
-                      a.findIndex(
-                        (t) => t.to.split("/")[2] === e.to.split("/")[2],
-                      ) === i,
-                  )
-                  .map((e) =>
-                    tab(
-                      e,
-                      e.label.split(" · ")[0],
-                      e.to.split("/")[2] === dept,
-                    ),
-                  )}
-                <span className="mx-2 h-5 w-px bg-border" />
-                {current.entries
-                  .filter((e) => e.to.split("/")[2] === dept)
-                  .map((e) => tab(e, e.label.split(" · ")[1]))}
-              </>
-            ) : (
-              current.entries.map((e) => tab(e))
-            )}
+            {current.entries.map(e => tab(e,
+              /^(Rota|Attendance)$/.test(current.label) ? e.label.split(" · ")[0] : e.label
+            ))}
           </nav>,
           host,
         )}

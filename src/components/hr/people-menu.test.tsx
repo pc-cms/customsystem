@@ -73,7 +73,7 @@ it.each([
   expect(document.querySelector(".staff-shell")).toBeNull();
   expect(screen.queryByRole("combobox")).toBeNull();
   const departmentLabels = ["Live", "Floor", "Security", "Office", "Management"];
-  expect(labels()).toEqual(mode === "attendance" ? [...departmentLabels, "Monthly"] : departmentLabels);
+  expect(labels()).toEqual(departmentLabels);
   expect(document.querySelector("[aria-current=page]")).toHaveAttribute("href", path);
   fireEvent.click(screen.getByRole("link", { name: "Live" }));
   expect(current()).toBe("Live");

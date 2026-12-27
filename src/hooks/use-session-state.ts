@@ -75,9 +75,10 @@ function makeKey(userId: string | null, key: string): string {
 export function useSessionState<T>(
   key: string,
   initial: T | (() => T),
+  sharedScope?: string,
 ): [T, React.Dispatch<React.SetStateAction<T>>] {
   const userId = useSyncExternalStore(subscribeUserId, snapshotUserId, snapshotUserId);
-  const fullKey = makeKey(userId, key);
+  const fullKey = sharedScope ? PREFIX + (userId || "anon") + "::" + sharedScope + "::" + key : makeKey(userId, key);
   const initialRef = useRef(initial);
   initialRef.current = initial;
 

@@ -1,3 +1,4 @@
+import { TodayButton, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 /**
  * Management Rota / Attendance — one network-wide page for all casinos.
  * Blocks: each casino, OFFICE, CCTV. Slot-based, so managers can be moved
@@ -33,7 +34,8 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
   const { data: serverBusinessDate } = useEffectiveBusinessDate();
   const businessToday = serverBusinessDate || getBusinessDate();
   const currentMonth = useMemo(() => businessToday.slice(0, 7), [businessToday]);
-  const [month, setMonth] = useSessionState<string>("mgmt-month", currentMonth);
+  const { activeCasinoId: scheduleSite } = useCasino();
+  const [month, setMonth] = useSessionState<string>("month", currentMonth, "schedule:" + scheduleSite);
 
   const isCctvUser = roles.includes("surveillance");
   const canEdit = roles.some((r) => EDIT_ROLES.includes(r)) || isCctvUser;
@@ -50,6 +52,7 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
     if (block === "casino") return isCasinoMgr && !!activeCasinoId && casinoId === activeCasinoId;
     return false;
   };
+  const {order, sort} = useScheduleOrder();
   const [view, setView] = useState<"schedule" | "vacations">("schedule");
 
   const navigateMonth = (delta: number) => {
@@ -74,11 +77,13 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
           <Button variant="ghost" size="icon-xs" aria-label="Next month" onClick={() => navigateMonth(1)}>
             <ChevronRight className="h-4 w-4" />
           </Button>
+          {view === "schedule" && <TodayButton reset={() => setMonth(currentMonth)} />}
         </div>
       } actions={<ShiftCodesDialog defaultDept="management" short />} />
 
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <ScheduleDepartmentLinks mode={mode} />
+        {view === "schedule" && sort}
         <ScheduleFilters<"schedule" | "vacations"> label="Management view" value={view} onChange={setView}
           options={[{ key: "schedule", label: "Schedule" }, { key: "vacations", label: "Vacations" }]} />
         {mode === "attendance" && view === "schedule" && (
@@ -90,9 +95,9 @@ export default function ManagementSchedulePage({ mode }: { mode: "rota" | "atten
 
       {view === "schedule" ? (
         <>
-          <ManagementGrid month={month} mode={mode} businessToday={businessToday} canEdit={canEdit} cctvOnly={cctvOnly}
+          <ManagementGrid order={order} month={month} mode={mode} businessToday={businessToday} canEdit={canEdit} cctvOnly={cctvOnly}
             canEditBlock={canEditBlock} attendanceSource={attendanceSource} />
-          <ShiftCodesLegend codes={[...legendCodes, "ARU"]} configured={configured} labels={{ ...MGMT_SHIFT_LABELS, ARU: "CCTV 18:00–06:00" }}>
+          <ShiftCodesLegend attendance={mode === "attendance"} codes={[...legendCodes, "ARU"]} configured={configured} labels={{ ...MGMT_SHIFT_LABELS, ARU: "CCTV 18:00–06:00" }}>
             {mode === "attendance" && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {([["A", "Absent"], ["L", "Leave"], ["S", "Sick"]] as const).map(([code, label]) => (

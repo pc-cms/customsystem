@@ -84,7 +84,16 @@ export function displayedAttendanceValue(recorded: string, device: DeviceAttenda
   return device.seconds == null ? "" : String(device.seconds / 3600);
 }
 
-export const formatAttendanceHours = (hours: number) => String(Number(hours.toFixed(2)));
+/** Only format the screen. Raw values remain decimal for editing, totals and exports. */
+export function formatAttendanceHours(hours: number) {
+  const minutes = Math.round(Math.abs(hours) * 60);
+  return (hours < 0 ? "−" : "") + Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0");
+}
+
+export function attendanceLabel(raw: string) {
+  const match = /^(\d+(?:\.\d+)?)([SL]?)$/i.exec(raw.trim());
+  return match ? formatAttendanceHours(Number(match[1])) + match[2] : raw;
+}
 
 type ExportQuery = {
   isFetching: boolean; isError: boolean; isFetchedAfterMount: boolean; dataUpdatedAt: number;

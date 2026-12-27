@@ -34,7 +34,7 @@ describe("attendance sources", () => {
     expect(days.get(key)).toEqual({ checkIn: start, status: "closed", seconds: 29700 });
     expect(displayedAttendanceValue("9", days.get(attendanceDayKey("employee", "2026-12-17")))).toBe("9");
     expect(displayedAttendanceValue("9", days.get(key))).toBe("8.25");
-    expect(formatAttendanceHours(29701 / 3600)).toBe("8.25");
+    expect(formatAttendanceHours(29701 / 3600)).toBe("8:15");
   });
 
   it("does not show planned hours as measured when a device shift is open or requires review", () => {
@@ -113,4 +113,8 @@ describe("December Arusha Excel readiness", () => {
     expect(decemberExportBlock(true,query,now)).not.toBeNull();
     expect(decemberExportBlock(false,query,now)).toBeNull();
   });
+});
+
+it.each([[4, "4:00"], [6.2, "6:12"], [8.7, "8:42"], [37.8, "37:48"], [8.999, "9:00"], [0, "0:00"]])("formats %s as elapsed time", (hours, label) => {
+  expect(formatAttendanceHours(hours)).toBe(label);
 });

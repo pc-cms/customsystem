@@ -9,5 +9,5 @@ export function currentBusinessDayInMonth(month: string, businessToday: string):
 }
 
 /** A continuous vertical strip that leaves the shift code's own colours readable. */
-export const ROTA_CURRENT_DAY_CELL = "bg-primary/15 border-x-2 border-primary/60";
-export const ROTA_CURRENT_DAY_HEADER = "bg-primary/30 border-x-2 border-t-2 border-primary/70";
+export const ROTA_CURRENT_DAY_CELL = "schedule-today bg-primary/15 border-x-2 border-primary/60";
+export const ROTA_CURRENT_DAY_HEADER = "schedule-today bg-primary/30 border-x-2 border-t-2 border-primary/70";

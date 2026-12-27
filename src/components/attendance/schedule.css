@@ -1,0 +1,60 @@
+@media screen {
+  body:has(nav[data-schedule-nav]) .schedule-fallback {display:none}
+  .schedule-panel {
+    max-height: max(320px, calc(100dvh - 215px));
+    overflow: auto;
+    scroll-padding: 44px 80px 0 208px;
+  }
+  .schedule-panel table {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .schedule-panel thead {position:sticky; top:0; z-index:24; background:hsl(var(--card))}
+  .schedule-panel th {height:44px; font-size:12px}
+  .schedule-panel th > div:first-child {font-size:11px}
+  .schedule-panel td {height:36px; white-space:nowrap}
+  .schedule-panel td :is(button, span.font-mono) {font-size:12px}
+  .schedule-panel td button {font-variant-numeric:tabular-nums}
+  .schedule-panel th:has(>div + div) {min-width:48px}
+  .schedule-panel:not(.schedule-live) th:first-child {min-width:208px; width:208px}
+  .schedule-live td:first-child.sticky:not([colspan]) {padding-inline:2px}
+  .schedule-panel td.sticky[colspan] > div.flex {position:sticky; left:0; width:max-content}
+  .schedule-panel td button[title]:focus-visible::after {
+    content:attr(title);
+    position:absolute;
+    top:100%;
+    left:0;
+    z-index:30;
+    padding:4px 8px;
+    border-radius:4px;
+    color:hsl(var(--popover-foreground));
+    background:hsl(var(--popover));
+    border:1px solid hsl(var(--border));
+  }
+  .schedule-live th:first-child {min-width:28px; width:28px}
+  .schedule-live th:nth-child(2) {min-width:180px; width:180px}
+  .schedule-panel :is(td,th).schedule-today {
+    background-color:hsl(var(--primary) / .14);
+    box-shadow:inset 2px 0 hsl(var(--primary) / .75), inset -2px 0 hsl(var(--primary) / .75);
+    border-inline:0;
+  }
+  .schedule-panel th.schedule-today {background-color:hsl(var(--primary))}
+  .schedule-panel th.schedule-today div {color:hsl(var(--primary-foreground));font-weight:700}
+  .schedule-panel th.schedule-today div:first-child {font-size:0}
+  .schedule-panel th.schedule-today div:first-child::before {content:"TODAY";font-size:10px}
+  .schedule-panel .schedule-hours {
+    position:sticky;
+    right:0;
+    z-index:4;
+    background:hsl(var(--card));
+    box-shadow:inset 1px 0 hsl(var(--border));
+    min-width:68px;
+    font-variant-numeric:tabular-nums;
+  }
+  .schedule-panel td.schedule-hours span {font-size:13px}
+}
