@@ -31,9 +31,26 @@ export function ExpenseHistoryTable<T>({ casinoName, from, to, ...table }: Props
   }, []);
 
   const desktop = !useIsMobile();
+  const amount = table.columns.findIndex(col => col.key === "amount" && !col.hidden);
+  const summary = amount > 0 && table.footerRows?.length && !table.loading && table.data.length ? (
+    <dl aria-label="History totals" className="expense-totals">
+      {table.footerRows.map(row => (
+        <div key={row.key}>
+          <dt>{row.cell(table.columns[0], 0)}</dt>
+          <dd>{row.cell(table.columns[amount], amount)}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
   return (
     <>
-      <SmartTable {...table} totalsAbove={desktop} />
+      {!desktop && summary}
+      <SmartTable
+        {...table}
+        totalsAbove={desktop}
+        totalsContent={desktop ? summary : undefined}
+        footerRows={!desktop && summary ? undefined : table.footerRows}
+      />
       <PrintPortal>
         {printing && (
           <section className="expense-history-print hidden print:block">

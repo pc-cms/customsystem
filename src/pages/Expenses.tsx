@@ -70,6 +70,10 @@ const SRC_LABEL: Record<SourceVal, string> = {
 };
 
 /** Currency breakdown line (shown only when more than one currency is present). */
+// Wrap currency groups between amounts, not between their thousands.
+const currencyGroup = (code: string, amount: number) =>
+  [code, formatNumberSpaces(amount)].join(" ").replace(/ /g, "\u00a0");
+
 const CurrencyLine = ({ t }: { t?: CurrencyTotals }) => {
   const keys = Object.keys(t?.byCurrency || {}).filter((c) => Number(t!.byCurrency[c]) !== 0);
   if (keys.length < 2) return null;
@@ -79,7 +83,7 @@ const CurrencyLine = ({ t }: { t?: CurrencyTotals }) => {
 
   return (
     <span className="block text-[10px] text-muted-foreground font-normal leading-tight">
-      {keys.map((c) => `${c} ${formatNumberSpaces(t!.byCurrency[c])}`).join(" · ")}
+      {keys.map((c) => currencyGroup(c, t!.byCurrency[c])).join(" · ")}
     </span>
   );
 };
@@ -440,6 +444,7 @@ const Expenses = ({
         header: (
           <Input
             placeholder="Search…"
+            aria-label="Search expense history"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={cn(
@@ -809,7 +814,8 @@ const Expenses = ({
               <Plus className="w-3.5 h-3.5" /> Row
             </Button>
           </div>
-          <div className={showEntries?"md:overflow-x-auto":"md:hidden"}>
+          <div role="region" aria-label="New entries" tabIndex={0}
+            className={showEntries ? "overflow-x-auto" : "overflow-x-auto md:hidden"}>
           <table className="w-full">
             <thead>
               <tr className="border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -819,7 +825,7 @@ const Expenses = ({
                 <th className="text-left px-3 py-2">Category</th>
                 
                 <th className="text-right px-3 py-2">Amount (TZS)</th>
-                <th className="text-left px-3 py-2">Description</th>
+                <th className="text-left px-3 py-2 min-w-[168px]">Description</th>
                 <th className="text-left px-3 py-2 w-[130px]">Date</th>
                 <th className="text-center px-3 py-2 w-[140px]">Action</th>
               </tr>
@@ -875,9 +881,10 @@ const Expenses = ({
               <h3 className="text-sm font-semibold text-card-foreground">
                 History · {analytics.filtered.length} {analytics.filtered.length === 1 ? "record" : "records"}
               </h3>
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex flex-wrap items-center gap-2">
                 {!officeEmbedded && (
                   <DateRangePresets
+                    className="max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:w-full [&>div]:flex-wrap max-md:[&>div:first-of-type]:justify-center max-md:[&>div:last-child:not(:first-of-type)]:col-span-full max-md:[&>div>button]:px-2"
                     preset={datePreset}
                     from={from}
                     to={to}
@@ -968,7 +975,7 @@ const Expenses = ({
                                 <div>{formatNumberSpaces(totalTzs)} TZS</div>
                                 {currencyKeys.length > 1 && (
                                   <div className="text-[10px] text-muted-foreground font-normal">
-                                    {currencyKeys.map((c) => `${c} ${formatNumberSpaces(byCurrency[c])}`).join(" · ")}
+                                    {currencyKeys.map((c) => currencyGroup(c, byCurrency[c])).join(" · ")}
                                   </div>
                                 )}
                               </div>

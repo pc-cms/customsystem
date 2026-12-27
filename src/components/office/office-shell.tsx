@@ -300,14 +300,14 @@ export function OfficeShell({
       <div className={more ? "office-workspace space-y-2" : "space-y-4"}>
         {banner}
         {(!hideToolbar || more) && (
-          <div className="sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur border-b border-border">
+          <div className="sticky top-0 z-20 -mx-3 px-3 sm:-mx-4 sm:px-4 py-2 bg-background/95 backdrop-blur border-b border-border">
             <div
               className={
                 more
                   ? "office-strip"
                   : cn(
                       "flex items-center gap-3",
-                      tab === "wallets" ? "flex-wrap" : "flex-nowrap",
+                      tab === "wallets" ? "flex-wrap" : "flex-wrap md:flex-nowrap",
                     )
               }
             >
@@ -319,7 +319,7 @@ export function OfficeShell({
                     ? "office-tabs"
                     : tab === "wallets"
                       ? "max-w-full"
-                      : "min-w-0 overflow-x-auto"
+                      : "min-w-0 overflow-x-auto max-md:w-full"
                 }
               >
                 <TabsList
@@ -349,7 +349,7 @@ export function OfficeShell({
                 className={
                   more
                     ? "min-w-0"
-                    : cn("empty:hidden", tab === "wallets" && "max-w-full")
+                    : cn("empty:hidden max-md:max-w-full max-md:[&>div]:flex-wrap", tab === "wallets" && "max-w-full")
                 }
               />
               {!more && monthActions}

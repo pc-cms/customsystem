@@ -257,3 +257,49 @@ html:not(.dark) .boss-paper :is([class*="text-rose"], [class*="text-red"]) {
     background: hsl(var(--card));
   }
 }
+
+/* Keep the summary aligned with the visible area of the scrolling history. */
+div:has(> table > thead .expense-totals) {
+  container-type: inline-size;
+}
+thead .expense-totals {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
+}
+.expense-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  background: hsl(var(--muted));
+  border-bottom: 1px solid hsl(var(--border));
+}
+.expense-totals > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  padding: 4px 10px;
+  border-inline-end: 1px solid hsl(var(--border));
+  white-space: normal;
+}
+.expense-totals dd {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.expense-totals dd > div > :nth-child(2) {
+  line-height: 1.25;
+}
+.expense-totals dt {
+  font-weight: 600;
+  line-height: 16px;
+}
+@media (max-width: 767px) {
+  .expense-totals {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  }
+  .expense-totals > div {
+    padding: 2px 8px;
+  }
+}

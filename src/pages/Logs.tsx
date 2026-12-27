@@ -59,6 +59,7 @@ const Logs = () => {
       <PageHeader
         icon={ClipboardList}
         title="Audit Log"
+        className="max-md:[&_.cms-page-header-row]:flex-wrap max-md:[&_.cms-page-header-row>div]:max-w-full max-md:[&_p]:whitespace-normal"
         subtitle="Activity and request performance"
         date
       />

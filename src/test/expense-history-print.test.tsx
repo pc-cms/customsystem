@@ -3,6 +3,31 @@ import { describe, expect, it } from "vitest";
 import { ExpenseHistoryTable } from "@/components/expenses/ExpenseHistoryTable";
 
 describe("Expense history print snapshot", () => {
+  it("shows a single summary on screen and preserves each original total on paper", () => {
+    const { container, unmount } = render(
+      <ExpenseHistoryTable
+        casinoName="QA" from="2026-12-01" to="2026-12-31"
+        data={[{ amount: 100 }]} rowKey={r => r.amount}
+        columns={[
+          { key: "name", header: "Name", accessor: () => "Example" },
+          { key: "amount", header: "Amount", accessor: r => r.amount },
+        ]}
+        footerRows={["Expenses", "Collections", "All rows"].map((key, i) => ({
+          key, cell: (_, index) => index === 0 ? key : [100, 25, 125][i],
+        }))}
+      />
+    );
+    expect(container.querySelectorAll("dl dd")).toHaveLength(3);
+    expect(container.querySelector("tfoot")).toBeNull();
+    act(() => { window.dispatchEvent(new Event("beforeprint")); });
+    const paper = document.querySelector(".expense-history-print");
+    expect(paper?.querySelectorAll("tfoot tr")).toHaveLength(3);
+    expect(paper?.querySelector("tfoot")).toHaveTextContent("All rows125");
+    expect(paper?.querySelector("dl")).toBeNull();
+    act(() => { window.dispatchEvent(new Event("afterprint")); });
+    unmount();
+  });
+
   it("prints the current sorted selection, visible fields and footer, then clears it", () => {
     const rows = [{ amount: 100 }, { amount: 300 }];
     const view = (data: typeof rows) => (

@@ -37,7 +37,7 @@ export function InactiveSettings() {
 
 export const CasinoSettingsPage = () => (
   <Tabs defaultValue="hours" className="space-y-3">
-    <TabsList>
+    <TabsList className="h-auto max-w-full flex-wrap justify-start">
       <TabsTrigger value="hours">Working hours</TabsTrigger>
       <TabsTrigger value="colors">Chip colors</TabsTrigger>
       <TabsTrigger value="mode">Chip mode</TabsTrigger>

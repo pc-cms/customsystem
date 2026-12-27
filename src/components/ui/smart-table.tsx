@@ -122,6 +122,7 @@ export interface SmartTableProps<T> {
   }[];
   /** Optional sticky footer rows (totals / averages). */
   totalsAbove?: boolean;
+  totalsContent?: React.ReactNode;
   footerRows?: {
     key: string;
     className?: string;
@@ -287,6 +288,7 @@ export function SmartTable<T>({
   stickyHeader,
   groupHeader,
   totalsAbove = false,
+  totalsContent,
   footerRows,
   virtualize = true,
   rowHeight = 40,
@@ -444,7 +446,9 @@ export function SmartTable<T>({
   );
 
   const totals = footerRows?.length && !loading && sortedData.length ? (
-    footerRows.map((fr) => (
+    totalsContent ? (
+      <tr><td colSpan={visibleCols.length} className="p-0">{totalsContent}</td></tr>
+    ) : footerRows.map((fr) => (
         <tr key={fr.key} className={cn("border-t border-border bg-card", fr.className)}>
           {visibleCols.map((c, i) => (
             <DTCell key={c.key} type={c.type} className="bg-card" style={c.style}>
