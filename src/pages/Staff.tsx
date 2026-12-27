@@ -805,7 +805,8 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
         {showFilter && <StaffUnitFilters departments={deptList} grouped={grouped} value={filterDept} onChange={setFilterDept} />}
       </div>
 
-      {/* Render each department as a separate table for clean page breaks */}
+      {/* One viewport on screen, separate department print targets. */}
+      <div onScroll={markScroll} className="cms-panel schedule-panel schedule-stack">
       {visibleDepts.map((dept, deptIdx) => {
         const members = ordered(grouped[dept] || [], order, person => person.name);
         const isFirstOnPage = deptIdx === 0 ||
@@ -814,7 +815,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
         return (
           <div
             key={dept}
-            onScroll={markScroll} className={`cms-panel schedule-panel overflow-x-auto print-target ${deptIdx < visibleDepts.length - 1 ? "mb-3" : ""} ${shouldBreakAfter(dept, deptIdx) ? "print-page-break" : ""}`}
+            className={`print-target ${deptIdx < visibleDepts.length - 1 ? "mb-3" : ""} ${shouldBreakAfter(dept, deptIdx) ? "print-page-break" : ""}`}
           >
             {/* Print header — visible only when printing, shown at top of each page section */}
             {isFirstOnPage && (
@@ -869,7 +870,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
       })}
 
       {/* Summary per day */}
-      <div onScroll={markScroll} className="cms-panel schedule-panel overflow-x-auto print-target print-summary-section mt-3">
+      <div className="print-target print-summary-section mt-3">
         <table {...gridEvents} data-mode="rota" className="w-full min-w-max border-collapse table-fixed">
           {renderTableHeader()}
           <tbody>
@@ -900,6 +901,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
             ))}
           </tbody>
         </table>
+      </div>
       </div>
     </>
   );

@@ -1,5 +1,4 @@
 import { type ReactNode } from "react";
-import { AttendanceLegend } from "@/components/attendance/AttendanceToolbar";
 import { type ShiftCode } from "@/hooks/use-shift-codes";
 import { getShiftColor } from "@/lib/shift-colors";
 import { groupShiftLegend } from "@/lib/shift-legend";
@@ -21,11 +20,11 @@ export function ShiftCodesLegend({ attendance = false, codes, configured, labels
     </li>
   ));
   return (
-    <AttendanceLegend>
+    <details className="schedule-legend no-print rounded-md border border-border bg-card text-xs">
+      <summary>{attendance ? "Hours & codes" : "Shift codes"}</summary>
       {attendance ? <div className="flex flex-wrap items-center gap-3 text-xs">
         <span>Hours · h or h:mm</span><span>◷ Open</span><span>! Review</span><span>Blank · No record</span>
-      </div> : <details>
-        <summary className="cursor-pointer text-xs font-medium">Shift codes · {codes.join(" · ")}</summary>
+      </div> : <>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {periods.map(period => (
           <section key={period} aria-label={period} className="rounded border border-border/60 p-2">
@@ -42,8 +41,8 @@ export function ShiftCodesLegend({ attendance = false, codes, configured, labels
           <ul className="flex flex-wrap gap-1">{badges(groups.Other)}</ul>
         </div>
       )}
-      </details>}
+      </>}
       {children}
-    </AttendanceLegend>
+    </details>
   );
 }
