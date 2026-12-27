@@ -19,6 +19,7 @@ afterEach(()=>{cleanup();state.site="aru";state.write=true;state.rpc.mockReset()
 function mount(role:string,url="/hr"){
  state.roles=[role];
  state.rpc.mockImplementation(async (name:string)=>{
+  if(name==="cms_case_link_options")return {employees:[],managers:[],hr:[]};
   if(name==="cms_hr_today")return {day:"2026-10-14",contracts:2,corrections:1,issues:1,rows:[{name:"Example",department:"Floor",planned:null,entered:null,status:"No check-in",shift:"Night"}]};
   if(name==="cms_hr_cctv_directory")return [{name:"Example",department:"Pit",position:"Dealer",id:"e"}];
   if(name==="cms_incident_lane")return {pending:1,rows:[{id:"one",at:"2026-10-14T16:30",staff:"Demo",type:"Procedure",tasks:[{number:"CASE-1",name:"Example",stage:"Case",state:"queued"}]}]};
@@ -43,7 +44,7 @@ it("limits CCTV to operational queries and linked cases",async()=>{
  const table=await screen.findByRole("table",{name:"Incident register"});
  expect(await within(table).findByText(/CASE-1/)).toBeVisible();
  expect(within(table).getByRole("link")).toHaveAttribute("href",expect.stringContaining("incident=one"));
- expect(screen.queryByText(/Payroll|Contracts|Candidates|New incident|Case workspace/)).toBeNull();
+ expect(screen.queryByText(/Payroll|Contracts|Candidates|New incident|New case|Case workspace/)).toBeNull();
  expect(screen.getByText(/New report/)).toBeVisible();
  fireEvent.click(screen.getByText("Employees"));
  expect(await screen.findByText("Dealer")).toBeVisible();
@@ -70,10 +71,20 @@ it("filters coverage by shift and opens manager incident creation",async()=>{
 it("retains the register type and search across navigation",async()=>{
  state.write=false;mount("manager","/hr?view=register");
  expect(await screen.findByText("Procedure")).toBeVisible();
- expect(screen.queryByText(/New incident/)).toBeNull();
+ expect(screen.queryByText(/New incident|New case/)).toBeNull();
+ expect(state.rpc.mock.calls.some(([n])=>n==="cms_case_link_options")).toBe(false);
  fireEvent.change(screen.getByLabelText("Record type"),{target:{value:"Case"}});
  fireEvent.change(screen.getByLabelText("Search register"),{target:{value:"CASE-1"}});
  fireEvent.click(screen.getByText("Overview"));fireEvent.click(screen.getByText("Incidents"));
  expect(screen.getByLabelText("Record type")).toHaveValue("Case");
  expect(screen.getByLabelText("Search register")).toHaveValue("CASE-1");
+});
+
+it.each(["manager","hr","super_admin"])("opens a direct case from the register as %s", async role=>{
+ mount(role,"/hr?view=register");
+ fireEvent.click(await screen.findByText("+ New case"));
+ expect(await screen.findByRole("dialog")).toBeVisible();
+ fireEvent.click(screen.getByText("Cancel"));
+ expect(screen.queryByRole("dialog")).toBeNull();
+ expect(state.rpc.mock.calls.some(([n])=>n==="cms_case_direct")).toBe(false);
 });

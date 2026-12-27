@@ -80,7 +80,40 @@
 
 @media screen and (min-width:768px){
  .hr-desktop #hr-context .hr-tools {display:flex;align-items:center;gap:10px}
- .hr-desktop #hr-context a {font-weight:600;color:hsl(var(--primary));background:none}
+ .hr-desktop #hr-context a, .hr-desktop #hr-context button[aria-haspopup="dialog"] {font-weight:600;color:hsl(var(--primary));background:none}
  .hr-desktop #hr-context button {height:34px}
  .hr-desktop ~ main .hr-period-tools select:not(.hidden) {min-width:130px}
+}
+
+@media screen and (min-width:768px) {
+  .staff-shell ~ main .staff-list[data-desk=visits] .hr-tools.hr-toolbar > select,
+  .staff-shell ~ main .hr-correction-tools > div select {
+    width:max-content;
+    min-width:144px;
+    max-width:none;
+    flex:none;
+    padding-inline:8px;
+    text-overflow:ellipsis;
+  }
+  .staff-shell ~ main .hr-correction-tools > div:last-child {flex:1 1 auto}
+  .staff-shell ~ main .hr-correction-tools > div:last-child > div:first-child {flex:1 1 108px;max-width:180px}
+}
+
+@media screen and (min-width:1024px) and (max-width:1230px) {
+  .staff-shell ~ main .hr-correction-tools > div:last-child {gap:4px}
+  .staff-shell ~ main .hr-correction-tools > div:last-child > button {padding-inline:6px}
+  .staff-shell ~ main .hr-correction-tools > div:last-child > button:last-child:not([aria-label]) svg {display:none}
+}
+
+/* The decisions filter adds a Reason column to the six-column check-in list. */
+@media screen and (min-width:801px) {
+  .staff-list[data-desk=visits] .hr-table table[aria-label="Shift decisions"] {
+    & th:first-child {width:19%}
+    & th:nth-child(2) {width:15%}
+    & th:nth-child(3) {width:12%}
+    & th:nth-child(4), & th:nth-child(5) {width:13%}
+    & th:nth-child(6) {width:12%}
+    & th:last-child {width:16%}
+    & th button {font-size:12px;gap:3px;padding-inline:5px;white-space:nowrap}
+  }
 }

@@ -11,7 +11,7 @@ export function NewCase({site,actor,options,created}:{
   const manager=options.managers.some(p=>p.id===actor);
   const cmd=usePeopleCommand();
   return <>
-    <Button className="ml-auto" size="sm" onClick={()=>{cmd.setError("");show(true);}}>+ New case</Button>
+    <Button aria-haspopup="dialog" className="ml-auto" size="sm" onClick={()=>{cmd.setError("");show(true);}}>+ New case</Button>
     <Dialog open={open} onOpenChange={next=>{if(!cmd.busy)show(next);}}>
       <DialogContent>
         <DialogHeader><DialogTitle>New case</DialogTitle>

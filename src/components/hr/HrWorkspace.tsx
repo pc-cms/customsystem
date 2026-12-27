@@ -7,7 +7,8 @@ import {useModuleWrite} from "@/hooks/use-module-permissions";
 import {peopleRpc} from "../people/people-api";
 import {localNow,addDays} from "../people/cctv-model";
 import type {Observation} from "../people/ReportQueue";
-import type {MatterSummary} from "../people/people-types";
+import {NewCase} from "../people/NewCase";
+import type {LinkOptions,MatterSummary} from "../people/people-types";
 import {usePeopleMenu} from "./people-menu";
 import {hrPages,coverage,register} from "./workspace";
 import {useListValue} from "./list-memory";
@@ -30,6 +31,9 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  const [params]=useSearchParams();
  const view=params.get("view"), overview=!view,book=view==="register";
  const {has,issues,journal,cases,shift}=hrPages(menu);
+ const {user}=useAuth();
+ const direct=useModuleWrite("disciplinary_cases") && cases && roles.some(role=>["manager","hr","super_admin"].includes(role));
+ const options=useRead<LinkOptions>(menu.scope,site,"cms_case_link_options",book&&direct);
  const writer=useModuleWrite("incidents");
  const manager=roles.includes("manager")||menu.admin,hr=roles.includes("hr")||menu.admin;
  const reports=journal&&(manager&&writer||menu.camera||menu.admin);
@@ -44,13 +48,14 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  const numbers=useRead<Record<string,string>>(menu.scope,site,"cms_case_numbers",cases&&book);
  const d=today.data;
  const status=(failed:boolean)=>failed?"Unavailable":"…";
- const problem=[today,recent,pending,inbox,matters,numbers].some(q=>q.isError&&q.isEnabled);
- const retry=()=>[today,recent,pending,inbox,matters,numbers].forEach(q=>{if(q.isEnabled)void q.refetch()});
+ const problem=[today,recent,pending,inbox,matters,numbers,options].some(q=>q.isError&&q.isEnabled);
+ const retry=()=>[today,recent,pending,inbox,matters,numbers,options].forEach(q=>{if(q.isEnabled)void q.refetch()});
  const queue=(label:string,count:number|string|undefined,to:string)=> <Link to={to}>{label}<b>{count??"…"} ›</b></Link>;
  const slot=useStaffHeaderSlot("hr-context",overview||book);
  const tools=<div className="hr-tools">
   {writer&&reports&&(menu.camera||menu.admin)&&<Link className="hr-primary" to="/incidents?create=report">+ New report</Link>}
   {writer&&journal&&manager&&<Link to="/incidents?cctv=Manager%20Inbox&create=incident">+ New incident</Link>}
+  {book&&direct&&user&&options.data&&<NewCase site={site} actor={user.id} options={options.data} created={retry}/>}
   <button className="ml-auto" onClick={retry}>Refresh</button>
  </div>;
  const issuePath=issues&&d?issues.to+(issues.to.includes("?")?"&":"?")+"y="+d.day.slice(0,4)+"&m="+d.day.slice(5,7)+"&day="+d.day:issues?.to;

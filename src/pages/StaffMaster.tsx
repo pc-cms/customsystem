@@ -2,7 +2,7 @@ import { FormerEmployees } from "@/components/hr/StaffMobility";
 import { Candidates, CityInbox } from "@/components/hr/Candidates";
 import {isStaffDirectoryEnabled} from "@/components/hr/aruDirectory";
 import { Directory } from "@/components/hr/Directory";
-import {useSearchParams,Link} from "react-router-dom";
+import {useSearchParams,Link,useNavigate} from "react-router-dom";
 import {useEffect} from "react";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { useMemo, useRef, useState, useCallback } from "react";
@@ -443,13 +443,19 @@ const StaffRecords = () => {
     }
   };
 
+  const navigate = useNavigate();
   const [params]=useSearchParams();
   const focus=params.get("focus");
   useEffect(()=>{
     if(!staffDirectory||isLoading||!focus||params.get("view")!=="sheet")return;
-    if(focus==="new")focusNewEmployeeRow();
-    else document.getElementById("employee-"+focus)?.scrollIntoView({block:"center"});
-  },[staffDirectory,focus,params,isLoading,focusNewEmployeeRow]);
+    if(focus!=="new") document.getElementById("employee-"+focus)?.scrollIntoView({block:"center"});
+  },[staffDirectory,focus,params,isLoading]);
+  if (staffDirectory && params.get("view")==="sheet" && focus==="new") {
+    if (!canEdit || !activeCasinoId) return <Link to="/staff/master">Return to directory</Link>;
+    return <EmployeeForm busy={upsert.isPending} save={payload =>
+      upsert.mutate(payload, {onSuccess: () => navigate("/staff/master", {replace:true})})
+    }/>;
+  }
   if(staffDirectory&&activeCasinoId&&params.get("view")==="former"&&import.meta.env.VITE_STAFF_MOBILITY==="true")
     return <FormerEmployees key={activeCasinoId+user?.id} site={activeCasinoId}/>;
   if(staffDirectory&&activeCasinoId&&params.get("view")==="candidates"&&import.meta.env.VITE_CANDIDATES==="true")
@@ -729,20 +735,9 @@ const blankNew = () => ({
   onboarding_date: "" as string | "",
 });
 
-const NewEmployeeRow = ({ casinoId, onSave }: {
-  casinoId: string | null;
-  onSave: (payload: any) => void;
-}) => {
-  const [v, setV] = useState(blankNew());
-  const set = (k: keyof ReturnType<typeof blankNew>, val: any) => setV((s) => ({ ...s, [k]: val }));
-
-  const tryCommit = () => {
-    if (!casinoId) return;
-    if (!v.first.trim() && !v.last.trim()) return;
-    if (!v.department) return;
-    if (!v.position) return;
+function employeePayload(v: ReturnType<typeof blankNew>): Partial<Employee> {
     const cat = deriveCategory(v.department, v.position);
-    onSave({
+    return {
       full_name: joinName(v.first, v.last),
       first_name: v.first.trim(),
       last_name: v.last.trim(),
@@ -756,7 +751,63 @@ const NewEmployeeRow = ({ casinoId, onSave }: {
       payroll_status: "active",
       dealer_category: cat.dealer_category,
       is_pit_boss: cat.is_pit_boss,
-    });
+    };
+}
+
+function EmployeeForm({busy, save}: {busy:boolean; save:(payload:ReturnType<typeof employeePayload>)=>void}) {
+  const [v,set] = useState(blankNew);
+  const ready = !!((v.first.trim() || v.last.trim()) && v.department && v.position);
+  const field = "block mt-1 w-full min-w-0 rounded-md border border-input bg-background px-3 h-9";
+  const input = (key:"first"|"last"|"phone"|"birthday"|"onboarding_date", label:string, type="text") =>
+    <label>{label}<input className={field} type={type} value={v[key]} onChange={e=>set({...v,[key]:e.target.value})}/></label>;
+  return <form className="text-sm" onSubmit={e=>{
+    e.preventDefault();
+    if (ready && !busy) save(employeePayload(v));
+  }}>
+    <fieldset disabled={busy} className="grid min-w-0 max-w-3xl gap-4 sm:grid-cols-2">
+      <legend className="mb-3 text-base font-semibold">Add employee</legend>
+      {input("first","First name")}
+      {input("last","Last name")}
+      <label>Department *<select className={field} required value={v.department}
+        onChange={e=>set({...v,department:e.target.value,position:""})}>
+        <option value="">Select department</option>
+        {DEPARTMENTS.map(d=><option key={d}>{d}</option>)}
+      </select></label>
+      <label>Position *<select className={field} required disabled={!v.department} value={v.position}
+        onChange={e=>set({...v,position:e.target.value})}>
+        <option value="">Select position</option>
+        {(POSITIONS_BY_DEPT[v.department] ?? ALL_POSITIONS).map(p=><option key={p}>{p}</option>)}
+      </select></label>
+      <label>Contract type<select className={field} value={v.contract_type} onChange={e=>set({...v,contract_type:e.target.value})}>
+        <option value="">—</option>
+        {["FT","PT","PM"].map(c=><option key={c}>{c}</option>)}
+      </select></label>
+      <label>Basic salary<NumberInput className={field} value={v.basic_salary}
+        placeholder="0" onValueChange={amount=>set(current=>({...current,basic_salary:amount ?? 0}))}/></label>
+      {input("phone","Phone","tel")}
+      {input("birthday","Birthday","date")}
+      {input("onboarding_date","Onboarding date","date")}
+      <div className="flex items-end justify-end gap-2">
+        <Button variant="outline" asChild><Link to="/staff/master">Cancel</Link></Button>
+        <Button type="submit" disabled={!ready || busy}>{busy ? "Saving…" : "Save"}</Button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+const NewEmployeeRow = ({ casinoId, onSave }: {
+  casinoId: string | null;
+  onSave: (payload: any) => void;
+}) => {
+  const [v, setV] = useState(blankNew());
+  const set = (k: keyof ReturnType<typeof blankNew>, val: any) => setV((s) => ({ ...s, [k]: val }));
+
+  const tryCommit = () => {
+    if (!casinoId) return;
+    if (!v.first.trim() && !v.last.trim()) return;
+    if (!v.department) return;
+    if (!v.position) return;
+    onSave(employeePayload(v));
     setV(blankNew());
   };
 
