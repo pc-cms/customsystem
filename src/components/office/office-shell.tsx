@@ -35,15 +35,35 @@ import { useFinBalanceSnapshot } from "@/hooks/use-fin-balance";
 import { useCasino } from "@/lib/casino-context";
 import { useAuth } from "@/lib/auth-context";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { CalendarPlus, CalendarCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Roles allowed to run the Open Month ritual (mirrors fin_open_month). */
-const OPEN_MONTH_ROLES = ["super_admin", "manager", "general_manager", "finance_manager"];
+const OPEN_MONTH_ROLES = [
+  "super_admin",
+  "manager",
+  "general_manager",
+  "finance_manager",
+];
 /** Roles allowed to run Close Month (same list Wallets used before Stage 2A). */
-const CLOSE_MONTH_ROLES = ["super_admin", "admin", "manager", "general_manager", "finance_manager"];
+const CLOSE_MONTH_ROLES = [
+  "super_admin",
+  "admin",
+  "manager",
+  "general_manager",
+  "finance_manager",
+];
 
 type Ctx = {
+  more?: boolean;
+  setExpanded: (open: boolean) => void;
+  moreEl?: HTMLDivElement | null;
   period: OfficePeriod;
   setPeriod: (p: OfficePeriod) => void;
   actionsEl: HTMLDivElement | null;
@@ -58,11 +78,12 @@ const OfficeShellCtx = createContext<Ctx | null>(null);
  */
 export function useOfficePeriod() {
   const ctx = useContext(OfficeShellCtx);
-  const [local, setLocal] = useState<OfficePeriod>(() => accountingMonthPeriod());
+  const [local, setLocal] = useState<OfficePeriod>(() =>
+    accountingMonthPeriod(),
+  );
   if (ctx) return { period: ctx.period, setPeriod: ctx.setPeriod };
   return { period: local, setPeriod: setLocal };
 }
-
 
 /** Portals tab-specific action buttons into the shared toolbar's actions row. */
 export function OfficeActions({ children }: { children: ReactNode }) {
@@ -73,7 +94,12 @@ export function OfficeActions({ children }: { children: ReactNode }) {
     force((n) => n + 1);
   }, []);
   if (!ctx?.actionsEl) return null;
-  return createPortal(<div className="flex items-center gap-2 flex-wrap justify-end">{children}</div>, ctx.actionsEl);
+  return createPortal(
+    <div className="flex items-center gap-2 flex-wrap justify-end">
+      {children}
+    </div>,
+    ctx.actionsEl,
+  );
 }
 
 /**
@@ -95,6 +121,19 @@ export function OfficeHeaderActions({ children }: { children: ReactNode }) {
     </div>,
     ctx.headerActionsEl,
   );
+}
+
+export function OfficeMore({ children }: { children: ReactNode }) {
+  const ctx = useContext(OfficeShellCtx);
+  if (!ctx?.more) return <>{children}</>;
+  return ctx.moreEl
+    ? createPortal(
+        <div className="contents" onClick={() => ctx.setExpanded(false)}>
+          {children}
+        </div>,
+        ctx.moreEl,
+      )
+    : null;
 }
 
 export type ShellTab = { value: string; label: string };
@@ -173,7 +212,10 @@ export function OfficeShell({
    * picker, never automatically. First entry defaults to the accounting
    * month (the month of the business day being closed).
    */
-  const [period, setPeriod] = useSessionState<OfficePeriod>(storageKey, accountingMonthPeriod());
+  const [period, setPeriod] = useSessionState<OfficePeriod>(
+    storageKey,
+    accountingMonthPeriod(),
+  );
   const { data: closures = [] } = useMonthClosures();
   const { data: openings = [] } = useMonthOpenings();
   const { roles } = useAuth();
@@ -181,104 +223,205 @@ export function OfficeShell({
   const canCloseMonth = roles.some((r) => CLOSE_MONTH_ROLES.includes(r));
   const [openWizard, setOpenWizard] = useState(false);
   const [closeWizard, setCloseWizard] = useState(false);
+  const mobile = useIsMobile();
+  const more = !mobile && storageKey === "office.period";
+  const [moreEl, setMoreEl] = useState<HTMLDivElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
-  const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(null);
+  const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(
+    null,
+  );
 
   useEffect(() => {
     setActionsEl(actionsRef.current);
     setHeaderActionsEl(headerActionsRef.current);
-  }, []);
+  }, [hideToolbar, more]);
 
   const monthStatus =
-    period.mode === "month" ? monthStatusOf(openings, closures, period.year, period.month) : null;
+    period.mode === "month"
+      ? monthStatusOf(openings, closures, period.year, period.month)
+      : null;
 
   const changePeriod = (p: OfficePeriod) => {
     setPeriod(p);
   };
 
   const value = useMemo<Ctx>(
-    () => ({ period, setPeriod: changePeriod, actionsEl, headerActionsEl }),
-    [period, actionsEl, headerActionsEl],
+    () => ({
+      period,
+      setPeriod: changePeriod,
+      actionsEl,
+      headerActionsEl,
+      more,
+      moreEl,
+      setExpanded,
+    }),
+    [period, actionsEl, headerActionsEl, more, moreEl],
   );
 
+  const monthActions = (
+    <>
+      {/* Month control lives ONLY on the Report tab. */}
+      {showPeriod &&
+        monthControl &&
+        monthStatus === "not_opened" &&
+        canOpenMonth && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 whitespace-nowrap border-amber-500/50 text-amber-700 dark:text-amber-400"
+            onClick={() => setOpenWizard(true)}
+          >
+            <CalendarPlus className="w-4 h-4" />
+            Open Month
+          </Button>
+        )}
+      {showPeriod &&
+        monthControl &&
+        (monthStatus === "open" || monthStatus === "closed") &&
+        canCloseMonth && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 whitespace-nowrap"
+            onClick={() => setCloseWizard(true)}
+          >
+            <CalendarCheck className="w-4 h-4" />
+            Close Month
+          </Button>
+        )}
+    </>
+  );
 
   return (
     <OfficeShellCtx.Provider value={value}>
-      <div className="space-y-4">
+      <div className={more ? "office-workspace space-y-2" : "space-y-4"}>
         {banner}
-        {!hideToolbar && (
-        <div className="sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur border-b border-border">
-          {/* Single row: tabs left · [tab actions] [Close Month — Report only] [status] [month dropdown] right. */}
-          <div className={cn("flex items-center gap-3", tab === "wallets" ? "flex-wrap" : "flex-nowrap")}>
-            <Tabs value={tab} onValueChange={onTabChange} className={tab === "wallets" ? "max-w-full" : "min-w-0 overflow-x-auto"}>
-              <TabsList className={tab === "wallets" ? "h-auto max-w-full flex-wrap justify-start [&_button]:px-2" : "h-9 flex-nowrap"}>
-                {tabs.map((t) => (
-                  <TabsTrigger
-                    key={t.value}
-                    value={t.value}
-                    className="text-xs whitespace-nowrap data-[state=active]:bg-primary/15 data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-md"
+        {(!hideToolbar || more) && (
+          <div className="sticky top-0 z-20 -mx-4 px-4 py-2 bg-background/95 backdrop-blur border-b border-border">
+            <div
+              className={
+                more
+                  ? "office-strip"
+                  : cn(
+                      "flex items-center gap-3",
+                      tab === "wallets" ? "flex-wrap" : "flex-nowrap",
+                    )
+              }
+            >
+              <Tabs
+                value={tab}
+                onValueChange={onTabChange}
+                className={
+                  more
+                    ? "office-tabs"
+                    : tab === "wallets"
+                      ? "max-w-full"
+                      : "min-w-0 overflow-x-auto"
+                }
+              >
+                <TabsList
+                  className={
+                    more
+                      ? "w-full justify-start h-auto flex-wrap gap-0 p-0 bg-transparent"
+                      : tab === "wallets"
+                        ? "h-auto max-w-full flex-wrap justify-start [&_button]:px-2"
+                        : "h-9 flex-nowrap"
+                  }
+                >
+                  {tabs.map((t) => (
+                    <TabsTrigger
+                      key={t.value}
+                      value={t.value}
+                      className="text-xs whitespace-nowrap data-[state=active]:bg-primary/15 data-[state=active]:text-primary data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-md"
+                    >
+                      {t.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              {!more && <div className="flex-1" />}
+              {/* Tab actions portal — renders left of the month controls. */}
+              <div
+                ref={headerActionsRef}
+                className={
+                  more
+                    ? "min-w-0"
+                    : cn("empty:hidden", tab === "wallets" && "max-w-full")
+                }
+              />
+              {!more && monthActions}
+              <div className="flex items-center gap-2">
+                {/* Month status badge — same height/rhythm as the month dropdown. */}
+                {showPeriod && monthStatus && (
+                  <span
+                    className={cn(
+                      "shrink-0 inline-flex items-center h-8 px-3 text-xs font-semibold uppercase tracking-wider rounded-md border whitespace-nowrap",
+                      monthStatus === "open" &&
+                        "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                      monthStatus === "closed" &&
+                        "border-border bg-muted text-muted-foreground",
+                      monthStatus === "not_opened" &&
+                        "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                    )}
                   >
-                    {t.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-            <div className="flex-1" />
-            {/* Tab actions portal — renders left of the month controls. */}
-            <div ref={headerActionsRef} className={cn("empty:hidden", tab === "wallets" && "max-w-full")} />
-            {/* Month control lives ONLY on the Report tab. */}
-            {showPeriod && monthControl && monthStatus === "not_opened" && canOpenMonth && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 shrink-0 whitespace-nowrap border-amber-500/50 text-amber-700 dark:text-amber-400"
-                onClick={() => setOpenWizard(true)}
-              >
-                <CalendarPlus className="w-4 h-4" />
-                Open Month
-              </Button>
-            )}
-            {showPeriod && monthControl && (monthStatus === "open" || monthStatus === "closed") && canCloseMonth && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 shrink-0 whitespace-nowrap"
-                onClick={() => setCloseWizard(true)}
-              >
-                <CalendarCheck className="w-4 h-4" />
-                Close Month
-              </Button>
-            )}
-            {/* Month status badge — same height/rhythm as the month dropdown. */}
-            {showPeriod && monthStatus && (
-              <span
-                className={cn(
-                  "shrink-0 inline-flex items-center h-8 px-3 text-xs font-semibold uppercase tracking-wider rounded-md border whitespace-nowrap",
-                  monthStatus === "open" &&
-                    "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-                  monthStatus === "closed" &&
-                    "border-border bg-muted text-muted-foreground",
-                  monthStatus === "not_opened" &&
-                    "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+                    {monthStatus === "not_opened"
+                      ? "NOT OPENED"
+                      : monthStatus === "open"
+                        ? "OPEN"
+                        : "CLOSED"}
+                  </span>
                 )}
-              >
-                {monthStatus === "not_opened" ? "NOT OPENED" : monthStatus === "open" ? "OPEN" : "CLOSED"}
-              </span>
-            )}
-            {/* Month dropdown is ALWAYS the rightmost element. */}
-            {showPeriod && <PeriodPicker value={period} onChange={changePeriod} />}
+                {more && (
+                  <Popover open={expanded} onOpenChange={setExpanded}>
+                    <PopoverTrigger asChild>
+                      <Button size="sm" variant="outline">
+                        More ▾
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      className="w-52 p-2 grid gap-1 [&_button]:justify-start"
+                      onClick={(e) => {
+                        if ((e.target as HTMLElement).closest("button"))
+                          setExpanded(false);
+                      }}
+                    >
+                      <div className="contents" ref={setMoreEl} />
+                      {[
+                        ["import-statement", "Import Statement"],
+                        ["rates", "Rates"],
+                        ["inter-casino", "Inter-Casino"],
+                      ].map(([key, name]) => (
+                        <Button
+                          variant={key === tab ? "secondary" : "ghost"}
+                          size="sm"
+                          key={key}
+                          onClick={() => onTabChange(key)}
+                        >
+                          {name}
+                        </Button>
+                      ))}
+                      {monthActions}
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
+              {showPeriod && (
+                <PeriodPicker value={period} onChange={changePeriod} />
+              )}
+            </div>
+            {/* Tab-specific actions row — hidden when the active tab portals nothing. */}
+            <div ref={actionsRef} className="mt-2 empty:hidden" />
           </div>
-          {/* Tab-specific actions row — hidden when the active tab portals nothing. */}
-          <div ref={actionsRef} className="mt-2 empty:hidden" />
-        </div>
         )}
         {/* Single generic month-state message — no action button (the header owns it). */}
         {showPeriod && monthStatus === "not_opened" && (
           <div className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-            {MONTH_NAMES[period.month - 1]} {period.year} is not opened yet — finance postings
-            are disabled until the month is opened.
+            {MONTH_NAMES[period.month - 1]} {period.year} is not opened yet —
+            finance postings are disabled until the month is opened.
           </div>
         )}
         {children}

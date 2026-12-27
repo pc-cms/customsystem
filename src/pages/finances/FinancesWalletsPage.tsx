@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 
 import { PageShell, PageSection } from "@/components/layout/PageShell";
-import { OfficeHeaderActions, useOfficePeriod } from "@/components/office/office-shell";
+import { OfficeMore, OfficeHeaderActions, useOfficePeriod } from "@/components/office/office-shell";
 import { monthPeriod, MONTH_NAMES } from "@/components/office/PeriodPicker";
 import { useMonthOpenings, monthStatusOf } from "@/hooks/use-fin-month-opening";
 import { useMonthClosures } from "@/hooks/use-fin-month-closures";
@@ -607,6 +607,7 @@ export default function FinancesWalletsPage() {
   return (
     <PageShell>
       <OfficeHeaderActions>
+        <OfficeMore>
         {!!pendingInboxes.length && (
           <Button
             variant="default"
@@ -623,8 +624,9 @@ export default function FinancesWalletsPage() {
           </Button>
         )}
         <Button variant="outline" size="sm" className="h-8" onClick={() => setMorningOpen(true)}>
-          Morning snapshots
+          Snapshots
         </Button>
+        </OfficeMore>
         <Button size="sm" className="h-8" onClick={openNewWallet}>
           <Plus className="w-4 h-4" /> Add Wallet
         </Button>

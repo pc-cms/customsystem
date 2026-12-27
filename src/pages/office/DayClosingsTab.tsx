@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
   ClipboardPen, Lock, Unlock, Check, AlertTriangle,
@@ -145,6 +146,7 @@ function useMonthClosures(year: number, month: number) {
 }
 
 export default function DayClosingsTab() {
+  const desktop = !useIsMobile();
   const { period } = useOfficePeriod();
   const year = period.year;
   const month = period.month;
@@ -660,6 +662,7 @@ export default function DayClosingsTab() {
                 isEditable(r) && needsNote(r) && "bg-amber-500/5",
               )
             }
+            totalsAbove={desktop}
             footerRows={[{ key: "totals", className: "bg-primary/5 font-semibold", cell: (col) => totalCell(col) }]}
             empty={<span className="text-[12px] text-muted-foreground">No days in this month</span>}
           />

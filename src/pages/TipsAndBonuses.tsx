@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * TipsAndBonuses — single sidebar entry that hosts 5 tabs:
  *   Weekly Bonus · Monthly Tips · Tips (IN/OUT ledger) · Live Lottery · Slot Lottery
@@ -31,6 +32,7 @@ const Loader = () => (
 );
 
 export default function TipsAndBonuses() {
+  const mobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const raw = (params.get("tab") || "weekly") as TabValue;
   const tab = (TAB_VALUES as readonly string[]).includes(raw) ? raw : "weekly";
@@ -41,13 +43,18 @@ export default function TipsAndBonuses() {
     setParams(p, { replace: true });
   };
 
+  const promo = tab === "lottery" || tab === "slot-lottery";
   const renderTabMenu = () => (
-    <TabsList className="grid w-full grid-cols-2 gap-1 h-auto sm:grid-cols-3 lg:grid-cols-5">
+    <TabsList className={mobile ? "grid w-full grid-cols-2 gap-1 h-auto sm:grid-cols-3" : "flex w-fit gap-1"}>
+      {(mobile || !promo) && <>
       <TabsTrigger value="weekly" className="gap-1.5"><Gift className="w-3.5 h-3.5" />Weekly Bonus</TabsTrigger>
       <TabsTrigger value="monthly" className="gap-1.5"><Coins className="w-3.5 h-3.5" />Monthly Tips</TabsTrigger>
-      <TabsTrigger value="tips" className="gap-1.5"><HandCoins className="w-3.5 h-3.5" />Tips</TabsTrigger>
+      <TabsTrigger value="tips" className="gap-1.5"><HandCoins className="w-3.5 h-3.5" />{mobile ? "Tips" : "Transactions"}</TabsTrigger>
+      </>}
+      {(mobile || promo) && <>
       <TabsTrigger value="lottery" className="gap-1.5"><Dices className="w-3.5 h-3.5" />Live Lottery</TabsTrigger>
       <TabsTrigger value="slot-lottery" className="gap-1.5"><Ticket className="w-3.5 h-3.5" />Slot Lottery</TabsTrigger>
+      </>}
     </TabsList>
   );
 

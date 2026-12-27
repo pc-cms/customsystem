@@ -3,7 +3,7 @@
  * Hooks alias employee_id → dealer_id and write employee_id (DB triggers
  * keep the legacy `dealer_id` column in sync). Consumers stay unchanged.
  */
-import { useQuery, useMutation, useQueryClient, useIsMutating, keepPreviousData } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
@@ -426,13 +426,11 @@ export const useDealerAttendanceRange = (startDate: string, endDate: string) => 
 
 const aliasBreaklistRow = (b: any) => ({ ...b, dealer_id: b.employee_id });
 
-export const useBreaklistData = (date: string) => {
+// Use the same business day as the grid, including after midnight.
+export const useBreaklistData = (date: string, currentDay: boolean) => {
   const { activeCasinoId: casinoId } = useCasino();
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Dar_es_Salaam" });
-  // Pause polling while local breaklist mutations are in flight. Otherwise a
-  // 3.5s refetch can fire between optimistic update and server commit, pull
-  // STALE rows, and overwrite the freshly-picked table — the cell would then
-  // appear empty for 3-4 seconds until the next refetch after onSettled.
+  // Pause background reads during optimistic edits. onSettled invalidates
+  // the cache, so the last write is followed by a fresh read.
   const pendingBreaklistMutations = useIsMutating({ mutationKey: ["breaklist-cell"] });
   return useQuery({
     queryKey: ["breaklist", casinoId, date],
@@ -440,19 +438,19 @@ export const useBreaklistData = (date: string) => {
       if (!casinoId) return [];
       return (await fetchBreaklistRows(casinoId, date)).map(aliasBreaklistRow);
     },
-    enabled: !!casinoId,
+    enabled: !!casinoId && pendingBreaklistMutations === 0,
     // Смена дня не должна гасить сетку: старые строки остаются на экране,
     // новые подгружаются фоном.
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, query) => query?.queryKey[1] === casinoId ? previous : undefined,
     // Safety net for realtime: even if the websocket drops a postgres_changes
     // event (token refresh edge cases, network blips), Pit operators on two PCs
     // must converge within seconds — not after a manual reload.
-    refetchInterval: date === today && pendingBreaklistMutations === 0 ? 3_000 : false,
+    refetchInterval: query => !currentDay || pendingBreaklistMutations ? false : query.state.status === "error" ? 10_000 : 1_000,
     refetchIntervalInBackground: false,
     // Прошедшие дни брейклиста не меняются — держим их из кэша мгновенно.
-    staleTime: date === today ? 2_000 : 10 * 60_000,
-    refetchOnMount: date === today ? "always" : false,
-    refetchOnWindowFocus: date === today,
+    staleTime: currentDay ? 1_000 : 10 * 60_000,
+    refetchOnMount: currentDay ? "always" : false,
+    refetchOnWindowFocus: currentDay,
   });
 };
 

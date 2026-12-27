@@ -33,6 +33,14 @@ import {
 } from "@/components/boss/tv/primitives";
 import premierClubLogo from "/premier-club-logo.svg";
 
+import { useTheme } from "@/lib/theme";
+
+function displayTone(value: number | null, light: boolean) {
+  if (!light) return resultColor(value);
+  if (value == null || Math.round(value) === 0) return "hsl(var(--foreground))";
+  return value > 0 ? "#08603e" : "#a81c2f";
+}
+
 type PeriodView = "today" | "monthly";
 
 const LS_PERIOD = "boss-phone:period-view";
@@ -46,39 +54,40 @@ function Metric({ label, drop, result, hold, muted }: {
   hold: number | null;
   muted?: boolean;
 }) {
+  const light = useTheme().theme === "light";
   return (
     <div className="rounded-lg px-2 py-1.5" style={{ background: "rgba(255,255,255,0.04)" }}>
       <div
         className="text-[10px] font-semibold uppercase tracking-wider mb-1"
-        style={{ color: PREMIER.darkGold }}
+        style={{ color: light ? "#764811" : PREMIER.darkGold }}
       >
         {label}
       </div>
       <div className="grid items-end gap-x-2" style={{ gridTemplateColumns: COLS }}>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Drop</div>
+          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
           <Num
             text={drop == null || muted ? DASH : fmtMoney(drop)}
-            color={muted ? "rgba(255,255,255,0.35)" : IVORY}
+            color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : light ? "hsl(var(--foreground))" : IVORY}
             size="sm"
             className="w-full"
           />
         </div>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Result</div>
+          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
           <Num
             text={result == null || muted ? DASH : fmtSigned(result)}
-            color={muted ? "rgba(255,255,255,0.35)" : resultColor(result)}
+            color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : displayTone(result, light)}
             glow={muted ? undefined : resultGlow(result)}
             size="sm"
             className="w-full"
           />
         </div>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Hold</div>
+          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
           <Num
             text={hold == null || muted ? DASH : fmtPct(hold)}
-            color={muted ? "rgba(255,255,255,0.35)" : PREMIER.lightBlue}
+            color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : light ? "#16577a" : PREMIER.lightBlue}
             size="sm"
             className="w-full"
           />
@@ -89,6 +98,7 @@ function Metric({ label, drop, result, hold, muted }: {
 }
 
 export default function BossPhoneDashboard() {
+  const light = useTheme().theme === "light";
   const { accessibleCasinos: ctxCasinos } = useCasino();
   const isMobile = useIsMobile();
 
@@ -159,7 +169,7 @@ export default function BossPhoneDashboard() {
 
   return (
     <div
-      className="dark min-h-[100dvh] w-full text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      className="boss-paper min-h-[100dvh] w-full text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       style={{ background: STAGE_BACKGROUND["black-gold"] }}
     >
       <div className="w-full px-3 py-2 space-y-2">
@@ -176,8 +186,8 @@ export default function BossPhoneDashboard() {
                   className="px-2.5 py-1 text-[11px] rounded-sm font-semibold"
                   style={
                     periodView === p
-                      ? { background: "rgba(232,198,136,0.18)", color: PREMIER.softGold }
-                      : { color: "rgba(255,255,255,0.55)" }
+                      ? { background: "rgba(232,198,136,0.18)", color: light ? "#764811" : PREMIER.softGold }
+                      : { color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.55)" }
                   }
                 >
                   {p === "today" ? "Today" : "Month"}
@@ -194,28 +204,28 @@ export default function BossPhoneDashboard() {
         >
           <div
             className="text-[10px] font-semibold uppercase tracking-widest mb-2"
-            style={{ color: PREMIER.softGold }}
+            style={{ color: light ? "#764811" : PREMIER.softGold }}
           >
             Company Total
           </div>
           <div className="grid items-end gap-x-2" style={{ gridTemplateColumns: COLS }}>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Drop</div>
-              <Num text={fmtMoney(company.drop)} color={IVORY} size="md" className="w-full" />
+              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
+              <Num text={fmtMoney(company.drop)} color={light ? "hsl(var(--foreground))" : IVORY} size="md" className="w-full" />
             </div>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Result</div>
+              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
               <Num
                 text={fmtSigned(company.result)}
-                color={resultColor(company.result)}
+                color={displayTone(company.result, light)}
                 glow={resultGlow(company.result)}
                 size="md"
                 className="w-full"
               />
             </div>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: "rgba(255,255,255,0.45)" }}>Hold</div>
-              <Num text={fmtPct(company.hold)} color={PREMIER.lightBlue} size="md" className="w-full" />
+              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
+              <Num text={fmtPct(company.hold)} color={light ? "#16577a" : PREMIER.lightBlue} size="md" className="w-full" />
             </div>
           </div>
         </div>
@@ -231,10 +241,10 @@ export default function BossPhoneDashboard() {
               style={{ borderColor: `${accent}55`, background: "rgba(255,255,255,0.03)" }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[13px] font-bold uppercase tracking-wide truncate" style={{ color: accent }}>
+                <div className="text-[13px] font-bold uppercase tracking-wide truncate" style={{ color: light ? "hsl(var(--foreground))" : accent }}>
                   {c.name}
                 </div>
-                <div className="text-[10px] font-mono shrink-0" style={{ color: "rgba(255,255,255,0.5)" }}>
+                <div className="text-[10px] font-mono shrink-0" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.5)" }}>
                   {dm ? `${dm.total.headCount} heads` : "—"}
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { DesktopMenu } from "./DesktopMenu";
 import {useIsMobile as useHrMobile} from "@/hooks/use-mobile";
 import { useState } from "react";
 import { NavLink, useLocation, useSearchParams } from "react-router-dom";
@@ -540,12 +541,13 @@ const SidebarSections = ({
 
 // ============ Shared sidebar inner ============
 type InnerProps = {
+  tabsHost?: HTMLElement | null;
   onNavigate?: () => void;
   collapsed?: boolean;
   onToggle?: () => void;
 };
 
-const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) => {
+const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: InnerProps) => {
   const { theme, toggle } = useTheme();
   const { effective: densityEffective, setMode: setDensityMode } = useDensity();
   const toggleDensity = () => setDensityMode(densityEffective === "compact" ? "comfort" : "compact");
@@ -630,6 +632,17 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
   const visibleItems = menu.enabled
     ? groupMenu<NavItem>(permittedItems, menu, location.pathname, "HR")
     : permittedItems;
+  // Group only links which have passed the existing visibility checks.
+  const desktopItems = visibleItems.flatMap<NavItem>(item => {
+    const subs = DEPT_GROUP_SUBITEMS[item.to];
+    if (!subs) return [item];
+    return subs.filter(sub => {
+      if (sub.roles && !isSuper && !sub.roles.some(role => (roles as string[]).includes(role))) return false;
+      const key = moduleKeyForRoute(sub.to, sub.label);
+      return !key || (licenseHasModule(license, key) && (isSuper || !!allowedModules?.has(key)));
+    }).map(sub => ({...item, to:sub.to, label:item.label + " · " + sub.label}));
+  });
+  const desktopMenu = <DesktopMenu items={desktopItems} admin={canSeeAdmin} rail={collapsed} host={tabsHost} unread={pitBookUnreadCount} />;
   const nativeManager = roles.includes("manager" as AppRole);
 
   const handleManagerOverrideConfirm = (managerId: string) => {
@@ -673,82 +686,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
         <div className="flex flex-col items-center py-3 gap-1 h-full">
           {/* Nav icons start directly at the top (expand button moved to bottom) */}
 
-          {/* Nav icons (only top-level items, no sub-tabs) */}
-          <nav className="flex-1 flex flex-col items-center gap-0.5 w-full px-2 overflow-y-auto">
-            {visibleItems.map((item) => {
-              if (item.to.startsWith("__divider__")) {
-                return <div key={item.to} className="w-8 my-1 border-t border-sidebar-border/60" />;
-              }
-              const subs = item.to === "__attendance__" ? ATTENDANCE_SUBITEMS : item.to === "__rota__" ? ROTA_SUBITEMS : (DEPT_GROUP_SUBITEMS[item.to] ?? null);
-              const allowed = subs?.filter(sub => {
-                if (sub.roles && !isSuper && !sub.roles.some(r => (roles as string[]).includes(r))) return false;
-                const key = moduleKeyForRoute(sub.to, sub.label);
-                return !key || (licenseHasModule(license, key) && (isSuper || !!allowedModules?.has(key)));
-              });
-              if (allowed && !allowed.length) return null;
-              const targetTo = allowed?.find(sub => sub.matchPath === location.pathname)?.to ?? allowed?.[0]?.to ?? item.to;
-              const { base: itemBase, tab: itemTab } = parseItemTo(targetTo);
-              const isTabAware = itemTab !== null;
-              const isActive = item.blockActive !== undefined ? item.blockActive : subs
-                ? subs.some(s => s.matchTab
-                    ? (location.pathname === s.matchPath && currentTab === s.matchTab)
-                    : location.pathname === s.matchPath)
-                : isTabAware
-                  ? location.pathname === itemBase && currentTab === itemTab
-                  : item.to === "/"
-                    ? location.pathname === "/"
-                    : EXACT_NAV_PATHS.has(itemBase) ? location.pathname === itemBase : location.pathname.startsWith(itemBase);
-              return (
-                <Tooltip key={item.to}>
-                  <TooltipTrigger asChild>
-                    <NavLink
-                      to={targetTo}
-                      aria-label={item.label}
-                      end={targetTo === "/"}
-                      onMouseEnter={() => prefetchRoute(itemBase)}
-                      onFocus={() => prefetchRoute(itemBase)}
-                      onTouchStart={() => prefetchRoute(itemBase)}
-                      className={cn(
-                        "relative w-10 h-10 flex items-center justify-center rounded-md transition-colors",
-                        isActive
-                          ? "bg-sidebar-accent text-sidebar-primary"
-                          : "text-sidebar-foreground hover:bg-sidebar-accent"
-                      )}
-                    >
-                      <item.icon className={cn("w-4 h-4", item.to === "/pitbook" && pitBookUnreadCount > 0 && "fill-primary text-primary")} />
-                      {item.to === "/pitbook" && pitBookUnreadCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                          {pitBookUnreadCount}
-                        </span>
-                      )}
-                    </NavLink>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{item.label}</TooltipContent>
-                </Tooltip>
-              );
-            })}
-
-            {canSeeAdmin && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <NavLink
-                    to="/admin"
-                    className={({ isActive }) =>
-                      cn(
-                        "w-10 h-10 flex items-center justify-center rounded-md transition-colors",
-                        isActive
-                          ? "bg-sidebar-accent text-sidebar-primary"
-                          : "text-sidebar-foreground hover:bg-sidebar-accent"
-                      )
-                    }
-                  >
-                    <Settings className="w-4 h-4" />
-                  </NavLink>
-                </TooltipTrigger>
-                <TooltipContent side="right">Admin</TooltipContent>
-              </Tooltip>
-            )}
-          </nav>
+          {desktopMenu}
 
           <div className="w-8 border-t border-sidebar-border my-1" />
 
@@ -918,7 +856,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
 
       </div>
 
-      <SidebarSections
+      {onNavigate ? <SidebarSections
         visibleItems={visibleItems}
         isManager={canSeeAdmin}
         isPitActive={isPitActive}
@@ -931,7 +869,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
         allowedModules={allowedModules}
         onNavigate={onNavigate}
         renderSubItems={renderSubItems}
-      />
+      /> : desktopMenu}
 
       <div className="px-3 py-2 border-t border-sidebar-border space-y-2">
         <div className="flex items-center gap-2 px-1">
@@ -1029,14 +967,14 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle }: InnerProps) =
 };
 
 // ============ Desktop sidebar ============
-export const AppSidebar = ({ collapsed = false, onToggle }: { collapsed?: boolean; onToggle?: () => void } = {}) => (
+export const AppSidebar = ({ collapsed = false, onToggle, tabsHost }: InnerProps = {}) => (
   <aside
     className={cn(
       "h-screen flex flex-col bg-sidebar border-r border-sidebar-border shrink-0 transition-[width] duration-150",
       collapsed ? "w-14" : "w-56"
     )}
   >
-    <SidebarInner collapsed={collapsed} onToggle={onToggle} />
+    <SidebarInner tabsHost={tabsHost} collapsed={collapsed} onToggle={onToggle} />
   </aside>
 );
 

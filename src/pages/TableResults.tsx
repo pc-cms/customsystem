@@ -740,7 +740,7 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
       {/* Excel-style horizontal report: D | R | % per table */}
       {!isLoading && buckets.length > 0 && (
         <Card className="p-0 overflow-hidden">
-          <div className="overflow-x-auto [container-type:inline-size] relative">
+          <div className="report-days overflow-x-auto [container-type:inline-size] relative">
             <table className="w-full caption-bottom text-[12px] tabular-nums [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-primary/[0.06] [&_th]:h-8 [&_th]:px-1.5 [&_td]:px-1.5 [&_td]:py-1.5 [&_thead_th]:sticky [&_tbody_tr]:border-b [&_tbody_tr]:border-border/60">
               <TableHeader>
                 <TableRow className="bg-muted hover:bg-muted">

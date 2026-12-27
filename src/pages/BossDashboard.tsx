@@ -486,7 +486,7 @@ export default function BossDashboard() {
       className={
         liveTv
           ? "dark fixed inset-0 z-[70] w-screen h-[100dvh] max-w-none m-0 overflow-hidden text-foreground"
-          : "dark min-h-[100dvh] w-full text-foreground"
+          : isReport ? "boss-paper min-h-[100dvh] w-full text-foreground" : "dark min-h-[100dvh] w-full text-foreground"
       }
       style={{
         fontSize: rootFontSize,

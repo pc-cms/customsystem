@@ -25,37 +25,37 @@ vi.mock("@/components/ManagerOverrideDialog",()=>({default:()=>null}));
 
 function RouteProbe(){return <output>{useLocation().pathname}</output>}
 function mount(path="/staff/master", mobile=false, collapsed=false) {
-  render(<MemoryRouter initialEntries={[path]}>{mobile?<MobileHeader/>:<AppSidebar collapsed={collapsed}/>}<RouteProbe/></MemoryRouter>);
+  const host=document.createElement("div");document.body.append(host);
+  render(<MemoryRouter initialEntries={[path]}>{mobile?<MobileHeader/>:<AppSidebar tabsHost={host} collapsed={collapsed}/>}<RouteProbe/></MemoryRouter>);
 }
 afterEach(()=>{cleanup();localStorage.clear();state.roles=["manager"]; state.denied="";state.modules.add("staff_attendance")});
 
-it("restores both destinations in every department without leaving the sidebar",()=>{
+it("keeps the original department links reachable from one desktop entry",()=>{
   mount();
+  const nav=within(screen.getByRole("navigation",{name:"Modules"}));
+  fireEvent.click(nav.getByRole("link",{name:"Rota"}));
   for(const [label,key] of Object.entries({"Live Game":"live",Floor:"floor",Security:"security",Office:"office",Management:"management"})){
-    const button=screen.getByRole("button",{name:label});
-    fireEvent.click(button);
-    const group=within(button.parentElement!);
-    for(const name of ["Rota","Attendance"]){
-      const link=group.getByRole("link",{name});
-      fireEvent.click(link);
+    const group=within(screen.getByRole("navigation",{name:"Rota"}));
+    fireEvent.click(group.getByRole("link",{name:label}));
+    for(const name of ["Attendance","Rota"]){
+      fireEvent.click(group.getByRole("link",{name}));
       expect(document.querySelector("output")?.textContent).toBe("/"+name.toLowerCase()+"/"+key);
-      expect(link.getAttribute("aria-current")).toBe("page");
+      expect(group.getByRole("link",{name}).getAttribute("aria-current")).toBe("page");
     }
-    fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("false");
   }
-  expect(screen.getAllByRole("link",{name:"Attendance"})).toHaveLength(1);
 });
-it("keeps management hidden for HR and respects the attendance module and licence",()=>{
+it("keeps management hidden for HR and respects module and licence",()=>{
   state.roles=["hr"]; state.modules.delete("staff_attendance"); state.denied="pit_attendance";
-  mount();
-  expect(screen.queryByRole("button",{name:"Management"})).toBeNull();
-  for(const name of ["Floor","Live Game"]){
-    const button=screen.getByRole("button",{name});fireEvent.click(button);
-    expect(within(button.parentElement!).queryByRole("link",{name:"Attendance"})).toBeNull();
+  for(const rail of [false,true]){
+    mount("/rota/live",false,rail);
+    const group=within(screen.getByRole("navigation",{name:"Rota"}));
+    expect(group.queryByRole("link",{name:"Management"})).toBeNull();
+    for(const name of ["Floor","Live Game"]){
+      fireEvent.click(group.getByRole("link",{name}));
+      expect(group.queryByRole("link",{name:"Attendance"})).toBeNull();
+    }
+    cleanup();
   }
-  cleanup();mount("/staff/master",false,true);
-  expect(screen.queryByRole("link",{name:"Management"})).toBeNull();
 });
 it("opens an attendance deep link in the phone drawer and returns to rota",()=>{
   mount("/attendance/floor",true);

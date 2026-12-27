@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office > Bank / Cashless — day x account grid.
  *
@@ -40,6 +41,7 @@ export default function WalletDayGridTab({
   groups: WalletGroup[];
   title: string;
 }) {
+  const desktop = !useIsMobile();
   const { period } = useOfficePeriod();
   const { roles } = useAuth();
   const { wallets, cells, startBalances, isLoading } = useWalletDayGrid({
@@ -277,6 +279,7 @@ export default function WalletDayGridTab({
             stickyColumns={[0]}
             stickyHeader
             scroll={false}
+            totalsAbove={desktop}
             footerRows={footerRows}
             rowClassName={(r) => (r.kind === "start" ? "bg-muted/30" : undefined)}
             virtualize={false}

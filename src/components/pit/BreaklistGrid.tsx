@@ -80,7 +80,9 @@ const isClearedBreaklistCell = (cell: any) => cell?.role === "CLR";
 
 const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, zoom = 100, reportView = false }, ref) => {
   const { data: dealers = [] } = useDealers();
-  const { data: breaklist = [] } = useBreaklistData(date);
+  const { data: effectiveBusinessDate } = useEffectiveBusinessDate();
+  const isToday = !!effectiveBusinessDate && date === effectiveBusinessDate;
+  const { data: breaklist = [] } = useBreaklistData(date, isToday);
   const { ref: scrollRef, onScroll: onScrollMemory, hasSaved } = useScrollMemory<HTMLDivElement>(`breaklist:v3:${date}`, dealers.length > 0, { persist: "local" });
   const didAnchorRef = useRef(false);
   const userScrollIntentRef = useRef(false);
@@ -117,9 +119,9 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const isPit = roles.includes("pit");
 
   // The legacy mapper defaults a missing category to dealer; retain the saved HR position in live Arusha.
-  const activeDealers = dealers.filter(d => d.is_active).map(d => applyArushaRosterRules
+  const activeDealers = useMemo(() => dealers.filter(d => d.is_active).map(d => applyArushaRosterRules
     ? { ...d, category: deriveCategory("Pit", d.position ?? null).dealer_category ?? d.category }
-    : d);
+    : d), [dealers, applyArushaRosterRules]);
   const openTables = tables.filter(t => t.status === "open");
   // For displaying existing breaklist assignments — include closed tables too,
   // so per-table assignments (P1, R1, etc.) remain visible after a table is closed mid-day.
@@ -211,8 +213,6 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const TIME_SLOTS = useMemo(() => breaklistSlots(liveStartHour), [liveStartHour]);
   const isInWorkingHours = useCallback((slot: string) => isInLiveHours(slot, liveStartHour), [liveStartHour]);
   const shiftEndHour = casino?.shift_end ? parseInt(casino.shift_end.split(":")[0]) : 6;
-  const { data: effectiveBusinessDate } = useEffectiveBusinessDate();
-  const isToday = !!effectiveBusinessDate && date === effectiveBusinessDate;
   const pastLock = isToday && isAfterBreaklistLock(casino?.breaklist_lock || "06:30", liveStartHour);
   // Editable if it's today AND not past lock time (or if manager / pit operator).
   // Pit role is the on-duty operator and must be able to prepare the breaklist
@@ -397,6 +397,15 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   const { activeCasinoId } = useCasino();
 
 
+  // Preserve first-match semantics during optimistic updates.
+  const cells = useMemo(() => {
+    const index = new Map<string, (typeof breaklist)[number]>();
+    for (const row of breaklist) {
+      const key = row.dealer_id + "/" + row.time_slot;
+      if (!index.has(key)) index.set(key, row);
+    }
+    return index;
+  }, [breaklist]);
   const getCellData = (dealerId: string, timeSlot: string) =>
     breaklist.find(b => b.dealer_id === dealerId && b.time_slot === timeSlot);
 
@@ -750,7 +759,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
                     </td>
                     </>); })()}
                     {visibleSlots.map(slot => {
-                      const cell = getCellData(dealer.id, slot);
+                      const cell = cells.get(dealer.id + "/" + slot);
                       const isCleared = cell?.role === "CLR";
                       const table = cell?.table_id ? assignableTables.find(t => t.id === cell.table_id) : null;
                       const tableName = fmtTableName(table?.name) ?? null;

@@ -111,7 +111,7 @@ const Reception = () => {
             {canRegister && (
               <TabsTrigger value="register" className="gap-1 text-xs sm:text-sm">
                 <UserPlus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Register</span>
+                <span className="hidden sm:inline">New guest</span>
                 <span className="sm:hidden">New</span>
               </TabsTrigger>
             )}

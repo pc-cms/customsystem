@@ -231,6 +231,7 @@ const Expenses = ({
     return m;
   }, [allFinCats]);
   const [editingExpense, setEditingExpense] = useState<EditableExpense | null>(null);
+  const [showEntries,setShowEntries]=useState(true);
   const [drafts, setDrafts] = useState<DraftRow[]>([
     newDraft(officeEmbedded ? "office" : roleDefaultSource, draftDefaultDate),
   ]);
@@ -701,7 +702,7 @@ const Expenses = ({
   }
 
   return (
-    <div>
+    <div className={embedded ? undefined : "expenses-workspace"}>
       {!embedded && !officeEmbedded && (
         <PageHeader
           icon={Receipt}
@@ -798,13 +799,17 @@ const Expenses = ({
 
       {/* Entry table — every OK adds a fresh row (hidden in embedded/read-only mode) */}
       {!embedded && (
-        <div className="cms-panel overflow-visible mb-6">
+        <div className="cms-panel overflow-visible mb-6 expense-entry">
           <div className="px-4 py-2 border-b border-border flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-card-foreground">New entries</h3>
-            <Button size="sm" variant="outline" onClick={() => setDrafts((d) => [...d, newDraft(officeEmbedded ? "office" : roleDefaultSource, draftDefaultDate)])} className="h-8 gap-1.5">
+            <h3 className="text-sm font-semibold text-card-foreground"><span className="md:hidden">New entries</span>
+              <button className="hidden md:inline-flex items-center gap-2" type="button" aria-expanded={showEntries} onClick={()=>setShowEntries(v=>!v)}>
+                New entries {showEntries?"▴":"▾"}
+              </button></h3>
+            <Button size="sm" variant="outline" onClickCapture={()=>setShowEntries(true)} onClick={() => setDrafts((d) => [...d, newDraft(officeEmbedded ? "office" : roleDefaultSource, draftDefaultDate)])} className="h-8 gap-1.5">
               <Plus className="w-3.5 h-3.5" /> Row
             </Button>
           </div>
+          <div className={showEntries?"md:overflow-x-auto":"md:hidden"}>
           <table className="w-full">
             <thead>
               <tr className="border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -844,6 +849,7 @@ const Expenses = ({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

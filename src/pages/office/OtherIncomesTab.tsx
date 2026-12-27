@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → Other Incomes (transactions)
  * SmartTable список immutable-транзакций + диалог Add Income (manager+).
@@ -48,6 +49,7 @@ const SOURCE_LABEL: Record<OtherIncomeSource, string> = ALL_INCOME_SOURCES.reduc
 );
 
 export default function OtherIncomesTab() {
+  const desktop = !useIsMobile();
   const { roles } = useAuth();
   const canWrite =
     roles.includes("super_admin") ||
@@ -285,6 +287,7 @@ export default function OtherIncomesTab() {
           columns={columns}
           rowKey={(r) => r.id}
           loading={isLoading}
+          totalsAbove={desktop}
           footerRows={[
             {
               key: "total",
@@ -313,7 +316,7 @@ export default function OtherIncomesTab() {
           ]}
           empty={
             <div className="text-sm text-muted-foreground text-center py-10">
-              No commission transactions in this period.
+              No transactions for this period.
             </div>
           }
         />

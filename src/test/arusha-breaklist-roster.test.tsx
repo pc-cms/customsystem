@@ -94,8 +94,8 @@ describe("PIT Break List Arusha", () => {
       fixture.dealers.find(d=>d.id==="inspector")!.category="dealer";
       fixture.dealers.find(d=>d.id==="dealer")!.position="Trainee";
       renderBreaklist(site,report);
-      const inspector=screen.getByText("Working inspector").closest("tr")!;
-      const trainee=screen.getByText("Working dealer").closest("tr")!;
+      const inspector=screen.getByTitle("Working inspector").closest("tr")!;
+      const trainee=screen.getByTitle("Working dealer").closest("tr")!;
       expect(within(inspector).getByText(inspectorLabel,{exact:true})).toBeInTheDocument();
       expect(within(trainee).getByText(traineeLabel,{exact:true})).toBeInTheDocument();
       expect(within(inspector).getByTitle("ARi @ American Roulette")).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe("PIT Break List Arusha", () => {
     fixture.dealers.find(d=>d.id==="dealer")!.photo_url="dealer/portrait.jpg";
     fixture.dealers.find(d=>d.id==="training")!.photo_url="training/portrait.jpg";
     renderBreaklist("ARU");
-    const row=screen.getByText("Working dealer").closest("tr")!;
+    const row=screen.getByTitle("Working dealer").closest("tr")!;
     expect(within(row).getByRole("img",{name:"Working dealer"})).toBeInTheDocument();
     expect(within(row).getByLabelText("Photo preview for Working dealer")).toBeInTheDocument();
     expect(screen.queryByRole("img",{name:"Training inspector"})).toBeNull();
@@ -114,10 +114,11 @@ describe("PIT Break List Arusha", () => {
   it("excludes T Training, Pit Boss by profile or flag, and keeps regular shifts and table roles", () => {
     renderBreaklist("ARU");
     for (const name of ["Training inspector", "Pit boss by title", "Pit boss by flag", "Absent dealer", "Off dealer"]) {
-      expect(screen.queryByText(name)).not.toBeInTheDocument();
+      expect(screen.queryByTitle(name)).not.toBeInTheDocument();
     }
-    expect(screen.getByText("Working dealer")).toBeInTheDocument();
-    const inspector = screen.getByText("Working inspector").closest("tr")!;
+    expect(screen.getByTitle("Working dealer")).toHaveTextContent(/^Working d$/);
+    expect(screen.getByTitle("Working inspector")).toHaveTextContent(/^Working i$/);
+    const inspector = screen.getByTitle("Working inspector").closest("tr")!;
     expect(within(inspector).getByText("I")).toBeInTheDocument();
     expect(within(inspector).getByTitle("ARi @ American Roulette")).toBeInTheDocument();
   });
@@ -126,9 +127,9 @@ describe("PIT Break List Arusha", () => {
     "keeps the existing roster at %s with report view %s",
     (casinoCode, reportView) => {
       renderBreaklist(casinoCode, reportView);
-      expect(screen.getByText("Training inspector")).toBeInTheDocument();
-      expect(screen.getByText("Pit boss by title")).toBeInTheDocument();
-      expect(screen.queryByText("Pit boss by flag")).not.toBeInTheDocument();
+      expect(screen.getByTitle("Training inspector")).toBeInTheDocument();
+      expect(screen.getByTitle("Pit boss by title")).toBeInTheDocument();
+      expect(screen.queryByTitle("Pit boss by flag")).not.toBeInTheDocument();
     },
   );
 });

@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → Collections
  * Ledger of cash collections (money taken out of the casino) and returns.
@@ -72,6 +73,7 @@ const sumRows = (list: Row[]) => {
 
 
 export default function CollectionsTab() {
+  const desktop = !useIsMobile();
   const { roles } = useAuth();
   const canWrite =
     roles.includes("super_admin") ||
@@ -453,6 +455,7 @@ export default function CollectionsTab() {
       rowKey={(r) => r.id}
       defaultSort={{ key: "date", dir: "desc" }}
       loading={isLoading || loadingLegacy}
+      totalsAbove={desktop}
       footerRows={[
         {
           key: "total",

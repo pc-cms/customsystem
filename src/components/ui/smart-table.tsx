@@ -121,6 +121,7 @@ export interface SmartTableProps<T> {
     sticky?: number;
   }[];
   /** Optional sticky footer rows (totals / averages). */
+  totalsAbove?: boolean;
   footerRows?: {
     key: string;
     className?: string;
@@ -285,6 +286,7 @@ export function SmartTable<T>({
   stickyColumns,
   stickyHeader,
   groupHeader,
+  totalsAbove = false,
   footerRows,
   virtualize = true,
   rowHeight = 40,
@@ -402,8 +404,8 @@ export function SmartTable<T>({
     </DTRow>
   ) : null;
 
-  const headerRow = (
-    <DTHead>
+  const headings = (
+    <>
       {groupRow}
       <DTRow>
         {visibleCols.map((c) => {
@@ -438,12 +440,11 @@ export function SmartTable<T>({
           );
         })}
       </DTRow>
-    </DTHead>
+    </>
   );
 
-  const footer = footerRows?.length ? (
-    <tfoot className="sticky bottom-0 z-20 bg-card">
-      {footerRows.map((fr) => (
+  const totals = footerRows?.length && !loading && sortedData.length ? (
+    footerRows.map((fr) => (
         <tr key={fr.key} className={cn("border-t border-border bg-card", fr.className)}>
           {visibleCols.map((c, i) => (
             <DTCell key={c.key} type={c.type} className="bg-card" style={c.style}>
@@ -451,10 +452,11 @@ export function SmartTable<T>({
             </DTCell>
           ))}
         </tr>
-      ))}
-    </tfoot>
+      ))
   ) : null;
-
+  const above = totalsAbove && !!totals;
+  const headerRow = <DTHead className={above ? "desktop-totals" : undefined}>{headings}{above && totals}</DTHead>;
+  const footer = !above && totals ? <tfoot className="sticky bottom-0 z-20 bg-card">{totals}</tfoot> : null;
 
   // Empty / loading.
   if (!loading && sortedData.length === 0) {
@@ -514,7 +516,7 @@ export function SmartTable<T>({
         )}
         style={{ maxHeight: "100%" }}
       >
-        <DataTable scroll={false} bare stickyFirstColumn={stickyFirstColumn} aria-label={label}>
+        <DataTable data-virtual="" scroll={false} bare stickyFirstColumn={stickyFirstColumn} aria-label={label}>
           {headerRow}
           <VirtualBody
             rows={sortedData}

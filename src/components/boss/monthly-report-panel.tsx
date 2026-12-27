@@ -517,17 +517,6 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                 <AmountCell value={casinos.reduce((s, c) => s + Number(finalById.get(c.id)?.final_collection || 0), 0)} bold />
                 {canEdit && <td />}
               </tr>
-              <tr className="border-t border-white/5">
-                <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
-                  Transactions
-                  <HintIcon text="Month total from Office → Transactions. Shown only after the month is closed. Does not change Balance." />
-                </td>
-                {casinos.map((c) => (
-                  <AmountCell key={c.id} value={visibleTransactions(finalById.get(c.id))} />
-                ))}
-                <AmountCell value={casinos.reduce((s, c) => s + visibleTransactions(finalById.get(c.id)), 0)} bold />
-                {canEdit && <td />}
-              </tr>
 
               {/* Extras section */}
               <tr className="border-t-2 border-white/10 bg-white/[0.02]">
@@ -618,6 +607,17 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                   <HintIcon text={expectedHint} />
                 </td>
                 <AmountCell value={t.expectedProfit} bold />
+                {canEdit && <td />}
+              </tr>
+              <tr className="border-t border-white/5">
+                <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
+                  Transactions
+                  <HintIcon text="Month total from Office → Transactions. Shown only after the month is closed. Does not change Balance." />
+                </td>
+                {casinos.map((c) => (
+                  <AmountCell key={c.id} value={visibleTransactions(finalById.get(c.id))} />
+                ))}
+                <AmountCell value={casinos.reduce((s, c) => s + visibleTransactions(finalById.get(c.id)), 0)} bold />
                 {canEdit && <td />}
               </tr>
               <tr className="border-t border-white/10 bg-white/[0.05]">

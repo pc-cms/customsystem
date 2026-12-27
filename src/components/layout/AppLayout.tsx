@@ -1,3 +1,4 @@
+import "./desktop.css";
 import { StaffNavigation } from "../hr/StaffNavigation";
 import { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
@@ -47,7 +48,9 @@ export const AppLayout = () => {
   // Realtime is mounted once in ProtectedRoutes (App.tsx). Do NOT mount here too —
   // duplicate channels cause double invalidations and waste connections.
   const isMobile = useIsMobile();
+  const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null);
   const location = useLocation();
+  const standardDesktop = /^\/(office|expenses|budget|cage|cage-slots|bank-checks|cashless|transfers|tips-and-bonuses|reports|reception|blacklist|guests|player-statistics|groups|tables|table-tracker|pitbook|admin|logs|analytics|settings|import-reports|jackpot-studio)(\/|$)/.test(location.pathname) ? "" : undefined;
   const officeTab = location.pathname.startsWith("/office")
     ? new URLSearchParams(location.search).get("tab")
     : null;
@@ -73,7 +76,7 @@ export const AppLayout = () => {
 
       {!isMobile && (
         <div className="no-print">
-          <AppSidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+          <AppSidebar tabsHost={tabsHost} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
         </div>
       )}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
@@ -84,8 +87,9 @@ export const AppLayout = () => {
         <PWAUpdateNotification />
         {isMobile && <div className="no-print"><MobileHeader /></div>}
 
+        {!isMobile && <div ref={setTabsHost} className="shrink-0 empty:hidden" />}
         <StaffNavigation mobile={isMobile}>
-        <main className="flex-1 min-h-0 overflow-y-auto">
+        <main data-page={location.pathname} data-standard={standardDesktop} className="flex-1 min-h-0 overflow-y-auto">
           {isFullWidth ? (
             <div className="p-3 sm:p-4 animate-fade-in h-full">
               <V2Scope>

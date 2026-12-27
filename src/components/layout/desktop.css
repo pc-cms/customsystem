@@ -1,0 +1,259 @@
+/* Desktop only. Shift sheets, HR, print and display stages own their density. */
+@media screen and (min-width: 768px) {
+  html:not(.dark)
+    :is(
+      nav[aria-label="Modules"] [aria-current],
+      main[data-standard] [role="tab"][aria-selected="true"],
+      .office-strip button.text-primary
+    ) {
+    color: #764811;
+  }
+  html:not(.dark) .office-strip button.bg-primary {
+    color: #402b12;
+  }
+  main[data-standard] > .animate-fade-in {
+    max-width: none;
+    padding: 12px 16px;
+  }
+  main[data-standard] .cms-page-header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+  main[data-standard] .cms-page-header-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 44px;
+  }
+  main[data-standard] .cms-page-header-row > div {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  main[data-standard] .cms-page-header h1 {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  main[data-standard]
+    :is(.cms-page-header, [role="tablist"], .office-strip, .expense-entry)
+    :is(button, input, [role="combobox"]):not(
+      [role="switch"],
+      [role="checkbox"]
+    ) {
+    min-height: 34px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  main[data-standard] [role="tablist"]:not(.grid) {
+    max-width: 100%;
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 2px;
+  }
+  main[data-standard] [role="tab"] {
+    border-bottom: 2px solid transparent;
+    border-radius: 3px 3px 0 0;
+    padding-inline: 10px;
+  }
+  main[data-standard] [role="tab"][aria-selected="true"] {
+    border-color: hsl(var(--primary));
+    background: hsl(var(--primary) / 0.1);
+    color: hsl(var(--primary));
+    box-shadow: none;
+  }
+  main[data-standard]
+    :is(
+      input[type="search"],
+      input[placeholder^="Search"],
+      button[role="combobox"]
+    ):not(td *) {
+    min-height: 34px;
+  }
+  main[data-standard]
+    :is(.cms-page-header, .office-strip)
+    button[role="combobox"] {
+    min-width: max-content;
+  }
+  main[data-standard]
+    :is(.cms-page-header, .office-strip)
+    button[role="combobox"]
+    > span {
+    white-space: nowrap;
+    overflow: visible;
+  }
+  main[data-standard] :is(td, th).tabular-nums:not(.text-center, .text-left) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  main[data-standard]:not(
+      [data-page="/reports"],
+      [data-page="/breaklist"],
+      [data-page="/table-tracker"]
+    )
+    table:not([data-virtual])
+    :is(td, th):not([colspan]) {
+    padding-block: 4px;
+    padding-inline: 8px;
+  }
+  main[data-standard] table:not([data-virtual]) tbody td.h-8 {
+    height: 34px;
+  }
+  .office-strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+  }
+  .office-strip .office-tabs {
+    grid-column: 1/-1;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+  .office-strip > div:nth-child(3) {
+    grid-column: 3;
+    grid-row: 2;
+    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+  .office-strip > :nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: center;
+  }
+  .office-strip > :nth-child(2) > div {
+    gap: 4px;
+  }
+  .office-strip > :nth-child(2) button {
+    padding-inline: 8px;
+  }
+  .office-workspace > .sticky {
+    z-index: 45;
+    background: hsl(var(--background));
+  }
+  .expenses-workspace > .grid {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .expenses-workspace > .grid > button {
+    padding: 8px 12px;
+  }
+  .expenses-workspace .expense-entry {
+    margin-bottom: 10px;
+  }
+  .expenses-workspace .expense-entry table {
+    min-width: 960px;
+  }
+  .expenses-workspace .expense-entry > div:first-child {
+    padding: 4px 10px;
+  }
+  .expenses-workspace .cms-panel > .flex {
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+  div:has(> table > .desktop-totals) {
+    overflow: auto;
+    max-height: clamp(260px, calc(100dvh - 220px), 78dvh) !important;
+  }
+  .expenses-workspace div:has(> table > .desktop-totals) {
+    max-height: max(260px, calc(100dvh - 390px)) !important;
+  }
+  thead.desktop-totals {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    background: hsl(var(--card));
+  }
+  .desktop-totals tr:has(td) > td {
+    background: hsl(var(--muted));
+    font-weight: 600;
+    height: 36px;
+    box-shadow: inset 0 -1px hsl(var(--border));
+  }
+  .desktop-totals tr:has(td) .tabular-nums {
+    font-weight: 600;
+  }
+  main[data-page="/reports"] .report-days {
+    max-height: max(290px, calc(100dvh - 390px));
+    overflow: auto;
+  }
+  @media (max-width: 980px) {
+    .office-strip {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .office-strip > div:nth-child(3) {
+      grid-column: 2;
+    }
+    .office-strip > :nth-child(4) {
+      grid-column: 1;
+      justify-self: start;
+    }
+    .office-strip > :nth-child(2):not(:empty) {
+      grid-row: 3;
+      grid-column: 1/-1;
+    }
+  }
+}
+/* Respect the palette for report and phone. Live TV retains its stage presets. */
+html:not(.dark) .boss-paper {
+  background: hsl(var(--background)) !important;
+  color: hsl(var(--foreground));
+}
+html:not(.dark)
+  .boss-paper
+  :is(
+    [class*="bg-black"],
+    [class*="bg-[hsl"],
+    [style*="background: rgba(255"],
+    [class*="bg-white/"]
+  ) {
+  background: hsl(var(--card)) !important;
+}
+html:not(.dark) .boss-paper :is([class*="text-white"]) {
+  color: hsl(var(--foreground)) !important;
+}
+html:not(.dark) .boss-paper [class*="border-white"] {
+  border-color: hsl(var(--border));
+}
+html:not(.dark)
+  .boss-paper
+  :is([class*="text-emerald"], [class*="text-green"]) {
+  color: #076345;
+}
+html:not(.dark) .boss-paper :is([class*="text-rose"], [class*="text-red"]) {
+  color: #b52335;
+}
+
+/* The Break List keeps its own zoom, column widths, controls and row heights. */
+@media screen and (min-width: 1024px) {
+  main[data-page="/breaklist"] > .animate-fade-in {
+    height: 100%;
+    max-width: none;
+    padding: 8px;
+  }
+  main[data-page="/breaklist"] .space-y-4:has(> .relative > .cms-panel) {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  main[data-page="/breaklist"] .cms-page-header {
+    margin: 0;
+    padding-bottom: 6px;
+  }
+  main[data-page="/breaklist"] .relative:has(> .cms-panel > div > table) {
+    flex: 1;
+    min-height: 220px;
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+  }
+  main[data-page="/breaklist"] .cms-panel:has(th[data-slot]) {
+    min-height: 0;
+    flex: 1;
+  }
+  main[data-page="/breaklist"] thead:has(th[data-slot]) {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: hsl(var(--card));
+  }
+}

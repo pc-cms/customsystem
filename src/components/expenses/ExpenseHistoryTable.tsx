@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import PrintPortal from "@/components/cage/PrintPortal";
@@ -29,9 +30,10 @@ export function ExpenseHistoryTable<T>({ casinoName, from, to, ...table }: Props
     };
   }, []);
 
+  const desktop = !useIsMobile();
   return (
     <>
-      <SmartTable {...table} />
+      <SmartTable {...table} totalsAbove={desktop} />
       <PrintPortal>
         {printing && (
           <section className="expense-history-print hidden print:block">

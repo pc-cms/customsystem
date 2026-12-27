@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → JP
  * Jackpot ledger: contributions (IN, positive) and payouts (OUT, negative).
@@ -38,6 +39,7 @@ import { toast } from "sonner";
 const JP_ONLY = ["jp"] as const;
 
 export default function JpTab() {
+  const desktop = !useIsMobile();
   const { roles } = useAuth();
   const canWrite =
     roles.includes("super_admin") ||
@@ -294,6 +296,7 @@ export default function JpTab() {
           columns={columns}
           rowKey={(r) => r.id}
           loading={isLoading}
+          totalsAbove={desktop}
           footerRows={[
             ...(jpWhole ? [carryFooterRow("start", "JP START", jpStart)] : []),
             {
