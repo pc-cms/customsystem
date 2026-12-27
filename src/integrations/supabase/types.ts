@@ -14795,6 +14795,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      admin_apply_overrides_v1: { Args: { changes: Json }; Returns: undefined }
       admin_mirror_full_parity_snapshot: {
         Args: { p_casino_id: string }
         Returns: {
@@ -14814,6 +14815,16 @@ export type Database = {
           row_count: number
           table_name: string
         }[]
+      }
+      admin_save_sites_v1: {
+        Args: {
+          expected_primary: string
+          expected_sites: string[]
+          new_primary: string
+          new_sites: string[]
+          target: string
+        }
+        Returns: undefined
       }
       admin_set_user_primary_casino: {
         Args: { _casino_id: string; _user_id: string }
