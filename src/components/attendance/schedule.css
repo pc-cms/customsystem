@@ -3,7 +3,7 @@
   .schedule-panel {
     max-height: max(320px, calc(100dvh - 215px));
     overflow: auto;
-    scroll-padding: 44px 80px 0 208px;
+    scroll-padding: 44px 0 0 276px;
   }
   .schedule-panel table {
     width: max-content;
@@ -20,7 +20,7 @@
   .schedule-panel td {height:36px; white-space:nowrap}
   .schedule-panel td :is(button, span.font-mono) {font-size:12px}
   .schedule-panel td button {font-variant-numeric:tabular-nums}
-  .schedule-panel th:has(>div + div) {min-width:48px}
+  .schedule-panel th:has(>div + div) {min-width:40px}
   .schedule-panel:not(.schedule-live) th:first-child {min-width:208px; width:208px}
   .schedule-live td:first-child.sticky:not([colspan]) {padding-inline:2px}
   .schedule-panel td.sticky[colspan] > div.flex {position:sticky; left:0; width:max-content}
@@ -49,12 +49,21 @@
   .schedule-panel th.schedule-today div:first-child::before {content:"TODAY";font-size:10px}
   .schedule-panel .schedule-hours {
     position:sticky;
-    right:0;
+    left:208px;
+    width:68px;
+    padding-inline:2px;
+    text-align:center;
     z-index:4;
     background:hsl(var(--card));
     box-shadow:inset 1px 0 hsl(var(--border));
     min-width:68px;
     font-variant-numeric:tabular-nums;
   }
+  .schedule-panel td:has(> [data-attendance-source]) {padding-inline:0}
+  .schedule-panel [data-attendance-source] {padding-inline:0}
+  .schedule-panel td button {padding-inline:0;letter-spacing:-.25px}
+  .schedule-panel .summary-hidden {display:none}
+  .schedule-panel .shift-summary td {height:28px; padding-block:2px; border-left:1px solid hsl(var(--border) / .25)}
+  .schedule-panel .shift-summary td:not(.sticky) span {background:transparent;color:inherit}
   .schedule-panel td.schedule-hours span {font-size:13px}
 }

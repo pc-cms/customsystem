@@ -425,6 +425,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
             <th className="sticky left-0 z-20 bg-card border-b border-r border-border px-2 py-1 text-left font-semibold min-w-[160px]">
               Employee
             </th>
+            <th className="schedule-hours">Hours</th>
             {dates.map((d) => {
               const dt = new Date(d + "T12:00:00Z");
               const dow = WEEKDAYS[dt.getUTCDay()];
@@ -437,7 +438,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                 </th>
               );
             })}
-            <th className="schedule-hours border-b border-l border-border bg-muted px-2 py-1 text-right font-semibold min-w-[110px]">Total</th>
+            <th className="border-b border-l border-border bg-muted px-2 py-1 text-right font-semibold min-w-[110px]">Details</th>
           </tr>
         </thead>
         <tbody>
@@ -448,7 +449,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
               <React.Fragment key={b.key}>
                 <tr className="bg-primary/10">
                   <td
-                    colSpan={dates.length + 2}
+                    colSpan={dates.length + 3}
                     className="sticky left-0 border-y border-border px-2 py-1 text-[10px] font-bold tracking-wider uppercase"
                   >
                     {b.label}
@@ -499,6 +500,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                           </SelectContent>
                         </Select>
                       </td>
+                      <td className="schedule-hours font-mono text-primary font-bold">{person ? formatAttendanceHours(t.hours) : ""}</td>
                       {dates.map((d) => {
                         const dt = new Date(d + "T12:00:00Z");
                         const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
@@ -509,11 +511,10 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                           </td>
                         );
                       })}
-                      <td className="schedule-hours border-b border-l border-border bg-muted/30 px-2 py-0.5 text-right font-mono text-[11px] whitespace-nowrap">
+                      <td className="border-b border-l border-border bg-muted/30 px-2 py-0.5 text-right font-mono text-[11px] whitespace-nowrap">
                         {person ? (
                           <div title={t.formula ? `${t.formula} = ${t.hours}h` : undefined}>
                             <span className="font-bold">{t.days}d</span>{" "}
-                            <span className="text-muted-foreground">{formatAttendanceHours(t.hours)}</span>
                             {!isCctv && t.shifts.size > 0 && <div className="flex justify-end gap-0.5 pt-0.5">{[...t.shifts.entries()].map(([code, count]) => <span key={code} className={`inline-flex items-center justify-center rounded px-1 font-mono text-[10px] ${getShiftColor(code)}`}>{code} {count}</span>)}</div>}
                             {t.cityText && <div className="text-[9px] text-muted-foreground">{t.cityText}</div>}
                           </div>

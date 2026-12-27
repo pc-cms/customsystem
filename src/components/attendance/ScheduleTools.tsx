@@ -32,9 +32,16 @@ export function TodayButton({ reset }: { reset: () => void }) {
         const current = panel.querySelector<HTMLElement>("thead .schedule-today");
         if (!current) continue;
         panel.scrollLeft += current.getBoundingClientRect().left - panel.getBoundingClientRect().left
-          - Math.max(210, panel.clientWidth / 2);
+          - Math.max(276, panel.clientWidth / 2);
       }
     });
   }
   return <button type="button" className="no-print h-8 rounded-md border border-input px-2 text-xs hover:bg-muted" onClick={jump}>Today</button>;
+}
+
+export function ShiftSummaryToggle({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
+  return <button type="button" aria-expanded={expanded} onClick={toggle}
+    className="no-print ml-2 rounded px-2 py-1 font-sans text-xs font-medium text-primary hover:bg-muted">
+    By shift {expanded ? "−" : "+"}
+  </button>;
 }

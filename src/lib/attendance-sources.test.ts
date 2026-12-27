@@ -115,6 +115,6 @@ describe("December Arusha Excel readiness", () => {
   });
 });
 
-it.each([[4, "4:00"], [6.2, "6:12"], [8.7, "8:42"], [37.8, "37:48"], [8.999, "9:00"], [0, "0:00"]])("formats %s as elapsed time", (hours, label) => {
+it.each([[4, "4"], [196, "196"], [0.5, "0:30"], [164.45, "164:27"], [6.2, "6:12"], [8.7, "8:42"], [37.8, "37:48"], [8.999, "9"], [0, "0"]])("formats %s as elapsed time", (hours, label) => {
   expect(formatAttendanceHours(hours)).toBe(label);
 });

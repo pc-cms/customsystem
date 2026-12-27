@@ -1,4 +1,4 @@
-import { TodayButton, ordered, useScheduleOrder } from "@/components/attendance/ScheduleTools";
+import { ShiftSummaryToggle, TodayButton, ordered, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 import React, { useState, useMemo, useCallback, useRef, useEffect, Suspense } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import { CardSkeleton, TableSkeleton } from "@/components/LoadingSkeletons";
@@ -25,7 +25,7 @@ import { getBusinessDate, isBusinessToday } from "@/lib/business-day";
 import { cn } from "@/lib/utils";
 import { currentBusinessDayInMonth, ROTA_CURRENT_DAY_CELL, ROTA_CURRENT_DAY_HEADER } from "@/lib/rota-current-day";
 import { useClosedBusinessDates, useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
-import { UNIFIED_SHIFT_COLORS, UNIFIED_ATT_COLORS, UNIFIED_SHIFT_TINTS, isExtraShift, getShiftColor } from "@/lib/shift-colors";
+import { UNIFIED_SHIFT_COLORS, UNIFIED_ATT_COLORS, isExtraShift, getShiftColor } from "@/lib/shift-colors";
 import { predictedShiftHours } from "@/lib/shift-hours";
 import ShiftCodesDialog from "@/components/shifts/ShiftCodesDialog";
 import { useUnitHoursMaps, useShiftCodes, formatShiftCodeLegend, SHIFT_CODES_FROM , sortShiftsByTime } from "@/hooks/use-shift-codes";
@@ -703,6 +703,8 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
     });
   }, [dealers, rolesAtMonth]);
 
+  const [showDealers, setShowDealers] = useState(false);
+  const [showBosses, setShowBosses] = useState(false);
   const {order, sort} = useScheduleOrder();
   const dealerRoster = dealersForMonth.filter(d => d.is_active && !d.is_pit_boss);
   const bossRoster = dealersForMonth.filter(d => d.is_active && d.is_pit_boss);
@@ -884,6 +886,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                 <span className="text-muted-foreground font-mono mr-1.5">{idx + 1}.</span>{dealer.name}
               </span>
             </td>
+            <td className="schedule-hours px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span></td>
             {days.map(day => {
               const display = getDisplayShift(dealer.id, day);
               const isToday = isCurrentMonth && day === todayDay;
@@ -922,13 +925,14 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
             {summaryShifts.map(code => (
               <td key={code} className="px-1 py-1 text-center border-l border-border/25"><span className={stats.counts[code] && isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-xs font-mono ${getShiftColor(code)}` : ""}>{isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? stats.counts[code] || "" : ""}</span></td>
             ))}
-            <td className="schedule-hours px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span></td>
           </tr>
         );
       })}
     </>
   );
 
+  const activeDealersCodes = shiftsForUnit("dealers").filter(c => days.some(day => activeDealers.some(d => getDisplayShift(d.id, day)?.shift === c)));
+  const pitBossesCodes = shiftsForUnit("pit_bosses").filter(c => days.some(day => pitBosses.some(d => getDisplayShift(d.id, day)?.shift === c)));
   return (
     <>
       <div className="print-title hidden">{`Live Game Rota — ${month}`}</div>
@@ -944,6 +948,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
             <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
             <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
 
+            <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
             {days.map(day => {
               const dateObj = new Date(y, m - 1, day);
               const weekday = WEEKDAYS[dateObj.getDay()];
@@ -957,14 +962,14 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
               );
             })}
             {summaryShifts.map(code => <th key={code} title={labelForUnit(code, pitUnit === "pit_bosses" ? "pit_bosses" : "dealers")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
-            <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
           </tr>
         </thead>
         <tbody>
           {renderDealerRows(activeDealers, "Dealers", "border-blue-400 dark:border-blue-500/50 text-blue-600 dark:text-blue-400")}
-          {activeDealers.length > 0 && [...shiftsForUnit("dealers").filter(c => days.some(day => activeDealers.some(d => getDisplayShift(d.id, day)?.shift === c))), "All"].map((code, index) => (
-            <tr key={code} className={index === 0 ? "border-t-2 border-border" : ""}>
-               <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span></td>
+          {activeDealers.length > 0 && ["All", ...activeDealersCodes].map((code, index) => (
+            <tr key={code} className={cn("shift-summary", index === 0 && "border-t border-border", code !== "All" && !showDealers && "summary-hidden")}>
+               <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span>{code === "All" && activeDealersCodes.length > 0 && <ShiftSummaryToggle expanded={showDealers} toggle={() => setShowDealers(v => !v)} />}</td>
+              <td className="schedule-hours" />
               {days.map(day => {
                 const count = activeDealers.filter(d => {
                   const shift = getDisplayShift(d.id, day)?.shift;
@@ -972,14 +977,15 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                 }).length;
                  return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
               })}
-              <td colSpan={summaryShifts.length + 1} />
+              {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
             </tr>
           ))}
           {pitBosses.length > 0 && (
             <>
-              <tr className="border-t-2 border-border bg-muted/20 no-print">
+              <tr className="hidden print:table-row border-t-2 border-border bg-muted/20 no-print">
                 <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
-                <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Name</th>
+                <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
+                <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
                 {days.map(day => {
                   const dateObj = new Date(y, m - 1, day);
                   const weekday = WEEKDAYS[dateObj.getDay()];
@@ -993,12 +999,12 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                   );
                 })}
                 {summaryShifts.map(code => <th key={code} title={labelForUnit(code, "pit_bosses")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
-                <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
               </tr>
               {renderDealerRows(pitBosses, "Pit Bosses", "border-purple-400 dark:border-purple-500/50 text-purple-600 dark:text-purple-400", "no-print", true)}
-              {[...shiftsForUnit("pit_bosses").filter(c => days.some(day => pitBosses.some(d => getDisplayShift(d.id, day)?.shift === c))), "All"].map((code, index) => (
-                <tr key={code} className={index === 0 ? "border-t-2 border-border no-print" : "no-print"}>
-                   <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span></td>
+              {["All", ...pitBossesCodes].map((code, index) => (
+                <tr key={code} className={cn("shift-summary", index === 0 && "border-t border-border", code !== "All" && !showBosses && "summary-hidden", "no-print")}>
+                   <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span>{code === "All" && pitBossesCodes.length > 0 && <ShiftSummaryToggle expanded={showBosses} toggle={() => setShowBosses(v => !v)} />}</td>
+                  <td className="schedule-hours" />
                   {days.map(day => {
                     const count = pitBosses.filter(d => {
                       const shift = getDisplayShift(d.id, day)?.shift;
@@ -1006,7 +1012,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                     }).length;
                      return <td key={day} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
                   })}
-                  <td colSpan={summaryShifts.length + 1} />
+                  {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
                 </tr>
               ))}
             </>
@@ -1199,6 +1205,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
                 <span className="text-muted-foreground font-mono mr-1.5">{idx + 1}.</span>{dealer.name}
               </span>
             </td>
+            <td className="schedule-hours px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
             {days.map(day => {
               const val = getValue(dealer.id, day);
               const isToday = isCurrentMonth && day === todayDay;
@@ -1276,16 +1283,13 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
                           ? isExtraShift(rotaShift)
                             ? "bg-transparent text-card-foreground font-bold ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset"
                             : "bg-transparent text-card-foreground font-bold"
-                        : isScheduled && isEmpty
-                          ? `${UNIFIED_SHIFT_TINTS[rotaShift] || "bg-muted/30 text-muted-foreground"} ${isExtraShift(rotaShift) ? "ring-2 ring-purple-500/70 dark:ring-purple-400/70 ring-inset" : ""}`
-                          : "bg-transparent text-muted-foreground/40 hover:text-muted-foreground"
+                        : "bg-transparent text-muted-foreground/40 hover:text-muted-foreground"
                     }`}
                   />}
                 </td>
               );
             })}
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-blue-600 dark:text-blue-400">{totals.shifts || ""}</span></td>
-            <td className="schedule-hours px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-primary">{totals.hours ? formatAttendanceHours(totals.hours) : ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">{totals.absent || ""}</span></td>
             <td className="px-2 py-1 text-center"><span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">{totals.sick || ""}</span></td>
           </tr>
@@ -1326,6 +1330,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
             <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
             <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
 
+            <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
             {days.map(day => {
               const dateObj = new Date(y, m - 1, day);
               const weekday = WEEKDAYS[dateObj.getDay()];
@@ -1339,7 +1344,6 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
               );
             })}
             <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σsh</th>
-            <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
             <th className="text-center text-[10px] font-medium text-rose-600 dark:text-rose-400 uppercase px-1 py-2 w-8">A</th>
             <th className="text-center text-[10px] font-medium text-amber-600 dark:text-amber-400 uppercase px-1 py-2 w-8">S</th>
           </tr>
@@ -1349,6 +1353,7 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
           {/* Summary: shifts per day — dealers only */}
           <tr className="border-t-2 border-border">
             <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-primary sticky left-0 bg-card z-10">Σ Shifts</td>
+            <td className="schedule-hours" />
             {days.map(day => {
               const count = activeDealers.filter(d => {
                 const v = getValue(d.id, day);
@@ -1357,13 +1362,14 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
               }).length;
               return <td key={day} className="text-center text-[11px] font-mono font-bold text-primary">{count || ""}</td>;
             })}
-            <td colSpan={4} />
+            <td colSpan={3} />
           </tr>
           {pitBosses.length > 0 && (
             <>
-              <tr className="border-t-2 border-border bg-muted/20">
+              <tr className="hidden print:table-row border-t-2 border-border bg-muted/20">
                 <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
-                <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Name</th>
+                <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
+                <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
                 {days.map(day => {
                   const dateObj = new Date(y, m - 1, day);
                   const weekday = WEEKDAYS[dateObj.getDay()];
@@ -1377,7 +1383,6 @@ const AttendanceGrid = ({ month, readOnly = false, monthControl, legend, pitUnit
                   );
                 })}
                 <th className="text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Σsh</th>
-                <th className="schedule-hours text-center text-[10px] font-medium text-muted-foreground uppercase px-1 py-2 w-8">Hours</th>
                 <th className="text-center text-[10px] font-medium text-rose-600 dark:text-rose-400 uppercase px-1 py-2 w-8">A</th>
                 <th className="text-center text-[10px] font-medium text-amber-600 dark:text-amber-400 uppercase px-1 py-2 w-8">S</th>
               </tr>

@@ -87,7 +87,8 @@ export function displayedAttendanceValue(recorded: string, device: DeviceAttenda
 /** Only format the screen. Raw values remain decimal for editing, totals and exports. */
 export function formatAttendanceHours(hours: number) {
   const minutes = Math.round(Math.abs(hours) * 60);
-  return (hours < 0 ? "−" : "") + Math.floor(minutes / 60) + ":" + String(minutes % 60).padStart(2, "0");
+  const whole = (hours < 0 && minutes ? "−" : "") + Math.floor(minutes / 60);
+  return minutes % 60 ? whole + ":" + String(minutes % 60).padStart(2, "0") : whole;
 }
 
 export function attendanceLabel(raw: string) {
