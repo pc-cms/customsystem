@@ -1,7 +1,6 @@
 import { DesktopMenu } from "./DesktopMenu";
-import {useIsMobile as useHrMobile} from "@/hooks/use-mobile";
 import { useState } from "react";
-import { NavLink, useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useUiV2Stored, setUiV2 } from "@/v2/ui-version";
 import {
   LayoutDashboard, Users, Landmark, Table2, Receipt, BarChart3,
@@ -10,7 +9,7 @@ import {
   ListChecks, Eye, Target,
   Building2, UserCheck, ClipboardPen, ShieldCheck, ShieldOff,
   Wallet, DoorOpen, ShieldAlert, Menu, Upload,
-  ChevronsLeft, ChevronsRight, CreditCard, CalendarDays, ChevronDown, ChevronRight, Coins, Briefcase,
+  ChevronsLeft, ChevronsRight, CreditCard, CalendarDays, Coins, Briefcase,
   RefreshCw, FlaskConical, AlertTriangle, HandCoins, User as UserIcon, Rows3, Rows2, Gift, CheckCircle2, Coffee, Megaphone, TrendingUp, ArrowLeftRight, BookOpen, Activity, SlidersHorizontal,
 } from "lucide-react";
 import { UserProfileDialog } from "@/components/UserProfileDialog";
@@ -19,13 +18,11 @@ import { useTheme } from "@/lib/theme";
 import { useDensity } from "@/lib/density";
 import { useAuth } from "@/lib/auth-context";
 import { desktopPeople, groupPeople, sectionOf, usePeopleMenu } from "../hr/people-menu";
-import { isLocalMode } from "@/lib/runtime-config";
 import { useCasino } from "@/lib/casino-context";
 import { useMyModulePermissions } from "@/hooks/use-module-permissions";
 import { usePitBookUnread } from "@/hooks/use-pit-book-unread";
 import { moduleKeyForRoute } from "@/lib/route-module-map";
 import { useLicense, hasModule as licenseHasModule } from "@/hooks/use-license";
-import { prefetchRoute } from "@/lib/route-prefetch";
 import { NetworkStatusIndicator } from "@/components/NetworkStatusIndicator";
 import { VersionIndicator } from "@/components/VersionIndicator";
 import { InstallPWAButton } from "@/components/InstallPWAButton";
@@ -171,34 +168,6 @@ const NAV_ITEMS: NavItem[] = [
 
 ];
 
-const TABLE_SUBITEMS = [
-  { tab: "activeplayers", icon: Users, label: "Active Players" },
-  { tab: "tracker", icon: Eye, label: "Player Tracker" },
-  { tab: "tabletracker", icon: Target, label: "Table Check" },
-];
-
-// PIT-section variant (no Employee — Personnel admin lives in HR)
-const PIT_SUBITEMS_OPS = [
-  { tab: "attendance", icon: ClipboardPen, label: "Attendance" },
-  { tab: "rota", icon: CalendarDays, label: "Rota" },
-];
-// HR-section variant (with Employee)
-const PIT_SUBITEMS_HR = [
-  { tab: "attendance", icon: ClipboardPen, label: "Attendance" },
-  { tab: "employee", icon: UserCheck, label: "Employee" },
-  { tab: "rota", icon: CalendarDays, label: "Rota" },
-];
-
-const STAFF_SUBITEMS_OPS = [
-  { tab: "attendance", icon: ClipboardPen, label: "Attendance" },
-  { tab: "rota_floor", icon: CalendarDays, label: "Floor Rota" },
-];
-const STAFF_SUBITEMS_HR = [
-  { tab: "attendance", icon: ClipboardPen, label: "Attendance" },
-  { tab: "employee", icon: UserCheck, label: "Employee" },
-  { tab: "rota_floor", icon: CalendarDays, label: "Floor Rota" },
-];
-
 // Virtual parent groupings: Attendance / Rota each expand to Live + Floor + Security + Office.
 // Phase 2: each sub-item is a flat URL so the access matrix gates by ModuleKey.
 type VirtualSub = { to: string; icon: typeof ListChecks; label: string; matchPath: string; matchTab?: string; matchGroup?: string; roles?: string[] };
@@ -241,7 +210,6 @@ const OFFICE_SUBITEMS = [
   { tab: "inter-casino", icon: ArrowLeftRight, label: "Inter-Casino" },
 ] as const;
 
-const BREAKLIST_PATH = "/breaklist";
 
 // Helper: parse "/path?tab=foo" into { base, tab }
 const parseItemTo = (to: string) => {
@@ -261,284 +229,6 @@ const routeMatchesNavItem = (pathname: string, to: string) => {
 };
 
 // ============ Collapsible sections (expanded sidebar) ============
-const SECTIONS_STORAGE_KEY = "cms.sidebar.openSections";
-const FLAT_SECTION: Section = "OVERVIEW";
-
-type SectionsProps = {
-  visibleItems: NavItem[];
-  isManager: boolean;
-  isPitActive: boolean;
-  isStaffActive: boolean;
-  isTablesActive: boolean;
-  currentTab: string;
-  currentGroup: string;
-  roles: AppRole[];
-  isSuper: boolean;
-  allowedModules: Set<string> | undefined;
-  onNavigate?: () => void;
-  renderSubItems: (basePath: string, items: typeof TABLE_SUBITEMS) => JSX.Element;
-};
-
-const SidebarSections = ({
-  visibleItems, isManager, isPitActive, isStaffActive, isTablesActive,
-  currentTab, currentGroup, roles, isSuper, allowedModules, onNavigate, renderSubItems,
-}: SectionsProps) => {
-  const location = useLocation();
-  const { data: pitBookUnread } = usePitBookUnread();
-  const pitBookUnreadCount = pitBookUnread?.total ?? 0;
-  const license = useLicense();
-
-
-  // Group items by section, preserving order
-  const grouped = visibleItems.reduce<Record<string, NavItem[]>>((acc, item) => {
-    (acc[item.section] ||= []).push(item);
-    return acc;
-  }, {});
-  const sectionOrder: Section[] = ["OVERVIEW", "PIT", "ANALYTICS", "STAFF", "MANAGEMENT", "FINANCE", "CASHIER", "RECEPTION", "HR", "CRM", "MARKETING", "BAR", "PROMO", "SYSTEM"];
-  const sections = sectionOrder.filter(s => grouped[s]?.length || (s === "SYSTEM" && isManager));
-
-  // Find which section contains the active route
-  const activeSection: Section | null = (() => {
-    for (const s of sections) {
-      const items = s === "SYSTEM"
-        ? [...(grouped[s] || []), ...(isManager ? [{ to: "/admin" } as NavItem] : [])]
-        : grouped[s] || [];
-      const hit = items.some(it => {
-        if (DEPT_GROUP_SUBITEMS[it.to]?.some(sub => sub.matchPath === location.pathname)) return true;
-        if (it.blockActive !== undefined) return it.blockActive;
-        const base = it.to.split("?")[0];
-        if (base === "/") return location.pathname === "/";
-        return EXACT_NAV_PATHS.has(base) ? location.pathname === base : location.pathname.startsWith(base);
-      });
-      if (hit) return s;
-    }
-    return null;
-  })();
-
-  // Persisted open state only matters for virtual groups (Attendance/Rota).
-  const [open, setOpen] = useState<Record<string, boolean>>(() => {
-    try {
-      const stored = typeof window !== "undefined" ? localStorage.getItem(SECTIONS_STORAGE_KEY) : null;
-      return stored ? JSON.parse(stored) : {};
-    } catch { return {}; }
-  });
-
-  const toggle = (s: string, expanded: boolean) => {
-    setOpen(prev => {
-      const next = { ...prev, [s]: !expanded };
-      try { localStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
-  };
-
-  const renderVirtualGroup = (
-    key: string,
-    item: NavItem,
-    sectionCtx: Section,
-    allSubs: VirtualSub[],
-  ) => {
-    const groupKey = `__virtual:${key}`;
-    // Filter sub-items by the access matrix so Floor/Security/Office only
-    // appear when the user actually has access to the corresponding module
-    // (staff_rota / staff_attendance). Live keeps showing whenever the parent
-    // group is visible (it maps to pit_rota / pit_attendance which already
-    // gates the parent). Super-admin sees everything.
-    const subs = allSubs.filter(s => {
-      if (s.roles && !isSuper && !s.roles.some(r => (roles as string[]).includes(r))) return false;
-      const mk = moduleKeyForRoute(s.to, s.label);
-      // License gate applies to everyone, including super_admin.
-      if (mk && !licenseHasModule(license, mk)) return false;
-      if (isSuper) return true;
-      if (allowedModules === undefined) return true; // avoid flicker while loading
-      if (!mk) return true;
-      return allowedModules.has(mk);
-    });
-    if (subs.length === 0) return null;
-    const matchSub = (s: VirtualSub) => {
-      if (!s.matchTab) return location.pathname === s.matchPath;
-      return location.pathname === s.matchPath && currentTab === s.matchTab && (!s.matchGroup || currentGroup === s.matchGroup);
-    };
-    const isGroupActive = subs.some(matchSub);
-    const isOpen = open[groupKey] ?? isGroupActive;
-    return (
-      <div key={`${sectionCtx}:${item.to}`}>
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          onClick={() => toggle(groupKey, isOpen)}
-          className={`w-full flex items-center gap-3 px-3 h-8 rounded-md text-sm transition-colors ${
-            isGroupActive ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
-          }`}
-        >
-          <item.icon className="w-4 h-4 shrink-0" />
-          <span className="flex-1 text-left">{item.label}</span>
-          {isOpen ? <ChevronDown className="w-3 h-3 text-muted-foreground" /> : <ChevronRight className="w-3 h-3 text-muted-foreground" />}
-        </button>
-        {isOpen && (
-          <div className="ml-4 mt-0.5 space-y-0.5 border-l border-sidebar-border pl-2">
-            {subs.map(sub => {
-              const active = matchSub(sub);
-              return (
-                <NavLink
-                  key={sub.to}
-                  to={sub.to}
-                  end
-                  onClick={onNavigate}
-                  onMouseEnter={() => prefetchRoute(sub.to)}
-                  onFocus={() => prefetchRoute(sub.to)}
-                  onTouchStart={() => prefetchRoute(sub.to)}
-                  className={`flex items-center gap-2 px-2 h-7 rounded-md text-xs transition-colors ${
-                    active ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
-                  }`}
-                >
-                  <sub.icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{sub.label}</span>
-                </NavLink>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderItem = (item: NavItem, sectionCtx: Section) => {
-    if (item.to.startsWith("__divider__")) {
-      return <div key={`${sectionCtx}:${item.to}`} className="my-1 border-t border-sidebar-border/60" />;
-    }
-    if (item.to === "__attendance__") return renderVirtualGroup("attendance", item, sectionCtx, ATTENDANCE_SUBITEMS);
-    if (item.to === "__rota__") return renderVirtualGroup("rota", item, sectionCtx, ROTA_SUBITEMS);
-    if (DEPT_GROUP_SUBITEMS[item.to]) return renderVirtualGroup(item.to, item, sectionCtx, DEPT_GROUP_SUBITEMS[item.to]);
-    if (item.to === "/office") {
-      // Office keeps its direct link; Import Statement / Rates / Inter-Casino
-      // render as indented sub-links underneath (they left the top tab strip).
-      const subActive =
-        location.pathname.startsWith("/office") &&
-        OFFICE_SUBITEMS.some((s) => s.tab === currentTab);
-      return (
-        <div key={`${sectionCtx}:${item.to}`}>
-          <NavLink
-            to={item.to}
-            onClick={onNavigate}
-            onMouseEnter={() => prefetchRoute("/office")}
-            onFocus={() => prefetchRoute("/office")}
-            onTouchStart={() => prefetchRoute("/office")}
-            className={({ isActive }) => {
-              const active = isActive && !subActive;
-              return `flex items-center gap-3 px-3 h-8 rounded-md text-sm transition-colors ${
-                active ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
-              }`;
-            }}
-          >
-            <item.icon className="w-4 h-4 shrink-0" />
-            <span className="flex-1">{item.label}</span>
-          </NavLink>
-          <div className="ml-4 mt-0.5 space-y-0.5 border-l border-sidebar-border pl-2">
-            {OFFICE_SUBITEMS.map((sub) => {
-              const active = location.pathname.startsWith("/office") && currentTab === sub.tab;
-              return (
-                <NavLink
-                  key={sub.tab}
-                  to={`/office?tab=${sub.tab}`}
-                  onClick={onNavigate}
-                  onMouseEnter={() => prefetchRoute("/office")}
-                  onFocus={() => prefetchRoute("/office")}
-                  onTouchStart={() => prefetchRoute("/office")}
-                  className={`flex items-center gap-2 px-2 h-7 rounded-md text-xs transition-colors ${
-                    active ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
-                  }`}
-                >
-                  <sub.icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{sub.label}</span>
-                </NavLink>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-    const { base: itemBase, tab: itemTab } = parseItemTo(item.to);
-    const isTabAware = itemTab !== null;
-    const isTabAwareActive =
-      isTabAware && location.pathname === itemBase && currentTab === itemTab;
-    return (
-      <div key={`${sectionCtx}:${item.to}`}>
-        <NavLink
-          to={item.to}
-          end={item.to === "/" || item.to === "/tables" || EXACT_NAV_PATHS.has(itemBase) || isTabAware}
-          onClick={onNavigate}
-          onMouseEnter={() => prefetchRoute(itemBase)}
-          onFocus={() => prefetchRoute(itemBase)}
-          onTouchStart={() => prefetchRoute(itemBase)}
-          className={({ isActive }) => {
-            const active = item.blockActive ?? (isTabAware ? isTabAwareActive : isActive);
-            return `flex items-center gap-3 px-3 h-8 rounded-md text-sm transition-colors ${
-              active ? "bg-sidebar-accent text-sidebar-primary font-medium" : "text-sidebar-foreground hover:bg-sidebar-accent"
-            }`;
-          }}
-        >
-          <item.icon className={cn("w-4 h-4 shrink-0", item.to === "/pitbook" && pitBookUnreadCount > 0 && "fill-primary text-primary")} />
-          <span className="flex-1">{item.label}</span>
-          {item.to === "/pitbook" && pitBookUnreadCount > 0 && (
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-              {pitBookUnreadCount}
-            </span>
-          )}
-        </NavLink>
-      </div>
-    );
-  };
-
-  return (
-    <nav className="flex-1 py-2 px-2 overflow-y-auto">
-      {sections.map((section, idx) => {
-        const items: NavItem[] = section === "SYSTEM"
-          ? [
-              ...(grouped[section] || []),
-              ...(isManager ? [{ to: "/admin", icon: Settings, label: "Admin", roles: ["manager"] as AppRole[], section: "SYSTEM" as Section }] : []),
-            ]
-          : grouped[section] || [];
-        if (!items.length) return null;
-
-        // OVERVIEW stays flat; everything else shows a static bold section
-        // label with its items always visible. Only virtual groups (Attendance,
-        // Rota) keep their own expand/collapse chevrons because they have real
-        // nested sub-items.
-        if (section === FLAT_SECTION || (section === "HR" && items.length === 1 && items[0].to === "/hr")) {
-          return (
-            <div
-              key={section}
-              className="mb-2 pb-2 space-y-0.5 border-b-2 border-[hsl(var(--warning))] [&_a]:font-semibold [&>div>a]:font-semibold"
-            >
-              {items.map(it => renderItem(it, section))}
-            </div>
-          );
-        }
-
-
-        return (
-          <div key={section} className={idx > 0 && sections[idx - 1] !== FLAT_SECTION ? "mt-1 border-t border-sidebar-border pt-1" : "mb-1"}>
-            <div
-              className={cn(
-                "flex items-center gap-2 px-3 h-8 rounded-md text-xs font-bold uppercase tracking-wide transition-colors",
-                activeSection === section
-                  ? "text-sidebar-primary"
-                  : "text-muted-foreground",
-              )}
-            >
-              <span className="flex-1 text-left">{section}</span>
-            </div>
-            <div className="space-y-0.5 mt-0.5">
-              {items.map(it => renderItem(it, section))}
-            </div>
-          </div>
-        );
-      })}
-    </nav>
-  );
-
-};
-
 // ============ Shared sidebar inner ============
 type InnerProps = {
   tabsHost?: HTMLElement | null;
@@ -570,14 +260,6 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
   const [showOverrideDialog, setShowOverrideDialog] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
-  const rawTab = new URLSearchParams(location.search).get("tab");
-  const isPitActive = location.pathname === "/pit" && rawTab !== "breaklist";
-  const isStaffActive = location.pathname === "/staff";
-  const isTablesActive = location.pathname === "/tables";
-  const currentTab = rawTab ||
-    (location.pathname === "/pit" ? "employee" : isTablesActive ? "tables" : "employee");
-  const currentGroup = new URLSearchParams(location.search).get("group") || "floor";
-
   const { data: allowedModules } = useMyModulePermissions();
   const license = useLicense();
   const { data: pitBookUnread } = usePitBookUnread();
@@ -591,7 +273,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
   // Items without a module mapping (mk null) stay visible to everyone (they
   // are auxiliary entries that don't correspond to a gated module).
   const permittedItems = NAV_ITEMS.filter(item => {
-    // Dividers always pass through; SidebarSections renders them as <hr>.
+    // Grouping skips divider placeholders.
     if (item.to.startsWith("__divider__")) return true;
     // Cage and Cage View are separate top-level buttons, never parent/sub-items.
     if (item.to === "/cage" && !isSuper && !roles.includes("cashier" as AppRole)) return false;
@@ -628,13 +310,18 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
     return allowedModules.has(mk);
   }).map(item=>item.to==="/hr/warnings"?{...item,label:"Attendance issues"}:item);
   const menu = usePeopleMenu();
-  const groupMenu=useHrMobile()?groupPeople:desktopPeople;
+  const groupMenu = onNavigate ? groupPeople : desktopPeople;
   const visibleItems = menu.enabled
     ? groupMenu<NavItem>(permittedItems, menu, location.pathname, "HR")
     : permittedItems;
   // Group only links which have passed the existing visibility checks.
-  const desktopItems = visibleItems.flatMap<NavItem>(item => {
+  const menuItems = visibleItems.flatMap<NavItem>(item => {
     const subs = DEPT_GROUP_SUBITEMS[item.to];
+    if (onNavigate && item.to === "/office") {
+      return [item, ...OFFICE_SUBITEMS.map(sub => ({
+        ...item, label: sub.label, icon: sub.icon, to: "/office?tab=" + sub.tab,
+      }))];
+    }
     if (!subs) return [item];
     return subs.filter(sub => {
       if (sub.roles && !isSuper && !sub.roles.some(role => (roles as string[]).includes(role))) return false;
@@ -642,7 +329,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
       return !key || (licenseHasModule(license, key) && (isSuper || !!allowedModules?.has(key)));
     }).map(sub => ({...item, to:sub.to, label:item.label + " · " + sub.label}));
   });
-  const desktopMenu = <DesktopMenu items={desktopItems} admin={canSeeAdmin} rail={collapsed} host={tabsHost} unread={pitBookUnreadCount} />;
+  const navigation = <DesktopMenu onNavigate={onNavigate} items={menuItems} admin={canSeeAdmin} rail={collapsed} host={tabsHost} unread={pitBookUnreadCount} />;
   const nativeManager = roles.includes("manager" as AppRole);
 
   const handleManagerOverrideConfirm = (managerId: string) => {
@@ -656,29 +343,6 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
     toast.info("Manager Access deactivated");
   };
 
-  const renderSubItems = (basePath: string, items: typeof TABLE_SUBITEMS) => (
-    <div className="ml-4 mt-0.5 space-y-0.5 border-l border-sidebar-border pl-2">
-      {items.map(sub => (
-        <NavLink
-          key={sub.tab}
-          to={`${basePath}?tab=${sub.tab}`}
-          onClick={onNavigate}
-          onMouseEnter={() => prefetchRoute(basePath)}
-          onFocus={() => prefetchRoute(basePath)}
-          onTouchStart={() => prefetchRoute(basePath)}
-          className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors ${
-            currentTab === sub.tab
-              ? "bg-sidebar-accent text-sidebar-primary font-medium"
-              : "text-sidebar-foreground hover:bg-sidebar-accent"
-          }`}
-        >
-          <sub.icon className="w-3.5 h-3.5 shrink-0" />
-          <span>{sub.label}</span>
-        </NavLink>
-      ))}
-    </div>
-  );
-
   // ============ Collapsed (icon rail) — desktop only ============
   if (collapsed && !onNavigate) {
     return (
@@ -686,7 +350,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
         <div className="flex flex-col items-center py-3 gap-1 h-full">
           {/* Nav icons start directly at the top (expand button moved to bottom) */}
 
-          {desktopMenu}
+          {navigation}
 
           <div className="w-8 border-t border-sidebar-border my-1" />
 
@@ -815,7 +479,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
   return (
     <>
       <div
-        className={cn("px-4 py-4 border-b", !isBranded && "border-sidebar-border")}
+        className={cn("px-4 py-4 border-b", onNavigate && "shrink-0 pr-14", !isBranded && "border-sidebar-border")}
         style={isBranded ? { borderBottomColor: "#E8C688" } : undefined}
       >
         <div className="flex items-center justify-between gap-2">
@@ -856,20 +520,7 @@ const SidebarInner = ({ onNavigate, collapsed = false, onToggle, tabsHost }: Inn
 
       </div>
 
-      {onNavigate ? <SidebarSections
-        visibleItems={visibleItems}
-        isManager={canSeeAdmin}
-        isPitActive={isPitActive}
-        isStaffActive={isStaffActive}
-        isTablesActive={isTablesActive}
-        currentTab={currentTab}
-        currentGroup={currentGroup}
-        roles={roles as AppRole[]}
-        isSuper={isSuper}
-        allowedModules={allowedModules}
-        onNavigate={onNavigate}
-        renderSubItems={renderSubItems}
-      /> : desktopMenu}
+      {navigation}
 
       <div className="px-3 py-2 border-t border-sidebar-border space-y-2">
         <div className="flex items-center gap-2 px-1">
@@ -1047,7 +698,7 @@ export const MobileHeader = () => {
       </header>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="left" className="w-72 p-0 flex flex-col bg-sidebar">
+        <SheetContent aria-describedby={undefined} side="left" className="w-72 max-w-full p-0 gap-0 flex flex-col bg-sidebar overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] [&>button]:right-1 [&>button]:top-[calc(env(safe-area-inset-top)+8px)] [&>button]:size-11 [&>button]:grid [&>button]:place-items-center">
           <SheetHeader className="sr-only">
             <SheetTitle>Navigation</SheetTitle>
           </SheetHeader>

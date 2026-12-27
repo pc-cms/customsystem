@@ -60,11 +60,38 @@ it("keeps management hidden for HR and respects module and licence",()=>{
 it("opens an attendance deep link in the phone drawer and returns to rota",()=>{
   mount("/attendance/floor",true);
   fireEvent.click(screen.getByRole("button",{name:"Open navigation"}));
-  const floor=screen.getByRole("button",{name:"Floor"});
-  expect(floor.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(floor);
-  expect(floor.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(floor);
-  fireEvent.click(within(floor.parentElement!).getByRole("link",{name:"Rota"}));
+  const rota=screen.getByRole("button",{name:"Rota"});
+  expect(rota.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(rota);
+  expect(rota.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(rota);
+  fireEvent.click(within(rota.parentElement!).getByRole("link",{name:"Floor · Rota"}));
   expect(document.querySelector("output")?.textContent).toBe("/rota/floor");
+});
+
+it("keeps the same groups and exposes children without the desktop tab host",()=>{
+  state.roles=["super_admin"];
+  mount("/",true);
+  fireEvent.click(screen.getByRole("button",{name:"Open navigation"}));
+  const nav=within(screen.getByRole("navigation",{name:"Modules"}));
+  for (const title of ["DASHBOARD","OPERATIONS","ANALYTICS","SYSTEM"]) expect(nav.getByText(title)).toBeTruthy();
+  for (const [group,url] of [["Office","/office?tab=rates"],["Player Tracking","/groups"],["Tables","/tables"]]) {
+    fireEvent.click(nav.getByRole("button",{name:group}));
+    expect(document.querySelector('nav a[href="'+url+'"]')).toBeTruthy();
+  }
+  fireEvent.click(nav.getByRole("link",{name:"Tracking"}));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.querySelector("output")?.textContent).toBe("/tables");
+});
+it.each(["manager","hr","surveillance"])("honors module and license restrictions for %s in the drawer",role=>{
+  state.roles=[role];
+  state.denied="pit_attendance";
+  mount("/rota/live",true);
+  fireEvent.click(screen.getByRole("button",{name:"Open navigation"}));
+  const nav=screen.getByRole("navigation",{name:"Modules"});
+  for(const path of ["/admin","/payroll","/groups","/attendance/live","/office"]) {
+    expect(nav.querySelector('a[href="'+path+'"]')).toBeNull();
+  }
+  expect(nav.querySelector('a[href="/rota/live"]')).toBeTruthy();
+  expect(!!nav.querySelector('a[href="/rota/management"]')).toBe(role!=="hr");
 });

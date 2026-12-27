@@ -32,6 +32,7 @@ type Group = {
 const clusters = [
   ["Player Tracking", "OPERATIONS", "/player-statistics", "/groups"],
   ["Tables", "OPERATIONS", "/table-tracker", "/tables"],
+  ["Office", "FINANCE", "/office"],
   ["Guests", "RECEPTION", "/reception", "/guests", "/blacklist"],
   ["Cage", "CASHIER", "/cage", "/cage-slots", "/reports/blanks"],
   [
@@ -83,7 +84,7 @@ export function buildNavigation(
     : items;
   for (const item of source) {
     if (item.to.startsWith("__divider")) continue;
-    const cluster = clusters.find((c) => c.slice(2).includes(item.to));
+    const cluster = clusters.find((c) => c.slice(2).includes(item.to.split("?")[0]));
     const rota =
       /^\/(rota|attendance)\/(live|floor|office|security|management)$/.test(
         item.to,
@@ -144,42 +145,74 @@ export function DesktopMenu({
   rail,
   host,
   unread,
+  onNavigate,
 }: {
   items: Entry[];
   admin: boolean;
   rail: boolean;
   host?: HTMLElement | null;
   unread: number;
+  onNavigate?: () => void;
 }) {
   const { pathname, search } = useLocation();
   const groups = buildNavigation(items, admin, pathname, search);
   const current = groups.find((g) => g.active);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => !!onNavigate && current?.section === "Legacy");
+  // Phones have no desktop tab host. Keep every permitted destination reachable.
+  const [expanded, setExpanded] = useState<string | undefined>(current?.label);
   const link = (g: Group) => {
     const first = g.entries[0],
       Icon = first.icon;
+    const singleDepartment = !!onNavigate && g.label === "Rota";
     const label =
       g.entries.length === 1 &&
-      [
+      (singleDepartment || [
         "/groups",
         "/blacklist",
         "/reports/blanks",
         "/import-reports",
         "/settings/tables-float",
         "/analytics/ace-control",
-      ].includes(first.to)
+      ].includes(first.to))
         ? first.label
         : g.label;
+    if (onNavigate && g.entries.length > 1) {
+      const shown = expanded === g.label;
+      return (
+        <div key={first.to}>
+          <button type="button" aria-expanded={shown}
+            onClick={() => setExpanded(shown ? undefined : g.label)}
+            className={"flex items-center gap-2 min-h-11 w-full px-2 text-sm " +
+              (g.active ? "text-sidebar-primary font-semibold" : "text-sidebar-foreground")}>
+            <Icon className="size-4" />{g.label}
+            <ChevronDown className={"ml-auto size-4 " + (shown ? "rotate-180" : "")} />
+          </button>
+          {shown && <div className="ml-4 border-l border-sidebar-border pl-2">
+            {g.entries.map(e => {
+              const selected = e.to === pathname + search ||
+                (pathname === e.to && !g.entries.some(t => t.to === pathname + search));
+              return <Link key={e.to} to={e.to} onClick={onNavigate} {...warm(e.to)}
+                aria-current={selected ? "page" : undefined}
+                className="flex min-h-11 items-center rounded-md px-2 text-sm text-sidebar-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary">
+                {e.label}
+              </Link>;
+            })}
+          </div>}
+        </div>
+      );
+    }
     return (
       <Link
         key={first.to}
         to={first.to}
+        onClick={onNavigate}
         {...warm(first.to)}
         title={label}
         aria-label={label}
         aria-current={g.active ? "page" : undefined}
         className={
           "flex h-9 shrink-0 items-center gap-2 rounded-md px-2 text-sm " +
+          (onNavigate ? "min-h-11 " : "") +
           (rail ? "justify-center " : "") +
           (g.active
             ? "bg-sidebar-accent text-sidebar-primary font-semibold"
@@ -229,7 +262,7 @@ export function DesktopMenu({
                   aria-expanded={open}
                   title="Legacy"
                   aria-label="Legacy"
-                  className="flex items-center gap-2 px-2 h-9 text-sm w-full hover:bg-sidebar-accent"
+                  className={"flex items-center gap-2 px-2 h-9 text-sm w-full hover:bg-sidebar-accent" + (onNavigate ? " min-h-11" : "")}
                 >
                   <Archive className="size-4" />
                   {!rail && (
