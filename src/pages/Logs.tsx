@@ -1,3 +1,5 @@
+import { Tabs, TabsList, TabsContent, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { useState, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -19,7 +21,8 @@ const CATEGORY_STYLES: Record<string, string> = {
 };
 
 const Logs = () => {
-  const { data: logs = [], isLoading } = useActivityLogs(500);
+  const [page, setPage] = useState(0);
+  const { data: logs = [], isLoading, isError } = useActivityLogs(500, page);
   const { data: lookups = {} } = useLogLookups();
   const [search, setSearch] = useSessionState<string>("search", "");
   const [catFilter, setCatFilter] = useSessionState<string>("catFilter", "all");
@@ -56,11 +59,19 @@ const Logs = () => {
       <PageHeader
         icon={ClipboardList}
         title="Audit Log"
-        subtitle={`Immutable trail · searchable · ${filtered.length} entries`}
+        subtitle="Activity and request performance"
         date
       />
 
-      <RequestMetricsPanel />
+      <Tabs defaultValue="activity" className="space-y-3">
+        <TabsList><TabsTrigger value="activity">Activity</TabsTrigger><TabsTrigger value="performance">Performance</TabsTrigger></TabsList>
+        <TabsContent value="performance"><RequestMetricsPanel /></TabsContent>
+        <TabsContent value="activity">
+          <div className="flex items-center gap-2 text-xs mb-2">
+            <span>Page {page + 1} · Search and filters apply to {logs.length} loaded entries · {filtered.length} matches</span>
+            <Button className="ml-auto h-8" variant="outline" disabled={!page || isLoading} onClick={() => setPage(p => p - 1)}>Newer</Button>
+            <Button className="h-8" variant="outline" disabled={logs.length < 500 || isLoading} onClick={() => setPage(p => p + 1)}>Older</Button>
+          </div>
 
       <FilterBar
         search={
@@ -86,10 +97,12 @@ const Logs = () => {
       />
 
 
-      <VirtualLogTable
+      {isError ? <p role="alert">Unable to load activity.</p> : <VirtualLogTable key={page}
         rows={filtered}
         loading={isLoading}
-      />
+      />}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };

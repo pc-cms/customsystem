@@ -3,10 +3,10 @@ import { liveQueryOptions, liveQueryOptionsWithFallback } from "@/lib/live-query
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 
-export const useActivityLogs = (limit = 100) => {
+export const useActivityLogs = (limit = 100, page = 0) => {
   const { casinoId } = useAuth();
   return useQuery({
-    queryKey: ["activity-logs", casinoId, limit],
+    queryKey: ["activity-logs", casinoId, limit, page],
     queryFn: async () => {
       if (!casinoId) return [];
       const { data, error } = await supabase
@@ -14,7 +14,8 @@ export const useActivityLogs = (limit = 100) => {
         .select("*")
         .eq("casino_id", casinoId)
         .order("created_at", { ascending: false })
-        .limit(limit);
+        .order("id", { ascending: false })
+        .range(page * limit, (page + 1) * limit - 1);
       if (error) throw error;
       return data;
     },

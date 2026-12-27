@@ -356,38 +356,25 @@ export const useDeleteUser = () => {
 /** Update which casinos a user can access (primary + extra access). */
 export const useUpdateUserCasinoAccess = () => {
   const qc = useQueryClient();
-  const { user } = useAuth();
   return useMutation({
-    mutationFn: async (input: { userId: string; primaryCasinoId?: string; casinoIds: string[] }) => {
-      const { userId, primaryCasinoId, casinoIds } = input;
-      const upserts = casinoIds
-        .filter((id) => id !== primaryCasinoId)
-        .map((casino_id) => ({
-          user_id: userId,
-          casino_id,
-          granted_by: user?.id ?? null,
-        }));
-
-      const { error: delErr } = await supabase.from("user_casino_access").delete().eq("user_id", userId);
-      if (delErr) throw delErr;
-
-      if (upserts.length > 0) {
-        const { error: insErr } = await supabase.from("user_casino_access").insert(upserts);
-        if (insErr) throw insErr;
-      }
-
-      if (primaryCasinoId !== undefined) {
-        const { error: updErr } = await supabase.rpc("admin_set_user_primary_casino", {
-          _user_id: userId,
-          _casino_id: primaryCasinoId,
-        });
-        if (updErr) throw updErr;
-      }
+    mutationFn: async ({ row, primaryCasinoId, casinoIds }: {
+      row: AdminUserRow; primaryCasinoId: string; casinoIds: string[];
+    }) => {
+      const { error } = await supabase.rpc("admin_save_sites_v1" as never, {
+        target: row.user_id, expected_primary: row.casino_id, expected_sites: row.casino_ids,
+        new_primary: primaryCasinoId, new_sites: casinoIds,
+      } as never);
+      if (error) throw new Error(error.message);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin-users:list-v2"] });
-      qc.invalidateQueries({ queryKey: ["admin-users:profiles"] });
-      toast.success("Casino access updated");
+    onSettled: async () => {
+      await Promise.all(["admin-users:list-v2","admin-users:profiles"].map(key =>
+        qc.invalidateQueries({ queryKey: [key] })));
+    },
+    onSuccess: (_, {row, primaryCasinoId, casinoIds}) => {
+      qc.setQueryData<AdminUserRow[]>(["admin-users:list-v2"], old =>
+        old?.map(item => item.user_id === row.user_id
+          ? {...item, casino_id: primaryCasinoId, casino_ids: [...casinoIds]} : item));
+      toast.success("Casino access saved");
     },
     onError: (e: Error) => toast.error(e.message),
   });

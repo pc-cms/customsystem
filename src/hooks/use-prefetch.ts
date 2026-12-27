@@ -44,40 +44,43 @@ type Task = () => Promise<unknown>;
 /** Tasks that EVERY authenticated user needs, regardless of module access. */
 function alwaysTasks(qc: QueryClient, casinoId: string, today: string): Task[] {
   return [
-    () => qc.prefetchQuery({
+    () => qc.fetchQuery({
       queryKey: ["players", casinoId],
       queryFn: async () => {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("players")
           .select("*, player_cards(id, player_id, card_number, rfid_uid, is_active), player_tags(id, player_id, tag)")
           .eq("casino_id", casinoId)
           .order("last_name");
+        if (error) throw error;
         return data ?? [];
       },
       staleTime: FIVE_MIN,
     }),
-    () => qc.prefetchQuery({
+    () => qc.fetchQuery({
       queryKey: ["casino-visits-live", casinoId, today],
       queryFn: async () => {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("casino_visits")
           .select("*, players(first_name, last_name, nickname, photo_url, status, player_tags(tag), id_number)")
           .eq("casino_id", casinoId)
           .eq("date", today);
+        if (error) throw error;
         return data ?? [];
       },
       staleTime: 1000 * 60 * 2,
     }),
-    () => qc.prefetchQuery({
+    () => qc.fetchQuery({
       queryKey: ["business-day-closure", casinoId],
       queryFn: async () => {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from("business_day_closures")
           .select("*")
           .eq("casino_id", casinoId)
           .order("business_date", { ascending: false })
           .limit(1)
           .maybeSingle();
+        if (error) throw error;
         return data ?? null;
       },
       staleTime: 60_000,
@@ -104,7 +107,7 @@ function modulePrefetchTasks(
     case "pit_rota":
     case "pit_attendance":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["dealers", casinoId],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -116,7 +119,7 @@ function modulePrefetchTasks(
           },
           staleTime: 1000 * 60 * 30,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["breaklist", casinoId, today],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -127,7 +130,7 @@ function modulePrefetchTasks(
           },
           staleTime: 60_000,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["pit-rota-range", casinoId, monthStart, monthEnd],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -139,7 +142,7 @@ function modulePrefetchTasks(
           },
           staleTime: FIVE_MIN,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["dealer-attendance-range", casinoId, monthStart, monthEnd],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -158,7 +161,7 @@ function modulePrefetchTasks(
     case "table_tracker":
     case "table_results":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["gaming-tables", casinoId],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -169,7 +172,7 @@ function modulePrefetchTasks(
           },
           staleTime: FIVE_MIN,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["chip-baseline", casinoId],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -179,7 +182,7 @@ function modulePrefetchTasks(
           },
           staleTime: ONE_HOUR * 6,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["table-tracker", casinoId, today],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -197,12 +200,13 @@ function modulePrefetchTasks(
     case "cage_view":
     case "closings":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["active-shift", casinoId],
           queryFn: async () => {
-            const { data } = await supabase
+            const { data, error } = await supabase
               .from("shifts").select("*")
               .eq("casino_id", casinoId).eq("status", "open").maybeSingle();
+            if (error) throw error;
             return data ?? null;
           },
           staleTime: 0,
@@ -212,7 +216,7 @@ function modulePrefetchTasks(
     // ──────────── BANK CHECKS ────────────
     case "bank_checks":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["bank-checks", casinoId, today, today],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -229,7 +233,7 @@ function modulePrefetchTasks(
     case "expenses":
     case "daily_expenses":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["expense-categories", casinoId, "all"],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -241,7 +245,7 @@ function modulePrefetchTasks(
           },
           staleTime: ONE_DAY,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["expenses", casinoId, today],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -261,7 +265,7 @@ function modulePrefetchTasks(
     case "finance_budget":
     case "finance_cash_count":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["fin-wallets", casinoId],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -272,7 +276,7 @@ function modulePrefetchTasks(
           },
           staleTime: ONE_HOUR * 6,
         }),
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["fin-categories"],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -287,7 +291,7 @@ function modulePrefetchTasks(
     // ──────────── PLAYER TRACKER ────────────
     case "pit_active_players":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["player_daily_zones", casinoId, today],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -306,7 +310,7 @@ function modulePrefetchTasks(
     case "staff_attendance":
     case "employee_playlist":
       return [
-        () => qc.prefetchQuery({
+        () => qc.fetchQuery({
           queryKey: ["staff_members", casinoId],
           queryFn: async () => {
             const { data, error } = await supabase
@@ -333,10 +337,12 @@ function modulePrefetchTasks(
  * ~4x faster while staying under Supabase's shared-IP auth ceiling.
  */
 async function runBatched(tasks: Task[], batchSize = 4) {
+  let failed = 0;
   for (let i = 0; i < tasks.length; i += batchSize) {
     const chunk = tasks.slice(i, i + batchSize);
-    await Promise.all(chunk.map((t) => t().catch(() => { /* keep warming */ })));
+    await Promise.all(chunk.map((t) => t().catch(() => { failed++; })));
   }
+  return failed;
 }
 
 function buildAllTasks(
@@ -391,12 +397,12 @@ export function useResyncAllData() {
   const { data: allowedModules } = useMyModulePermissions();
 
   return async () => {
-    if (!casinoId || allowedModules === undefined) return;
+    if (!casinoId || allowedModules === undefined) throw new Error("Wait for casino access to load");
     const today = getBusinessDate();
     // Mark every cached query stale so subsequent reads re-fetch.
     await qc.invalidateQueries({ refetchType: "none" });
     const tasks = buildAllTasks(qc, casinoId, roles, allowedModules, today);
-    await runBatched(tasks);
+    return runBatched(tasks);
   };
 }
 

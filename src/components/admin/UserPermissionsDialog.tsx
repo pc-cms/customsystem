@@ -59,7 +59,9 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
   // Drafts hold the *effective* row per module (not just override deltas).
   const [drafts, setDrafts] = useState<Map<string, Draft>>(new Map());
 
+  const [edited, setEdited] = useState(new Set<string>());
   useEffect(() => {
+    setEdited(new Set());
     if (!overrides || !roleDefaults) return;
     const next = new Map<string, Draft>();
     MODULES.forEach(m => {
@@ -84,6 +86,7 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
   };
 
   const onChange = (key: string, patch: Partial<Draft>) => {
+    setEdited(prev => new Set(prev).add(key));
     setDrafts(prev => {
       const next = new Map(prev);
       const cur = next.get(key) ?? getBaseline(key);
@@ -93,6 +96,7 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
   };
 
   const resetRow = (key: string) => {
+    setEdited(prev => new Set(prev).add(key));
     setDrafts(prev => {
       const next = new Map(prev);
       next.set(key, { ...getBaseline(key) });
@@ -101,6 +105,7 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
   };
 
   const resetAll = () => {
+    setEdited(new Set(MODULES.map(m => m.key)));
     const next = new Map<string, Draft>();
     MODULES.forEach(m => next.set(m.key, { ...getBaseline(m.key) }));
     setDrafts(next);
@@ -114,24 +119,25 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
   }, [drafts, baselineMap]);
 
   const handleSave = async () => {
-    if (!userId) return;
-    const rows: OverrideRow[] = [];
-    drafts.forEach((d, module_key) => {
+    if (!userId || !overrides || !roleDefaults || setPerms.isPending) return;
+    const changes = [...edited].flatMap(module_key => {
+      const before = overrides.find(o => o.module_key === module_key) ?? null;
+      const d = getRow(module_key);
       const b = getBaseline(module_key);
-      // Only persist fields that differ from baseline
-      const v_diff = d.can_view !== b.can_view;
-      const w_diff = d.can_write !== b.can_write;
-      const h_diff = d.day_horizon !== b.day_horizon;
-      if (!v_diff && !w_diff && !h_diff) return;
-      rows.push({
-        module_key,
-        can_view: v_diff ? d.can_view : null,
-        can_write: w_diff ? d.can_write : null,
-        day_horizon: h_diff ? d.day_horizon : null,
-      });
+      const after = isOverridden(module_key) ? {
+        module_key, can_view: d.can_view,
+        can_write: d.can_write === b.can_write ? null : d.can_write,
+        day_horizon: d.day_horizon === b.day_horizon ? null : d.day_horizon,
+      } : null;
+      if (before?.can_view === after?.can_view && before?.can_write === after?.can_write &&
+          before?.day_horizon === after?.day_horizon) return [];
+      return [{ user_id: userId, module_key, before, after }];
     });
-    await setPerms.mutateAsync({ userId, rows });
-    onOpenChange(false);
+    if (!changes.length) return onOpenChange(false);
+    const removed = changes.filter(c => !c.after).map(c => c.module_key);
+    if (removed.length && !window.confirm("Remove overrides for " + userName + "?\n" + removed.join(", "))) return;
+    try { await setPerms.mutateAsync(changes); onOpenChange(false); }
+    catch { /* mutation displays the error */ }
   };
 
   const totalModules = roleDefaults?.filter(r => r.can_view).length ?? 0;
@@ -171,7 +177,7 @@ export const UserPermissionsDialog = ({ open, onOpenChange, userId, userName, us
 
         <div className="flex justify-end gap-2 pt-2 border-t border-border">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={handleSave} disabled={setPerms.isPending}>
+          <Button onClick={handleSave} disabled={setPerms.isPending || !overrides || !roleDefaults || !edited.size}>
             <Save className="w-4 h-4 mr-1" /> Save
           </Button>
         </div>

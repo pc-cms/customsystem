@@ -136,7 +136,13 @@ const PrintSlotsShiftDialog = ({ open, onClose, shiftId, mandatory = false, asPa
         supabase.from("expenses").select("amount, approved, source").eq("cage_slots_shift_id", shiftId),
         (supabase as any).from("cage_slots_tips_cd").select("amount, created_at").eq("cage_slots_shift_id", shiftId),
       ]);
+      // Read the rate from the shift's own casino. Never replace an existing frozen payload.
+      const site = shiftR.data?.casino_id;
+      const rate = site ? await supabase.from("casinos").select("winnings_tax_rate").eq("id", site).maybeSingle() : null;
+      const configuredRate = Number(rate?.data?.winnings_tax_rate ?? 0.15);
       return {
+        winningsTaxRate: configuredRate === 0.15 ? configuredRate : 0.15,
+        rateMismatch: !!rate?.error || configuredRate !== 0.15,
         shift: shiftR.data,
         inventory: invR.data || [],
         cards: cardsR.data,
@@ -330,7 +336,7 @@ const PrintSlotsShiftDialog = ({ open, onClose, shiftId, mandatory = false, asPa
       reportStatus: String(shift.status || "").toUpperCase() === "closed".toUpperCase() ? "CLOSED — APPROVED" : "DRAFT — GBT APPROVAL PENDING",
       taxableWinnings: Number((shift as any).taxable_winnings || 0),
       jackpotCount: Number((shift as any).jackpot_count || 0),
-      winningsTaxRate: Number((activeCasino as any)?.winnings_tax_rate ?? 0.15),
+      winningsTaxRate: data.winningsTaxRate,
       adjustmentRef: (shift as any).adjustment_ref || null,
       cashierName: (shift as any).cashier_name || null,
       managerName: (shift as any).manager_name || null,
@@ -405,7 +411,8 @@ const PrintSlotsShiftDialog = ({ open, onClose, shiftId, mandatory = false, asPa
 
   const body = (
     <>
-        {isLoading || !printProps || (isClosedSlots && (snapLoading || !frozenProps)) ? (
+        {data?.rateMismatch && !frozenProps && <p className="print:hidden text-sm" role="alert">Check the casino tax setting in Admin. Standard rate 15% applies.</p>}
+      {isLoading || !printProps || (isClosedSlots && (snapLoading || !frozenProps)) ? (
           <div className="space-y-4">
             <div className="text-center text-muted-foreground py-10 text-sm">
               {!isLoading && !printProps ? "Report data could not be loaded." : "Loading…"}

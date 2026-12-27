@@ -78,7 +78,7 @@ export const UsersTab = () => {
   const isSuperAdmin = callerRoles.includes("super_admin");
   const showCasinoColumn = true;
 
-  const { data: rows = [], isLoading } = useAdminUsers();
+  const { data: rows = [], isLoading, isError } = useAdminUsers();
   const { data: casinos = [] } = useAllCasinos();
   const disableUser = useDisableUser();
   const deleteUser = useDeleteUser();
@@ -196,23 +196,24 @@ export const UsersTab = () => {
             />
             <Label htmlFor="show-inactive" className="text-xs cursor-pointer">Show inactive</Label>
           </div>
-          <Button onClick={() => navigate("/admin/users/new")} className="gap-1.5">
+          <Button onClick={() => navigate("/admin/users/new")} className="h-9 gap-1.5">
             <Plus className="w-4 h-4" /> New User
           </Button>
         </div>
       </div>
 
+      <div className="max-w-full overflow-x-auto"><div className="min-w-[960px]">
       <DataTable>
         <DTHead>
           <DTRow>
             <DTHeader
-              className="cursor-pointer select-none w-[180px]"
+              className="cursor-pointer select-none w-[155px]"
               onClick={() => toggleSort("login")}
             >
               Login{sortIndicator("login")}
             </DTHeader>
             <DTHeader
-              className="cursor-pointer select-none w-[220px]"
+              className="cursor-pointer select-none w-[175px]"
               onClick={() => toggleSort("name")}
             >
               Name{sortIndicator("name")}
@@ -223,10 +224,10 @@ export const UsersTab = () => {
             >
               Roles{sortIndicator("roles")}
             </DTHeader>
-            <DTHeader className="w-[300px]">Password</DTHeader>
+            <DTHeader className="w-[230px]">Password</DTHeader>
             {showCasinoColumn && (
               <DTHeader
-                className="cursor-pointer select-none w-[160px]"
+                className="cursor-pointer select-none w-[190px]"
                 onClick={() => toggleSort("casino")}
               >
                 Casino{sortIndicator("casino")}
@@ -278,7 +279,6 @@ export const UsersTab = () => {
                     onSave={(next) =>
                       updateRoles
                         .mutateAsync({ userId: r.user_id, roles: next })
-                        .catch(() => {})
                     }
                   />
                 </DTCell>
@@ -286,8 +286,7 @@ export const UsersTab = () => {
                   <PasswordCell
                     onApply={async (pwd) => {
                       await resetPassword
-                        .mutateAsync({ userId: r.user_id, newPassword: pwd })
-                        .catch(() => {});
+                        .mutateAsync({ userId: r.user_id, newPassword: pwd });
                     }}
                   />
                 </DTCell>
@@ -297,10 +296,8 @@ export const UsersTab = () => {
                       row={r}
                       casinos={casinos}
                       editable={isSuperAdmin}
-                      onSave={({ primaryCasinoId, casinoIds }) =>
-                        updateAccess
-                          .mutateAsync({ userId: r.user_id, primaryCasinoId, casinoIds })
-                          .catch(() => {})
+                      onSave={({ snapshot, primaryCasinoId, casinoIds }) =>
+                        updateAccess.mutateAsync({ row: snapshot, primaryCasinoId, casinoIds })
                       }
                     />
                   </DTCell>
@@ -353,7 +350,7 @@ export const UsersTab = () => {
               </DTRow>
             );
           })}
-          {!isLoading && filtered.length === 0 && (
+          {!isLoading && !isError && filtered.length === 0 && (
             <DTRow>
               <DTCell
                 colSpan={showCasinoColumn ? 6 : 5}
@@ -366,6 +363,7 @@ export const UsersTab = () => {
               </DTCell>
             </DTRow>
           )}
+          {isError && <tr><td colSpan={8} role="alert">Could not load users. Check permissions and reload.</td></tr>}
           {isLoading && (
             <DTRow>
               <DTCell
@@ -378,6 +376,7 @@ export const UsersTab = () => {
           )}
         </DTBody>
       </DataTable>
+      </div></div>
 
       <UserPermissionsDialog
         open={!!permsTarget}
@@ -524,17 +523,24 @@ const RoleCell = ({
   const toggle = (r: string, checked: boolean) =>
     setDraft((prev) => (checked ? [...prev, r] : prev.filter((x) => x !== r)));
 
+  const [saving, setSaving] = useState(false);
   const apply = async () => {
-    setOpen(false);
+    if (saving) return;
     const a = [...roles].sort().join(",");
     const b = [...draft].sort().join(",");
-    if (a !== b) await onSave(draft);
+    setSaving(true);
+    try {
+      if (a !== b) await onSave(draft);
+      setOpen(false);
+    } catch { /* mutation displays the error */ }
+    finally { setSaving(false); }
   };
 
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
+        if (saving) return;
         if (o) setDraft(roles);
         setOpen(o);
       }}
@@ -555,7 +561,7 @@ const RoleCell = ({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-2" align="start">
+      <PopoverContent className="w-80 max-h-[80vh] overflow-auto p-3" align="start">
         <div className="text-[10px] text-muted-foreground uppercase tracking-wider px-1 mb-1">
           Roles ({draft.length})
         </div>
@@ -587,7 +593,7 @@ const RoleCell = ({
           >
             <X className="w-3.5 h-3.5" />
           </Button>
-          <Button size="sm" onClick={apply}>
+          <Button size="sm" onClick={apply} disabled={saving}>
             <Check className="w-3.5 h-3.5 mr-1" /> Apply
           </Button>
         </div>
@@ -595,6 +601,9 @@ const RoleCell = ({
     </Popover>
   );
 };
+
+// Mirrors the branch selector in casino-context. Server policies still decide data access.
+const globalSelectorRoles = ["super_admin", "finance_manager", "general_manager", "boss", "surveillance"];
 
 const CasinoCell = ({
   row,
@@ -605,34 +614,35 @@ const CasinoCell = ({
   row: AdminUserRow;
   casinos: { id: string; name: string }[];
   editable: boolean;
-  onSave: (payload: { primaryCasinoId?: string; casinoIds: string[] }) => Promise<void>;
+  onSave: (payload: { snapshot: AdminUserRow; primaryCasinoId: string; casinoIds: string[] }) => Promise<void>;
 }) => {
   const [open, setOpen] = useState(false);
   const [primaryId, setPrimaryId] = useState(row.casino_id);
   const [selectedIds, setSelectedIds] = useState(new Set(row.casino_ids));
-  const isMutating = false;
-
+  const [snapshot, setSnapshot] = useState(row);
+  const [isMutating, setMutating] = useState(false);
+  const [failure, setFailure] = useState("");
   const apply = async () => {
-    setOpen(false);
-    const nextIds = Array.from(selectedIds);
-    if (nextIds.includes(primaryId ?? "")) {
-      await onSave({ primaryCasinoId: primaryId, casinoIds: nextIds });
-    } else {
-      // If primary was removed, pick first available selection as new primary
-      const newPrimary = nextIds[0] ?? null;
-      await onSave({ primaryCasinoId: newPrimary ?? undefined, casinoIds: nextIds });
-    }
+    if (isMutating || !primaryId || !selectedIds.has(primaryId)) return;
+    setMutating(true);
+    setFailure("");
+    try {
+      await onSave({ snapshot, primaryCasinoId: primaryId, casinoIds: [...selectedIds] });
+      setOpen(false);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Save failed. Reopen to verify access.");
+    } finally { setMutating(false); }
   };
 
   const toggle = (id: string, checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+    const next = new Set(selectedIds);
+    if (checked) next.add(id);
+    else next.delete(id);
+    setSelectedIds(next);
+    if (!next.has(primaryId ?? "")) setPrimaryId(next.size === 1 ? [...next][0] : null);
   };
 
+  const globalSelector = row.roles.some(role => globalSelectorRoles.includes(role));
   const extraCount = Math.max(0, row.casino_ids.length - 1);
   const displayName = row.casino_id ? casinos.find((c) => c.id === row.casino_id)?.name ?? row.casino_id.slice(0, 8) : "—";
 
@@ -640,7 +650,10 @@ const CasinoCell = ({
     <Popover
       open={open}
       onOpenChange={(o) => {
+        if (isMutating) return;
         if (o) {
+          setSnapshot(row);
+          setFailure("");
           setPrimaryId(row.casino_id);
           setSelectedIds(new Set(row.casino_ids));
         }
@@ -650,6 +663,7 @@ const CasinoCell = ({
       <PopoverTrigger asChild>
         <button
           type="button"
+          title={globalSelector ? displayName + " · All sites listed by role" : displayName}
           className={`w-full text-left px-1 -mx-1 py-0.5 rounded truncate ${editable ? "hover:bg-accent/40" : ""}`}
           disabled={!editable}
         >
@@ -657,27 +671,29 @@ const CasinoCell = ({
             {displayName}
             {row.casino_id && <Star className="w-3 h-3 text-amber-500 fill-amber-500" />}
           </span>
-          {extraCount > 0 && (
+          {globalSelector && <span className="text-xs"> · All sites</span>}
+          {!globalSelector && extraCount > 0 && (
             <span className="ml-1 text-muted-foreground/60">+{extraCount}</span>
           )}
         </button>
       </PopoverTrigger>
       {editable && (
-        <PopoverContent className="w-64 p-2" align="start">
+        <PopoverContent className="w-80 max-h-[80vh] overflow-auto p-3" align="start">
           <div className="text-[10px] text-muted-foreground uppercase tracking-wider px-1 mb-1">
             Casino access
           </div>
+          {globalSelector && <p className="text-xs p-2" role="note">The role lists all casinos. Changing assignments does not restrict the role. Server permissions still apply.</p>}
           <div className="space-y-0.5">
             {casinos.map((c) => {
               const checked = selectedIds.has(c.id);
               const isPrimary = primaryId === c.id;
               return (
-                <label
+                <div
                   key={c.id}
                   className="flex items-center gap-2 text-sm cursor-pointer rounded px-2 py-1 hover:bg-muted/40"
                 >
                   <Checkbox
-                    checked={checked}
+                    aria-label={c.name} disabled={isMutating} checked={checked}
                     onCheckedChange={(v) => toggle(c.id, v === true)}
                   />
                   <span className="flex-1 truncate">{c.name}</span>
@@ -687,21 +703,24 @@ const CasinoCell = ({
                   {checked && !isPrimary && (
                     <button
                       type="button"
-                      onClick={() => setPrimaryId(c.id)}
-                      className="text-[10px] text-muted-foreground hover:text-foreground underline"
+                      disabled={isMutating} onClick={() => setPrimaryId(c.id)}
+                      className="text-xs text-muted-foreground hover:text-foreground underline"
                     >
                       Set primary
                     </button>
                   )}
-                </label>
+                </div>
               );
             })}
           </div>
+          {!primaryId && <p role="alert" className="text-xs py-2">Select a primary casino. To remove all access, disable the account.</p>}
+          {failure && <p role="alert" className="text-xs text-destructive">{failure}</p>}
           <div className="flex justify-end gap-1 pt-2 mt-1 border-t border-border">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
+                if (isMutating) return;
                 setPrimaryId(row.casino_id);
                 setSelectedIds(new Set(row.casino_ids));
                 setOpen(false);
@@ -709,8 +728,8 @@ const CasinoCell = ({
             >
               <X className="w-3.5 h-3.5" />
             </Button>
-            <Button size="sm" onClick={apply} disabled={isMutating}>
-              <Check className="w-3.5 h-3.5 mr-1" /> Apply
+            <Button size="sm" onClick={apply} disabled={isMutating || !primaryId}>
+              {isMutating ? "Saving…" : "Save access"}
             </Button>
           </div>
         </PopoverContent>
@@ -723,6 +742,7 @@ const PasswordCell = ({ onApply }: { onApply: (pwd: string) => Promise<void> }) 
   const [pwd, setPwd] = useState("");
   const [busy, setBusy] = useState(false);
   const apply = async () => {
+    if (busy) return;
     if (pwd.length < MIN_PASSWORD_LENGTH) {
       toast.error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
       return;
@@ -731,7 +751,7 @@ const PasswordCell = ({ onApply }: { onApply: (pwd: string) => Promise<void> }) 
     try {
       await onApply(pwd);
       setPwd("");
-    } finally {
+    } catch { /* mutation displays the error */ } finally {
       setBusy(false);
     }
   };
@@ -740,11 +760,11 @@ const PasswordCell = ({ onApply }: { onApply: (pwd: string) => Promise<void> }) 
       <div className="relative flex-1">
         <KeyRound className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
-          type="text"
-          value={pwd}
+          type="password" autoComplete="new-password"
+          disabled={busy} value={pwd}
           onChange={(e) => setPwd(e.target.value)}
           placeholder="New password…"
-          className="pl-7 h-7 font-mono text-xs"
+          className="pl-7 h-8 font-mono text-xs"
           onKeyDown={(e) => {
             if (e.key === "Enter") apply();
           }}
@@ -754,8 +774,8 @@ const PasswordCell = ({ onApply }: { onApply: (pwd: string) => Promise<void> }) 
         size="sm"
         variant="outline"
         onClick={apply}
-        disabled={busy || pwd.length < 6}
-        className="h-7 px-2"
+        disabled={busy || pwd.length < MIN_PASSWORD_LENGTH}
+        className="h-8 px-2"
       >
         {busy ? "…" : "Apply"}
       </Button>

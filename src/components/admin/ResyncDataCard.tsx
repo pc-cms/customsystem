@@ -20,8 +20,9 @@ export const ResyncDataCard = () => {
     if (busy) return;
     setBusy(true);
     try {
-      await resync();
-      toast.success("All data resynced");
+      const failed = await resync();
+      if (failed) toast.error(`${failed} refresh tasks failed. Check the connection.`);
+      else toast.success("Data refreshed");
     } catch (e: any) {
       toast.error(e?.message || "Resync failed");
     } finally {
@@ -32,15 +33,14 @@ export const ResyncDataCard = () => {
   return (
     <div className="border rounded-md p-4 space-y-3 bg-card">
       <div>
-        <h3 className="text-sm font-semibold text-card-foreground">Resync all data</h3>
+        <h3 className="text-sm font-semibold text-card-foreground">Refresh data</h3>
         <p className="text-xs text-muted-foreground mt-1">
-          Re-downloads every list the current user is allowed to see. Use this on a new
-          device, or if you suspect cached data is stale after a long offline period.
+          Refresh cached lists on this computer for the current user.
         </p>
       </div>
       <Button onClick={onClick} disabled={busy} variant="outline" size="sm" className="gap-1.5">
         <RefreshCw className={`w-3.5 h-3.5 ${busy ? "animate-spin" : ""}`} />
-        {busy ? "Resyncing…" : "Resync now"}
+        {busy ? "Refreshing…" : "Refresh data"}
       </Button>
     </div>
   );

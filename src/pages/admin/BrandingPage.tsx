@@ -3,7 +3,7 @@
  * Chip colors live in Casino Settings (not here) to avoid duplication.
  */
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Sparkles, Palette, Smartphone } from "lucide-react";
+import { Sparkles, Smartphone } from "lucide-react";
 import { BrandingSettings } from "@/components/admin/BrandingSettings";
 import { CasinoIdentityPanel } from "@/components/admin/branding/CasinoIdentityPanel";
 import { CasinoThemePanel } from "@/components/admin/branding/CasinoColorsPanel";
@@ -14,8 +14,7 @@ export const BrandingPage = () => {
     <Tabs defaultValue="identity" className="space-y-4">
       <TabsList className="flex flex-wrap h-auto gap-1 justify-start">
         <TabsTrigger value="identity" className="gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Identity</TabsTrigger>
-        <TabsTrigger value="theme" className="gap-1.5"><Palette className="w-3.5 h-3.5" /> Theme</TabsTrigger>
-        <TabsTrigger value="pwa" className="gap-1.5"><Smartphone className="w-3.5 h-3.5" /> PWA & Icons</TabsTrigger>
+        <TabsTrigger value="pwa" className="gap-1.5"><Smartphone className="w-3.5 h-3.5" /> App & Icons</TabsTrigger>
       </TabsList>
 
       <TabsContent value="identity">
@@ -24,8 +23,7 @@ export const BrandingPage = () => {
           <BrandingSettings />
         </div>
       </TabsContent>
-      <TabsContent value="theme"><CasinoThemePanel /></TabsContent>
-      <TabsContent value="pwa"><CasinoPWAPanel /></TabsContent>
+      <TabsContent value="pwa" className="space-y-3"><CasinoThemePanel /><CasinoPWAPanel /></TabsContent>
     </Tabs>
   );
 };

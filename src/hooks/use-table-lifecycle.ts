@@ -172,7 +172,7 @@ export const useUpdateCasinoSchedule = () => {
     mutationFn: async (input: {
       shift_start: string;
       shift_end: string;
-      tables_open: string;
+      tables_open?: string;
       breaklist_lock: string;
       cage_float?: number;
       /** Current values (for diffing — only changed shift_end/breaklist_lock get deferred) */
@@ -192,7 +192,7 @@ export const useUpdateCasinoSchedule = () => {
 
       const update: Record<string, unknown> = {
         shift_start: input.shift_start,
-        tables_open: input.tables_open,
+        ...(input.tables_open !== undefined ? { tables_open: input.tables_open } : {}),
       };
       if (input.cage_float !== undefined) update.cage_float = input.cage_float;
 

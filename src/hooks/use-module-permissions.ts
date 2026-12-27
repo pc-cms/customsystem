@@ -198,38 +198,20 @@ export const useSetRoleModuleDefault = () => {
   });
 };
 
-/**
- * Admin: write per-user overrides. Pass an array of rows; any row omitted is
- * deleted (= inherit role default). To revert everything, pass [].
- */
+type Edit = { user_id: string; module_key: string; before: OverrideRow | null; after: OverrideRow | null };
+
 export const useSetUserModuleOverrides = () => {
   const qc = useQueryClient();
-  const { user } = useAuth();
   return useMutation({
-    mutationFn: async ({ userId, rows }: { userId: string; rows: OverrideRow[] }) => {
-      const { error: delErr } = await supabase
-        .from("user_module_permissions")
-        .delete()
-        .eq("user_id", userId);
-      if (delErr) throw delErr;
-      if (rows.length === 0) return;
-      const insert = rows.map(r => ({
-        user_id: userId,
-        module_key: r.module_key,
-        can_view: r.can_view ?? true,
-        can_write: r.can_write,
-        day_horizon: r.day_horizon,
-        granted_by: user?.id ?? null,
-      }));
-      const { error: insErr } = await supabase.from("user_module_permissions").insert(insert);
-      if (insErr) throw insErr;
+    mutationFn: async (changes: Edit[]) => {
+      const { error } = await supabase.rpc("admin_apply_overrides_v1" as never, { changes } as never);
+      if (error) throw new Error(error.message);
     },
-    onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ["user-module-overrides", vars.userId] });
-      qc.invalidateQueries({ queryKey: ["user-effective-perms", vars.userId] });
-      qc.invalidateQueries({ queryKey: ["my-effective-perms"] });
-      toast.success("Permissions updated");
+    onSettled: async () => {
+      await Promise.all(["user-module-overrides", "user-module-overrides-bulk", "user-effective-perms", "my-effective-perms"]
+        .map(key => qc.invalidateQueries({ queryKey: [key] })));
     },
-    onError: (e: Error) => toast.error(`Failed: ${e.message}`),
+    onSuccess: () => toast.success("Permissions updated"),
+    onError: (e: Error) => toast.error(e.message),
   });
 };

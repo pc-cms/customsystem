@@ -4,7 +4,8 @@ import { useRequestMetrics } from "@/hooks/use-request-metrics";
 const formatMs = (value: number) => value >= 1_000 ? `${(value / 1_000).toFixed(1)} s` : `${value} ms`;
 
 export function RequestMetricsPanel() {
-  const { data = [], isLoading } = useRequestMetrics();
+  const { data = [], isLoading, isError } = useRequestMetrics();
+  if (isError) return <p role="alert">Performance data unavailable.</p>;
   const totals = data.reduce((acc, row) => ({
     requests: acc.requests + row.requestCount,
     errors: acc.errors + row.errorCount,
@@ -22,6 +23,7 @@ export function RequestMetricsPanel() {
 
   return (
     <section className="space-y-3 mb-4" aria-label="Request performance">
+      <p className="text-xs text-muted-foreground">All visible request metrics · not filtered by casino</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {cards.map(({ label, value, icon: Icon }) => (
           <div key={label} className="cms-panel px-3 py-3 flex items-center gap-3">

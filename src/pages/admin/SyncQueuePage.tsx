@@ -53,7 +53,7 @@ const SyncQueuePage = () => {
   const refresh = async () => {
     setLoading(true);
     try {
-      setItems(await getPendingActions());
+      setItems(await getPendingActions(isSuperAdmin));
     } finally {
       setLoading(false);
     }
@@ -69,7 +69,8 @@ const SyncQueuePage = () => {
     setSyncing(true);
     try {
       const res = await syncPendingActions();
-      toast.success(`Sync: ${res.synced} synced, ${res.failed} failed`);
+      if (res.failed) toast.error(`${res.failed} failed. Review the queue.`);
+      else toast.success(`${res.synced} synced. Items requiring review are excluded.`);
       await refresh();
     } catch (e: any) {
       toast.error(e?.message || "Sync failed");
@@ -110,8 +111,8 @@ const SyncQueuePage = () => {
         <Button size="sm" variant="outline" onClick={refresh} disabled={loading} className="gap-1.5">
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
         </Button>
-        <Button size="sm" onClick={onRetryAll} disabled={syncing || items.length === 0} className="gap-1.5">
-          <RotateCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> Retry All
+        <Button size="sm" onClick={onRetryAll} disabled={syncing || !items.some(a => a.status === "pending" || a.status === "failed")} className="gap-1.5">
+          <RotateCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> Retry pending
         </Button>
       </PageHeader>
 
@@ -120,7 +121,7 @@ const SyncQueuePage = () => {
           {(["pending", "syncing", "failed", "permanently_failed"] as const).map((s) => (
             <div key={s}>
               <p className="uppercase text-muted-foreground tracking-wider text-[10px] font-medium">
-                {s.replace("_", " ")}
+                {s === "permanently_failed" ? "Requires review" : s.replace("_", " ")}
               </p>
               <p className="font-mono text-lg font-bold tabular-nums">{counts[s] ?? 0}</p>
             </div>
@@ -152,7 +153,7 @@ const SyncQueuePage = () => {
                   <td className="p-2 font-mono">{a.table}</td>
                   <td className="p-2 font-mono">{a.operation}</td>
                   <td className="p-2">
-                    <Badge variant="outline" className={STATUS_COLOR[a.status]}>{a.status}</Badge>
+                    <Badge variant="outline" className={STATUS_COLOR[a.status]}>{a.status === "permanently_failed" ? "Requires review" : a.status}</Badge>
                   </td>
                   <td className="p-2 text-right font-mono tabular-nums">{a.retries}</td>
                   <td className="p-2 text-right font-mono tabular-nums text-muted-foreground">

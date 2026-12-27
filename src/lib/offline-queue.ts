@@ -54,7 +54,7 @@ export async function enqueue(action: Omit<QueuedAction, "id" | "timestamp" | "r
   });
 }
 
-export async function getPendingActions(): Promise<QueuedAction[]> {
+export async function getPendingActions(includeReview = false): Promise<QueuedAction[]> {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readonly");
@@ -62,7 +62,7 @@ export async function getPendingActions(): Promise<QueuedAction[]> {
     const req = idx.getAll();
     req.onsuccess = () => {
       const all = req.result as QueuedAction[];
-      resolve(all.filter(a => a.status === "pending" || a.status === "failed" || a.status === "syncing"));
+      resolve(all.filter(a => (includeReview && a.status === "permanently_failed") || a.status === "pending" || a.status === "failed" || a.status === "syncing"));
     };
     req.onerror = () => reject(req.error);
   });

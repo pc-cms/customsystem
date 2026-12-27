@@ -47,7 +47,7 @@ export const CasinoThemePanel = () => {
 
   return (
     <div className="cms-panel p-6 max-w-2xl space-y-4">
-      <h3 className="text-sm font-semibold text-card-foreground">Theme Colors</h3>
+      <h3 className="text-sm font-semibold text-card-foreground">App & browser colors</h3>
       <p className="text-xs text-muted-foreground">Used for PWA theme, address-bar tint, and splash screen. Chip colors live in Casino Settings → Chip Colors.</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>

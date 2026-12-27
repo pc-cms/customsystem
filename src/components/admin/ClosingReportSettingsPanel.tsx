@@ -12,15 +12,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCasino } from "@/lib/casino-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth-context";
 import { Printer } from "lucide-react";
 
 export const ClosingReportSettingsPanel = () => {
   const { activeCasinoId } = useCasino();
+  const { roles } = useAuth();
+  const canEdit = roles.includes("super_admin");
   const qc = useQueryClient();
   const [taxRate, setTaxRate] = useState<string>("15");
   const [saving, setSaving] = useState(false);
 
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["casino-report-settings", activeCasinoId],
     enabled: !!activeCasinoId,
     queryFn: async () => {
@@ -40,16 +43,17 @@ export const ClosingReportSettingsPanel = () => {
   }, [data]);
 
   const save = async () => {
-    if (!activeCasinoId) return;
+    if (!canEdit || !activeCasinoId || !data || isError || Number(taxRate) !== 15) return;
     setSaving(true);
     const { error } = await supabase
       .from("casinos")
       .update({
         winnings_tax_rate: (Number(taxRate) || 0) / 100,
       } as any)
-      .eq("id", activeCasinoId);
+      .eq("id", activeCasinoId).select("winnings_tax_rate").single();
     setSaving(false);
     if (error) { toast.error(error.message); return; }
+    qc.invalidateQueries({ queryKey: ["print-slots-shift"] });
     toast.success("Closing report settings saved");
     qc.invalidateQueries({ queryKey: ["casino-report-settings", activeCasinoId] });
     qc.invalidateQueries({ queryKey: ["report-layout"] });
@@ -63,18 +67,20 @@ export const ClosingReportSettingsPanel = () => {
       </header>
       <div className="p-4 space-y-3">
         <p className="text-xs text-muted-foreground">
-          All cash desks print the same fixed 4-page closing pack.
+          Standard rate 15%. Cashiers and managers enter taxable winnings only.
         </p>
         <div>
           <p className="text-[10px] uppercase text-muted-foreground tracking-wider mb-1">Winnings tax rate (%)</p>
           <Input
-            inputMode="decimal"
+            readOnly={!canEdit} inputMode="decimal"
             value={taxRate}
             onChange={(e) => setTaxRate(e.target.value.replace(/[^0-9.]/g, ""))}
             className="h-9 font-mono"
           />
         </div>
-        <Button size="sm" onClick={save} disabled={saving || !activeCasinoId}>Save</Button>
+        {isError && <p role="alert">Could not load the saved rate</p>}
+        {Number(taxRate) !== 15 && <p role="alert">Enter 15 to restore the approved rate.</p>}
+        {canEdit && <Button size="sm" onClick={save} disabled={saving || !activeCasinoId || !data || isError || Number(taxRate) !== 15}>Save</Button>}
       </div>
     </section>
   );

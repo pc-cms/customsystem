@@ -1,6 +1,6 @@
 /**
  * ActiveSessionsTab — who is currently logged in (per casino / per user),
- * when the session started, last activity, device — plus "End session"
+ * when the session started, last activity, device — plus "Sign out all devices"
  * which revokes all refresh tokens so the user must log in again.
  */
 import { useMemo, useState } from "react";
@@ -187,11 +187,11 @@ export const ActiveSessionsTab = () => {
         <Button
           size="sm"
           variant="outline"
-          className="h-7 gap-1.5"
+          className="h-8 whitespace-nowrap gap-1.5"
           onClick={() => setTarget(r)}
           disabled={revoke.isPending}
         >
-          <LogOut className="w-3.5 h-3.5" /> End session
+          <LogOut className="w-3.5 h-3.5" /> Sign out all devices
         </Button>
       ),
     },
@@ -232,7 +232,7 @@ export const ActiveSessionsTab = () => {
       <AlertDialog open={!!target} onOpenChange={(o) => !o && setTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>End session?</AlertDialogTitle>
+            <AlertDialogTitle>Sign out all devices?</AlertDialogTitle>
             <AlertDialogDescription>
               {target?.display_name || target?.login} will be signed out on all devices and must
               log in to the application again.
@@ -246,7 +246,7 @@ export const ActiveSessionsTab = () => {
                 setTarget(null);
               }}
             >
-              End session
+              Sign out all devices
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -88,10 +88,23 @@ Deno.serve(async (req) => {
     });
 
     // 3. extra casino access (multi-casino users)
-    const { data: accessRows } = await adminClient
-      .from("user_casino_access")
-      .select("user_id, casino_id")
-      .in("user_id", userIds);
+    const accessRows: { user_id: string; casino_id: string }[] = [];
+    for (let start = 0; start < userIds.length; start += 100) {
+      const batch = userIds.slice(start, start + 100);
+      for (let offset = 0; ; ) {
+        const { data, error } = await adminClient
+          .from("user_casino_access")
+          .select("user_id, casino_id")
+          .in("user_id", batch)
+          .order("user_id").order("casino_id")
+          .range(offset, offset + 499);
+        if (error) throw error;
+        if (!data?.length) break;
+        accessRows.push(...data);
+        if (data.length < 500) break;
+        offset += data.length;
+      }
+    }
     const accessByUser = new Map<string, string[]>();
     (accessRows || []).forEach((r) => {
       const arr = accessByUser.get(r.user_id) || [];

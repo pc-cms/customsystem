@@ -24,7 +24,7 @@ import {
   DTCell,
 } from "@/components/ui/data-table";
 import { RotateCcw, Users } from "lucide-react";
-import { toast } from "sonner";
+
 import {
   ALL_ROLES,
   ROLE_LABELS,
@@ -105,36 +105,46 @@ export const ConsistencyTab = () => {
     });
   };
 
-  const alignUserToRole = async (userId: string) => {
-    // Empty rows = delete all overrides for this user
-    await setOverrides.mutateAsync({ userId, rows: [] });
-  };
+  const [preview, setPreview] = useState<{ label: string; user_id: string; module_key: string; before: OverrideRow; after: null }[]>([]);
+  const align = (key?: string) => {
+    if (!overridesByUser || !roleDefaults || setOverrides.isPending) return;
 
-  const alignSelectedUsers = async () => {
-    const promises: Promise<unknown>[] = [];
-    selectedUsers.forEach((uid) => promises.push(alignUserToRole(uid)));
-    await Promise.all(promises);
-    toast.success(`Aligned ${selectedUsers.size} user(s) to role defaults`);
-    setSelectedUsers(new Set());
-  };
-
-  const alignModuleForAll = async (moduleKey: string) => {
-    const usersWithDiff = visibleRows.find((r) => r.module.key === moduleKey)?.diffs.map((d) => d.user.user_id) ?? [];
-    if (usersWithDiff.length === 0) return;
-    const promises = usersWithDiff.map(async (uid) => {
-      const ovs = overridesByUser?.get(uid) ?? [];
-      const filtered = ovs.filter((o) => o.module_key !== moduleKey);
-      const rows: OverrideRow[] = filtered.map((o) => ({
-        module_key: o.module_key,
-        can_view: o.can_view ?? null,
-        can_write: o.can_write ?? null,
-        day_horizon: o.day_horizon ?? null,
-      }));
-      await setOverrides.mutateAsync({ userId: uid, rows });
+    const changes = rows.flatMap(({ module, diffs }) => {
+      if (key && module.key !== key) return [];
+      return diffs.flatMap(({ user, overrides }) => {
+        if (!key && !selectedUsers.has(user.user_id)) return [];
+        const before = overrides.find(o => o.module_key === module.key);
+        if (!before) return [];
+        const label = (user.login || user.display_name) + " · " + module.key +
+          " (view " + before.can_view + ", write " + (before.can_write ?? "inherited") +
+          ", days " + (before.day_horizon ?? "inherited") + ") → inherit role permissions";
+        return [{ label, user_id: user.user_id, module_key: module.key, before, after: null }];
+      });
     });
-    await Promise.all(promises);
-    toast.success(`Aligned module for ${usersWithDiff.length} user(s)`);
+    setPreview(changes);
+    if (changes.length) requestAnimationFrame(() => document.getElementById("permission-reset-preview")?.scrollIntoView({block:"nearest"}));
   };
+
+  const confirmReset = async () => {
+    if (!preview.length || setOverrides.isPending) return;
+    try {
+      await setOverrides.mutateAsync(preview.map(({user_id,module_key,before,after}) => ({user_id,module_key,before,after})));
+      setPreview([]);
+      setSelectedUsers(new Set());
+    } catch { /* mutation displays the error */ }
+  };
+
+  const resetPreview = preview.length > 0 && (
+    <section id="permission-reset-preview" className="rounded-md border p-3 space-y-2" aria-label="Review permission reset">
+      <h3 className="text-sm font-semibold">Remove {preview.length} overrides? All other exceptions stay unchanged.</h3>
+      <ul className="max-h-56 overflow-auto text-xs">{preview.map(p =>
+        <li key={p.user_id + ":" + p.module_key} className="py-1">{p.label}</li>)}</ul>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" disabled={setOverrides.isPending} onClick={() => setPreview([])}>Cancel</Button>
+        <Button size="sm" disabled={setOverrides.isPending} onClick={confirmReset}>Confirm reset</Button>
+      </div>
+    </section>
+  );
 
   const formatRow = (baseline: { can_view: boolean; can_write: boolean; day_horizon: string }) => {
     if (!baseline.can_view) return <span className="text-muted-foreground/50">no access</span>;
@@ -155,7 +165,7 @@ export const ConsistencyTab = () => {
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          <Select value={selectedRole} onValueChange={setSelectedRole}>
+          <Select value={selectedRole} onValueChange={r => { setPreview([]); setSelectedRole(r); setSelectedUsers(new Set()); }}>
             <SelectTrigger className="w-44 h-9 text-xs">
               <SelectValue />
             </SelectTrigger>
@@ -170,7 +180,7 @@ export const ConsistencyTab = () => {
             <Label htmlFor="only-diffs" className="text-xs cursor-pointer">Only differences</Label>
           </div>
           {isSuperAdmin && selectedUsers.size > 0 && (
-            <Button size="sm" variant="outline" onClick={alignSelectedUsers} disabled={setOverrides.isPending}>
+            <Button size="sm" variant="outline" onClick={() => align()} disabled={setOverrides.isPending || !rows.some(r => r.diffs.some(d => selectedUsers.has(d.user.user_id)))}>
               <RotateCcw className="w-3.5 h-3.5 mr-1" /> Align {selectedUsers.size}
             </Button>
           )}
@@ -188,6 +198,7 @@ export const ConsistencyTab = () => {
         )}
       </div>
 
+      {resetPreview}
       <DataTable>
         <DTHead>
           <DTRow>
@@ -249,7 +260,7 @@ export const ConsistencyTab = () => {
                     variant="ghost"
                     size="sm"
                     className="h-7 px-2 text-[11px]"
-                    onClick={() => alignModuleForAll(r.module.key)}
+                    onClick={() => align(r.module.key)}
                     disabled={setOverrides.isPending}
                   >
                     <RotateCcw className="w-3 h-3 mr-1" /> Align
