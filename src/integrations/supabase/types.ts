@@ -2698,6 +2698,7 @@ export type Database = {
           d_shift_start: string | null
           favicon_url: string | null
           float_locked: boolean
+          float_open_edit_until: string | null
           id: string
           logo_url: string | null
           manager_override_window_min: number | null
@@ -2743,6 +2744,7 @@ export type Database = {
           d_shift_start?: string | null
           favicon_url?: string | null
           float_locked?: boolean
+          float_open_edit_until?: string | null
           id?: string
           logo_url?: string | null
           manager_override_window_min?: number | null
@@ -2787,6 +2789,7 @@ export type Database = {
           d_shift_start?: string | null
           favicon_url?: string | null
           float_locked?: boolean
+          float_open_edit_until?: string | null
           id?: string
           logo_url?: string | null
           manager_override_window_min?: number | null

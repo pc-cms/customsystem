@@ -1009,6 +1009,13 @@
       "when": 1798422591555,
       "tag": "0143_apply_pending_0141_0142",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1798476144993,
+      "tag": "0144_float_open_edit_window",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@
  * FloatManagement — Manager UI for setting chip baseline (tables, cashier, safe).
  * Allows filling default float per location and locking the casino float.
  */
+import { isFloatOpenEditActive } from "@/lib/float-open-edit";
 import { useState, useMemo, useCallback, useEffect, type CSSProperties } from "react";
 import { useGamingTables } from "@/hooks/use-casino-data";
 import { useChipBaseline, useUpsertBaseline, useCasinoInfo, useLockFloat, useUnlockFloat } from "@/hooks/use-table-lifecycle";
@@ -39,6 +40,7 @@ const FloatManagement = () => {
   const [hasChanges, setHasChanges] = useState(false);
 
   const isLocked = casinoInfo?.float_locked === true;
+  const openEditActive = isFloatOpenEditActive(casinoInfo?.float_open_edit_until);
   const openTableIds = useMemo(() => new Set(tables.filter(t => t.status === "open").map(t => t.id)), [tables]);
 
   // Build locations: tables + cashier + safe (filtered by per-casino visibility)
@@ -195,7 +197,7 @@ const FloatManagement = () => {
         </div>
       </div>
 
-      {openTableIds.size > 0 && (
+      {openTableIds.size > 0 && !openEditActive && (
         <div className="cms-panel p-3 flex items-center gap-2 text-xs text-warning">
           <AlertTriangle className="w-4 h-4" />
           Open tables are read-only. Table float can only be changed before tables are opened on Pit.
@@ -242,7 +244,7 @@ const FloatManagement = () => {
                             min={0}
                             value={val || ""}
                             onValueChange={(v) => handleChange(loc.key, d, v == null ? "" : String(v))}
-                            disabled={isLocked || (loc.type === "table" && !!loc.id && openTableIds.has(loc.id))}
+                            disabled={isLocked || (!openEditActive && loc.type === "table" && !!loc.id && openTableIds.has(loc.id))}
                             className="w-16 h-7 rounded text-[11px] font-mono text-center border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary text-card-foreground mx-auto block disabled:opacity-50 disabled:cursor-not-allowed"
                             placeholder="0"
                           />
