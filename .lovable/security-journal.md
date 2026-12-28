@@ -42,3 +42,20 @@
 
 ## 23/11/2026
 Принятые/отложенные критичные (1,2,3,4,5,7,8) отмечены в системе проверки как принятые. Исправленные (6,9,10,11) в текущем списке отсутствуют. Активны 20 предупреждений — ждут решения Ивана.
+
+## 28/12/2026
+При публикации система сообщила об 11 нерешённых критичных замечаниях. Ничего не исправлялось — ждут решения Ивана.
+
+| Уровень | Замечание | Статус |
+|---|---|---|
+| error | Anyone with a peer's signing secret can change account roles | на рассмотрении |
+| error | Anyone with a peer's signing secret can promote users | на рассмотрении |
+| error | A connected peer can alter records outside its sync list | на рассмотрении |
+| error | Anyone can close another casino's business day | на рассмотрении |
+| error | Any manager can grant finance access | на рассмотрении |
+| error | Any workspace member can download the casino license | на рассмотрении |
+| error | Anyone can change historical casino closing figures | на рассмотрении |
+| error | Anyone can alter another casino's historical closing figures | на рассмотрении |
+| error | Pit users can change day figures without manager approval | на рассмотрении |
+| error | Any manager can give themselves administrator access | на рассмотрении |
+| error | Finance import can target any casino | на рассмотрении |
