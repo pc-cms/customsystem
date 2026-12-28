@@ -8377,6 +8377,43 @@ export type Database = {
           },
         ]
       }
+      office_final_links: {
+        Row: {
+          casino_id: string
+          entry_id: string
+          month: number
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          entry_id: string
+          month: number
+          year: number
+        }
+        Update: {
+          casino_id?: string
+          entry_id?: string
+          month?: number
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "office_final_links_casino_id_fkey"
+            columns: ["casino_id"]
+            isOneToOne: false
+            referencedRelation: "casinos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "office_final_links_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: true
+            referencedRelation: "fin_other_incomes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       onprem_channel_migrations: {
         Row: {
           applied_at: string
@@ -16791,6 +16828,61 @@ export type Database = {
       move_table_chips: {
         Args: { p_chips: Json; p_from: string; p_to: string }
         Returns: Json
+      }
+      office_budget_edit: {
+        Args: {
+          p_category: string
+          p_currency: string
+          p_month: number
+          p_site: string
+          p_value: number
+          p_year: number
+        }
+        Returns: undefined
+      }
+      office_budget_seed: {
+        Args: { p_month: number; p_site: string; p_year: number }
+        Returns: undefined
+      }
+      office_mark_final: {
+        Args: {
+          p_amount: number
+          p_entry: string
+          p_final: boolean
+          p_site: string
+        }
+        Returns: undefined
+      }
+      office_move_income: {
+        Args: {
+          p_category: string
+          p_expected: Json
+          p_id: string
+          p_site: string
+        }
+        Returns: string
+      }
+      office_report_lines: {
+        Args: { p_month: number; p_sites: string[]; p_year: number }
+        Returns: {
+          casino_id: string
+          entry_id: string
+          expenses_total: number
+          final_collection: number
+          month_closed: boolean
+          transactions_total: number
+        }[]
+      }
+      office_shift_facts: {
+        Args: { p_from: string; p_site: string; p_to: string }
+        Returns: {
+          amount: number
+          closed: boolean
+          day: string
+          drop_amount: number
+          id: string
+          signer: string
+        }[]
       }
       payroll_apply_advances: {
         Args: { _period_id: string }
