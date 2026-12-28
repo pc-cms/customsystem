@@ -486,7 +486,7 @@ export default function BossDashboard() {
       className={
         liveTv
           ? "dark fixed inset-0 z-[70] w-screen h-[100dvh] max-w-none m-0 overflow-hidden text-foreground"
-          : isReport ? "boss-paper min-h-[100dvh] w-full text-foreground" : "dark min-h-[100dvh] w-full text-foreground"
+          : isReport ? "boss-paper boss-report min-h-[100dvh] w-full text-foreground" : "dark min-h-[100dvh] w-full text-foreground"
       }
       style={{
         fontSize: rootFontSize,
@@ -538,6 +538,12 @@ export default function BossDashboard() {
         )}
       </header>
       )}
+      {!isReport && periodView==="today" && casinos.map(c=>{
+        const prior=c.slug?aceMap[c.slug]?.pendingPrevious:null;
+        return prior?<div key={c.id} role="status" className="text-xs text-amber-300 text-center">{c.name} · Last ACE · {prior.date} · {prior.result.toLocaleString("en")} · excluded from today</div>:null
+      })}
+      {!isReport && periodView==="today" && casinos.some(c=>displayedMap[c.id]?.aceHint?.startsWith("Last")) &&
+        <div role="status" className="text-xs text-amber-300 text-center">{casinos.filter(c=>displayedMap[c.id]?.aceHint?.startsWith("Last")).map(c=>c.name+" · "+displayedMap[c.id]?.aceHint).join(" / ")}</div>}
 
       {liveTv ? (
         <Popover open={dockOpen} onOpenChange={setDockOpen}>

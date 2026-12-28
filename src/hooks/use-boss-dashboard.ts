@@ -21,6 +21,7 @@ export type CasinoMetric = {
 };
 
 export type CasinoDay = {
+  finalized?: boolean;
   casinoId: string;
   total: CasinoMetric;
   live: CasinoMetric;
@@ -73,7 +74,7 @@ async function fetchCasinoMonthPast(casinoId: string, businessDate: string): Pro
     (supabase as any).rpc("compute_daily_diff", { _casino_id: casinoId, _from: mStart, _to: to }),
     supabase
       .from("fin_day_closing")
-      .select("business_date, tables_result, slots_result, cashdesk_win, players_card_balance, drop_slots")
+      .select("business_date, tables_result, slots_result, cashdesk_win, players_card_balance, drop_slots, locked_at, ace_provisional")
       .eq("casino_id", casinoId)
       .gte("business_date", mStart)
       .lte("business_date", to),
@@ -105,7 +106,7 @@ async function fetchCasinoDay(
   // Business day window 07:00 EAT → next day 07:00 EAT (04:00 UTC).
   const bdStart = new Date(`${businessDate}T04:00:00Z`);
   const bdEnd = new Date(bdStart.getTime() + 86400000);
-  const [past, dailyTodayRes, hcRes, todayClosingRes, snapRes, todayShiftsRes, transfersRes] = await Promise.all([
+  const [past, dailyTodayRes, hcRes, todayClosingRes, snapRes, todayShiftsRes, transfersRes, managerClose] = await Promise.all([
     getPast(),
     (supabase as any).rpc("compute_daily_diff", {
       _casino_id: casinoId, _from: businessDate, _to: businessDate,
@@ -118,7 +119,7 @@ async function fetchCasinoDay(
       .is("checked_out_at", null),
     supabase
       .from("fin_day_closing")
-      .select("business_date, tables_result, slots_result, cashdesk_win, players_card_balance, drop_slots")
+      .select("business_date, tables_result, slots_result, cashdesk_win, players_card_balance, drop_slots, locked_at, ace_provisional")
       .eq("casino_id", casinoId)
       .eq("business_date", businessDate),
     (supabase as any).rpc("chip_snapshots_latest", { _casino_id: casinoId, _date: businessDate }),
@@ -135,6 +136,7 @@ async function fetchCasinoDay(
       .in("transfer_type", ["fill", "credit"])
       .gte("created_at", bdStart.toISOString())
       .lt("created_at", bdEnd.toISOString()),
+    supabase.from("business_day_closures").select("closed_by").eq("casino_id", casinoId).eq("business_date",businessDate).maybeSingle(),
   ]);
 
   const dailyMtdRes = { data: [...past.mtdRows, ...((dailyTodayRes.data || []) as any[])] };
@@ -229,6 +231,7 @@ async function fetchCasinoDay(
     live: { drop: liveDrop, result: liveResult, headCount, hold: hold(liveDrop, liveResult) },
     slots: { drop: slotsDrop, result: slotsResult, headCount: 0, hold: hold(slotsDrop, slotsResult) },
     slotsAvailable,
+    finalized: !!managerClose.data?.closed_by || (!!todayClosing?.locked_at && !todayClosing.ace_provisional),
     mtd: { drop: mtdDrop, result: mtdResult, hold: hold(mtdDrop, mtdResult) },
     mtdTables: {
       drop: mtdTablesDrop,

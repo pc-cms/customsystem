@@ -1,3 +1,4 @@
+import {supabase} from "@/integrations/supabase/client";
 import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → Other Incomes (transactions)
@@ -38,6 +39,8 @@ import { fmtDateOnly } from "@/lib/format-date";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { defaultPostingDate, isOutsideWindow } from "@/lib/office-posting-date";
+import {useQueryClient} from "@tanstack/react-query";
+import {useCasino} from "@/lib/casino-context";
 import { toast } from "sonner";
 
 const SOURCE_LABEL: Record<OtherIncomeSource, string> = ALL_INCOME_SOURCES.reduce(
@@ -93,6 +96,22 @@ export default function OtherIncomesTab() {
   );
 
 
+  const [moving,move]=useState<OtherIncomeRow|null>(null);
+  const [target,setTarget]=useState("");
+  const [pending,busy]=useState(false);
+  const qc=useQueryClient();
+  const {activeCasinoId}=useCasino();
+  const destinations=categories.filter(c=>c.is_active&&!c.is_income&&["expense","collection","capex"].includes(c.bucket));
+  async function postMove(){
+    if(!moving||pending||moving.casino_id!==activeCasinoId||!target)return;
+    busy(true);
+    try{
+      const {error}=await (supabase as any).rpc("office_move_income",{p_site:activeCasinoId,p_id:moving.id,p_category:target,p_expected:moving});
+      if(error)return toast.error(error.message);
+      move(null);toast.success("Transaction moved");
+      await qc.invalidateQueries({predicate:q=>/^(fin-|boss-|collections|expenses)/.test(String(q.queryKey[0]))});
+    }finally{busy(false)}
+  }
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<{
@@ -251,6 +270,7 @@ export default function OtherIncomesTab() {
             >
               <Pencil className="w-3.5 h-3.5" />
             </Button>
+            {(roles.includes("super_admin")||roles.includes("finance_manager"))&&!r.reverses_id&&!r.reversed_by_id&&["commission","agent_commission","fee","investment","office","other"].includes(r.source)&&<Button variant="outline" size="sm" className="h-7 px-2" onClick={()=>{setTarget("");move(r)}}>Move</Button>}
             <Button
               variant="ghost"
               size="icon"
@@ -266,7 +286,7 @@ export default function OtherIncomesTab() {
           </div>
         );
       },
-      style: { width: 120 },
+      style: { width: 148 },
     },
   ];
 
@@ -322,6 +342,16 @@ export default function OtherIncomesTab() {
         />
       </PageSection>
 
+      {moving && moving.casino_id===activeCasinoId && <ResponsiveDialog title="Move transaction" open onOpenChange={v=>{if(!v&&!pending)move(null)}}>
+        <p>{moving.business_date} · {moving.fin_wallets?.name} · {moving.note}</p>
+        <p className="font-mono my-2">{moving.currency} {formatNumberSpaces(moving.amount)} → {formatNumberSpaces(-moving.amount)}</p>
+        <select className="h-10 rounded border bg-background w-full" aria-label="Destination" value={target} onChange={e=>setTarget(e.target.value)}>
+          <option value="">Choose destination and category</option>
+          {destinations.map(c=><option key={c.id} value={c.id}>{c.bucket.toUpperCase()} · {c.name}</option>)}
+        </select>
+        <p className="my-3 text-sm">Replaces this transaction with one signed expense. Wallet balance, date and exchange rate stay unchanged.</p>
+        <Button disabled={pending||!target} onClick={postMove}>Confirm move</Button>
+      </ResponsiveDialog>}
       {/* ADD / EDIT DIALOG */}
       <ResponsiveDialog
         open={dialogOpen}

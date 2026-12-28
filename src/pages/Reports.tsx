@@ -1,3 +1,6 @@
+import {useDayShiftManagers} from "@/hooks/use-manager-ranking";
+import {formatDayManagers} from "@/lib/manager-ranking";
+import "@/components/reports/analytics.css";
 import { StatStrip, statsTableClass, statsTotalClass } from "@/components/reports/StatStrip";
 import { useState, useMemo, lazy, Suspense } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -100,7 +103,7 @@ const Reports = () => {
   const [preset, setPreset] = useSessionState<DatePreset>("preset", "custom");
   const initialTab = (typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("tab")
-    : null) || "daily";
+    : null) || "total";
   const [mode, MoneyToggle] = useMoneyMode("reports-global");
 
   const handleMonthChange = (year: number, month: number) => {
@@ -141,8 +144,17 @@ const Reports = () => {
   };
 
   return (
-    <PageShell>
-      <div className="cms-panel p-3 mb-3 flex items-center justify-between gap-3 flex-wrap">
+    <PageShell className="analytics-page">
+      <MoneyModeProvider value={mode}>
+      <Tabs defaultValue={initialTab} className="analytics-work">
+        <TabsList className="analytics-tabs">
+          <TabsTrigger value="total" className="gap-1 text-xs"><BarChart3 className="w-3.5 h-3.5" /> Overview</TabsTrigger>
+          <TabsTrigger value="daily" className="gap-1 text-xs"><Landmark className="w-3.5 h-3.5" /> Live Game</TabsTrigger>
+          <TabsTrigger value="tables" className="gap-1 text-xs"><Table2 className="w-3.5 h-3.5" /> Tables</TabsTrigger>
+          <TabsTrigger value="slots" className="gap-1 text-xs"><Joystick className="w-3.5 h-3.5" /> Slots</TabsTrigger>
+          <TabsTrigger value="miss-chips" className="gap-1 text-xs"><Coins className="w-3.5 h-3.5" /> Miss Chips</TabsTrigger>
+        </TabsList>
+      <div className="analytics-period flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           <Select value={preset} onValueChange={(v) => applyPreset(v as DatePreset)}>
             <SelectTrigger className="w-[110px] h-9">
@@ -206,18 +218,6 @@ const Reports = () => {
         <MoneyToggle />
       </div>
 
-      <MoneyModeProvider value={mode}>
-      <Tabs defaultValue={initialTab} className="space-y-3">
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="daily" className="gap-1 text-xs"><Landmark className="w-3.5 h-3.5" /> Live Game</TabsTrigger>
-          <TabsTrigger value="slots" className="gap-1 text-xs"><Joystick className="w-3.5 h-3.5" /> Slots</TabsTrigger>
-          <TabsTrigger value="total" className="gap-1 text-xs"><BarChart3 className="w-3.5 h-3.5" /> Total</TabsTrigger>
-          <TabsTrigger value="miss-chips" className="gap-1 text-xs"><Coins className="w-3.5 h-3.5" /> Miss Chips</TabsTrigger>
-          
-          
-          <TabsTrigger value="tables" className="gap-1 text-xs"><Table2 className="w-3.5 h-3.5" /> Tables</TabsTrigger>
-        </TabsList>
-
         <TabsContent value="daily"><DailyReport from={from} to={to} /></TabsContent>
         <TabsContent value="slots"><SlotsHistoryReport from={from} to={to} embedded /></TabsContent>
         <TabsContent value="total"><TotalReport from={from} to={to} /></TabsContent>
@@ -245,6 +245,8 @@ const statisticsTotalClass = statsTotalClass;
 const TotalReport = ({ from, to }: { from: string; to: string }) => {
   const fmt = useFormatMoney();
   const { casinoId, roles } = useAuth();
+  const showRoster = roles.some((role:string)=>['super_admin','manager','finance_manager','general_manager','boss','shift_manager'].includes(role));
+  const roster = useDayShiftManagers(showRoster?casinoId:null,from,to);
   const qc = useQueryClient();
   const canEditDrop = roles.includes("super_admin") || roles.includes("manager") ||
                       roles.includes("shift_manager") || roles.includes("finance_manager");
@@ -403,17 +405,17 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
       <StatStrip items={[
         { label: "Drop Table", value: fmt(totals.dropTables) },
         { label: "Result Table", value: fmt(totals.tablesResult), cls: signCls(totals.tablesResult) },
-        { label: "Hold", value: fmtHold(totals.holdTables) },
+        { label: "Hold %", value: fmtHold(totals.holdTables) },
         { label: "Drop Slots", value: fmt(totals.dropSlots) },
         { label: "Result Slots", value: fmt(totals.slotsResult), cls: signCls(totals.slotsResult) },
-        { label: "Hold", value: fmtHold(totals.holdSlots) },
+        { label: "Hold %", value: fmtHold(totals.holdSlots) },
         { label: "Total Result", value: fmt(totals.totalResult), cls: signCls(totals.totalResult) },
       ]} />
 
       <DataTable className={statisticsTableClass}>
         <DTHead>
           <DTRow>
-            <SortHeader label="Business Day" k="date" sort={sort as any} toggle={toggle} type="date" />
+            <SortHeader label="Business Day" k="date" sort={sort as any} toggle={toggle} type="date" />{showRoster && <DTHeader>Manager on shift</DTHeader>}
             <SortHeader label="Drop Table" k="dropTables" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Result Table" k="tablesResult" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Hold" k="holdTables" sort={sort as any} toggle={toggle} type="money" />
@@ -424,7 +426,7 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
           </DTRow>
           {sorted.length > 0 && (
             <DTRow className={statisticsTotalClass}>
-              <DTHeader type="date" className="text-primary">Total</DTHeader>
+              <DTHeader type="date" className="text-primary">Total</DTHeader>{showRoster && <DTHeader/>}
               <DTHeader type="money" className="text-foreground">{fmt(totals.dropTables)}</DTHeader>
               <DTHeader type="money" className={signCls(totals.tablesResult)}>{fmt(totals.tablesResult)}</DTHeader>
               <DTHeader type="money" className="text-foreground">{fmtHold(totals.holdTables)}</DTHeader>
@@ -437,15 +439,15 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
         </DTHead>
         <DTBody>
           {isLoading ? (
-            <DTRow><DTCell colSpan={8} className="text-center text-muted-foreground py-6">Loading…</DTCell></DTRow>
+            <DTRow><DTCell colSpan={8+Number(showRoster)} className="text-center text-muted-foreground py-6">Loading…</DTCell></DTRow>
           ) : sorted.length === 0 ? (
-            <DTRow><DTCell colSpan={8} className="text-center text-muted-foreground py-6">No closed shifts in range</DTCell></DTRow>
+            <DTRow><DTCell colSpan={8+Number(showRoster)} className="text-center text-muted-foreground py-6">No closed shifts in range</DTCell></DTRow>
           ) : sorted.map((r: any) => {
             const totalResults = (r.tablesResult || 0) + (r.slotsResult || 0);
             const slotsShiftIds: string[] = Array.isArray(r.slotsShiftIds) ? r.slotsShiftIds : [];
             return (
               <DTRow key={r.date}>
-                <DTCell type="date">{fmtDate(r.date)}</DTCell>
+                <DTCell type="date">{fmtDate(r.date)}</DTCell>{showRoster && <DTCell className="whitespace-nowrap">{roster.isError?"Unavailable":roster.isLoading?"…":formatDayManagers(roster.data?.get(r.date))||"—"}</DTCell>}
                 <DTCell type="money" className="text-muted-foreground">{fmt(r.dropTables || 0)}</DTCell>
                 <DTCell type="money"><span className={`font-semibold ${signCls(r.tablesResult || 0)}`}>{fmt(r.tablesResult || 0)}</span></DTCell>
                 <DTCell type="money"><span className="text-muted-foreground">{fmtHold(holdOf(r.tablesResult || 0, r.dropTables || 0))}</span></DTCell>
@@ -523,7 +525,9 @@ const eatTime = (iso: string) =>
 
 const DailyReport = ({ from, to }: { from: string; to: string }) => {
   const fmt = useFormatMoney();
-  const { casinoId } = useAuth();
+  const { casinoId, roles } = useAuth();
+  const showRoster = roles.some((role:string)=>['super_admin','manager','finance_manager','general_manager','boss','shift_manager'].includes(role));
+  const roster = useDayShiftManagers(showRoster?casinoId:null,from,to);
   const navigate = useNavigate();
   const [reprintId, setReprintId] = useState<string | null>(null);
   const { data: closedSet } = useClosedBusinessDates(from, to);
@@ -628,7 +632,7 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
       <DataTable className={statisticsTableClass}>
         <DTHead>
           <DTRow>
-            <SortHeader label="Date" k="date" sort={sort} toggle={toggle} type="date" />
+            <SortHeader label="Business Day" k="date" sort={sort} toggle={toggle} type="date" />{showRoster && <DTHeader>Manager on shift</DTHeader>}
             <DTHeader type="time">Closed</DTHeader>
             <SortHeader label="Drop" k="drop" sort={sort} toggle={toggle} type="money" />
             <SortHeader label="Table Result" k="result" sort={sort} toggle={toggle} type="money" />
@@ -640,7 +644,7 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
           </DTRow>
           {sorted.length > 0 && (
             <DTRow className={statisticsTotalClass}>
-              <DTHeader type="date" className="text-primary">Total</DTHeader>
+              <DTHeader type="date" className="text-primary">Total</DTHeader>{showRoster && <DTHeader/>}
               <DTHeader type="time" />
               <DTHeader type="money" className="text-foreground">{fmt(totals.drop)}</DTHeader>
               <DTHeader type="money" className={signCls(totals.result)}>{fmt(totals.result)}</DTHeader>
@@ -654,14 +658,14 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
         </DTHead>
         <DTBody>
           {isLoading ? (
-            <DTRow><DTCell colSpan={9} className="text-center text-muted-foreground py-6">Loading…</DTCell></DTRow>
+            <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-6">Loading…</DTCell></DTRow>
           ) : sorted.length === 0 ? (
-            <DTRow><DTCell colSpan={9} className="text-center text-muted-foreground py-6">No closed business days in range</DTCell></DTRow>
+            <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-6">No closed business days in range</DTCell></DTRow>
           ) : sorted.map((r) => {
             const sh = (shiftByDate as any)[r.date] as { id: string; closed_at: string } | undefined;
             return (
               <DTRow key={r.date}>
-                <DTCell type="date">{fmtDate(r.date)}</DTCell>
+                <DTCell type="date">{fmtDate(r.date)}</DTCell>{showRoster && <DTCell className="whitespace-nowrap">{roster.isError?"Unavailable":roster.isLoading?"…":formatDayManagers(roster.data?.get(r.date))||"—"}</DTCell>}
                 <DTCell type="time" className="text-muted-foreground font-mono">{sh ? eatTime(sh.closed_at) : "·"}</DTCell>
                 <DTCell type="money">{fmt(r.drop)}</DTCell>
                 <DTCell type="money"><span className={`font-bold ${signCls(r.result)}`}>{fmt(r.result)}</span></DTCell>

@@ -26,7 +26,7 @@ export function ScheduleToolbar({ title, month, actions }: {
 }) {
   const host = useStaffHeaderSlot("monthly-navigation", title==="Attendance");
   const toolbar = (
-    <header className="no-print mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-x-2 gap-y-2 border-b border-border pb-2">
+    <header className="schedule-toolbar no-print mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] items-center gap-x-2 gap-y-2 border-b border-border pb-2">
       <h1 className="col-start-1 row-start-1 text-sm font-semibold">{title}</h1>
       <div className="col-start-2 row-start-1 flex items-center justify-self-center whitespace-nowrap">{month}</div>
       <div role="group" aria-label={`${title} actions`} className="col-span-3 row-start-2 min-w-0 max-w-full justify-self-end overflow-x-auto xl:overflow-visible xl:col-span-1 xl:col-start-3 xl:row-start-1">

@@ -8,7 +8,7 @@ export interface StatItem {
 
 /** Compact analytics bar — one panel, hairline dividers, no empty tiles. */
 export const StatStrip = ({ items }: { items: StatItem[] }) => (
-  <div className="flex flex-wrap items-stretch rounded-lg border border-border/60 bg-card overflow-hidden">
+  <div className={cn("analytics-metrics flex flex-wrap items-stretch rounded-lg border border-border/60 bg-card overflow-hidden",items.length===7 && "analytics-overview")}>
     {items.map((c, i) => (
       <div
         key={`${c.label}-${i}`}

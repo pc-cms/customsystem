@@ -171,3 +171,12 @@ describe("closed-day slots result (cashdesk_win − card balance)", () => {
     expect(d.slots.hold).toBe(0);
   });
 });
+
+it("keeps an explicitly retained ACE value labelled until manager close",()=>{
+ const previous=ace({fresh:false,retained:true,ageMs:1200000});
+ const open=deriveDisplayedToday(day({slotsAvailable:false}),previous)!;
+ expect(open.slots.result).toBe(8000000);
+ expect(open.aceHint).toContain("Last ACE reading");
+ expect(deriveDisplayedToday(day({finalized:true}),previous)!.slots.result).toBe(1000000);
+ expect(deriveDisplayedToday(day({finalized:true}),ace())!.usesAce).toBe(false);
+});

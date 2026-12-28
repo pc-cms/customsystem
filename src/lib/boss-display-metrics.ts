@@ -22,6 +22,8 @@
 import type { CasinoDay, CasinoMetric } from "@/hooks/use-boss-dashboard";
 
 export interface AceLiveSlots {
+  retained?: boolean;
+  pendingPrevious?: {date:string;result:number};
   fresh: boolean;
   totalDrop: number | null;
   /** System result from the gaming system — stored, NOT the dashboard result. */
@@ -89,7 +91,7 @@ export function deriveDisplayedToday(
 ): DisplayedToday | null {
   if (!day) return null;
 
-  const aceFresh = !!ace?.fresh;
+  const aceFresh = !day.finalized && !!(ace?.fresh || ace?.retained);
   const aceResult =
     aceFresh && ace!.winCashdesk != null
       ? ace!.winCashdesk - (ace!.activeCredits ?? 0) - (ace!.cashlessDiff ?? 0)
@@ -133,7 +135,7 @@ export function deriveDisplayedToday(
     slotsAvailable: slotsDrop != null || slotsResult != null,
     usesAce,
     aceHint: usesAce
-      ? `ACE Live · ${Math.max(0, Math.round((ace?.ageMs ?? 0) / 60000))}m${
+      ? `${ace?.retained ? "Last ACE reading" : "ACE Live"} · ${Math.max(0, Math.round((ace?.ageMs ?? 0) / 60000))}m${
           ace?.periodLabel ? ` · ${ace.periodLabel}` : ""
         }`
       : null,

@@ -1,3 +1,4 @@
+import {cardTotal} from "@/lib/office-report-lines";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -19,7 +20,7 @@ import {
   useFinWallets,
 } from "@/hooks/use-fin";
 import { useOtherIncomes, useAddOtherIncome, useUpdateOtherIncome } from "@/hooks/use-other-incomes";
-import { useAceJackpotSlipOutByDate } from "@/hooks/use-ace-finance";
+import { useAceJackpotSlipOutByDate, useAceLiveSlotsResultMany } from "@/hooks/use-ace-finance";
 import { useDayShiftManagers } from "@/hooks/use-manager-ranking";
 import { formatDayManagers } from "@/lib/manager-ranking";
 
@@ -161,7 +162,9 @@ export default function DayClosingsTab() {
 
   const { data: incomes = [] } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"] });
   const { data: wallets = [] } = useFinWallets();
-  const { activeCasinoId: aceCasinoId } = useCasino();
+  const { activeCasinoId: aceCasinoId, activeCasino } = useCasino();
+  const ace = useAceLiveSlotsResultMany([activeCasino?.slug ?? null])[activeCasino?.slug ?? ""];
+  const preview = ace?.retained && ace.winCashdesk != null ? ace.winCashdesk - (ace.activeCredits ?? 0) - (ace.cashlessDiff ?? 0) : null;
   // Read-only ACE figure — never mixed with JP (IN).
   const { data: aceJpSlipOut } = useAceJackpotSlipOutByDate(aceCasinoId, monthFrom, monthTo);
   const { data: shiftManagers } = useDayShiftManagers(aceCasinoId, monthFrom, monthTo);
@@ -376,7 +379,8 @@ export default function DayClosingsTab() {
   /* ---------- month totals ---------- */
   const totals = useMemo(() => {
     const t = { tables: 0, drop: 0, cash: 0, cashIn: 0, cashOut: 0, missChips: 0, missCards: 0, cards: 0, jp: 0 };
-    let cardsFound = false;
+
+    t.cards = cardTotal(rows);
     rows.forEach((r) => {
       t.tables += Number(r.existing?.tables_result ?? r.agg.tables ?? 0);
       t.drop += Number(r.existing?.drop_slots ?? 0);
@@ -386,8 +390,7 @@ export default function DayClosingsTab() {
       t.missChips += Number(r.agg.missChips ?? 0);
       t.missCards += Number(r.agg.missCards ?? 0);
       t.jp += r.jpPosted;
-      const cb = Number(r.existing?.players_card_balance ?? 0);
-      if (!cardsFound && cb !== 0) { t.cards = cb; cardsFound = true; }
+
     });
     return t;
   }, [rows]);
@@ -458,6 +461,9 @@ export default function DayClosingsTab() {
         const v = val(r);
         return (
           <div className="flex flex-col items-end gap-0.5">
+            {r.date === ace?.pendingPrevious?.date && !r.closedByManager && <span className="text-xs text-amber-700 dark:text-amber-300">Last ACE result · {formatNumberSpaces(ace.pendingPrevious.result)}</span>}
+            {r.date === openBusinessDate && !r.closedByManager && !isLocked(r) && preview!=null &&
+             <span className="text-xs text-amber-700 dark:text-amber-300">Last ACE result · {Math.round((ace.ageMs||0)/60000)}m · {formatNumberSpaces(preview)}</span>}
             {numCell(r, v.cash, (n) => setField(r.date, { cash: n }), {
               placeholder: 0,
               title: "CashDesk Win — physical slots cash desk win. Final value = this amount + Out − In. The ONLY slots figure that flows into Wallets / Expected.",
@@ -633,7 +639,7 @@ export default function DayClosingsTab() {
       case "cashOut": return <span className="font-mono text-[12px] text-muted-foreground">{formatNumberSpaces(totals.cashOut)}</span>;
 
       case "drop": return <span className="font-mono text-[12px] text-muted-foreground">{formatNumberSpaces(totals.drop)}</span>;
-      case "cards": return <span className={cn("font-mono text-[12px]", totals.cards ? "cms-amount-negative" : "text-muted-foreground")}>{totals.cards ? `${totals.cards > 0 ? "− " : "+ "}${formatNumberSpaces(Math.abs(totals.cards))}` : "0"}</span>;
+      case "cards": return <span className="font-mono text-[12px]" title="Sum of daily Card Balance">{formatNumberSpaces(totals.cards)}</span>;
       case "jp": return <Money v={totals.jp} />;
       default: return null;
     }

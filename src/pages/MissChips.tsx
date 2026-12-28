@@ -157,7 +157,8 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
     return sort.dir === "desc" ? arr.reverse() : arr;
   }, [dailyRows, sort]);
 
-  const totalCols = DENOMS_DESC.length + 2;
+  const shown = embedded ? DENOMS_DESC.filter(d => (showStart && start?.by[d]) || dailyRows.some(r=>r.by_denom[d])) : DENOMS_DESC;
+  const totalCols = shown.length + 2;
 
 
   const Body = (
@@ -170,7 +171,7 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
                   Date{sortArrow("date")}
                 </button>
               </DTHeader>
-              {DENOMS_DESC.map((d) => (
+              {shown.map((d) => (
                 <DTHeader key={d} type="int">
                   <button type="button" className="flex w-full justify-center" onClick={() => toggleSort(String(d))}>
                     <ChipToken denom={d} />
@@ -184,6 +185,23 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
                 </button>
               </DTHeader>
             </DTRow>
+            {dailyRows.length > 0 && (
+              <DTRow className={statsTotalRowClass}>
+                <DTCell type="date" className="text-foreground">Period total</DTCell>
+                {shown.map((d) => {
+                  const v = monthSum.by[d] ?? 0;
+                  const color = v > 0 ? "cms-amount-positive" : v < 0 ? "cms-amount-negative" : "text-muted-foreground";
+                  return (
+                    <DTCell key={d} type="int" className={cn("text-center", color)}>
+                      {v === 0 ? "·" : (v > 0 ? `+${v}` : String(v))}
+                    </DTCell>
+                  );
+                })}
+                <DTCell type="money">
+                  <MoneyCell value={monthSum.total} mode={mode} signed className="font-bold" />
+                </DTCell>
+              </DTRow>
+            )}
           </DTHead>
 
           <DTBody>
@@ -202,7 +220,7 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
             {showStart && (
               <DTRow className="font-semibold [&_td]:bg-muted/60">
                 <DTCell type="date">START</DTCell>
-                {DENOMS_DESC.map((d) => {
+                {shown.map((d) => {
                   const v = start!.by[d] ?? 0;
                   const color = v > 0 ? "cms-amount-positive" : v < 0 ? "cms-amount-negative" : "text-muted-foreground";
                   return (
@@ -216,27 +234,10 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
                 </DTCell>
               </DTRow>
             )}
-            {dailyRows.length > 0 && (
-              <DTRow className={statsTotalRowClass}>
-                <DTCell type="date" className="text-foreground">Month sum</DTCell>
-                {DENOMS_DESC.map((d) => {
-                  const v = monthSum.by[d] ?? 0;
-                  const color = v > 0 ? "cms-amount-positive" : v < 0 ? "cms-amount-negative" : "text-muted-foreground";
-                  return (
-                    <DTCell key={d} type="int" className={cn("text-center", color)}>
-                      {v === 0 ? "·" : (v > 0 ? `+${v}` : String(v))}
-                    </DTCell>
-                  );
-                })}
-                <DTCell type="money">
-                  <MoneyCell value={monthSum.total} mode={mode} signed className="font-bold" />
-                </DTCell>
-              </DTRow>
-            )}
             {sortedRows.map((r) => (
               <DTRow key={r.business_date}>
                 <DTCell type="date"><DayLabel date={r.business_date} /></DTCell>
-                {DENOMS_DESC.map((d) => {
+                {shown.map((d) => {
                   const v = r.by_denom[d] ?? 0;
                   const color = v > 0 ? "cms-amount-positive" : v < 0 ? "cms-amount-negative" : "text-muted-foreground";
                   return (
@@ -253,7 +254,7 @@ const MissChips = ({ embedded = false, embeddedFrom, embeddedTo }: MissChipsProp
             {showStart && (
               <DTRow className="sticky bottom-0 z-20 border-t border-border font-semibold [&_td]:bg-muted">
                 <DTCell type="date">END</DTCell>
-                {DENOMS_DESC.map((d) => {
+                {shown.map((d) => {
                   const v = (start!.by[d] ?? 0) + (monthSum.by[d] ?? 0);
                   const color = v > 0 ? "cms-amount-positive" : v < 0 ? "cms-amount-negative" : "text-muted-foreground";
                   return (

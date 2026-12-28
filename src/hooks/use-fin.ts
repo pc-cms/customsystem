@@ -161,21 +161,15 @@ export const useUpsertFinBudgetCell = () => {
       planned_amount: number;
     }) => {
       if (!activeCasinoId) throw new Error("No casino");
-      const { error } = await supabase.from("fin_budget").upsert(
-        {
-          casino_id: activeCasinoId,
-          year: input.year,
-          month: input.month,
-          category_id: input.category_id,
-          currency: input.currency,
-          planned_amount: input.planned_amount,
-        },
-        { onConflict: "casino_id,year,month,category_id,currency" },
-      );
+      const { error } = await (supabase as any).rpc("office_budget_edit",{
+        p_site:activeCasinoId,p_year:input.year,p_month:input.month,
+        p_category:input.category_id,p_currency:input.currency,p_value:input.planned_amount,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       invalidateFinance(qc);
+      qc.invalidateQueries({queryKey:["boss-monthly-report"]});
       toast.success("Plan updated");
     },
     onError: (e: any) => toast.error(e.message),
@@ -715,13 +709,16 @@ export const useUpsertFinBudget = () => {
       overrun_limit_pct?: number;
     }) => {
       if (!activeCasinoId) throw new Error("No casino");
-      const { error } = await supabase
+      const { error } = input.month > 0 && input.overrun_limit_pct === undefined
+        ? await (supabase as any).rpc("office_budget_edit", {p_site:activeCasinoId,p_year:input.year,p_month:input.month,p_category:input.category_id,p_currency:input.currency,p_value:input.planned_amount})
+        : await supabase
         .from("fin_budget")
         .upsert({ ...input, casino_id: activeCasinoId }, { onConflict: "casino_id,year,month,category_id,currency" });
       if (error) throw error;
     },
     onSuccess: () => {
       invalidateFinance(qc);
+      qc.invalidateQueries({queryKey:["boss-monthly-report"]});
       toast.success("Budget saved");
     },
     onError: (e: any) => toast.error(e.message),

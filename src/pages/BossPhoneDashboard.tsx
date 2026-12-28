@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useCasino } from "@/lib/casino-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useBossCasinoDays } from "@/hooks/use-boss-dashboard";
+import {useDutyManagers} from "@/hooks/use-duty-managers";
 import { useAceLiveSlotsResultMany } from "@/hooks/use-ace-finance";
 import {
   deriveDisplayedToday,
@@ -45,7 +46,7 @@ type PeriodView = "today" | "monthly";
 
 const LS_PERIOD = "boss-phone:period-view";
 
-const COLS = "minmax(0, 0.95fr) minmax(0, 1.55fr) minmax(0, 0.5fr)";
+const COLS = "minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, .52fr)";
 
 function Metric({ label, drop, result, hold, muted }: {
   label: string;
@@ -56,7 +57,7 @@ function Metric({ label, drop, result, hold, muted }: {
 }) {
   const light = useTheme().theme === "light";
   return (
-    <div className="rounded-lg px-2 py-1.5" style={{ background: "rgba(255,255,255,0.04)" }}>
+    <div className="rounded-md px-1.5 py-1" style={{ background: "rgba(255,255,255,0.04)" }}>
       <div
         className="text-[10px] font-semibold uppercase tracking-wider mb-1"
         style={{ color: light ? "#764811" : PREMIER.darkGold }}
@@ -65,7 +66,7 @@ function Metric({ label, drop, result, hold, muted }: {
       </div>
       <div className="grid items-end gap-x-2" style={{ gridTemplateColumns: COLS }}>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
+          <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
           <Num
             text={drop == null || muted ? DASH : fmtMoney(drop)}
             color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : light ? "hsl(var(--foreground))" : IVORY}
@@ -74,17 +75,17 @@ function Metric({ label, drop, result, hold, muted }: {
           />
         </div>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
+          <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
           <Num
             text={result == null || muted ? DASH : fmtSigned(result)}
             color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : displayTone(result, light)}
-            glow={muted ? undefined : resultGlow(result)}
+            glow={light || muted ? undefined : resultGlow(result)}
             size="sm"
             className="w-full"
           />
         </div>
         <div className="min-w-0 overflow-hidden">
-          <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
+          <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
           <Num
             text={hold == null || muted ? DASH : fmtPct(hold)}
             color={muted ? light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.35)" : light ? "#16577a" : PREMIER.lightBlue}
@@ -150,6 +151,7 @@ export default function BossPhoneDashboard() {
   const { data: days } = useBossCasinoDays(activeIds);
   const dayMap = useMemo(() => Object.fromEntries((days ?? []).map((d) => [d.casinoId, d])), [days]);
 
+  const duty = useDutyManagers(periodView === "today");
   const aceMap = useAceLiveSlotsResultMany(casinos.map((c) => c.slug));
 
   const displayed = useMemo(() => {
@@ -169,10 +171,10 @@ export default function BossPhoneDashboard() {
 
   return (
     <div
-      className="boss-paper min-h-[100dvh] w-full text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
-      style={{ background: STAGE_BACKGROUND["black-gold"] }}
+      className="boss-paper boss-phone min-h-[100dvh] w-full text-white pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      style={{ background: light ? "hsl(var(--background))" : STAGE_BACKGROUND["black-gold"] }}
     >
-      <div className="w-full px-3 py-2 space-y-2">
+      <div className="w-full max-w-xl mx-auto px-2 py-2 space-y-2">
         {/* Desktop fallback: logo + period toggle (mobile uses MobileHeader) */}
         {!isMobile && (
           <div className="flex items-center gap-2">
@@ -199,7 +201,7 @@ export default function BossPhoneDashboard() {
 
         {/* Company total */}
         <div
-          className="rounded-xl border p-2.5"
+          className="rounded-lg border p-2.5"
           style={{ borderColor: "rgba(232,198,136,0.25)", background: "rgba(255,255,255,0.03)" }}
         >
           <div
@@ -210,21 +212,21 @@ export default function BossPhoneDashboard() {
           </div>
           <div className="grid items-end gap-x-2" style={{ gridTemplateColumns: COLS }}>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
+              <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Drop</div>
               <Num text={fmtMoney(company.drop)} color={light ? "hsl(var(--foreground))" : IVORY} size="md" className="w-full" />
             </div>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
+              <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Result</div>
               <Num
                 text={fmtSigned(company.result)}
                 color={displayTone(company.result, light)}
-                glow={resultGlow(company.result)}
+                glow={light?undefined:resultGlow(company.result)}
                 size="md"
                 className="w-full"
               />
             </div>
             <div className="min-w-0 overflow-hidden">
-              <div className="text-[9px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
+              <div className="text-[10px] uppercase mb-0.5 text-center" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.45)" }}>Hold</div>
               <Num text={fmtPct(company.hold)} color={light ? "#16577a" : PREMIER.lightBlue} size="md" className="w-full" />
             </div>
           </div>
@@ -233,15 +235,16 @@ export default function BossPhoneDashboard() {
         {/* Casino cards */}
         {casinos.map((c, i) => {
           const dm = displayed[c.id];
+          const prior=c.slug?aceMap[c.slug]?.pendingPrevious:null;
           const accent = tvAccentFor(c.slug, i);
           return (
             <div
               key={c.id}
-              className="rounded-xl border p-2.5 space-y-1.5"
+              className="rounded-lg border p-2.5 space-y-1.5"
               style={{ borderColor: `${accent}55`, background: "rgba(255,255,255,0.03)" }}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[13px] font-bold uppercase tracking-wide truncate" style={{ color: light ? "hsl(var(--foreground))" : accent }}>
+                <div className="text-sm font-bold uppercase leading-tight break-words" style={{ color: light ? "hsl(var(--foreground))" : accent }}>
                   {c.name}
                 </div>
                 <div className="text-[10px] font-mono shrink-0" style={{ color: light ? "hsl(var(--muted-foreground))" : "rgba(255,255,255,0.5)" }}>
@@ -249,6 +252,12 @@ export default function BossPhoneDashboard() {
                 </div>
               </div>
 
+              {periodView === "today" && <div className="flex flex-wrap items-baseline justify-between gap-x-2 border-b pb-1 text-xs">
+                <span className="text-muted-foreground">On duty</span>
+                <span className="font-semibold break-words min-w-0">{duty[c.id] || "—"}</span>
+                {prior&&<span className="w-full text-amber-700 dark:text-amber-300">Last ACE · {prior.date} · {fmtSigned(prior.result)} · excluded</span>}
+                {dm?.aceHint?.startsWith("Last") && <span role="status" className="w-full text-amber-700 dark:text-amber-300">{dm.aceHint}</span>}
+              </div>}
               <Metric
                 label="Tables"
                 drop={dm ? dm.tables.drop : null}

@@ -1,3 +1,5 @@
+import {useDayShiftManagers} from "@/hooks/use-manager-ranking";
+import {formatDayManagers} from "@/lib/manager-ranking";
 import { StatStrip, statsTableClass, statsTotalClass } from "@/components/reports/StatStrip";
 /**
  * SlotsHistoryReport — read-only Slots cage shift history over an arbitrary
@@ -79,6 +81,8 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
   const { data: allShifts = [], isLoading } = useCageSlotsHistory(2000);
   const [mode, MoneyToggle] = useMoneyMode("slots-history-report");
   const { roles, casinoId } = useAuth() as any;
+  const showRoster = embedded && roles.some((role:string)=>['super_admin','manager','finance_manager','general_manager','boss','shift_manager'].includes(role));
+  const roster = useDayShiftManagers(showRoster?casinoId:null,from,to);
   const qc = useQueryClient();
   const canEdit = roles.includes("super_admin") || roles.includes("manager") ||
                   roles.includes("shift_manager") || roles.includes("finance_manager");
@@ -279,7 +283,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
           <DTRow>
             <DTHeader type="date" className="cursor-pointer select-none" onClick={() => toggleSort("business_date")}>
               Business Day{sortArrow("business_date")}
-            </DTHeader>
+            </DTHeader>{showRoster && <DTHeader>Manager on shift</DTHeader>}
             <DTHeader type="time">Closed</DTHeader>
             <DTHeader type="money" className="cursor-pointer select-none" onClick={() => toggleSort("drop")}>Drop{sortArrow("drop")}</DTHeader>
             <DTHeader type="money" className="cursor-pointer select-none" onClick={() => toggleSort("netWin")}>Net Win{sortArrow("netWin")}</DTHeader>
@@ -291,7 +295,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
           </DTRow>
           {sorted.length > 0 && (
             <DTRow className={`${statsTotalClass} [&_th]:text-foreground`}>
-              <DTHeader type="date" className="!text-muted-foreground !text-[10px] !uppercase !tracking-[0.08em]">Total</DTHeader>
+              <DTHeader type="date" className="!text-muted-foreground !text-[10px] !uppercase !tracking-[0.08em]">Total</DTHeader>{showRoster && <DTHeader/>}
               <DTHeader type="time" />
               <DTHeader type="money"><MoneyCell value={totals.drop} mode={mode} /></DTHeader>
               <DTHeader type="money"><MoneyCell value={totals.netWin} mode={mode} signed /></DTHeader>
@@ -305,15 +309,15 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
         </DTHead>
         <DTBody>
           {isLoading && (
-            <DTRow><DTCell colSpan={9} className="text-center text-muted-foreground py-4">Loading…</DTCell></DTRow>
+            <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-4">Loading…</DTCell></DTRow>
           )}
           {!isLoading && sorted.length === 0 && (
-            <DTRow><DTCell colSpan={9} className="text-center text-muted-foreground py-4">No slots data in range</DTCell></DTRow>
+            <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-4">No slots data in range</DTCell></DTRow>
           )}
           {sorted.map(({ key, date, s, hasShift, drop, dropLocked, netWin, cdr, cardBalance, miss, balance, netWinLocked, cdrLocked, cardBalanceLocked }) => {
             return (
               <DTRow key={key}>
-                  <DTCell type="date">{fmtDate(date)}</DTCell>
+                  <DTCell type="date">{fmtDate(date)}</DTCell>{showRoster && <DTCell className="whitespace-nowrap">{roster.isError?"Unavailable":roster.isLoading?"…":formatDayManagers(roster.data?.get(date))||"—"}</DTCell>}
                   <DTCell type="time" className="text-muted-foreground font-mono">
                     {s?.closed_at ? eatTime(s.closed_at) : "—"}
                   </DTCell>

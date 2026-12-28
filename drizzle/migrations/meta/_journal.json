@@ -988,6 +988,20 @@
       "when": 1798360973960,
       "tag": "0140_apply_pending_admin_0139",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1798420200000,
+      "tag": "0141_office_reporting",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1798422200000,
+      "tag": "0142_manager_sites",
+      "breakpoints": true
     }
   ]
 }

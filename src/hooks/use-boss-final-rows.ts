@@ -1,5 +1,5 @@
 /**
- * Final Collection (manual, Finance/Super Admin) and Transactions total
+ * Final Collection (Office link or legacy manual value) and Transactions total
  * (Office → Transactions, visible only after month closure) for the
  * Dashboard TV Monthly Report. Presentation-only: never feeds Balance.
  */
@@ -8,6 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 
 export type BossFinalRow = {
   casino_id: string;
+  expenses_total: number | null;
+  entry_id: string | null;
   final_collection: number | null;
   transactions_total: number | null;
   month_closed: boolean;
@@ -21,9 +23,11 @@ export const useBossFinalRows = (casinoIds: string[], year: number, month: numbe
   useQuery({
     queryKey: ["boss-final-rows", [...casinoIds].sort().join(","), year, month],
     enabled: casinoIds.length > 0,
+    refetchInterval: 60_000,
+    retry: 1,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).rpc("boss_month_final_rows", {
-        _casino_ids: casinoIds, _year: year, _month: month,
+      const { data, error } = await (supabase as any).rpc("office_report_lines", {
+        p_sites: casinoIds, p_year: year, p_month: month,
       });
       if (error) throw error;
       return (data || []) as BossFinalRow[];

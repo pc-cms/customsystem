@@ -1,3 +1,4 @@
+import {ManagerTables} from "@/components/reports/ManagerTables";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSessionState } from "@/hooks/use-session-state";
@@ -166,7 +167,10 @@ interface TableResultsProps {
 type SortKey = string; // "date" | "all" | "g:AR" | "t:P1"
 
 const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResultsProps = {}) => {
-  const { roles, casinoId } = useAuth();
+  const {roles,casinoId:profileCasino}=useAuth();
+  const {activeCasinoId}=useCasino();
+  const casinoId=embedded?activeCasinoId:profileCasino;
+  const [details,openDetails]=useState(false);
   // Per-table Drop = raw Σ IN transactions per table (shown for ALL casinos).
   const isSurveillanceOnly = roles.includes("surveillance" as any) &&
     !roles.some((r) => ["manager", "super_admin", "finance_manager"].includes(r as string));
@@ -221,11 +225,11 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
   const from = embedded && embeddedFrom ? embeddedFrom : computed.from;
   const to = embedded && embeddedTo ? embeddedTo : computed.to;
 
-  const { data = [], isLoading } = useDailyResults(from, to);
+  const { data = [], isLoading, isError:resultsFailed } = useDailyResults(from, to, embedded);
 
   /* Total Drop — SINGLE source of truth: `player_day_drop_cache` (matches
    * Player Statistics). */
-  const { data: dropByDate = new Map<string, number>() } = useQuery({
+  const { isError:peakFailed, isLoading:peakBusy, data: dropByDate = new Map<string, number>() } = useQuery({
     queryKey: ["table-results-drop-cache", casinoId, from, to],
     queryFn: async (): Promise<Map<string, number>> => {
       const m = new Map<string, number>();
@@ -251,7 +255,7 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
 
   /* Per-table Drop = raw Σ IN transactions per (business_date, table_id).
    * type in ('in','buy'), cancelled_at IS NULL. Simple sum — no NEP-split. */
-  const { data: inByDateTable = new Map<string, Map<string, number>>() } = useQuery({
+  const { isError:dropFailed, isLoading:dropBusy, data: inByDateTable = new Map<string, Map<string, number>>() } = useQuery({
     queryKey: ["table-results-in-by-table", casinoId, from, to],
     queryFn: async (): Promise<Map<string, Map<string, number>>> => {
       const m = new Map<string, Map<string, number>>();
@@ -308,9 +312,10 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
     for (const [n, g] of games) (out[tableGroupOf(n, g)] ||= []).push(n);
     for (const g of Object.keys(out)) out[g].sort(naturalCompare);
     const order = GAME_GROUP_ORDER.filter((g) => out[g]?.length);
+    if(embedded)order.sort((a,b)=>naturalCompare(GROUPS[a].label,GROUPS[b].label));
     return { tablesByGroup: out, groupOrder: order };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, gtv]);
+  }, [data, gtv, embedded]);
 
   /* Visible columns after group/table filters */
   const visibleGroups = useMemo(
@@ -461,8 +466,15 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
     downloadXlsx(`table-results_${from}_${to}.xlsx`, [{ name: "Table Results", rows }]);
   };
 
+  if(embedded && (resultsFailed || dropFailed || peakFailed))return <p role="alert">Incomplete source data. Reload the report.</p>;
+  if(embedded && (isLoading||dropBusy||peakBusy))return <p role="status">Loading table results…</p>;
   return (
     <div className="space-y-3 h-full flex flex-col">
+      {embedded && <ManagerTables key={[casinoId,from,to].join(':')} casinoId={casinoId} from={from} to={to} days={buckets} peaks={dropByDate}
+        groups={groupOrder.map(k=>({label:GROUPS[k].label,tables:tablesByGroup[k]})).sort((a,b)=>naturalCompare(a.label,b.label))}
+        enabled={!isSurveillanceOnly && roles.some(r=>['manager','super_admin','finance_manager','general_manager','boss','shift_manager'].includes(r))}
+        details={details} openDetails={openDetails}/>}
+      {(!embedded || details) && <>
       {!embedded && (
         <PageHeader
           icon={FileText}
@@ -861,6 +873,7 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
           </div>
         </Card>
       )}
+      </>}
     </div>
   );
 };

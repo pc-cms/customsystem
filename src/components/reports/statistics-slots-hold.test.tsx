@@ -54,7 +54,7 @@ async function stat(label: string, value: string) {
 describe.each(['slots', 'total'] as const)('Statistics %s Hold source', tab => {
   it('uses saved final CashDesk without double IN/OUT, Card Balance or Net Win', async () => {
     mount(tab);
-    await stat('Hold', '40.0%');
+    await stat(tab === 'total' ? 'Hold %' : 'Hold', '40.0%');
     if (tab === 'slots') await stat('Net Win', '7');
     else await stat('Result Slots', '80');
     expect(state.calls).toContain('fin_day_closing');
@@ -63,21 +63,21 @@ describe.each(['slots', 'total'] as const)('Statistics %s Hold source', tab => {
     state.closings.push({ business_date: '2026-12-02', cashdesk_win: 20, net_win: 900,
       players_card_balance: 999, drop_slots: 800 });
     mount(tab);
-    await stat('Hold', '10.0%');
+    await stat(tab === 'total' ? 'Hold %' : 'Hold', '10.0%');
   });
   it('preserves negative results', async () => {
     state.closings[0].cashdesk_win = -40;
     mount(tab);
-    await stat('Hold', '-20.0%');
+    await stat(tab === 'total' ? 'Hold %' : 'Hold', '-20.0%');
   });
   it('preserves a legitimate zero CashDesk with nonzero Net Win and Card Balance', async () => {
     state.closings[0].cashdesk_win = 0;
     mount(tab);
-    await stat('Hold', '0.0%');
+    await stat(tab === 'total' ? 'Hold %' : 'Hold', '0.0%');
   });
   it.each([0, -200])('does not calculate Hold for Drop %s', async drop => {
     state.closings[0].drop_slots = drop;
     mount(tab);
-    await stat('Hold', '—');
+    await stat(tab === 'total' ? 'Hold %' : 'Hold', '—');
   });
 });

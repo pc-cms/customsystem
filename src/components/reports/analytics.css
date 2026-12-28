@@ -1,0 +1,195 @@
+.analytics-page .analytics-tabs {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: transparent;
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 0;
+  height: auto;
+  border-radius: 0;
+}
+.analytics-page .analytics-tabs button {
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  color: hsl(var(--muted-foreground));
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.analytics-page
+  .analytics-tabs
+  button:is([aria-pressed="true"], [aria-selected="true"]) {
+  color: hsl(var(--primary));
+  border-color: currentColor;
+  background: hsl(var(--primary) / 0.09);
+}
+.analytics-work {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.analytics-period {
+  padding-block: 2px;
+}
+.analytics-page [role="tabpanel"] {
+  margin: 0;
+  min-height: 0;
+}
+.analytics-page :is(.analytics-scroll, .overflow-x-auto:has(> table)) {
+  overflow: auto;
+  max-height: calc(100dvh - 228px);
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+}
+.analytics-page .analytics-scroll {
+  max-height: calc(100dvh - 295px);
+}
+.analytics-page table {
+  font-variant-numeric: tabular-nums;
+}
+.analytics-page table thead {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: hsl(var(--muted));
+}
+.analytics-page .report-days thead {
+  position: static;
+}
+.analytics-page table:not(.report-days table) :is(td, th) {
+  height: 36px;
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.analytics-page table thead tr:nth-child(2) > * {
+  font-weight: 700;
+  background: hsl(var(--card));
+  box-shadow: inset 0 -1px hsl(var(--primary) / 0.5);
+}
+.analytics-page tbody tr:hover {
+  background: hsl(var(--primary) / 0.07);
+}
+.analytics-page .analytics-scroll :is(td, th) {
+  text-align: left;
+  border-bottom: 1px solid hsl(var(--border) / 0.6);
+}
+.analytics-page .analytics-scroll :is(td, th):nth-last-child(-n + 3) {
+  text-align: right;
+}
+.analytics-page .analytics-scroll :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  background: hsl(var(--card));
+}
+.analytics-page .analytics-scroll tr:hover td:first-child {
+  background: hsl(var(--muted));
+}
+.analytics-page .analytics-scroll thead tr:last-child th:first-child {
+  color: hsl(var(--primary));
+}
+.analytics-page .analytics-metrics > div {
+  min-width: 130px;
+  padding: 9px 12px;
+}
+.analytics-page .analytics-metrics p:first-child {
+  font-size: 11px;
+}
+.analytics-page .analytics-metrics p + p {
+  font-size: 16px;
+}
+.analytics-page .analytics-overview > div {
+  border-top: 2px solid hsl(var(--chart-blue));
+}
+.analytics-page .analytics-overview > div:nth-child(n + 4) {
+  border-top-color: hsl(var(--chart-violet));
+}
+.analytics-page .analytics-overview > div:last-child {
+  border-top-color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.065);
+}
+.analytics-page:has(.graphics-pair) .chart-surface {
+  height: clamp(215px, calc(50dvh - 225px), 360px);
+}
+.analytics-page .analytics-scroll button:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+}
+@media screen and (min-width: 980px) {
+  main:has(.analytics-page) > .animate-fade-in {
+    max-width: none;
+    padding: 6px 12px;
+  }
+  .analytics-page .report-days {
+    flex: 1;
+    min-height: 0;
+  }
+  .analytics-page
+    [role="tabpanel"]
+    > .h-full:has(.report-days)
+    > div:has(> .report-days) {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+  }
+  .analytics-page [role="tabpanel"] > .h-full:has(.report-days) > .grid {
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+  }
+}
+@media print {
+  .analytics-page :is(.analytics-scroll, .overflow-x-auto:has(> table)) {
+    overflow: visible;
+    max-height: none;
+  }
+}
+@media screen and (min-width: 980px) and (min-height: 650px) {
+  main:has(.analytics-work) > .animate-fade-in,
+  .analytics-page:has(.analytics-work),
+  .analytics-work {
+    height: 100%;
+    min-height: 0;
+  }
+  .analytics-work > [role="tabpanel"][data-state="active"] {
+    flex: 1;
+    min-height: 0;
+  }
+  .analytics-work > [role="tabpanel"] > :is(div,section):has(table) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+  }
+  .analytics-work
+    > [role="tabpanel"]
+    > div:has(table)
+    > :not(:has(table), .analytics-scroll) {
+    flex-shrink: 0;
+  }
+  .analytics-page
+    .analytics-work
+    :is(.analytics-scroll, .overflow-x-auto:has(> table)) {
+    min-height: 0;
+    max-height: none;
+  }
+}
+.analytics-page .recharts-cartesian-axis-tick text {
+  fill: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+:root:not(.dark)
+  .analytics-page
+  :is(
+    .analytics-tabs
+      button:is([aria-pressed="true"], [aria-selected="true"], :hover),
+    .analytics-scroll button.text-primary,
+    .analytics-scroll thead tr:last-child th:first-child
+  ) {
+  color: #805000;
+}
+.analytics-page .analytics-tabs button:hover {background:hsl(var(--primary)/.12)}
+:root:not(.dark) .analytics-page thead tr:nth-child(2) .text-primary,
+:root:not(.dark) .analytics-page thead tr:nth-child(2) .text-primary *{color:#805000}

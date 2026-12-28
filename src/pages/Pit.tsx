@@ -669,7 +669,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
     const configured = codesForUnit(unit).find(c => c.code.toUpperCase() === code);
     return configured ? configured.is_working : codesForUnit(unit).length === 0 && !["L", "O", "E"].includes(code);
   };
-  const summaryShifts = rotaShifts.filter(code =>
+  const eligibleShifts = rotaShifts.filter(code =>
     (pitUnit !== "pit_bosses" && isWorking(code, "dealers")) ||
     (pitUnit !== "dealers" && isWorking(code, "pit_bosses"))
   );
@@ -935,6 +935,9 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
 
   const activeDealersCodes = shiftsForUnit("dealers").filter(c => days.some(day => activeDealers.some(d => getDisplayShift(d.id, day)?.shift === c)));
   const pitBossesCodes = shiftsForUnit("pit_bosses").filter(c => days.some(day => pitBosses.some(d => getDisplayShift(d.id, day)?.shift === c)));
+  const summaryShifts = eligibleShifts.filter(code =>
+    (pitUnit !== "pit_bosses" && activeDealersCodes.includes(code)) ||
+    (pitUnit !== "dealers" && pitBossesCodes.includes(code)));
   return (
     <>
       <div className="print-title hidden">{`Live Game Rota — ${month}`}</div>

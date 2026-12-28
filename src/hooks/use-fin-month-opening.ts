@@ -86,7 +86,7 @@ export const useOpenMonth = () => {
       if (error) throw error;
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["fin-month-openings"] });
+      for(const key of ["fin-budget","fin-monthly-report","boss-monthly-report","fin-month-openings"]) qc.invalidateQueries({queryKey:[key]});
       qc.invalidateQueries({ queryKey: ["fin-month-finance"] });
       qc.invalidateQueries({ queryKey: ["fin-wallets"] });
       qc.invalidateQueries({ queryKey: ["fin-balance-snapshot"] });

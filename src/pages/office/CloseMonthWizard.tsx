@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatNumberSpaces } from "@/lib/currency";
 import { useRunCloseMonth, useMonthClosures } from "@/hooks/use-fin-month-closures";
 import { useMonthOpenings, monthStatusOf } from "@/hooks/use-fin-month-opening";
-import { useCloseMonthReport } from "@/hooks/use-fin-month-finance";
+import { useCloseMonthReport, useMonthFinance } from "@/hooks/use-fin-month-finance";
 import type { WalletBalanceRow } from "@/hooks/use-fin-balance";
 import { cn } from "@/lib/utils";
 
@@ -149,6 +149,26 @@ export function CloseMonthWizard({
     0,
   );
 
+  const alreadyClosed = closures.some(c => c.casino_id === casinoId && c.year === year && c.month === month);
+  const report = useMonthFinance(open && alreadyClosed ? casinoId ?? null : null, year, month);
+  if (status === "closed" || alreadyClosed) {
+    const ready = alreadyClosed && !report.isError && !report.isFetching && report.data?.status === "open";
+    return (
+      <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={`Month closed · ${year}-${String(month).padStart(2, "0")}`}>
+        <p className="text-sm mb-4">
+          {ready ? "Lock the current report, including profit and bonuses. Collections and opening balances will stay unchanged."
+            : report.data?.status === "closed" ? "Report already locked."
+            : report.isFetching ? "Checking report…" : "Report status unavailable."}
+        </p>
+        {ready && casinoId && <Button disabled={closeReport.isPending} onClick={() =>
+          closeReport.mutate({ casino_id: casinoId, year, month, note: "Report only after cash close" },
+            { onSuccess: () => onOpenChange(false) })}>
+          Lock report only
+        </Button>}
+      </ResponsiveDialog>
+    );
+  }
+
   const submit = async () => {
     await run.mutateAsync({
       year,
@@ -182,7 +202,7 @@ export function CloseMonthWizard({
         if (!b) resetAll();
         onOpenChange(b);
       }}
-      title={`Close Month · ${year}-${String(month).padStart(2, "0")} · ${status === "closed" ? "Closed" : "Open"}`}
+      title={`Close Month · ${year}-${String(month).padStart(2, "0")} · Open`}
     >
       {/* Steps header */}
       <div className="flex items-center gap-2 mb-4">

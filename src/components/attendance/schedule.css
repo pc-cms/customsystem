@@ -167,3 +167,19 @@
 @media print {
   .schedule-stack {display:contents}
 }
+
+@media screen and (min-width: 980px) {
+  body:has(nav[data-schedule-nav]) main:has(.schedule-panel) > div {
+    max-width:none; width:100%; padding:4px 8px;
+  }
+  main div:has(> .schedule-panel) > .no-print {margin-block:4px}
+  main:has(.schedule-panel) .schedule-legend {margin-block:4px 0}
+  main:has(.schedule-panel) .schedule-legend summary {padding:4px 10px}
+}
+@media screen and (min-width:980px) {
+  body:has(nav[data-schedule-nav]) main:has(.schedule-panel) .schedule-toolbar {
+    display:flex; justify-content:space-between; gap:6px; margin:0; border:none; padding:0;
+  }
+  body:has(nav[data-schedule-nav]) .schedule-toolbar h1 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  main:has(.schedule-panel) .schedule-toolbar + div {margin-top:4px}
+}

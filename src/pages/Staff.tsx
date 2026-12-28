@@ -737,7 +737,8 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
     const configured = configuredFor(unit).find(c => c.code.toUpperCase() === code);
     return configured ? configured.is_working : configuredFor(unit).length === 0 && !["L", "E", "O"].includes(code);
   };
-  const shiftsFor = (unit: string) => groupShifts.filter(code => isWorking(code, unit));
+  const shiftsFor = (unit: string) => groupShifts.filter(code => isWorking(code, unit) &&
+    activeStaff.some(s => s.department === unit && days.some(d => getDisplayShift(s.id, d)?.shift === code)));
   const summaryShifts = groupShifts.filter(code =>
     (filterDept === "all" ? visibleDepts : [filterDept]).some(unit => isWorking(code, unit))
   );
@@ -763,7 +764,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
             </th>
           );
         })}
-        {(unit ? shiftsFor(unit) : summaryShifts).map(s => (
+        {(unit ? shiftsFor(unit) : summaryCodes).map(s => (
            <th key={s} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(s)}`}>{s}</span></th>
         ))}
       </tr>
@@ -885,7 +886,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                 }).length;
                  return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
               })}
-              {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
+              {summaryCodes.length > 0 && <td colSpan={summaryCodes.length} />}
             </tr>
             {summaryCodes.map((shiftKey, si) => (
               <tr key={shiftKey} className={cn("shift-summary", si === 0 && "border-t border-border", !showSummary && "summary-hidden")}>
@@ -896,7 +897,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                   const count = filteredStaff.filter(s => isWorking(shiftKey, s.department) && getDisplayShift(s.id, day)?.shift === shiftKey).length;
                    return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
                 })}
-                {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
+                {summaryCodes.length > 0 && <td colSpan={summaryCodes.length} />}
               </tr>
             ))}
           </tbody>

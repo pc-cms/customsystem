@@ -1,3 +1,4 @@
+import {currentBalance} from "@/lib/office-report-lines";
 /**
  * MonthlyReportPanel — TV-friendly MTD report for Boss dashboard.
  * Left: cross-casino summary. Right: day-by-day rows with today highlighted.
@@ -225,7 +226,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
   const sortedIds = useMemo(() => [...casinoIds].sort().join(","), [casinoIds]);
   const { data: extrasRaw } = useBossReportExtras(casinoIds, reportYear, reportMonth);
   const upsert = useUpsertBossReportExtra();
-  const { data: finalRows = [] } = useBossFinalRows(casinoIds, reportYear, reportMonth);
+  const { data: finalRows = [], isError: linesError } = useBossFinalRows(casinoIds, reportYear, reportMonth);
   const setFinal = useSetFinalCollection();
   const finalById = useMemo(() => new Map(finalRows.map((r) => [r.casino_id, r])), [finalRows]);
   const del = useDeleteBossReportExtra();
@@ -370,6 +371,16 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
 
   // Summary row builder
   type Row = { label: string; per: Record<string, number>; total: number; strong?: boolean; muted?: boolean; hint?: string; };
+  const complete = casinos.every(c=>finalById.has(c.id));
+  const linked = (id:string)=>finalById.get(id)?.entry_id?Number(finalById.get(id)?.final_collection):0;
+  const transactions = casinos.map(c=>finalById.get(c.id));
+  const balances = casinos.map(c=>currentBalance(summary.tables[c.id]??0,summary.slots[c.id]??0,finalById.get(c.id)));
+  const sumAll=(values:(number|null)[])=>values.length && values.every(v=>v!=null)?values.reduce<number>((n,v)=>n+Number(v),0):null;
+  const lines = [
+    {label:"Total Expenses",values:transactions.map(r=>r?.expenses_total==null?null:Number(r.expenses_total)),hint:"Actual expenses excluding collections and CAPEX. Closed months use frozen actual expenses."},
+    {label:"Transactions",values:transactions.map(r=>r?.month_closed?visibleTransactions(r):null),hint:"Visible after month close. Included in Current Balance for open months."},
+    {label:"Current Balance",values:balances,hint:"Table Result + Slot Result + signed Transactions − Total Expenses. Before Collection and CAPEX."}
+  ];
   const rows: Row[] = [
     {
       label: "Estimated Expenses", per: summary.estimated, total: t.estimated,
@@ -385,7 +396,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
     },
     {
       label: "Slot Result", per: summary.slots, total: t.slots, muted: true,
-      hint: "Closed Day Closings only · Σ per day (CashDesk Win − Card Balance). Same figure as Dashboard TV → Monthly.",
+      hint: "Slot results from closed business days.",
 
     },
     {
@@ -393,7 +404,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
       hint: "Capital expenditure — the CAPEX category of the 'Collections' group, shown separately. It still reduces Balance and Expected Profit.",
     },
     {
-      label: "Collection", per: summary.collection, total: t.collection,
+      label: "Collection", per: Object.fromEntries(casinos.map(c=>[c.id,(summary.collection[c.id]??0)-linked(c.id)])), total: t.collection-casinos.reduce((n,c)=>n+linked(c.id),0),
       hint: "Same rule as the Office Monthly Report: 'Collections' group expenses excluding CAPEX, plus Office → Collections entries (voided entries excluded).",
     },
   ];
@@ -479,7 +490,14 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {linesError && <tr><td role="alert" colSpan={casinos.length+2}>Financial data unavailable. Reload the report.</td></tr>}
+              {rows.flatMap((r) => [
+              ...lines.filter(line=>line.label==="Total Expenses"?r.label==="Result (Table + Slot)":r.label==="CAPEX" && (line.label!=="Transactions"||transactions.some(t=>t?.month_closed))).map(line=>
+                <tr key={line.label} className={line.label==="Current Balance"?"bg-primary/10 font-bold border-y border-primary/40":"border-t border-white/5"}>
+                  <td className={`px-4 py-2 whitespace-nowrap ${stickyCell}`}>{line.label}<HintIcon text={line.hint}/></td>
+                  {[...line.values,sumAll(line.values)].map((v,i)=>v==null?<td key={i} className="text-right px-4" title="Unavailable or not closed">—</td>:<AmountCell key={i} value={v} bold={line.label==="Current Balance"}/>)}
+                  {canEdit&&<td/>}
+                </tr>),
                 <tr key={r.label} className="border-t border-white/5 odd:bg-white/[0.015]">
                   <td
                     className={`px-4 py-1.5 whitespace-nowrap ${stickyCell} ${r.strong ? "font-bold" : ""} ${r.muted ? "pl-8 text-muted-foreground text-[0.9em]" : ""}`}
@@ -494,18 +512,18 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                   <AmountCell value={r.total} bold={!r.muted} dim={r.muted} />
                   {canEdit && <td />}
                 </tr>
-              ))}
+              ])}
 
               <tr className="border-t border-white/5">
                 <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
                   Final Collection
-                  <HintIcon text="Final collection for the month, entered manually by Finance Manager or Super Admin. Does not change Balance." />
+                  <HintIcon text="Linked to Office → Collections. Unlinked historical values use the manual amount. A linked payment is counted only once." />
                 </td>
                 {casinos.map((c) => (
                   <EditableAmountCell
                     key={c.id}
                     value={Number(finalById.get(c.id)?.final_collection || 0)}
-                    disabled={!canEdit}
+                    disabled={!canEdit || linesError || !complete || !!finalById.get(c.id)?.entry_id || !!finalById.get(c.id)?.month_closed}
                     onCommit={(v) =>
                       setFinal.mutate(
                         { casinoId: c.id, year: reportYear, month: reportMonth, amount: v },
@@ -609,20 +627,9 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                 <AmountCell value={t.expectedProfit} bold />
                 {canEdit && <td />}
               </tr>
-              <tr className="border-t border-white/5">
-                <td className={`px-4 py-1.5 whitespace-nowrap ${stickyCell}`}>
-                  Transactions
-                  <HintIcon text="Month total from Office → Transactions. Shown only after the month is closed. Does not change Balance." />
-                </td>
-                {casinos.map((c) => (
-                  <AmountCell key={c.id} value={visibleTransactions(finalById.get(c.id))} />
-                ))}
-                <AmountCell value={casinos.reduce((s, c) => s + visibleTransactions(finalById.get(c.id)), 0)} bold />
-                {canEdit && <td />}
-              </tr>
               <tr className="border-t border-white/10 bg-white/[0.05]">
                 <td className="px-4 py-2 font-bold" colSpan={1 + casinos.length}>
-                  Balance (current month)
+                  Balance after deductions
                   <HintIcon text={balanceHint} />
                 </td>
                 <AmountCell value={t.balance} bold />

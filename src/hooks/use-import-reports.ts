@@ -1,3 +1,4 @@
+import {fetchPaged} from "@/lib/fetch-paged";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCasino } from "@/lib/casino-context";
@@ -106,12 +107,19 @@ export const useSaveImportedDay = () => {
 };
 
 /** Read all daily results for the active casino in a date range. Used by /table-results. */
-export const useDailyResults = (fromDate: string, toDate: string) => {
+export const useDailyResults = (fromDate: string, toDate: string, fullPeriod = false) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
-    queryKey: ["table-daily-results", activeCasinoId, fromDate, toDate],
+    queryKey: ["table-daily-results", activeCasinoId, fromDate, toDate, ...(fullPeriod ? ["period"] : [])],
     enabled: !!activeCasinoId,
     queryFn: async () => {
+      if (fullPeriod) return fetchPaged((start, end) => supabase
+        .from("table_daily_results")
+        .select("id, date, table_id, open, fill, credit, close, drop_amount, result, source, gaming_tables!inner(name, game)")
+        .eq("casino_id", activeCasinoId!)
+        .gte("date", fromDate)
+        .lte("date", toDate)
+        .order("date", { ascending: false }).order("id").range(start, end));
       const { data, error } = await supabase
         .from("table_daily_results")
         .select("id, date, table_id, open, fill, credit, close, drop_amount, result, source, gaming_tables!inner(name, game)")

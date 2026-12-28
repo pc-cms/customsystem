@@ -458,6 +458,7 @@ const SummaryBlock = ({
   /* Final Collection — the same manual value Dashboard TV → Report shows. Display-only, never feeds totals. */
   const { data: finalRows = [] } = useBossFinalRows(finalCasinoIds, year, month);
   const setFinal = useSetFinalCollection();
+  const linkedFinal=finalRows.filter(r=>r.entry_id).reduce((s,r)=>s+Number(r.final_collection),0);
   const finalCollection = finalRows.reduce((s, r) => s + Number(r.final_collection || 0), 0);
   const inc = data.incomes;
   const cash = data.cash;
@@ -924,9 +925,10 @@ const SummaryBlock = ({
           <Section
             id="collections"
             label="Collections"
-            total={data.collections ? data.collections.totals.actual_grand_tzs : cash.collections_actual - capexTotal}
+            total={(data.collections ? data.collections.totals.actual_grand_tzs : cash.collections_actual - capexTotal)-linkedFinal}
             tip="Owner withdrawals already taken out in cash. They reduce Expected Profit, the amount still available for collection and Cash Position. Expand to see the breakdown by category."
           >
+            {linkedFinal!==0 && <DetailRow label="Less Final Collection" value={-linkedFinal}/>}
             {collectionCats.length === 0 ? (
               <div className="px-3 py-2 text-[12px] text-muted-foreground">No collections this month.</div>
             ) : (
@@ -943,13 +945,13 @@ const SummaryBlock = ({
                 </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-[320px] text-[12px] leading-snug">
-                Final collection for the month, entered manually by Finance Manager or Super Admin. Also shown on Dashboard TV → Report. Does not change any total.
+                Final payment linked in Office → Collections. Legacy manual amounts are shown when unlinked.
               </TooltipContent>
             </Tooltip>
             <span className="w-40 shrink-0">
               <InlineNumberCell
                 value={finalCollection}
-                disabled={!canSetFinal || !casinoId}
+                disabled={!canSetFinal || !casinoId || !finalRows.length || finalRows.some(r=>!!r.entry_id || r.month_closed)}
                 className="text-[15px] font-semibold block text-right"
                 onCommit={(v) =>
                   casinoId &&

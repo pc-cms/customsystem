@@ -1,3 +1,5 @@
+import {useEffect,useState} from "react";
+import {getBusinessDate} from "@/lib/business-day";
 /**
  * Read helpers for ACE finance snapshots pushed by the local ACE collector
  * (edge function `ace-finance-ingest`). Read-only — writes are server-side.
@@ -7,6 +9,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { AceLiveSlots } from "@/lib/boss-display-metrics";
 
 export interface AceFinanceSnapshot {
+  business_date?: string | null;
+  casino_id?: string | null;
   id: string;
   location_code: string;
   period_id: number;
@@ -155,6 +159,8 @@ export function useAceJackpotSlipOutByDate(
  * derive the SAME displayed metrics for cards and for the company total.
  */
 export function useAceLiveSlotsResultMany(locationCodes: (string | null)[]) {
+  const [,tick]=useState(0);
+  useEffect(()=>{const timer=setInterval(()=>tick(n=>n+1),30000);return ()=>clearInterval(timer)},[]);
   const codes = locationCodes.filter(Boolean) as string[];
   const results = useQueries({
     queries: codes.map((code) => ({
@@ -175,24 +181,40 @@ export function useAceLiveSlotsResultMany(locationCodes: (string | null)[]) {
     })),
   });
 
+  const today=getBusinessDate();
+  const sampleDate=(data:AceFinanceSnapshot|null|undefined)=>{
+    if(!data)return "";
+    const ms=Date.parse(data.received_at);
+    return data.business_date || (Number.isFinite(ms)?new Date(ms-4*3600000).toISOString().slice(0,10):"");
+  };
+  const previous=useQueries({queries:results.map((r,i)=>{
+    const site=r.data?.casino_id;
+    const date=sampleDate(r.data);
+    return {queryKey:["ace-previous-closure",codes[i],site,date],enabled:!!site&&!!date&&date<today,
+      queryFn:async()=>{
+        const {data,error}=await supabase.from("business_day_closures").select("closed_by").eq("casino_id",site!).eq("business_date",date).maybeSingle();
+        if(error)throw error;
+        return !data?.closed_by;
+      },refetchInterval:30000}
+  })});
   const map: Record<string, AceLiveSlots> = {};
   codes.forEach((code, i) => {
     const data = results[i]?.data ?? null;
     const receivedAt = data?.received_at ? new Date(data.received_at).getTime() : null;
     const ageMs = receivedAt ? Date.now() - receivedAt : null;
-    const fresh = ageMs != null && ageMs >= 0 && ageMs <= ACE_LIVE_MAX_AGE_MS;
+    const sameDay = !!data && receivedAt != null && Number.isFinite(receivedAt) &&
+      sampleDate(data) === today;
+    const current = sameDay && ageMs != null && ageMs >= 0;
+    const fresh = current && ageMs <= ACE_LIVE_MAX_AGE_MS && !results[i].isError;
     map[code] = {
-      fresh,
-      totalDrop: fresh ? Number(data?.total_drop ?? 0) : null,
-      netWin: fresh && data?.net_win != null ? Number(data.net_win) : null,
-      winCashdesk:
-        fresh && (data as any)?.win_cashdesk != null ? Number((data as any).win_cashdesk) : null,
-      activeCredits:
-        fresh && data?.active_credits != null ? Number(data.active_credits) : null,
-      cashlessDiff:
-        fresh && (data as any)?.cashless_money_difference != null
-          ? Number((data as any).cashless_money_difference)
-          : null,
+      fresh, retained: current && !fresh,
+      pendingPrevious: data && sampleDate(data)<today && previous[i]?.data && !previous[i].isError && data.win_cashdesk!=null ?
+        {date:sampleDate(data),result:Number(data.win_cashdesk)-Number(data.active_credits??0)-Number(data.cashless_money_difference??0)}:undefined,
+      totalDrop: current && data.total_drop != null ? Number(data.total_drop) : null,
+      netWin: current && data.net_win != null ? Number(data.net_win) : null,
+      winCashdesk: current && data.win_cashdesk != null ? Number(data.win_cashdesk) : null,
+      activeCredits: current && data.active_credits != null ? Number(data.active_credits) : null,
+      cashlessDiff: current && data.cashless_money_difference != null ? Number(data.cashless_money_difference) : null,
       ageMs,
       periodLabel: data?.period_label ?? null,
     };

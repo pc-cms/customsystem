@@ -303,3 +303,23 @@ thead .expense-totals {
     padding: 2px 8px;
   }
 }
+
+/* Reports follow the app theme independently of the TV stage. */
+html:not(.dark) .boss-paper:is(.boss-report,.boss-phone){
+  color-scheme:light;
+  --primary:36 83% 30%;
+  --primary-foreground:0 0% 100%;
+}
+html:not(.dark) .boss-paper.boss-report :is(thead, tfoot, .sticky, input, select, [role=dialog]){
+  background:hsl(var(--card))!important;
+  color:hsl(var(--foreground));
+}
+html:not(.dark) .boss-paper.boss-report tbody tr:nth-child(even) {background:hsl(var(--muted)/.55)}
+html:not(.dark) .boss-paper :is([class*="text-amber-"],[class*="text-yellow-"]){color:#805000}
+html:not(.dark) .boss-paper :is([class*="text-sky-"],[class*="text-blue-"]){color:#175b91}
+html:not(.dark) .boss-phone .rounded-lg.border{background:white!important;border-color:hsl(var(--border))!important}
+.boss-phone {font-variant-numeric:tabular-nums}
+.boss-report table {font-variant-numeric:tabular-nums}
+.boss-report table thead th, .boss-report table button {font-size:max(.72rem, .74em);letter-spacing:.035em}
+.boss-report table td {font-variant-numeric:tabular-nums}
+.boss-report table th, .boss-report table td {white-space:nowrap}

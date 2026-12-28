@@ -112,7 +112,7 @@ describe("Boss TV Company Report", () => {
       expect(cells(await bonusRow("Bonus Managers"))).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
       expect(screen.queryByText("Bonus Office")).toBeNull();
       expect(cells(totalRow("Extras Total")).at(-1)).toBe("72 100 000");
-      expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("872 900 000");
+      expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("872 900 000");
       expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("872 900 000");
     }
   });
@@ -122,7 +122,7 @@ describe("Boss TV Company Report", () => {
     mockReport({ closed, frozenOffice: 7e6 });
     showReport({ year: 2026, month: 12 });
     expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("7 000 000");
-    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("934 000 000");
+    expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("934 000 000");
   });
 
   it("shows the full labels in TV and Desktop, with Office only in Total and each bonus deducted once", async () => {
@@ -141,7 +141,7 @@ describe("Boss TV Company Report", () => {
       expect(cells(managers)).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
       expect(cells(office)).toEqual(["—", "—", "—", "—", "39 150 000"]);
       expect(cells(totalRow("Extras Total")).at(-1)).toBe("111 250 000");
-      expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("833 750 000");
+      expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("833 750 000");
       expect(cells(totalRow("Expected Profit")).at(-1)).toBe("1 353 500 000");
       expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("833 750 000");
     }
@@ -158,7 +158,7 @@ describe("Boss TV Company Report", () => {
     expect(office.className).toBe(manual.className);
     expect(office.lastElementChild?.className).toBe(manual.lastElementChild?.className);
     expect(cells(totalRow("Extras Total"))).toEqual(["Extras Total", "44 700 000", "14 400 000", "9 400 000", "3 900 000", "110 850 000"]);
-    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("822 150 000");
+    expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("822 150 000");
     expect(cells(totalRow("Expected Profit")).at(-1)).toBe("1 341 900 000");
     expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("822 150 000");
   });
@@ -182,7 +182,7 @@ describe("Boss TV Company Report", () => {
   it("does not pool a three-city filter even if the three reach the full-company threshold", async () => {
     showReport({ casinos: casinos.slice(0, 3) });
     expect(cells(await bonusRow("Bonus Office"))).toEqual(["—", "—", "—", "—"]);
-    expect(cells(totalRow("Balance (current month)")).at(-1)).toBe("781 800 000");
+    expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("781 800 000");
   });
 
   it("leaves the company bonus unavailable when current actuals are incomplete", async () => {

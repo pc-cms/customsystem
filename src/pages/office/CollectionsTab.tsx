@@ -36,6 +36,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
 import { cn } from "@/lib/utils";
 import { defaultPostingDate, isOutsideWindow } from "@/lib/office-posting-date";
+import {useBossFinalRows} from "@/hooks/use-boss-final-rows";
 import { toast } from "sonner";
 
 
@@ -105,6 +106,16 @@ export default function CollectionsTab() {
       (c) => (c.name || "").trim().toUpperCase() === (name || "").trim().toUpperCase(),
     );
     return cat?.bucket === "capex" ? "capex" : "collection";
+  };
+  const [year,month]=range.from.split("-").map(Number);
+  const link=useBossFinalRows(activeCasinoId?[activeCasinoId]:[],year,month);
+  const marked=link.data?.[0]?.entry_id;
+  const toggleFinal=async (row:OtherIncomeRow)=>{
+    const next=marked!==row.id;
+    if(!confirm((next?"Use this payment as Final Collection":"Restore as ordinary Collection")+"? The wallet stays unchanged.")) return;
+    const {error}=await (supabase as any).rpc("office_mark_final",{p_site:activeCasinoId,p_entry:row.id,p_amount:row.amount,p_final:next});
+    if(error) return toast.error(error.message);
+    await qc.invalidateQueries({queryKey:["boss-final-rows"]});
   };
   const collectionCats = useMemo(
     () =>
@@ -323,7 +334,7 @@ export default function CollectionsTab() {
           )}
           title={r.bucket === "capex" ? "Capital expenditure" : "Owner collection"}
         >
-          {r.bucket === "capex" ? "CAPEX" : "Collection"}
+          {marked===r.id?"Final":r.bucket === "capex" ? "CAPEX" : "Collection"}
         </span>
       ),
       sortValue: (r) => r.bucket,
@@ -422,8 +433,11 @@ export default function CollectionsTab() {
         }
         if (!r.raw) return null;
         const raw = r.raw;
+        const canMark=roles.includes("super_admin")||roles.includes("finance_manager");
+        if(marked===r.id) return canMark?<Button size="sm" variant="outline" onClick={()=>toggleFinal(raw)}>Unmark</Button>:null;
         return (
           <div className="flex items-center gap-0.5">
+            {canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && raw.business_date.slice(0,7)===range.from.slice(0,7) && <Button size="sm" variant="outline" className="h-7 px-2" onClick={()=>toggleFinal(raw)}>Final</Button>}
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(raw)} aria-label="Edit">
               <Pencil className="w-3.5 h-3.5" />
             </Button>
@@ -442,7 +456,7 @@ export default function CollectionsTab() {
           </div>
         );
       },
-      style: { width: 90 },
+      style: { width: 144 },
     },
   ];
 
