@@ -1016,6 +1016,13 @@
       "when": 1798476144993,
       "tag": "0144_float_open_edit_window",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1798476202517,
+      "tag": "0145_float_open_edit_log_without_operator",
+      "breakpoints": true
     }
   ]
 }
