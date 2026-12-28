@@ -309,11 +309,9 @@ export function useBossMonthlyReport(casinos: CasinoRef[], opts?: { year?: numbe
 
       // For a filtered view or a user without all four casinos, the company
       // amount is unavailable and must not be charged against the subtotal.
-      // Only the open December 2026 TV report omits Office. Keep saved
-      // closed periods and the independent month-close calculation intact.
+      // December 2026 Boss TV excludes Office even after the final branch closes.
       const inputs = [...bonusInputs.values()];
-      const closed = inputs.length > 0 && inputs.every(input => input.closed);
-      const office = decemberTV && !closed
+      const office = decemberTV
         ? null
         : bossOfficeBonus(inputs, readAmount(payload.office_bonus_snapshot_tzs));
       const officeBonus = office?.amount ?? null;

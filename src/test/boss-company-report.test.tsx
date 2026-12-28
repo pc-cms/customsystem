@@ -117,10 +117,24 @@ describe("Boss TV Company Report", () => {
     }
   });
 
-  it("preserves a closed December company snapshot", async () => {
+  it.each([3, 4])("keeps Office out of December 2026 with %i branches closed", async count => {
+    const managers = [44.4e6, 14.4e6, 9.4e6, 3.9e6];
+    const closed = Object.fromEntries(casinos.slice(0, count).map((c, i) => [
+      c.id, { snapshotBonus: managers[i], frozenProfit: profits[i] },
+    ]));
+    mockReport({ closed, frozenOffice: count === 4 ? 39.15e6 : undefined });
+    showReport({ year: 2026, month: 12 });
+    expect(cells(await bonusRow("Bonus Managers"))).toEqual(["44 400 000", "14 400 000", "9 400 000", "3 900 000", "72 100 000"]);
+    expect(screen.queryByText("Bonus Office")).toBeNull();
+    expect(cells(totalRow("Extras Total")).at(-1)).toBe("72 100 000");
+    expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("872 900 000");
+    expect(screen.getByText("Total", { selector: "tfoot td" }).closest("tr")?.lastElementChild).toHaveTextContent("872 900 000");
+  });
+
+  it("still deducts the saved Office bonus in closed January 2027", async () => {
     const closed = Object.fromEntries(casinos.map(c => [c.id, { snapshotBonus: 1e6, frozenProfit: 200e6 }]));
     mockReport({ closed, frozenOffice: 7e6 });
-    showReport({ year: 2026, month: 12 });
+    showReport({ year: 2027, month: 1 });
     expect(cells(await bonusRow("Bonus Office")).at(-1)).toBe("7 000 000");
     expect(cells(totalRow("Balance after deductions")).at(-1)).toBe("934 000 000");
   });
