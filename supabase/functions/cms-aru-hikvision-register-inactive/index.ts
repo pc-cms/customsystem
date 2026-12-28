@@ -11,7 +11,7 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const authOptions = { auth: { autoRefreshToken: false, persistSession: false } };
 const productionContext = projectUrl === expectedProject && Deno.env.get("SB_REGION") === "eu-central-1";
 
-function reportFailure(code: string) {
+function reportFailure(code?: string) {
   // All callers pass fixed codes. No values from the request, secrets or caught errors.
   console.warn("aru_hikvision_registration " + code);
 }
