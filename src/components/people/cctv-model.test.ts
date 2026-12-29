@@ -13,9 +13,9 @@ const row = {
   area: "game",
   department: "Pit",
 } as Report;
-it("uses the 11:00 EAT business boundary across year-end", () => {
-  expect(business("2027-01-01T10:59")).toBe("2026-12-31");
-  expect(business("2027-01-01T11:00")).toBe("2027-01-01");
+it("uses the 07:00 EAT business boundary across year-end", () => {
+  expect(business("2027-01-01T06:59")).toBe("2026-12-31");
+  expect(business("2027-01-01T07:00")).toBe("2027-01-01");
 });
 it("counts unique reports independently from participants and preserves repeat identities", () => {
   const all = [row, { ...row, employee: "id2" }, { ...row, id: "second", state: "Case linked" }];

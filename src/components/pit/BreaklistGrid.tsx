@@ -217,7 +217,7 @@ const BreaklistGrid = forwardRef<BreaklistGridRef, BreaklistGridProps>(({ date, 
   // Editable if it's today AND not past lock time (or if manager / pit operator).
   // Pit role is the on-duty operator and must be able to prepare the breaklist
   // ahead of the 18:00 shift start, so they bypass the morning-lock window.
-  const isEditable = breaklistReady && isToday && (!pastLock || isManager || isPit);
+  const isEditable = !(roles.includes("surveillance") && !isManager && !isPit) && breaklistReady && isToday && (!pastLock || isManager || isPit);
 
   // Show ALL time slots — never hide leading empties. Auto-anchor handles
   // initial scroll so the visible window matches "5 left + current".

@@ -48,7 +48,7 @@ function Header({block,mobile,children}: {children?:ReactNode; mobile:boolean; b
     else if (el.offsetLeft + el.offsetWidth > bar.scrollLeft + bar.clientWidth)
       bar.scrollLeft = el.offsetLeft + el.offsetWidth - bar.clientWidth;
   }, [active, links.length, mobile]);
-  if(enabled && menu.workspace && !mobile) return <HrListMemory scope={scope}><DesktopHeader menu={menu}/>{children}</HrListMemory>;
+  if(enabled && menu.workspace && (!mobile || unified)) return <HrListMemory scope={scope}><DesktopHeader menu={menu}/>{children}</HrListMemory>;
   if (!enabled || !links.length) return <>{children}</>;
   return (
     <HrListMemory scope={mobile ? null : scope}>

@@ -6,7 +6,7 @@ import { Camera } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/image-compress";
 import { usePeopleCommand } from "./use-people-command";
-import { areas, staffLabel, candidates, localNow, type Area, type List } from "./cctv-model";
+import { areas, staffLabel, tableCandidates, candidates, localNow, type Area, type List } from "./cctv-model";
 type Participant = { id: string; duty: string; plan: string };
 export function CctvEntry({
   site,
@@ -39,6 +39,7 @@ export function CctvEntry({
 }) {
   const { activeCasino } = useCasino();
   const arusha = activeCasino?.code==="ARU" && activeCasino.id===site;
+  const [showAll,setShowAll]=useState(false);
   const [staffSearch,searchStaff]=useState("");
   const cityReport = !inbox && !directManager && activeCasino?.code === "ARU" && activeCasino.id === site;
   const photoInput = useRef<HTMLInputElement>(null);
@@ -63,8 +64,14 @@ export function CctvEntry({
   const managerRequired = !inbox && !directManager && kind === "Incident";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   const staffFull = loading || staff.length >= (directManager ? 1 : 16);
-  const available = people.filter(p => !staff.some(s => s.id === p.id) &&
+  const assigned = people.filter(p=>p.present || p.breakRole || p.plans.length);
+  const narrow = arusha && !showAll && !staffSearch.trim() && assigned.length>0;
+  const available = (narrow ? assigned : people).filter(p => !staff.some(s => s.id === p.id) &&
     (!arusha || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())));
+  function choices(role:string){
+    if(!narrow || !table)return available;
+    return tableCandidates(available,table,role);
+  }
   function add(id: string, role?: "Dealer" | "Inspector") {
     const p = people.find((v) => v.id === id);
     if ((directManager && staff.length) || !p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
@@ -201,7 +208,7 @@ export function CctvEntry({
       {area === "game" && (
         <label className="ct-draft-table">
           Table
-          <select value={table} onChange={(e) => seat(e.target.value)}>
+          <select value={table} onChange={(e) => {seat(e.target.value);setShowAll(false);}}>
             <option value="">{inline ? "—" : "No table"}</option>
             {list.tables.map((t) => (
               <option key={t}>{t}</option>
@@ -222,11 +229,20 @@ export function CctvEntry({
           <input type="search" value={staffSearch} placeholder="Search" onChange={e=>searchStaff(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
         </label>}
+        {arusha && (!directManager || !staff.length) && <label>
+          Staff list
+          <select aria-label="Staff list" title="IN, Break List assignments and planned Rota" value={narrow?"shift":"all"} disabled={!assigned.length || !!staffSearch.trim()}
+            onChange={e=>setShowAll(e.target.value==="all")}>
+            <option value="shift">Shift ({assigned.length})</option>
+            <option value="all">All staff ({people.length})</option>
+          </select>
+        </label>}
         {inline && area === "game" && (["Dealer", "Inspector"] as const).map(role=><label key={role}>
           {role}
           <select aria-label={role} value="" disabled={staffFull} onChange={e=>add(e.target.value, role)}>
             <option value="">—</option>
-            {available.map(p=><option key={p.id} value={p.id} disabled={ambiguous.has(staffLabel(p))}>{staffLabel(p)}</option>)}
+            {narrow && table && !choices(role).length && <option disabled>No assignment · choose All staff</option>}
+            {choices(role).map(p=><option key={p.id} value={p.id} disabled={ambiguous.has(staffLabel(p))}>{staffLabel(p)}</option>)}
           </select>
         </label>)}
         <label>

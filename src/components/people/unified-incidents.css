@@ -52,7 +52,11 @@
 .ct-work.ui-incidents .ct-search:focus-within {outline:2px solid hsl(var(--primary));}
 
 .ui-incidents-all-dates { color: hsl(var(--muted-foreground)); }
-.ui-incidents .ct-draft-manager { flex-basis: 128px; }
+.ui-incidents .ct-draft-manager { flex-basis: 158px; }
+.ui-incidents .ct-draft-staff { flex: 2 1 min(100%, 640px); }
+.ui-incidents .ct-draft-staff > label { flex: 1 1 116px; min-width: 0; }
+.ui-incidents .ct-draft-staff select { text-overflow: ellipsis; }
+.ui-incidents .ct-draft .ct-draft-facts { flex: 1 1 min(100%, 280px); }
 .ui-incidents .ct-draft-area { flex-basis: 98px; }
 .ui-incidents-reports > p { color: hsl(var(--muted-foreground)); }
 .ui-incidents-reports h2 { margin-bottom: 4px; font-weight: 600; }

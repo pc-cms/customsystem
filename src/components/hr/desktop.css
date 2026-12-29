@@ -1,4 +1,11 @@
 /* Only the desktop HR shell. Wide calendars scroll inside their own viewport. */
+@media screen and (max-width: 767px) {
+  .staff-shell.hr-desktop {display:flex; flex-direction:column; align-items:stretch; height:auto; min-width:0; gap:0}
+  .staff-shell.hr-desktop > nav {display:flex; flex:none; width:100%; min-width:0; overflow-x:auto; white-space:nowrap; align-items:center}
+  .staff-shell.hr-desktop > nav > * {flex:none}
+  .staff-shell.hr-desktop > nav a {min-height:40px; display:inline-flex; align-items:center}
+  .staff-shell.hr-desktop > .hr-section-navigation > span {display:none}
+}
 @media screen and (min-width: 768px) {
   .staff-shell[data-section] {height:auto; flex-wrap:wrap; gap:0 10px; padding-inline:16px}
   .staff-shell[data-section] > .hr-section-navigation {

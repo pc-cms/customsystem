@@ -25,10 +25,10 @@ export function DesktopHeader({menu}:{menu:ReturnType<typeof usePeopleMenu>}){
    {pages.map(p=><Link key={p.label} to={p.to} aria-current={p.label===page?"page":undefined}>{p.label}</Link>)}
    <span className="ml-auto inline-flex items-center gap-1"><MapPin size={14}/>{menu.site}</span>
   </nav>
-  <nav aria-label={page+" navigation"} id={page==="Attendance"?"hr-staff-tabs":page==="Incidents"?"incident-navigation":undefined}>
+  <nav data-incident-lanes={page==="Incidents"&&!!menu.incidentHome||undefined} aria-label={page+" navigation"} id={page==="Attendance"?"hr-staff-tabs":page==="Incidents"?"incident-navigation":undefined}>
    {page==="Overview"&&<strong>Today · 07:00 EAT</strong>}
-   {items.map(t=><div className="staff-tab" key={t.to}><Link to={t.to} aria-current={active===t.to?"page":undefined}>
-     {t.label==="Employee List"?"Directory":t.label}
+   {items.map(t=><div className="staff-tab" key={t.to}><Link to={t.to} title={t.label==="CCTV"?"CCTV Reports":t.label==="Manager"?"Manager Inbox":t.label==="HR"?"HR Inbox":undefined} aria-current={active===t.to?"page":undefined}>
+     {t.label==="Employee List"||t.label==="Staff Master"?"Directory":t.label}
    </Link></div>)}
    {page==="Attendance"&&!monthly&&path!=="/people/staff/corrections"&&(issues||shift)&&
     <select aria-label="Attendance view" value={mode} onChange={e=>go(e.target.value)}>

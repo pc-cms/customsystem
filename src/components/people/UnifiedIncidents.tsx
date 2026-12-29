@@ -13,7 +13,7 @@ import { CctvEntry } from "./CctvEntry";
 import { CctvNotes } from "./CctvNotes";
 import { IncidentPhotoButton } from "./IncidentRegister";
 import { IncidentTaskActions, ReportPhoto } from "./ReportInbox";
-import { addDays, localNow, ref, staffLabel, type List } from "./cctv-model";
+import { business, addDays, localNow, ref, staffLabel, type List } from "./cctv-model";
 import { peopleRpc, eat } from "./people-api";
 import { HUMAN_STATES } from "./people-types";
 import { usePeopleCommand } from "./use-people-command";
@@ -69,7 +69,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   const [creating, create] = useState<"report"|"incident"|null>(()=>params.get("create")==="report"?"report":params.get("create")==="incident"?"incident":null);
   const [at, setAt] = useState(localNow);
   const [throughDate, through] = useListValue(direct?null:lane+".end", "");
-  const end = throughDate || localNow().slice(0,10);
+  const end = throughDate || business(localNow());
   const [days, range] = useListValue(direct?null:lane+".days", [7,30,90].includes(Number(params.get("days")))?Number(params.get("days")):30);
   const [search, find] = useListValue(direct?null:lane+".search", "");
   const [scope, setScope] = useListValue(direct?null:lane+".scope", target?"all":"pending");
@@ -92,9 +92,16 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   });
   const options = useQuery({
     queryKey:["incident-entry",site,user?.id,roles,at],
-    enabled:draft, meta:{persist:false}, gcTime:0, retry:false,
+    enabled:draft && !!at, meta:{persist:false}, gcTime:0, retry:false,
     queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:at}),
   });
+  const draftScope=JSON.stringify([site,user?.id,roles,creating]);
+  const [previous,setPrevious]=useState<{scope:string;list:List}>();
+  useEffect(()=>{
+    if (!draft) setPrevious(undefined);
+    else if(options.data) setPrevious({scope:draftScope,list:options.data});
+  },[draft,draftScope,options.data]);
+  const roster=options.data ?? (previous?.scope===draftScope ? previous.list : undefined);
   const list = useQuery({
     queryKey:["incident-lane",site,user?.id,roles,lane,days,end,pendingOnly],
     enabled:view !== "Attendance" && !!user, meta:{persist:false}, gcTime:0,
@@ -153,7 +160,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
               {[7,30,90].map(n=><option key={n} value={n}>{n} days</option>)}
             </select>
             <label className="ui-incidents-through">Through
-              <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
+              <input type="date" aria-label="Through date" max={business(localNow())} value={end}
                 onChange={event=>{if(event.target.value)through(event.target.value);}}/>
             </label>
           </>}
@@ -182,17 +189,18 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
         </p>}
       </div>}
     </header>
-    {draft && (routing.isLoading || options.isLoading ? <p role="status">Opening incident editor…</p> :
-      !routing.data || !options.data || options.isError ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
-      <CctvEntry site={site} inline unified observation={creating==="report"} inbox={routing.data} list={options.data} initial="game" at={at} setAt={setAt}
-        loading={options.isFetching} close={closeDraft} done={id=>{
+    {draft && (routing.isLoading || (!roster && options.isLoading) ? <p role="status">Opening incident editor…</p> :
+      !routing.data || !roster ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
+      <>{options.isError && <p role="alert">Staff list unavailable. Draft retained. <button type="button" onClick={()=>void options.refetch()}>Retry</button></p>}
+      <CctvEntry key={draftScope} site={site} inline unified observation={creating==="report"} inbox={routing.data} list={roster} initial="game" at={at} setAt={setAt}
+        loading={!at || !options.data || options.isFetching || options.isError} close={closeDraft} done={id=>{
           setNotice(creating==="report"?"Report sent to Manager.":"Incident "+ref(id)+" created.");
           if(creating==="report") void reports.refetch(); else open(id);
           closeDraft(); find("");
-          const eventDay = at.slice(0,10);
+          const eventDay = business(at);
           if (eventDay < from || eventDay > end) through(eventDay);
           void list.refetch();
-        }}/>)}
+        }}/></>)}
     {notice && <p role="status">{notice}</p>}
     {showReports && <div className="ui-incidents-reports" data-summary={reports.isPending || reports.isError || visibleReports.length===0}>
       <h2>{pendingReports ? "CCTV reports awaiting Manager" : "CCTV reports"}</h2>

@@ -5,7 +5,7 @@ import {Link,useSearchParams} from "react-router-dom";
 import {useAuth} from "@/lib/auth-context";
 import {useModuleWrite} from "@/hooks/use-module-permissions";
 import {peopleRpc} from "../people/people-api";
-import {localNow,addDays} from "../people/cctv-model";
+import {business,localNow,addDays} from "../people/cctv-model";
 import type {Observation} from "../people/ReportQueue";
 import {NewCase} from "../people/NewCase";
 import type {LinkOptions,MatterSummary} from "../people/people-types";
@@ -38,7 +38,7 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  const manager=roles.includes("manager")||menu.admin,hr=roles.includes("hr")||menu.admin;
  const reports=journal&&menu.tabs.Incidents.some(tab=>tab.label==="CCTV");
  const [days,setDays]=useListValue("register.days",30);
- const end=localNow().slice(0,10);
+ const end=business(localNow());
  const period={p_from:addDays(end,1-days),p_until:addDays(end,1)};
  const today=useRead<Today>(menu.scope,site,"cms_hr_today",shift&&(overview||view==="coverage"));
  const recent=useRead<Lane>(menu.scope,site,"cms_incident_lane",journal&&book,{...period,p_lane:"cctv",p_pending_only:false});

@@ -123,17 +123,26 @@ export const fetchBreaklistRows = (casinoId: string, date: string) =>
     .range(from, to));
 
 export const useDealers = () => {
-  const { activeCasinoId: casinoId, loading: casinoLoading } = useCasino();
-  const { user, loading: authLoading } = useAuth();
+  const { activeCasinoId: casinoId, activeCasino, loading: casinoLoading } = useCasino();
+  const { user, roles, loading: authLoading } = useAuth();
+  const camera = activeCasino?.id === casinoId && activeCasino?.code === "ARU" &&
+    roles?.includes("surveillance") && !roles.some(r => ["hr","super_admin","manager","finance_manager"].includes(r));
   // Gate the query until BOTH the Supabase session AND the casino context have
   // fully resolved. Otherwise on a cold start (incognito / hard reload) the
   // first fetch can fire after `casinoId` is set but before the access token
   // is attached → RLS returns 0 rows → cached "empty" for 2 min.
   const isReady = !authLoading && !casinoLoading && !!user && !!casinoId;
   return useQuery({
-    queryKey: ["dealers", casinoId],
+    queryKey: ["dealers", casinoId, user?.id, camera],
     queryFn: async () => {
       if (!casinoId) return [];
+      if (camera) {
+        const {data,error} = await supabase.rpc("cms_hr_cctv_directory", {p_casino:casinoId});
+        if (error) throw error;
+        const raw = (Array.isArray(data) ? data : []).filter((p:any)=>p.department==="Pit")
+          .map((p:any)=>({...p,casino_id:casinoId,full_name:p.name,photo_url:p.photo,payroll_status:"active"}));
+        return disambiguateNames(raw.map(mapEmployeeToDealer),raw);
+      }
       const { data, error } = await supabase
         .from("employees")
         .select("*")

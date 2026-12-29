@@ -1240,6 +1240,13 @@
       "when": 1798577354886,
       "tag": "0176_0176_apply_pending_0175",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798583442000,
+      "tag": "0177_camera_roster",
+      "breakpoints": true
     }
   ]
 }

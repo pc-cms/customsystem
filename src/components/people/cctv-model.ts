@@ -5,6 +5,8 @@ export type Person = {
   name: string;
   position: string;
   department: string;
+  breakTable?: string | null;
+  breakRole?: string | null;
   present: boolean | null;
   number?: string | null;
   plans: { key: string; code: string; start?: string }[];
@@ -43,7 +45,7 @@ export type Report = {
 export const localNow = () => new Date(Date.now() + 10800000).toISOString().slice(0, 16);
 export function business(at: string) {
   const stamp = Date.parse(at + "Z");
-  return Number.isFinite(stamp) ? new Date(stamp - 11 * 3600000).toISOString().slice(0, 10) : "";
+  return Number.isFinite(stamp) ? new Date(stamp - 7 * 3600000).toISOString().slice(0, 10) : "";
 }
 export const addDays = (date: string, n: number) =>
   new Date(Date.parse(date + "T00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -53,12 +55,18 @@ export const needsReview = (r: Report) =>
 export const ref = (id: string) => "#" + id.slice(0, 8).toUpperCase();
 export const compare = (a: string, b: string) =>
   a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
+export function tableCandidates(list:Person[],table:string,role:string) {
+  if(!table)return list;
+  return list.filter(p=>p.breakTable===table && !!p.breakRole && !p.breakRole.endsWith("c") &&
+    (role==="Inspector" ? p.breakRole.endsWith("i") : !p.breakRole.endsWith("i")));
+}
 export function candidates(list: Person[], area: Area) {
   return list
     .filter((p) => area === "other" || p.department === (area === "game" ? "Pit" : "Floor"))
     .sort(
       (a, b) =>
         Number(!!b.present) - Number(!!a.present) ||
+        Number(!!b.breakRole) - Number(!!a.breakRole) ||
         Number(!!b.plans.length) - Number(!!a.plans.length) ||
         compare(a.name, b.name) ||
         compare(a.id, b.id),
@@ -71,7 +79,8 @@ export const staffLabel = (p: Person) =>
     p.position,
     p.department,
     p.present ? "IN" : "",
-    p.plans.map((x) => [x.code, x.start].filter(Boolean).join(" ")).join(" / "),
+    p.breakRole ? ["Break List",p.breakTable,p.breakRole].filter(Boolean).join(" ") : "",
+    p.plans.map((x) => ["Rota", x.code, x.start].filter(Boolean).join(" ")).join(" / "),
   ]
     .filter(Boolean)
     .join(" · ");
