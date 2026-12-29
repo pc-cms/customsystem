@@ -15629,6 +15629,22 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_staff_day_checkout: {
+        Args: {
+          p_at: string
+          p_casino: string
+          p_day: string
+          p_fingerprint: string
+          p_reason: string
+          p_request: string
+          p_session: string
+        }
+        Returns: Json
+      }
+      cms_staff_day_journal: {
+        Args: { p_casino: string; p_day?: string; p_offset?: number }
+        Returns: Json
+      }
       cms_staff_departure_save: {
         Args: {
           p_casino: string
