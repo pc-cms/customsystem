@@ -11,7 +11,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Plus, Pencil, Trash2, ArrowLeftRight } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { OfficeHeaderActions, useOfficePeriod } from "@/components/office/office-shell";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ import {
   useDeleteOtherIncome,
   type OtherIncomeRow,
 } from "@/hooks/use-other-incomes";
-import { useEditExpense } from "@/hooks/use-edit-expense";
+import { Link } from "react-router-dom";
 import { formatNumberSpaces } from "@/lib/currency";
 import { fmtDateOnly } from "@/lib/format-date";
 import { useAuth } from "@/lib/auth-context";
@@ -57,9 +57,9 @@ type Row = {
   amount_tzs: number;
   note: string;
   raw?: OtherIncomeRow;
-  /** Legacy rows only: the stored (signed) expense amount, used to flip direction. */
-  expense_amount?: number;
-  expense_currency?: "TZS" | "USD" | "EUR" | "GBP" | "KES";
+
+  source?: string;
+
 };
 
 /** Collected (OUT), returned (IN) and net collected, in TZS. */
@@ -96,7 +96,7 @@ export default function CollectionsTab() {
   const addIncome = useAddOtherIncome();
   const updateIncome = useUpdateOtherIncome();
   const deleteIncome = useDeleteOtherIncome();
-  const editExpense = useEditExpense();
+
   const qc = useQueryClient();
 
   /**
@@ -111,38 +111,6 @@ export default function CollectionsTab() {
   };
   const [year,month]=range.from.split("-").map(Number);
   const link=useBossFinalRows(activeCasinoId?[activeCasinoId]:[],year,month);
-  function expenseDirection(r:Row){
-          const out = r.amount < 0;
-          return (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              title={`Switch direction → ${out ? "Returned (IN)" : "Collected (OUT)"}`}
-              aria-label="Switch direction"
-              disabled={editExpense.isPending}
-              onClick={() => {
-                if (
-                  !confirm(
-                    `Switch this legacy row to ${out ? "Returned (IN)" : "Collected (OUT)"}? Only the direction changes; it is logged in the audit log.`,
-                  )
-                )
-                  return;
-                editExpense.mutate(
-                  {
-                    id: r.id,
-                    amount: -Number(r.expense_amount || 0),
-                    currency: r.expense_currency,
-                  },
-                  { onSuccess: () => qc.invalidateQueries({ queryKey: ["collections-expenses"] }) },
-                );
-              }}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-            </Button>
-          );
-        }
-
   const marked=link.data?.[0]?.entry_id;
   const toggleFinal=async (row:Row)=>{
     const next=marked!==row.id;
@@ -167,7 +135,7 @@ export default function CollectionsTab() {
   );
 
   // Historical collections were (and still are) booked as expenses in the
-  // Collections categories — show them here read-only so the tab is complete.
+  // Collections categories. Linked Office rows use a separate atomic edit.
   const { data: legacy = [], isLoading: loadingLegacy } = useQuery({
     queryKey: ["collections-expenses", activeCasinoId, range.from, range.to, collectionCatIds.length],
     enabled: !!activeCasinoId && collectionCatIds.length > 0,
@@ -175,7 +143,7 @@ export default function CollectionsTab() {
       const { data, error } = await supabase
         .from("expenses")
         .select(
-          "id, business_date, amount, amount_tzs, currency, description, fin_category_id, wallet_id, voided_at, fin_categories(name), fin_wallets(name)",
+          "id, source, business_date, amount, amount_tzs, currency, description, fin_category_id, wallet_id, voided_at, fin_categories(name), fin_wallets(name)",
         )
         .eq("casino_id", activeCasinoId!)
         .in("fin_category_id", collectionCatIds)
@@ -219,8 +187,8 @@ export default function CollectionsTab() {
       amount: -Number(e.amount || 0),
       amount_tzs: -Number(e.amount_tzs ?? e.amount ?? 0),
       note: e.description || "",
-      expense_amount: Number(e.amount || 0),
-      expense_currency: (e.currency || "TZS") as any,
+      source: e.source,
+
     }));
     return [...entries, ...old].sort((a, b) => b.business_date.localeCompare(a.business_date));
   }, [allEntries, legacy, categories]);
@@ -278,7 +246,33 @@ export default function CollectionsTab() {
     [collectionCats],
   );
 
+  const [linked,setLinked] = useState<{id:string;site:string;revision:string}|null>(null);
+  const [busy,setBusy] = useState(false);
+  const openLinked = async (r:Row) => {
+    if (!activeCasinoId || busy) return;
+    setBusy(true);
+    try {
+      const {data,error} = await (supabase as any).rpc("office_collection_edit", {
+        p_site:activeCasinoId, p_expense:r.id, p_revision:null, p_patch:null,
+      });
+      if (error || !data?.revision) return toast.error(error?.message || "Refresh the expense");
+      setLinked({site:activeCasinoId,id:r.id,revision:data.revision});
+      setMode(data.amount > 0 ? "out" : "in");
+      setEditId(null);
+      setForm({business_date:data.day,wallet_id:data.wallet,fin_category_id:data.category,
+        currency:"TZS",amount:String(Math.abs(data.amount)),note:data.note ?? ""});
+      setDialogOpen(true);
+    } finally { setBusy(false); }
+  };
+  const expenseAction = (r:Row) => {
+    if (r.source !== "office") return <Link to="/expenses" className="underline">{r.source==="slots"?"Slots":"Cashier"}</Link>;
+    if (managerOnly) return <span className="text-xs">Finance review</span>;
+    return <Button variant="ghost" size="icon" aria-label="Edit linked expense" title="Edit linked expense"
+      disabled={busy} onClick={()=>openLinked(r)}><Pencil className="w-3.5 h-3.5" /></Button>;
+  };
+
   const openAdd = (m: "out" | "in") => {
+    setLinked(null);
     setEditId(null);
     setMode(m);
     setForm({
@@ -293,6 +287,7 @@ export default function CollectionsTab() {
   };
 
   const openEdit = (r: OtherIncomeRow) => {
+    setLinked(null);
     setEditId(r.id);
     setMode(Number(r.amount) < 0 ? "out" : "in");
     setForm({
@@ -313,6 +308,23 @@ export default function CollectionsTab() {
     if (!form.wallet_id) return toast.error("Select wallet");
     const raw = Math.abs(Number(form.amount));
     if (!raw) return toast.error("Amount must not be 0");
+    if (linked) {
+      if (busy) return;
+      if (linked.site!==activeCasinoId) return toast.error("Branch changed. Reopen the expense.");
+      setBusy(true);
+      try {
+        const {error} = await (supabase as any).rpc("office_collection_edit",{
+          p_site:linked.site,p_expense:linked.id,p_revision:linked.revision,
+          p_patch:{amount:mode==="out"?raw:-raw,category:form.fin_category_id,note:form.note},
+        });
+        if (error) return toast.error(error.message);
+        for (const key of ["collections-expenses","expenses","daily-expenses","fin-expenses","fin-monthly-report",
+          "fin-wallet-tx","fin-wallet-balances","boss-final-rows","boss-monthly-report","fin-audit-log","expenses-slots"]) void qc.invalidateQueries({queryKey:[key]});
+        setDialogOpen(false);
+        toast.success("Expense and wallet updated");
+      } finally { setBusy(false); }
+      return;
+    }
     const payload = {
       business_date: form.business_date,
       wallet_id: form.wallet_id,
@@ -386,7 +398,7 @@ export default function CollectionsTab() {
           {r.origin === "expense" && (
             <span
               className="ml-1.5 rounded border border-border px-1 py-0.5 text-[9px] tracking-wider"
-              title="Booked as an expense in a Collections category — edit it in the Expenses module"
+              title="Booked as an expense"
             >
               EXP
             </span>
@@ -440,9 +452,9 @@ export default function CollectionsTab() {
         const canMark=roles.includes("super_admin")||roles.includes("finance_manager");
         if(marked===r.id) return canMark&&!link.data?.[0]?.month_closed?<Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Unmark</Button>:null;
         if (r.origin === "expense" && canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && r.business_date.slice(0,7)===range.from.slice(0,7)) {
-          return <div className="flex gap-1"><Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Final</Button>{expenseDirection(r)}</div>
+          return <div className="flex gap-1"><Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Final</Button>{expenseAction(r)}</div>
         }
-        if (r.origin === "expense") return expenseDirection(r);
+        if (r.origin === "expense") return expenseAction(r);
         if (managerOnly || !r.raw) return null;
         const raw = r.raw;
         return (
@@ -572,14 +584,14 @@ export default function CollectionsTab() {
 
       <ResponsiveDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        title={editId ? "Edit collection" : "Add Collection"}
+        onOpenChange={open=>{if (!busy) setDialogOpen(open)}}
+        title={linked ? "Edit linked Office expense" : editId ? "Edit collection" : "Add Collection"}
       >
         <FormGrid>
           <FormField span={6} label="Business Date">
             <Input
               type="date"
-              disabled={managerOnly}
+              disabled={managerOnly || !!linked}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(
@@ -624,6 +636,7 @@ export default function CollectionsTab() {
           </FormField>
           <FormField span={6} label="Wallet">
             <Select
+              disabled={!!linked}
               value={form.wallet_id}
               onValueChange={(v) => {
                 const w = (wallets as any[]).find((x) => x.id === v);
@@ -658,10 +671,10 @@ export default function CollectionsTab() {
         </FormGrid>
 
         <div className="flex justify-end gap-2 mt-4">
-          <Button variant="outline" onClick={() => setDialogOpen(false)}>
+          <Button variant="outline" disabled={busy} onClick={() => setDialogOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={addIncome.isPending || updateIncome.isPending}>
+          <Button onClick={submit} disabled={busy || addIncome.isPending || updateIncome.isPending}>
             {addIncome.isPending || updateIncome.isPending ? "Saving…" : "Save"}
           </Button>
         </div>

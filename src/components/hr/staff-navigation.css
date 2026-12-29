@@ -37,6 +37,11 @@
 .staff-section:is(:hover,[data-state=open]) {background:hsl(var(--tone)/.12);}
 .staff-shell .staff-tab {display:flex;flex:none;height:100%;}
 .staff-shell .staff-tab > a {width:100%;}
+:is(.hr-desktop > #incident-navigation, #incident-navigation[data-incident-lanes]) .staff-tab > a[aria-current] {background:transparent;}
+:is(.hr-desktop > #incident-navigation, #incident-navigation[data-incident-lanes]) .staff-tab > a:focus-visible {
+  outline:1px solid hsl(var(--ring));
+  outline-offset:-2px;
+}
 .staff-shell #incident-navigation .staff-tab[data-page$="view=policy"] {margin-left:auto;}
 .staff-shell #staff-clock:empty {display:none;}
 .staff-shell #staff-clock {flex:none;white-space:nowrap;}

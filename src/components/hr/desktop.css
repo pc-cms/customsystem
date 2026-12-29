@@ -7,6 +7,7 @@
   .staff-shell[data-section] > .hr-section-navigation strong {font-size:13px;margin-right:8px;color:hsl(var(--muted-foreground))}
   .staff-shell[data-section] > .hr-section-navigation a {padding-inline:10px}
   .staff-shell[data-section] > nav:not(.hr-section-navigation) {height:40px}
+  .staff-shell[data-section="Incidents"] > #incident-navigation {height:36px}
   .staff-shell #monthly-navigation {flex:1;min-width:0;overflow:auto}
   .staff-shell #monthly-navigation header {
     display:flex; align-items:center; justify-content:space-between; gap:8px;

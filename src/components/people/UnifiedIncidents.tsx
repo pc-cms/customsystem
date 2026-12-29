@@ -3,7 +3,7 @@ import {useListValue} from "@/components/hr/list-memory";
 import { ReportQueue, type Observation } from "./ReportQueue";
 import { Fragment, useState,useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronDown, Plus, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, Plus, RefreshCw, Search } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { useUpdateIncidentFollowup } from "@/hooks/use-incidents";
@@ -139,41 +139,49 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   if (view === "Attendance" && roles.includes("surveillance")) return <HrWarnings cctvView/>;
 
   return <section className="ct-work ui-incidents" aria-label={laneLabel[lane]+" incidents"}>
-    <div className="ui-incidents-heading">
-      <h1>{lane === "cctv" ? "CCTV register" : laneLabel[lane]+" Inbox"}</h1>
-      {list.data && lane !== "cctv" && <p role="status" className="ui-incidents-pending">
-        <Bell size={14} aria-hidden="true"/>
-        {lane === "manager"
-          ? (reports.isError ? "Reports unavailable" : reports.isPending ? "Loading reports…" : awaiting+(awaiting===1?" report":" reports")+" awaiting Manager")+" · "+pending+(pending===1?" incident":" incidents")+" awaiting Manager"
-          : pending+" waiting for HR"}
-      </p>}
-    </div>
-    <div className="ct-bar ui-incidents-tools">
-      <label className="ct-search"><Search size={16}/><input type="search" aria-label="Search incidents"
-        value={search} onChange={event=>find(event.target.value)} placeholder="Search employee, table, incident or case"/></label>
-      {lane !== "cctv" && <select aria-label="Incident status" value={scope} onChange={event=>setScope(event.target.value)}>
-        <option value="pending">Needs action</option><option value="all">All statuses</option>
-      </select>}
-      {pendingOnly ? <span>All dates</span> : <>
-      <select aria-label="Period" value={days} onChange={event=>range(Number(event.target.value))}>
-        {[7,30,90].map(n=><option key={n} value={n}>{n} days</option>)}
-      </select>
-      <label>Through <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
-        onChange={event=>{if(event.target.value)through(event.target.value);}}/></label>
-      </>}
-      <div className="ui-incidents-tools-actions">
-        <button type="button" aria-label="Refresh incidents" disabled={list.isFetching || (showReports && reports.isFetching)}
-          onClick={()=>{void list.refetch();if(showReports)void reports.refetch();}}><RefreshCw size={15}/></button>
-        {lane === "cctv" && author && <button type="button" className="ct-main" disabled={draft} onClick={()=>{setNotice("");setAt(localNow());create("report");}}><Plus size={16}/> New report</button>}
-        {lane === "manager" && manager && <button type="button" className="ct-main" disabled={draft} onClick={()=>{setNotice("");setAt(localNow());create("incident");}}><Plus size={16}/> New incident</button>}
+    <header className="ui-incidents-header">
+      <div className="ct-bar ui-incidents-tools">
+        <h1>{lane === "cctv" ? "CCTV register" : laneLabel[lane]+" Inbox"}</h1>
+        <label className="ct-search"><Search size={16}/><input type="search" aria-label="Search incidents"
+          value={search} onChange={event=>find(event.target.value)} placeholder="Search employee, table, incident or case"/></label>
+        <div className="ui-incidents-controls">
+          {lane !== "cctv" && <select aria-label="Incident status" value={scope} onChange={event=>setScope(event.target.value)}>
+            <option value="pending">Needs action</option><option value="all">All statuses</option>
+          </select>}
+          {pendingOnly ? <span className="ui-incidents-all-dates">All dates</span> : <>
+            <select aria-label="Period" value={days} onChange={event=>range(Number(event.target.value))}>
+              {[7,30,90].map(n=><option key={n} value={n}>{n} days</option>)}
+            </select>
+            <label className="ui-incidents-through">Through
+              <input type="date" aria-label="Through date" max={localNow().slice(0,10)} value={end}
+                onChange={event=>{if(event.target.value)through(event.target.value);}}/>
+            </label>
+          </>}
+          <div className="ui-incidents-tools-actions">
+            <button type="button" aria-label="Refresh incidents" disabled={list.isFetching || (showReports && reports.isFetching)}
+              onClick={()=>{void list.refetch();if(showReports)void reports.refetch();}}><RefreshCw size={16}/></button>
+            {lane === "cctv" && author && <button type="button" className="ct-main" disabled={draft} onClick={()=>{setNotice("");setAt(localNow());create("report");}}><Plus size={16}/> New report</button>}
+            {lane === "manager" && manager && <button type="button" className="ct-main" disabled={draft} onClick={()=>{setNotice("");setAt(localNow());create("incident");}}><Plus size={16}/> New incident</button>}
+          </div>
+        </div>
       </div>
-    </div>
-    {lane==="manager" && <p className="ui-incidents-guide">
-      {hasAction ? "Review incoming CCTV reports. Keep the report or create a linked incident, then choose an action for HR." : list.data ? "Read-only for your role" : null}
-    </p>}
-    {lane==="hr" && <p className="ui-incidents-guide">
-      {list.data?.canAct ? "Review Manager proposals. Open the incident, review the facts and record your decision." : list.data ? "Read-only for your role" : null}
-    </p>}
+      {list.data && <div className="ui-incidents-meta">
+        <p role="status" className="ui-incidents-pending">
+          {lane === "cctv" ? <>
+            {rows.length} incidents · {rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length} with Manager ·{" "}
+            {rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length} with HR
+          </> : lane === "manager"
+            ? (reports.isError ? "Reports unavailable" : reports.isPending ? "Loading reports…" : awaiting+(awaiting===1?" report":" reports")+" awaiting Manager")+" · "+pending+(pending===1?" incident":" incidents")+" awaiting Manager"
+            : pending+" waiting for HR"}
+        </p>
+        {lane==="manager" && <p className="ui-incidents-guide">
+          {hasAction ? "Review incoming CCTV reports. Keep the report or create a linked incident, then choose an action for HR." : "Read-only for your role"}
+        </p>}
+        {lane==="hr" && <p className="ui-incidents-guide">
+          {list.data.canAct ? "Review Manager proposals. Open the incident, review the facts and record your decision." : "Read-only for your role"}
+        </p>}
+      </div>}
+    </header>
     {draft && (routing.isLoading || options.isLoading ? <p role="status">Opening incident editor…</p> :
       !routing.data || !options.data || options.isError ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
       <CctvEntry site={site} inline unified observation={creating==="report"} inbox={routing.data} list={options.data} initial="game" at={at} setAt={setAt}
@@ -186,7 +194,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
           void list.refetch();
         }}/>)}
     {notice && <p role="status">{notice}</p>}
-    {showReports && <div className="ui-incidents-reports">
+    {showReports && <div className="ui-incidents-reports" data-summary={reports.isPending || reports.isError || visibleReports.length===0}>
       <h2>{pendingReports ? "CCTV reports awaiting Manager" : "CCTV reports"}</h2>
       {reports.isError ? <p role="alert">Could not load CCTV reports. <button type="button" onClick={()=>void reports.refetch()}>Retry</button></p>
         : reports.isPending ? <p role="status">Loading CCTV reports…</p>
@@ -200,10 +208,6 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
             if(incident && !updated[1].isError) jump("incident",incident);
           }}/>}
     </div>}
-    {lane === "cctv" && list.data && <p role="status" className="ui-incidents-pending">
-      {rows.length} incidents · {rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length} with Manager ·{" "}
-      {rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length} with HR
-    </p>}
     {list.isError && <p role="alert">Could not load incidents. Refresh to try again.</p>}
     {list.isPending ? <p role="status">Loading incidents…</p> : !list.isError && visible.length === 0 ?
       <p role="status">No incidents match these filters. {pendingOnly&&<button onClick={()=>setScope("all")}>Show all statuses</button>}</p> : visible.length>0 && <div className="ui-incidents-table">
