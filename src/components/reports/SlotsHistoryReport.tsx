@@ -87,6 +87,20 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
   const canEdit = roles.includes("super_admin") || roles.includes("manager") ||
                   roles.includes("shift_manager") || roles.includes("finance_manager");
 
+  const financeEdit = roles.includes("super_admin") || roles.includes("finance_manager");
+  const managerFill = !financeEdit && roles.includes("manager") && !roles.includes("shift_manager");
+  const { data: fillDays = [] } = useQuery<string[]>({
+    queryKey: ["slots-report-day-closings", casinoId, "eligible", roles],
+    enabled: !!casinoId && managerFill,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("cms_slots_fill_days", { p_site: casinoId });
+      if (error) throw error;
+      return data ?? [];
+    },
+    refetchInterval: 60000,
+  });
+  const canFill = (day: string) => financeEdit || (managerFill && fillDays.includes(day));
+
   // Source of truth for Net Win / CashDesk Win / Card Balance: Close Day.
   const { data: closings = [] } = useQuery({
     queryKey: ["slots-report-day-closings", casinoId, from, to],
@@ -94,7 +108,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
       if (!casinoId || !from || !to) return [];
       const { data, error } = await supabase
         .from("fin_day_closing")
-        .select("business_date, cashdesk_win, net_win, drop_slots, players_card_balance")
+        .select("business_date, cashdesk_win, net_win, drop_slots, players_card_balance, slots_result")
         .eq("casino_id", casinoId)
         .gte("business_date", from)
         .lte("business_date", to)
@@ -108,11 +122,12 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
 
   /** business_date -> Close Day figures. Presence of the row locks the cells. */
   const closingByDate = useMemo(() => {
-    const m = new Map<string, { cashdesk: number; netWin: number; drop: number; cardBalance: number }>();
+    const m = new Map<string, { cashdesk: number; netWin: number; result: number; drop: number; cardBalance: number }>();
     (closings as any[]).forEach((r) => {
       m.set(r.business_date, {
         cashdesk: Number(r.cashdesk_win || 0),
         netWin: Number(r.net_win || 0),
+        result: Number(r.slots_result || 0),
         drop: Number(r.drop_slots || 0),
         cardBalance: Number(r.players_card_balance || 0),
       });
@@ -169,14 +184,14 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
         cardBalance,
         // A figure entered at Close Day is read-only; a zero (day closed without
         // figures, or no closing at all) can still be filled in manually.
-        netWinLocked: netWin !== 0,
+        netWinLocked: netWin !== 0 || (managerFill && !!c?.result),
         cdrLocked: cdr !== 0,
         cardBalanceLocked: cardBalance !== 0,
         miss: Number(s?.cards_miss || 0),
         balance: Number(s?.balance || 0),
       };
     });
-  }, [shifts, closingByDate]);
+  }, [shifts, closingByDate, managerFill]);
 
 
 
@@ -243,6 +258,14 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
    */
   const updateClosingField = useMutation({
     mutationFn: async ({ date, field, value }: { date: string; field: "net_win" | "cashdesk_win" | "players_card_balance"; value: number }) => {
+      if (!financeEdit) {
+        if (!canFill(date)) throw new Error("This day is read-only");
+        const { error } = await supabase.rpc("cms_slots_fill", {
+          p_site: casinoId, p_day: date, p_field: field, p_value: value,
+        });
+        if (error) throw error;
+        return;
+      }
       // Canonical rule: Slots Result = system result (net_win).
       // CashDesk Win is a separate metric and never touches slots_result.
       const patch: Record<string, unknown> = { casino_id: casinoId, business_date: date, [field]: value };
@@ -330,19 +353,19 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
 
                   <DTCell type="money" title={netWinLocked ? "From Close Day" : undefined}>
                     <EditableMoney
-                      value={netWin} canEdit={canEdit && hasShift && !netWinLocked} mode={mode}
+                      value={netWin} canEdit={canFill(date) && hasShift && !netWinLocked} mode={mode}
                       onSave={(v) => updateClosingField.mutate({ date, field: "net_win", value: v })}
                     />
                   </DTCell>
                   <DTCell type="money" title={cdrLocked ? "From Close Day" : undefined}>
                     <EditableMoney
-                      value={cdr} canEdit={canEdit && hasShift && !cdrLocked} mode={mode}
+                      value={cdr} canEdit={canFill(date) && hasShift && !cdrLocked} mode={mode}
                       onSave={(v) => updateClosingField.mutate({ date, field: "cashdesk_win", value: v })}
                     />
                   </DTCell>
                   <DTCell type="money" title={cardBalanceLocked ? "From Close Day" : undefined}>
                     <EditableMoney
-                      value={cardBalance} canEdit={canEdit && hasShift && !cardBalanceLocked} mode={mode}
+                      value={cardBalance} canEdit={canFill(date) && hasShift && !cardBalanceLocked} mode={mode}
                       onSave={(v) => updateClosingField.mutate({ date, field: "players_card_balance", value: v })}
                     />
                   </DTCell>

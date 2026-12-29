@@ -15532,6 +15532,11 @@ export type Database = {
         Args: { p_action: string; p_data: Json }
         Returns: Json
       }
+      cms_slots_fill: {
+        Args: { p_site: string; p_day: string; p_field: string; p_value: number }
+        Returns: undefined
+      }
+      cms_slots_fill_days: { Args: { p_site: string }; Returns: string[] }
       cms_report_board: {
         Args: { p_box?: string; p_casino: string; p_page?: number }
         Returns: Json

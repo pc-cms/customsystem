@@ -1,19 +1,20 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SlotsHistoryReport from './SlotsHistoryReport';
 import Reports from '@/pages/Reports';
 
-const state = vi.hoisted(() => ({ closings: [] as Record<string, unknown>[], calls: [] as string[] }));
-vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ casinoId: 'casino', roles: [] }) }));
-vi.mock('@/hooks/use-cage-slots', () => ({ useCageSlotsHistory: () => ({ data: [], isLoading: false }) }));
+const state = vi.hoisted(() => ({ roles: [] as string[], rpc: vi.fn(), closings: [] as Record<string, unknown>[], calls: [] as string[] }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ casinoId: 'casino', roles: state.roles }) }));
+vi.mock('@/hooks/use-cage-slots', () => ({ useCageSlotsHistory: () => ({ data: state.roles.length ? [{ id: "s1", business_date: "2026-12-01", status: "closed" }] : [], isLoading: false }) }));
 vi.mock('@/components/cage-slots/PrintSlotsShiftDialog', () => ({ default: () => null }));
 vi.mock('@/components/cage/ReprintShiftDialog', () => ({ default: () => null }));
 vi.mock('@/pages/MissChips', () => ({ default: () => null }));
 vi.mock('@/components/layout/PageShell', () => ({ PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 vi.mock('@/hooks/use-session-state', () => ({ useSessionState: (_key: string, initial: unknown) => [initial, vi.fn()] }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
+  rpc: state.rpc,
   from: (table: string) => {
     state.calls.push(table);
     const response = { data: table === 'fin_day_closing' ? state.closings : [], error: null };
@@ -25,7 +26,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 
 beforeEach(() => {
-  state.calls = [];
+  state.calls = []; state.roles = []; state.rpc.mockReset();
   // Saved final CashDesk = entered 100 − IN 30 + OUT 10 = 80.
   state.closings = [{ business_date: '2026-12-01', cashdesk_win: 80, cashdesk_win_base: 100,
     cashdesk_in: 30, cashdesk_out: 10, net_win: 7, players_card_balance: 50, drop_slots: 200 }];
@@ -80,4 +81,28 @@ describe.each(['slots', 'total'] as const)('Statistics %s Hold source', tab => {
     mount(tab);
     await stat(tab === 'total' ? 'Slots Hold %' : 'Hold', '—');
   });
+});
+describe('Statistics Slots fill scope', () => {
+  for (const role of ['manager', 'shift_manager']) {
+    it(role + ' uses server eligibility without opening finance edits', async () => {
+      state.roles = [role];
+      state.closings = [{ business_date: '2026-12-01', drop_slots: 200 }];
+      state.rpc.mockResolvedValue({ data: ['2026-12-01'], error: null });
+      mount('slots');
+      await screen.findByText('01/12/2026');
+      if (role === 'shift_manager') {
+        await waitFor(() => expect(screen.queryAllByText('+ add')).toHaveLength(0));
+        expect(state.rpc.mock.calls.map(([name]) => name)).toEqual(['day_shift_managers']);
+        return;
+      }
+      await waitFor(() => expect(screen.getAllByText('+ add')).toHaveLength(3));
+      fireEvent.click(screen.getAllByText('+ add')[0]);
+      const input = document.querySelector('tbody input')!;
+      fireEvent.change(input, { target: { value: '42' } });
+      fireEvent.blur(input);
+      await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('cms_slots_fill', {
+        p_site: 'casino', p_day: '2026-12-01', p_field: 'net_win', p_value: 42,
+      }));
+    });
+  }
 });

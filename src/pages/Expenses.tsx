@@ -189,7 +189,11 @@ const Expenses = ({
   const [search, setSearch] = useSessionState<string>("search", "");
   const selectedFrom = officeEmbedded && periodFrom ? periodFrom : from;
   const selectedTo = officeEmbedded && periodTo ? periodTo : to;
-  const draftDefaultDate = officeEmbedded && periodFrom && periodTo
+  const canBackdateOffice = roles.some(role => ["finance_manager", "super_admin", "general_manager"].includes(role));
+  const managerToday = roles.includes("manager") && !canBackdateOffice;
+  const historicalOffice = officeEmbedded && managerToday &&
+    (getBusinessDate() < selectedFrom || getBusinessDate() > selectedTo);
+  const draftDefaultDate = managerToday ? getBusinessDate() : officeEmbedded && periodFrom && periodTo
     ? defaultPostingDate({ from: periodFrom, to: periodTo })
     : businessDate;
 
@@ -633,6 +637,12 @@ const Expenses = ({
 
     try {
       if (row.source === "office") {
+        if (managerToday) {
+          const today = getBusinessDate();
+          if (row.business_date !== today || businessDate !== today ||
+              (officeEmbedded && (today < selectedFrom || today > selectedTo)))
+            return toast.error("Select the current business day and start a fresh entry");
+        }
         const wallet = wallets.find((w: any) => w.id === row.wallet_id);
         const cur = wallet?.currency || "TZS";
         const rate = cur === "TZS" ? 1 : Number(dailyRates?.[cur]) || 0;
@@ -803,7 +813,7 @@ const Expenses = ({
 
 
       {/* Entry table — every OK adds a fresh row (hidden in embedded/read-only mode) */}
-      {!embedded && (
+      {!embedded && !historicalOffice && (
         <div className="cms-panel overflow-visible mb-6 expense-entry">
           <div className="px-4 py-2 border-b border-border flex items-center justify-between">
             <h3 className="text-sm font-semibold text-card-foreground"><span className="md:hidden">New entries</span>
@@ -840,7 +850,7 @@ const Expenses = ({
                   slotsShift={slotsShift}
                   wallets={wallets}
                   businessDate={businessDate}
-                  canBackdate={isManagerView}
+                  canBackdate={canBackdateOffice}
                   isMonthClosed={(iso: string) => {
                     const d = new Date(iso + "T00:00:00");
                     return closedMonthKeys.has(`${d.getFullYear()}-${d.getMonth() + 1}`);
@@ -1057,7 +1067,8 @@ const DraftRowView = ({
             <SelectContent>
               <SelectItem value="live_game">Live Game{liveShift ? "" : " (no shift)"}</SelectItem>
               <SelectItem value="slots">Slots{slotsShift ? "" : " (no shift)"}</SelectItem>
-              <SelectItem value="office">Office (wallet)</SelectItem>
+              {(canBackdate || (rowRoles.includes("manager") && !rowRoles.includes("shift_manager"))) &&
+                <SelectItem value="office">Office (wallet)</SelectItem>}
             </SelectContent>
           </Select>
         </td>
