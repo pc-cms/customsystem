@@ -137,7 +137,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
 
   const shifts = useMemo(() => {
     return allShifts.filter((s: any) => {
-      if (s.status !== "closed" && s.status !== "reviewed") return false;
+      if (s.status !== "closed") return false;
       const d = s.business_date;
       return d >= from && d <= to;
     });

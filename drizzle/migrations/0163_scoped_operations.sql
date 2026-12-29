@@ -224,7 +224,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  AND EXISTS(SELECT FROM public.profiles WHERE user_id=auth.uid() AND disabled_at IS NULL)
  AND EXISTS(SELECT FROM public.effective_module_perms(auth.uid()) WHERE module_key='reports' AND can_view AND day_horizon::text='all')
  AND (public.cms_manager_day_editable(p_site,d) OR public.cms_manager_closing_editable(p_site,d))
- AND EXISTS(SELECT FROM public.cage_slots_shifts WHERE casino_id=p_site AND business_date=d AND status IN ('closed','reviewed')))
+ AND EXISTS(SELECT FROM public.cage_slots_shifts WHERE casino_id=p_site AND business_date=d AND status='closed'))
 $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION public.cms_slots_fill_days(uuid) FROM PUBLIC,anon;
