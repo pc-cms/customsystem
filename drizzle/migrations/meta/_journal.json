@@ -1093,6 +1093,13 @@
       "when": 1798530500664,
       "tag": "0155_apply_pending_0146_0154",
       "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1798532700000,
+      "tag": "0156_staff_day_journal",
+      "breakpoints": true
     }
   ]
 }
