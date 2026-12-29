@@ -26,8 +26,6 @@ import { useFinWallets, useFinCategories } from "@/hooks/use-fin";
 import {
   useOtherIncomes,
   useAddOtherIncome,
-  useUpdateOtherIncome,
-  useDeleteOtherIncome,
   type OtherIncomeRow,
 } from "@/hooks/use-other-incomes";
 import { Link } from "react-router-dom";
@@ -51,6 +49,8 @@ type Row = {
   /** Explicit classification from fin_categories.bucket. */
   bucket: "collection" | "capex";
   wallet: string;
+  walletId: string;
+  categoryId: string;
   currency: string;
   /** Signed: negative = collected (money out), positive = returned (money in). */
   amount: number;
@@ -59,6 +59,7 @@ type Row = {
   raw?: OtherIncomeRow;
 
   source?: string;
+  approved?: boolean;
 
 };
 
@@ -94,8 +95,6 @@ export default function CollectionsTab() {
   const { data: wallets = [] } = useFinWallets();
   const { data: categories = [] } = useFinCategories();
   const addIncome = useAddOtherIncome();
-  const updateIncome = useUpdateOtherIncome();
-  const deleteIncome = useDeleteOtherIncome();
 
   const qc = useQueryClient();
 
@@ -112,13 +111,6 @@ export default function CollectionsTab() {
   const [year,month]=range.from.split("-").map(Number);
   const link=useBossFinalRows(activeCasinoId?[activeCasinoId]:[],year,month);
   const marked=link.data?.[0]?.entry_id;
-  const toggleFinal=async (row:Row)=>{
-    const next=marked!==row.id;
-    if(!confirm((next?"Use this payment as Final Collection":"Restore as ordinary Collection")+"? The wallet stays unchanged.")) return;
-    const {error}=await (supabase as any).rpc(row.origin==="expense"?"office_mark_final_expense":"office_mark_final",{p_site:activeCasinoId,p_entry:row.id,p_amount:row.amount,p_final:next});
-    if(error) return toast.error(error.message);
-    await qc.invalidateQueries({queryKey:["boss-final-rows"]});
-  };
   const collectionCats = useMemo(
     () =>
       (categories as any[]).filter(
@@ -143,7 +135,7 @@ export default function CollectionsTab() {
       const { data, error } = await supabase
         .from("expenses")
         .select(
-          "id, source, business_date, amount, amount_tzs, currency, description, fin_category_id, wallet_id, voided_at, fin_categories(name), fin_wallets(name)",
+          "id, source, approved, business_date, amount, amount_tzs, currency, description, fin_category_id, wallet_id, voided_at, fin_categories(name), fin_wallets(name)",
         )
         .eq("casino_id", activeCasinoId!)
         .in("fin_category_id", collectionCatIds)
@@ -161,12 +153,13 @@ export default function CollectionsTab() {
   const [bucketFilter, setBucketFilter] = useState<"all" | "collection" | "capex">("all");
 
   const allRows: Row[] = useMemo(() => {
-    const entries: Row[] = (allEntries as OtherIncomeRow[]).map((r) => ({
+    const entries: Row[] = (allEntries as OtherIncomeRow[]).filter(r=>!r.reverses_id && !r.reversed_by_id).map((r) => ({
       id: r.id,
       origin: "entry",
       business_date: r.business_date,
       category: r.fin_categories?.name || "Collection",
       bucket: bucketOf(r.fin_categories?.name),
+      walletId: r.wallet_id, categoryId: r.fin_category_id,
       wallet: r.fin_wallets?.name || "—",
       currency: r.currency,
       amount: Number(r.amount || 0),
@@ -182,12 +175,13 @@ export default function CollectionsTab() {
       business_date: e.business_date,
       category: e.fin_categories?.name || "—",
       bucket: bucketOf(e.fin_categories?.name),
+      walletId: e.wallet_id, categoryId: e.fin_category_id,
       wallet: e.fin_wallets?.name || "—",
       currency: e.currency || "TZS",
       amount: -Number(e.amount || 0),
       amount_tzs: -Number(e.amount_tzs ?? e.amount ?? 0),
       note: e.description || "",
-      source: e.source,
+      source: e.source, approved: e.approved,
 
     }));
     return [...entries, ...old].sort((a, b) => b.business_date.localeCompare(a.business_date));
@@ -225,7 +219,7 @@ export default function CollectionsTab() {
 
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editId, setEditId] = useState<string | null>(null);
+
   const [mode, setMode] = useState<"out" | "in">("out");
   const [form, setForm] = useState({
     business_date: managerOnly?workday:defaultPostingDate(range),
@@ -248,6 +242,29 @@ export default function CollectionsTab() {
 
   const [linked,setLinked] = useState<{id:string;site:string;revision:string}|null>(null);
   const [busy,setBusy] = useState(false);
+  const [finalDialog, setFinalDialog] = useState<{scope:string; pick:string} | null>(null);
+  const finalMonth = range.from.slice(0,7);
+  const scope = JSON.stringify([activeCasinoId, range.from, range.to, marked]);
+  const canMark = canWrite && !managerOnly && !!activeCasinoId && !!link.data?.length &&
+    !link.data[0].month_closed && !link.isError && !isLoading && !loadingLegacy;
+  const choices = finalDialog && canMark ? allRows.filter(r => marked ? r.id === marked :
+    r.amount < 0 && r.bucket === "collection" && r.category.trim().toUpperCase() !== "CAPEX" &&
+    r.business_date.startsWith(finalMonth) && (r.origin === "expense" ?
+      r.approved && r.amount_tzs < 0 : Number(r.raw?.fx_rate) > 0)) : [];
+  const choiceKey = (r:Row) => JSON.stringify([r.origin,r.id,r.business_date,r.amount,r.walletId,r.note]);
+  const picked = choices.find(r => choiceKey(r) === finalDialog?.pick);
+  async function confirmFinal(){
+    if (!canMark || !picked || busy || finalDialog?.scope !== scope) return;
+    setBusy(true);
+    try {
+      const {error} = await (supabase as any).rpc(picked.origin === "expense" ? "office_mark_final_expense" : "office_mark_final", {
+        p_site:activeCasinoId, p_entry:picked.id, p_amount:picked.amount, p_final:!marked
+      });
+      if (error) return toast.error(error.message);
+      setFinalDialog(null);
+      await qc.invalidateQueries({queryKey:["boss-final-rows"]});
+    } finally { setBusy(false); }
+  }
   const openLinked = async (r:Row) => {
     if (!activeCasinoId || busy) return;
     setBusy(true);
@@ -258,22 +275,68 @@ export default function CollectionsTab() {
       if (error || !data?.revision) return toast.error(error?.message || "Refresh the expense");
       setLinked({site:activeCasinoId,id:r.id,revision:data.revision});
       setMode(data.amount > 0 ? "out" : "in");
-      setEditId(null);
+      selectRow(null);
       setForm({business_date:data.day,wallet_id:data.wallet,fin_category_id:data.category,
         currency:"TZS",amount:String(Math.abs(data.amount)),note:data.note ?? ""});
       setDialogOpen(true);
     } finally { setBusy(false); }
   };
-  const expenseAction = (r:Row) => {
-    if (r.source !== "office") return <Link to="/expenses" className="underline">{r.source==="slots"?"Slots":"Cashier"}</Link>;
-    if (managerOnly) return <span className="text-xs">Finance review</span>;
-    return <Button variant="ghost" size="icon" aria-label="Edit linked expense" title="Edit linked expense"
-      disabled={busy} onClick={()=>openLinked(r)}><Pencil className="w-3.5 h-3.5" /></Button>;
-  };
 
+  type Selection = {site:string;row:Row;revision:string;action:"edit"|"move"|"delete";category:string};
+  const [selected,selectRow] = useState<Selection|null>(null);
+  const [target,setTarget] = useState("");
+  const [destination,setDestination] = useState("expense");
+  function refreshLedger() {
+    for(const key of ["collections-expenses","expenses","daily-expenses","fin-expenses","fin-monthly-report",
+      "fin-wallet-tx","fin-wallet-balances","boss-final-rows","boss-monthly-report","fin-audit-log","expenses-slots",
+      "fin-other-incomes","fin-balance-snapshot","fin-wallets","fin-day-closing-list"]) void qc.invalidateQueries({queryKey:[key]});
+  }
+  async function choose(row:Row,action:Selection["action"]) {
+    if (!activeCasinoId || busy) return;
+    if (action==="edit" && row.origin==="expense") return openLinked(row);
+    setBusy(true);
+    try {
+      const {data,error}=await (supabase as any).rpc("office_collection_action",{
+        p_site:activeCasinoId,p_id:row.id,p_origin:row.origin,p_action:"preview",p_revision:null,p_patch:null
+      });
+      if(error || !data?.revision) return toast.error(error?.message || "Reopen this entry");
+      if(Number(data.amount)!==row.amount || data.day!==row.business_date ||
+         row.walletId!==data.wallet || row.categoryId!==data.category) {
+        refreshLedger();
+        return toast.error("Entry changed. Refresh and reopen");
+      }
+      setLinked(null);
+      selectRow({site:activeCasinoId,row,revision:data.revision,action,category:data.category});
+      setTarget(""); setDestination("expense");
+      if(action==="edit"){
+        setMode(data.amount<0?"out":"in");
+        setForm({business_date:data.day,wallet_id:data.wallet,fin_category_id:data.category,
+          currency:row.currency,amount:String(Math.abs(data.amount)),note:data.note??""});
+        setDialogOpen(true);
+      }
+    } finally {setBusy(false)}
+  }
+  async function confirmAction(){
+    if(!selected || busy) return;
+    const {site,row,revision,action}=selected;
+    if(site!==activeCasinoId) return toast.error("Branch changed. Reopen the entry.");
+    const patch=action==="move"?{category:target}:action==="edit"?{
+      amount:(mode==="out"?-1:1)*Math.abs(Number(form.amount)),day:form.business_date,
+      wallet:form.wallet_id,category:form.fin_category_id,note:form.note
+    }:null;
+    setBusy(true);
+    try {
+      const {error}=await (supabase as any).rpc("office_collection_action",{
+        p_site:site,p_id:row.id,p_origin:row.origin,p_revision:revision,p_action:action,p_patch:patch
+      });
+      if(error) return toast.error(error.message);
+      refreshLedger(); selectRow(null); setDialogOpen(false);
+      toast.success(action==="delete"?"Collection reversed":action==="move"?"Entry moved":"Collection updated");
+    } finally {setBusy(false)}
+  }
   const openAdd = (m: "out" | "in") => {
     setLinked(null);
-    setEditId(null);
+    selectRow(null);
     setMode(m);
     setForm({
       business_date: managerOnly?workday:defaultPostingDate(range),
@@ -286,21 +349,6 @@ export default function CollectionsTab() {
     setDialogOpen(true);
   };
 
-  const openEdit = (r: OtherIncomeRow) => {
-    setLinked(null);
-    setEditId(r.id);
-    setMode(Number(r.amount) < 0 ? "out" : "in");
-    setForm({
-      business_date: r.business_date,
-      wallet_id: r.wallet_id,
-      fin_category_id: r.fin_category_id || "",
-      currency: r.currency,
-      amount: String(Math.abs(Number(r.amount))),
-      note: r.note || "",
-    });
-    setDialogOpen(true);
-  };
-
   const submit = async () => {
     if (managerOnly && form.business_date !== getBusinessDate()) {
       return toast.error("Business day changed. Reopen the form.");
@@ -308,6 +356,7 @@ export default function CollectionsTab() {
     if (!form.wallet_id) return toast.error("Select wallet");
     const raw = Math.abs(Number(form.amount));
     if (!raw) return toast.error("Amount must not be 0");
+    if(selected) return confirmAction();
     if (linked) {
       if (busy) return;
       if (linked.site!==activeCasinoId) return toast.error("Branch changed. Reopen the expense.");
@@ -318,8 +367,7 @@ export default function CollectionsTab() {
           p_patch:{amount:mode==="out"?raw:-raw,category:form.fin_category_id,note:form.note},
         });
         if (error) return toast.error(error.message);
-        for (const key of ["collections-expenses","expenses","daily-expenses","fin-expenses","fin-monthly-report",
-          "fin-wallet-tx","fin-wallet-balances","boss-final-rows","boss-monthly-report","fin-audit-log","expenses-slots"]) void qc.invalidateQueries({queryKey:[key]});
+        refreshLedger();
         setDialogOpen(false);
         toast.success("Expense and wallet updated");
       } finally { setBusy(false); }
@@ -334,8 +382,7 @@ export default function CollectionsTab() {
       amount: mode === "out" ? -raw : raw,
       note: form.note,
     };
-    if (editId) await updateIncome.mutateAsync({ id: editId, ...payload });
-    else await addIncome.mutateAsync(payload);
+    await addIncome.mutateAsync(payload);
     setDialogOpen(false);
   };
 
@@ -448,37 +495,24 @@ export default function CollectionsTab() {
       header: "",
       type: "actions",
       accessor: (r) => {
-        if (!canWrite || (managerOnly && r.business_date!==workday)) return null;
-        const canMark=roles.includes("super_admin")||roles.includes("finance_manager");
-        if(marked===r.id) return canMark&&!link.data?.[0]?.month_closed?<Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Unmark</Button>:null;
-        if (r.origin === "expense" && canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && r.business_date.slice(0,7)===range.from.slice(0,7)) {
-          return <div className="flex gap-1"><Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Final</Button>{expenseAction(r)}</div>
-        }
-        if (r.origin === "expense") return expenseAction(r);
-        if (managerOnly || !r.raw) return null;
-        const raw = r.raw;
-        return (
-          <div className="flex items-center gap-0.5">
-            {canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && raw.business_date.slice(0,7)===range.from.slice(0,7) && <Button size="sm" variant="outline" className="h-7 px-2" onClick={()=>toggleFinal(r)}>Final</Button>}
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(raw)} aria-label="Edit">
-              <Pencil className="w-3.5 h-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-destructive"
-              onClick={() => {
-                if (confirm("Delete this collection entry? This is logged in the finance audit log."))
-                  deleteIncome.mutate(raw.id);
-              }}
-              aria-label="Delete"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </Button>
-          </div>
-        );
+        if(!canWrite || (managerOnly && r.business_date!==workday)) return null;
+        const finance=!managerOnly;
+        const closed=link.data?.[0]?.month_closed && r.business_date.slice(0,7)===range.from.slice(0,7);
+        if(marked===r.id) return null;
+        if(closed) return <span className="text-xs text-muted-foreground">Month closed</span>;
+        const external=r.origin==="expense" && r.source!=="office";
+        if(!finance && !external) return <span className="text-xs">Finance review</span>;
+        const editLabel=r.origin==="expense"?"Edit linked expense":"Edit";
+        return <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+          {external ? <Link to="/expenses" className="text-xs underline" title="Cashier entries must be corrected in Expenses">
+            {r.source==="slots"?"Slots":"Cashier"} · Expenses ↗</Link> : <>
+            <Button variant="ghost" size="icon" className="h-7 w-7" title={editLabel} aria-label={editLabel} disabled={busy} onClick={()=>choose(r,"edit")}><Pencil className="w-3.5 h-3.5"/></Button>
+            <Button variant="outline" size="sm" className="h-7 px-2" title="Move" disabled={busy} onClick={()=>choose(r,"move")}>Move</Button>
+            <Button variant="ghost" size="icon" className="h-7 w-7" title="Delete" aria-label="Delete" disabled={busy} onClick={()=>choose(r,"delete")}><Trash2 className="w-3.5 h-3.5"/></Button>
+          </>}
+        </div>;
       },
-      style: { width: 144 },
+      style: { width: 148 },
     },
   ];
 
@@ -532,6 +566,9 @@ export default function CollectionsTab() {
     <PageShell>
       {canWrite && (
         <OfficeHeaderActions>
+          {!managerOnly && <Button size="sm" variant="outline" disabled={!canMark || busy}
+            title={link.data?.[0]?.month_closed ? "Month closed" : "Final Collection for the monthly report"}
+            onClick={()=>setFinalDialog({scope,pick:""})}>Final</Button>}
           <Button onClick={() => openAdd("out")} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete collection entries." : undefined}>
             <Plus className="w-4 h-4" /> Add Collection
           </Button>
@@ -539,7 +576,7 @@ export default function CollectionsTab() {
       )}
 
       <div className="grid gap-3 lg:grid-cols-4">
-        <div className="grid grid-cols-3 gap-3 lg:col-span-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-3 lg:col-span-3">
           <TotalCard label="Collected (OUT)" value={totals.outSum} />
           <TotalCard label="Returned (IN)" value={totals.inSum} />
           <TotalCard label="CAPEX" value={capexTotal} />
@@ -582,10 +619,58 @@ export default function CollectionsTab() {
       <PageSection card={false}>{table(rows)}</PageSection>
 
 
+      {canMark && finalDialog?.scope === scope &&
+        <ResponsiveDialog open title={`Final Collection · ${finalMonth}`} onOpenChange={open=>{if (!busy && !open) setFinalDialog(null)}}>
+          <p className="text-sm">{marked ? "Select the marked entry to restore it as an ordinary collection." :
+            "Select one outgoing collection for the monthly TV report."} The wallet balance stays unchanged.</p>
+          <div className="my-3 max-h-[45vh] overflow-y-auto">
+            {!choices.length && <p>{marked ? "Open the full month to find the marked entry." : "No eligible collections in this period."}</p>}
+            {choices.map(r=><label key={r.origin+r.id} className="flex items-start gap-3 border-b py-2 cursor-pointer">
+              <input type="radio" className="mt-1" name="final-entry" disabled={busy} checked={picked===r}
+                onChange={()=>setFinalDialog({scope,pick:choiceKey(r)})}/>
+              <span className="min-w-0 break-words text-sm">
+                {r.business_date} · <strong>{r.currency} {formatNumberSpaces(Math.abs(r.amount))}</strong>
+                <span className="block text-muted-foreground">{r.wallet} · {r.note || r.category} · {r.id.slice(-6)}</span>
+              </span>
+            </label>)}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={()=>setFinalDialog(null)}>Cancel</Button>
+            <Button disabled={!picked || busy} onClick={confirmFinal}>{marked?"Confirm removal":"Confirm selection"}</Button>
+          </div>
+        </ResponsiveDialog>}
+
+      {selected && selected.action!=="edit" && selected.site===activeCasinoId &&
+        <ResponsiveDialog open title={selected.action==="move"?"Move collection":"Delete collection?"}
+          onOpenChange={open=>{if(!busy&&!open)selectRow(null)}}>
+          <p className="break-words">{selected.row.business_date} · {selected.row.wallet} · {selected.row.category}</p>
+          <p className="font-mono my-2">{selected.row.amount<0?"OUT":"IN"} · {selected.row.currency} {formatNumberSpaces(Math.abs(selected.row.amount))}</p>
+          {selected.action==="move"?<>
+            <label>Move to
+              <select value={destination} disabled={busy} className="block w-full rounded border bg-background h-10 mb-2" onChange={e=>{setDestination(e.target.value);setTarget("")}}>
+                <option value="expense">Expenses</option>
+                {selected.row.bucket!=="collection"&&<option value="collection">Collection</option>}
+                {selected.row.bucket!=="capex"&&<option value="capex">CAPEX</option>}
+              </select>
+            </label>
+            <select aria-label="Category" className="block w-full rounded border bg-background h-10" value={target} disabled={busy} onChange={e=>setTarget(e.target.value)}>
+              <option value="">Choose category</option>
+              {(categories as any[]).filter(c=>c.is_active&&!c.is_income&&c.bucket===destination&&c.id!==selected.category)
+                .sort((a,b)=>a.name.localeCompare(b.name)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <p className="my-3 text-sm">Wallet balance, date and exchange rate stay unchanged. This move cannot be undone here.</p>
+          </>:<p className="my-3 text-sm">This will reverse the wallet movement and keep the original entry in the audit history.</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={busy} onClick={()=>selectRow(null)}>Cancel</Button>
+            <Button variant={selected.action==="delete"?"destructive":"default"} disabled={busy||(selected.action==="move"&&!target)} onClick={confirmAction}>
+              {selected.action==="move"?"Confirm move":"Confirm delete"}
+            </Button>
+          </div>
+        </ResponsiveDialog>}
       <ResponsiveDialog
-        open={dialogOpen}
+        open={dialogOpen && (!selected || selected.site===activeCasinoId) && (!linked || linked.site===activeCasinoId)}
         onOpenChange={open=>{if (!busy) setDialogOpen(open)}}
-        title={linked ? "Edit linked Office expense" : editId ? "Edit collection" : "Add Collection"}
+        title={linked ? "Edit linked Office expense" : selected ? "Edit collection" : "Add Collection"}
       >
         <FormGrid>
           <FormField span={6} label="Business Date">
@@ -626,7 +711,7 @@ export default function CollectionsTab() {
                 <SelectValue placeholder="Select category…" />
               </SelectTrigger>
               <SelectContent>
-                {collectionCats.map((c: any) => (
+                {collectionCats.filter(c=>!selected || c.bucket===selected.row.bucket).map((c: any) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.name}
                   </SelectItem>
@@ -674,8 +759,8 @@ export default function CollectionsTab() {
           <Button variant="outline" disabled={busy} onClick={() => setDialogOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || addIncome.isPending || updateIncome.isPending}>
-            {addIncome.isPending || updateIncome.isPending ? "Saving…" : "Save"}
+          <Button onClick={submit} disabled={busy || addIncome.isPending}>
+            {addIncome.isPending ? "Saving…" : "Save"}
           </Button>
         </div>
       </ResponsiveDialog>
@@ -694,12 +779,12 @@ const TotalCard = ({
   strong?: boolean;
   className?: string;
 }) => (
-  <div className={cn("rounded-md border border-border bg-card px-3 py-2", strong && "border-primary/40 bg-primary/5", className)}>
+  <div className={cn("max-sm:flex max-sm:items-center max-sm:justify-between max-sm:flex-wrap rounded-md border border-border bg-card px-3 py-2", strong && "border-primary/40 bg-primary/5", className)}>
     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</p>
     <p
       className={cn(
         "font-mono tabular-nums",
-        strong ? "text-3xl font-bold" : "text-xl",
+        strong ? "text-lg sm:text-3xl font-bold" : "text-sm sm:text-xl",
         value < 0 ? "cms-amount-negative" : value > 0 ? "cms-amount-positive" : "text-muted-foreground",
       )}
     >

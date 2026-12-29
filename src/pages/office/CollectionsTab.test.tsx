@@ -3,14 +3,14 @@ import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { vi, beforeEach, afterEach, it, expect } from "vitest";
 import CollectionsTab from "./CollectionsTab";
-const ctx=vi.hoisted(()=>({rpc:vi.fn(),error:vi.fn(),role:"finance_manager",source:"office",final:false}));
+const ctx=vi.hoisted(()=>({rpc:vi.fn(),error:vi.fn(),role:"finance_manager",source:"office",closed:false,final:false}));
 vi.mock("@/lib/business-day",()=>({getBusinessDate:()=>"2026-12-29"}));
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:[ctx.role]})}));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasinoId:"aru"})}));
 vi.mock("@/hooks/use-mobile",()=>({useIsMobile:()=>false}));
-vi.mock("@/hooks/use-fin",()=>({useFinWallets:()=>({data:[{id:"cash",currency:"TZS",name:"Cash"}]}),useFinCategories:()=>({data:[{id:"c",bucket:"collection",is_active:true,name:"Collection"},{id:"k",bucket:"capex",is_active:true,name:"CAPEX"}]})}));
-vi.mock("@/hooks/use-other-incomes",()=>({useOtherIncomes:()=>({data:[]}),useAddOtherIncome:()=>({}),useUpdateOtherIncome:()=>({}),useDeleteOtherIncome:()=>({})}));
-vi.mock("@/hooks/use-boss-final-rows",()=>({useBossFinalRows:()=>({data:[{entry_id:ctx.final?"exp":null}]})}));
+vi.mock("@/hooks/use-fin",()=>({useFinWallets:()=>({data:[{id:"cash",currency:"TZS",name:"Cash"}]}),useFinCategories:()=>({data:[{id:"c",bucket:"collection",is_active:true,name:"Collection"},{id:"k",bucket:"capex",is_active:true,name:"CAPEX"},{id:"rent",name:"Rent",bucket:"expense",is_active:true}]})}));
+vi.mock("@/hooks/use-other-incomes",()=>({useOtherIncomes:()=>({data:ctx.source==="direct"?[{id:"direct",fx_rate:1,wallet_id:"cash",fin_category_id:"c",business_date:"2026-12-05",amount:-10,currency:"TZS",fin_categories:{name:"Collection"}}]:[]}),useAddOtherIncome:()=>({}),useUpdateOtherIncome:()=>({}),useDeleteOtherIncome:()=>({})}));
+vi.mock("@/hooks/use-boss-final-rows",()=>({useBossFinalRows:()=>({data:[{month_closed:ctx.closed,entry_id:ctx.final?"exp":null}]})}));
 vi.mock("sonner",()=>({toast:{error:ctx.error,success:vi.fn()}}));
 vi.mock("@/components/layout/PageShell",()=>({PageShell:"div",PageSection:"section"}));
 vi.mock("@/components/office/office-shell",()=>({OfficeHeaderActions:"div",useOfficePeriod:()=>({period:{from:"2026-12-01",to:"2026-12-31"}})}));
@@ -18,9 +18,9 @@ vi.mock("@/components/ui/smart-table",()=>({SmartTable:({data,columns}:any)=><>{
 vi.mock("@/components/ui/responsive-dialog",()=>({ResponsiveDialog:({open,children}:any)=>open?<div role="dialog">{children}</div>:null}));
 vi.mock("@/components/ui/select",()=>({Select:({value,onValueChange,children,disabled}:any)=><select value={value} disabled={disabled} onChange={e=>onValueChange(e.target.value)}>{children}</select>,SelectContent:({children}:any)=>children,SelectItem:"option",SelectTrigger:()=>null,SelectValue:()=>null}));
 vi.mock("@/components/ui/number-input",()=>({NumberInput:({value,onValueChange}:any)=><input data-testid="amount" value={value} onChange={e=>onValueChange(e.target.value)}/>}));
-vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:ctx.rpc,from:()=>{const chain:any={order:()=>({data:[{id:"exp",source:ctx.source,business_date:"2026-12-05",amount:10,amount_tzs:10,fin_categories:{name:"Collection"}}]})};for(const k of ["select","eq","in","gte","lte","is"])chain[k]=()=>chain;return chain;}}}));
+vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:ctx.rpc,from:()=>{const chain:any={order:()=>({data:ctx.source==="direct"?[]:[{id:"exp",approved:true,wallet_id:"cash",fin_category_id:"c",source:ctx.source,business_date:"2026-12-05",amount:10,amount_tzs:10,fin_categories:{name:"Collection"}}]})};for(const k of ["select","eq","in","gte","lte","is"])chain[k]=()=>chain;return chain;}}}));
 beforeEach(()=>{
- ctx.source="office";ctx.role="finance_manager";ctx.final=false;ctx.error.mockReset();
+ ctx.source="office";ctx.role="finance_manager";ctx.final=false;ctx.closed=false;ctx.error.mockReset();
  ctx.rpc.mockReset().mockResolvedValue({data:{revision:"rev",day:"2026-12-05",amount:10,category:"c",wallet:"cash",note:"initial"}});
 });
 afterEach(cleanup);
@@ -43,10 +43,74 @@ it.each(["live_game","slots"])("routes %s to source",async source=>{
  ctx.source=source;open();expect((await screen.findByRole("link")).getAttribute("href")).toBe("/expenses");expect(ctx.rpc).not.toHaveBeenCalled();
 });
 it("keeps manager approval boundary",async()=>{ctx.role="manager";open();await screen.findByText("Add Collection");expect(screen.queryByLabelText("Edit linked expense")).toBeNull()});
-it("does not edit final",async()=>{ctx.final=true;open();await screen.findByText("Unmark");expect(screen.queryByLabelText("Edit linked expense")).toBeNull()});
+it("does not edit final",async()=>{ctx.final=true;open();await screen.findByText("Add Collection");expect(screen.queryByText("Unmark")).toBeNull();expect(screen.queryByLabelText("Edit linked expense")).toBeNull()});
 it("explains mismatches",async()=>{ctx.rpc.mockResolvedValue({error:{message:"Reconcile wallet"}});open();fireEvent.click(await screen.findByLabelText("Edit linked expense"));await waitFor(()=>expect(ctx.error).toHaveBeenCalledWith("Reconcile wallet"));expect(screen.queryByRole("dialog")).toBeNull()});
 it.each(["finance_manager","super_admin"])("opens 5 Dec on 29 Dec for %s",async role=>{
  ctx.role=role;open();fireEvent.click(await screen.findByLabelText("Edit linked expense"));
  const date=(await screen.findByRole("dialog")).querySelector<HTMLInputElement>("input[type=date]");
  expect(date?.value).toBe("2026-12-05");expect(date?.disabled).toBe(true);
+});
+it.each(["move","delete"])("requires confirmation before %s",async action=>{
+ ctx.rpc.mockResolvedValue({data:{revision:"r",amount:-10,category:"c",day:"2026-12-05",wallet:"cash"}});
+ open();
+ const edit=await screen.findByLabelText("Edit linked expense");
+ expect(edit.nextElementSibling?.textContent).toBe("Move");
+ expect(edit.nextElementSibling?.nextElementSibling?.getAttribute("title")).toBe("Delete");
+ const button=screen.getByTitle(action==="move"?"Move":"Delete");
+ fireEvent.click(button);
+ fireEvent.click(await screen.findByText("Cancel"));
+ expect(ctx.rpc).toHaveBeenCalledTimes(1);
+ expect(ctx.rpc.mock.calls[0][1].p_action).toBe("preview");
+ fireEvent.click(button);
+ const confirm=await screen.findByText("Confirm "+action);
+ if(action==="move"){
+   expect(confirm.hasAttribute("disabled")).toBe(true);
+   fireEvent.change(screen.getByLabelText("Category"),{target:{value:"rent"}});
+ }
+ fireEvent.click(confirm);
+ await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenCalledTimes(3);
+ expect(ctx.rpc).toHaveBeenLastCalledWith("office_collection_action",{p_site:"aru",p_id:"exp",p_origin:"expense",p_action:action,p_revision:"r",p_patch:action==="move"?{category:"rent"}:null});
+});
+it("refuses a stale linked wallet", async()=>{
+ ctx.rpc.mockResolvedValue({data:{revision:"r",amount:-10,category:"c",day:"2026-12-05",wallet:"other"}});
+ open();fireEvent.click(await screen.findByTitle("Delete"));
+ await waitFor(()=>expect(ctx.error).toHaveBeenCalledWith("Entry changed. Refresh and reopen"));
+ expect(screen.queryByRole("dialog")).toBeNull();
+});
+it.each(["finance_manager","super_admin"])("edits earlier direct collection for %s",async role=>{
+ ctx.role=role;ctx.source="direct";
+ ctx.rpc.mockResolvedValue({data:{revision:"r",amount:-10,category:"c",day:"2026-12-05",wallet:"cash",note:"test"}});
+ open();fireEvent.click(await screen.findByTitle("Edit"));
+ await screen.findByRole("dialog");
+ fireEvent.change(screen.getByTestId("amount"),{target:{value:"20"}});
+ fireEvent.click(screen.getByText("Save"));
+ await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenLastCalledWith("office_collection_action",{p_site:"aru",p_id:"direct",p_origin:"entry",p_action:"edit",p_revision:"r",p_patch:{amount:-20,category:"c",day:"2026-12-05",wallet:"cash",note:"test"}});
+});
+it.each(["finance_manager","super_admin"])("shows only Edit/Move/Delete for %s",async role=>{
+ ctx.role=role;open();
+ const edit=await screen.findByLabelText("Edit linked expense");
+ expect(Array.from(edit.parentElement!.querySelectorAll("button"),b=>b.title)).toEqual(["Edit linked expense","Move","Delete"]);
+ expect(screen.getAllByRole("button",{name:"Final"})).toHaveLength(1);
+ expect(ctx.rpc).not.toHaveBeenCalled();
+});
+it.each(["office","direct","marked"])("requires explicit header selection for %s",async source=>{
+ ctx.final=source==="marked";ctx.source=ctx.final?"office":source;
+ open();await screen.findByText(ctx.final?"Add Collection":"Move");
+ await waitFor(()=>expect(screen.getByText("Final").hasAttribute("disabled")).toBe(false));
+ fireEvent.click(screen.getByText("Final"));
+ const confirm=await screen.findByText(ctx.final?"Confirm removal":"Confirm selection");
+ expect(confirm.hasAttribute("disabled")).toBe(true);
+ fireEvent.click(await screen.findByRole("radio"));
+ expect(ctx.rpc).not.toHaveBeenCalled();
+ fireEvent.click(confirm);
+ await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenCalledTimes(1);
+ expect(ctx.rpc).toHaveBeenCalledWith(source==="direct"?"office_mark_final":"office_mark_final_expense",
+ {p_site:"aru",p_entry:source==="direct"?"direct":"exp",p_amount:-10,p_final:!ctx.final});
+});
+it("prevents closed month marking",async()=>{
+ ctx.closed=true;open();await screen.findByText("Month closed");
+ expect(screen.getByText("Final").hasAttribute("disabled")).toBe(true);
 });

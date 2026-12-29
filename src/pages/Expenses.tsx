@@ -727,7 +727,7 @@ const Expenses = ({
       )}
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+      <div className="grid grid-cols-1 min-[380px]:grid-cols-2 lg:grid-cols-4 gap-3 mb-3 [overflow-wrap:anywhere]">
         <button
           type="button"
           onClick={() => {
@@ -753,44 +753,22 @@ const Expenses = ({
         </div>
 
         <div className="cms-panel p-3">
-          <p className="text-[10px] uppercase text-muted-foreground tracking-wider">Collections</p>
-          <p className="font-mono text-lg font-bold text-card-foreground">
-            {formatCurrency(analytics.byBucket.collection.tzs)}
-            <span className="ml-2 text-xs text-muted-foreground font-normal">· {analytics.byBucket.collection.count}</span>
-          </p>
-          <CurrencyLine t={analytics.byBucket.collection} />
-        </div>
-        <div className="cms-panel p-3">
           <p className="text-[10px] uppercase text-muted-foreground tracking-wider">Pending</p>
           <p className="font-mono text-lg font-bold text-accent">{analytics.pendingCount}</p>
         </div>
-      </div>
-
-      {/* Non-expense buckets — excluded from Total Expenses (same rule as the monthly report) */}
-      {(["capex", "transfer"] as ExpenseBucket[]).some(
-        (b) => analytics.byBucket[b].count > 0,
-      ) && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-          {(["capex", "transfer"] as ExpenseBucket[])
-            .filter((b) => analytics.byBucket[b].count > 0)
-            .map((b) => (
-              <div key={b} className="cms-panel p-3">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  {b === "capex" ? "CAPEX" : "Transfers"}
-                </p>
-                <p className="font-mono text-base font-bold text-card-foreground">
-                  {formatCurrency(analytics.byBucket[b].tzs)}
-                  <span className="ml-2 text-xs text-muted-foreground font-normal">· {analytics.byBucket[b].count}</span>
-                </p>
-                <CurrencyLine t={analytics.byBucket[b]} />
-              </div>
-            ))}
+        <div className="cms-panel p-3">
+          <p className="text-[10px] uppercase text-muted-foreground tracking-wider">CAPEX</p>
+          <p className="font-mono text-lg font-bold text-card-foreground">
+            {formatCurrency(analytics.byBucket.capex.tzs)}
+            <span className="ml-2 text-xs text-muted-foreground font-normal">· {analytics.byBucket.capex.count}</span>
+          </p>
+          <CurrencyLine t={analytics.byBucket.capex} />
         </div>
-      )}
+      </div>
 
       {/* By-source mini summary (managers only) */}
       {!sourceLocked && (
-        <div className="grid grid-cols-3 gap-3 mb-4">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 gap-3 mb-4 min-[380px]:max-md:[&>*:last-child]:col-span-2 [overflow-wrap:anywhere]">
           {(["live_game", "slots", "office"] as SourceVal[]).map((s) => (
             <button
               key={s}
@@ -809,8 +787,14 @@ const Expenses = ({
         </div>
       )}
 
-
-
+      {analytics.byBucket.transfer.count > 0 && (
+        <div className="cms-panel flex flex-wrap items-center gap-2 px-3 py-2 mb-4 [overflow-wrap:anywhere]">
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Transfers</span>
+          <span className="font-mono text-base font-bold text-card-foreground">{formatCurrency(analytics.byBucket.transfer.tzs)}</span>
+          <span className="text-xs text-muted-foreground">· {analytics.byBucket.transfer.count}</span>
+          <CurrencyLine t={analytics.byBucket.transfer} />
+        </div>
+      )}
 
       {/* Entry table — every OK adds a fresh row (hidden in embedded/read-only mode) */}
       {!embedded && !historicalOffice && (
