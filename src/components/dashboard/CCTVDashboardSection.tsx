@@ -10,10 +10,6 @@
  *
  * No mutations. No financial figures. Pure surveillance overview.
  */
-import { useAuth } from "@/lib/auth-context";
-import { useCasino } from "@/lib/casino-context";
-import { useQuery } from "@tanstack/react-query";
-import { peopleRpc } from "@/components/people/people-api";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, AlertTriangle, Users, Layers, Clock } from "lucide-react";
@@ -57,16 +53,6 @@ export const CCTVDashboardSection = () => {
     const timer = window.setInterval(() => setBusinessDate(getBusinessDate()), 10000);
     return () => window.clearInterval(timer);
   }, []);
-  const {activeCasino}=useCasino();
-  const {user,roles}=useAuth();
-  const site=activeCasino?.id;
-  const camera=!!site && activeCasino?.code==="ARU" && roles.includes("surveillance") && !!user;
-  const status=useQuery({
-    queryKey:["camera-ace",site,user?.id,businessDate], enabled:camera, retry:false, gcTime:0,
-    meta:{persist:false}, refetchInterval:60000,
-    queryFn:()=>peopleRpc<{observed:string|null;machines:number;operational:number}>("cms_camera_ace_status",{p_casino:site}),
-  });
-
   const { data: incidents = [] } = useIncidents(null, businessDate);
   const { data: visits = [] } = useVisitsToday();
   const { data: tables = [] } = useGamingTables();
@@ -113,11 +99,7 @@ export const CCTVDashboardSection = () => {
         <span className="flex items-center gap-2">
           <Eye className="w-4 h-4" />
           CCTV Overview · {fmtDateOnly(businessDate)}
-          {camera && <span className="text-xs font-normal" role="status">
-            ACE · {status.isError?"Unavailable":status.isLoading?"Loading…":!status.data?.observed?"No readings today":
-              (status.data.machines ? status.data.operational+" operational / "+status.data.machines+" reporting" : "Last known")+
-              " · "+new Date(status.data.observed).toLocaleTimeString("en-GB",{timeZone:"Africa/Dar_es_Salaam",hour:"2-digit",minute:"2-digit"})+" EAT"}
-          </span>}
+
         </span>
         <div className="flex items-center gap-1">
           <Clock className="w-3.5 h-3.5 text-muted-foreground mr-1" />

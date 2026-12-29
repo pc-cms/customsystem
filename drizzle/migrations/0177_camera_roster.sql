@@ -100,8 +100,12 @@ USING (bucket_id<>'employee-photos' OR NOT public.has_role(auth.uid(),'surveilla
 CREATE FUNCTION public.cms_camera_ace_status(p_casino uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
- IF NOT coalesce(people_private.local_scope(auth.uid(),p_casino) AND public.has_role(auth.uid(),'surveillance')
- AND EXISTS(SELECT FROM public.effective_module_perms(auth.uid()) p WHERE p.module_key='cctv_dashboard' AND p.can_view)
+ IF NOT coalesce(people_private.local_scope(auth.uid(),p_casino) AND (
+   (public.has_role(auth.uid(),'surveillance') AND EXISTS(
+     SELECT FROM public.effective_module_perms(auth.uid()) p WHERE p.module_key='cctv_dashboard' AND p.can_view))
+   OR (public.has_role(auth.uid(),'manager') AND EXISTS(
+     SELECT FROM public.effective_module_perms(auth.uid()) p WHERE p.module_key='dashboard' AND p.can_view))
+ )
  AND EXISTS(SELECT FROM public.casinos WHERE id=p_casino AND code='ARU'),false)
  THEN RAISE insufficient_privilege; END IF;
  RETURN (SELECT jsonb_build_object('observed',max(observed_at),'machines',count(*) FILTER(WHERE observed_at>=now()-interval '5 minutes'),
