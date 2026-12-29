@@ -50,7 +50,7 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  const status=(failed:boolean)=>failed?"Unavailable":"…";
  const problem=[today,recent,pending,inbox,matters,numbers,options].some(q=>q.isError&&q.isEnabled);
  const retry=()=>[today,recent,pending,inbox,matters,numbers,options].forEach(q=>{if(q.isEnabled)void q.refetch()});
- const queue=(label:string,count:number|string|undefined,to:string)=> <Link to={to}>{label}<b>{count??"…"} ›</b></Link>;
+ const queue=(label:string,count:number|string|undefined,to:string)=> <Link to={to}><span>{label}</span><b>{count??"…"} <span aria-hidden="true">›</span></b></Link>;
  const slot=useStaffHeaderSlot("hr-context",overview||book);
  const tools=<div className="hr-tools">
   {writer&&reports&&(menu.camera||menu.admin)&&<Link className="hr-primary" to="/incidents?create=report">+ New report</Link>}
@@ -63,8 +63,8 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  return <div className="hr-work">
   {problem&&<p role="alert">Some records could not be loaded. Check access and refresh.</p>}
   {overview?<>{actions}
-   {shift&&<><h2>Shift coverage · {d?.day??status(today.isError)}</h2>
-    {d&&<ShiftSummary rows={d.rows}/>}</>}
+   {shift&&<section className="hr-overview-shifts"><h2>Shift coverage <span>{d?.day??status(today.isError)}</span></h2>
+    {d&&<ShiftSummary rows={d.rows}/>}</section>}
    <div className="hr-queues"><section><h2>{menu.camera?"Follow-up":"Inbox"}</h2>
     {reports&&queue(manager?"Reports awaiting decision":"CCTV reports · "+days+" days",inbox.data?.length??status(inbox.isError),manager?"/incidents?cctv=Manager%20Inbox&pending=1":register+"&type=Report")}
     {journal&&queue(menu.camera?"Incidents · "+days+" days":"Incidents requiring review",(menu.camera?pending.data?.rows.length:pending.data?.pending)??status(pending.isError),

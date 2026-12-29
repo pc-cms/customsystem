@@ -1,5 +1,14 @@
 /* Only the desktop HR shell. Wide calendars scroll inside their own viewport. */
+.hr-work .hr-overview-shifts h2, .hr-work .hr-queues h2 {font-size:14px;font-weight:650;margin:0 0 8px}
+.hr-work .hr-overview-shifts h2 > span {margin-inline-start:8px;color:hsl(var(--muted-foreground));font-size:12px;font-weight:500}
+.hr-work .hr-overview-shifts table {min-width:550px}
+.hr-work .hr-overview-shifts :is(th,td):not(:first-child) {text-align:right}
+.hr-work .hr-queues a {display:flex;align-items:center;justify-content:space-between;min-height:36px;height:auto;gap:12px;padding-block:5px;border-bottom:1px solid hsl(var(--border));color:inherit}
+.hr-work .hr-queues b {white-space:nowrap;font-variant-numeric:tabular-nums}
 @media screen and (max-width: 767px) {
+  .hr-work .hr-queues {display:grid;gap:16px}
+  .hr-work .hr-scroll {overflow-x:auto}
+  .hr-work .hr-overview-shifts table {width:100%}
   .staff-shell.hr-desktop {display:flex; flex-direction:column; align-items:stretch; height:auto; min-width:0; gap:0}
   .staff-shell.hr-desktop > nav {display:flex; flex:none; width:100%; min-width:0; overflow-x:auto; white-space:nowrap; align-items:center}
   .staff-shell.hr-desktop > nav > * {flex:none}

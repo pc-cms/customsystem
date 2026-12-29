@@ -65,8 +65,8 @@ export const useIncidents = (
         .eq("casino_id", casinoId);
       if (businessDate && nextDate) {
         q = q.or(
-          `and(incident_date.eq.${businessDate},incident_time.gte.11:00:00),` +
-          `and(incident_date.eq.${nextDate},incident_time.lt.11:00:00)`,
+          `and(incident_date.eq.${businessDate},incident_time.gte.07:00:00),` +
+          `and(incident_date.eq.${nextDate},incident_time.lt.07:00:00)`,
         );
       } else if (range && range.from && range.to) {
         q = q.gte("incident_date", range.from).lte("incident_date", range.to);

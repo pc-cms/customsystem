@@ -14,12 +14,11 @@ import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
 import { useQuery } from "@tanstack/react-query";
 import { peopleRpc } from "@/components/people/people-api";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, AlertTriangle, Users, Layers, Clock } from "lucide-react";
 import { useIncidents } from "@/hooks/use-incidents";
 import { useVisitsToday, useGamingTables } from "@/hooks/use-casino-data";
-import { useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
 import { getBusinessDate } from "@/lib/business-day";
 import { fmtDateOnly } from "@/lib/format-date";
 import { Button } from "@/components/ui/button";
@@ -53,8 +52,11 @@ const inShift = (timeStr: string, shift: Exclude<ShiftKey, "all">): boolean => {
 };
 
 export const CCTVDashboardSection = () => {
-  const { data: serverDate } = useEffectiveBusinessDate();
-  const businessDate = serverDate || getBusinessDate();
+  const [businessDate, setBusinessDate] = useState(() => getBusinessDate());
+  useEffect(() => {
+    const timer = window.setInterval(() => setBusinessDate(getBusinessDate()), 10000);
+    return () => window.clearInterval(timer);
+  }, []);
   const {activeCasino}=useCasino();
   const {user,roles}=useAuth();
   const site=activeCasino?.id;
