@@ -8383,20 +8383,23 @@ export type Database = {
       office_final_links: {
         Row: {
           casino_id: string
-          entry_id: string
+          entry_id: string | null
+          expense_id: string | null
           month: number
           year: number
         }
         ComputedFields: never
         Insert: {
           casino_id: string
-          entry_id: string
+          entry_id?: string | null
+          expense_id?: string | null
           month: number
           year: number
         }
         Update: {
           casino_id?: string
-          entry_id?: string
+          entry_id?: string | null
+          expense_id?: string | null
           month?: number
           year?: number
         }
@@ -8415,7 +8418,36 @@ export type Database = {
             referencedRelation: "fin_other_incomes"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "office_final_links_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: true
+            referencedRelation: "expenses"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      office_move_fx: {
+        Row: {
+          casino_id: string
+          equivalent: number
+          expected: number
+          expense_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          casino_id: string
+          equivalent: number
+          expected: number
+          expense_id: string
+        }
+        Update: {
+          casino_id?: string
+          equivalent?: number
+          expected?: number
+          expense_id?: string
+        }
+        Relationships: []
       }
       onprem_channel_migrations: {
         Row: {
@@ -15359,6 +15391,16 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_edit_payroll_input: {
+        Args: {
+          p_entry: string
+          p_expected: number
+          p_field: string
+          p_site: string
+          p_value: number
+        }
+        Returns: undefined
+      }
       cms_former_staff: { Args: { p_casino: string }; Returns: Json }
       cms_hikvision_push: {
         Args: { p_device_username: string; p_event: Json; p_hostname: string }
@@ -15402,6 +15444,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_manager_day_editable: {
+        Args: { d: string; site: string }
+        Returns: boolean
+      }
       cms_matter_refer: {
         Args: {
           p_casino: string
@@ -15433,6 +15479,10 @@ export type Database = {
           p_until: string
         }
         Returns: Json
+      }
+      cms_operational_manager: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       cms_people_capabilities: { Args: { p_casino: string }; Returns: Json }
       cms_people_month_dashboard: {
@@ -15505,6 +15555,8 @@ export type Database = {
         Args: { p_casino: string; p_data: Json; p_request: string }
         Returns: Json
       }
+      cms_shift_limited: { Args: Record<PropertyKey, never>; Returns: boolean }
+      cms_site_cctv: { Args: Record<PropertyKey, never>; Returns: boolean }
       cms_staff_actual_desk: { Args: { p_casino: string }; Returns: Json }
       cms_staff_actual_month: {
         Args: { p_casino: string; p_month: string }
@@ -15687,6 +15739,7 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_today_eat: { Args: Record<PropertyKey, never>; Returns: string }
       compute_cage_slots_balance: {
         Args: { p_shift_id: string }
         Returns: Json
@@ -16848,6 +16901,15 @@ export type Database = {
         Returns: undefined
       }
       office_mark_final: {
+        Args: {
+          p_amount: number
+          p_entry: string
+          p_final: boolean
+          p_site: string
+        }
+        Returns: undefined
+      }
+      office_mark_final_expense: {
         Args: {
           p_amount: number
           p_entry: string
