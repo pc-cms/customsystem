@@ -1212,6 +1212,13 @@
       "when": 1798559752181,
       "tag": "0172_apply_pending_0171",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798566158273,
+      "tag": "0173_cage_collection",
+      "breakpoints": true
     }
   ]
 }

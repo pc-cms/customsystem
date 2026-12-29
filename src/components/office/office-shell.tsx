@@ -68,6 +68,7 @@ type Ctx = {
   setPeriod: (p: OfficePeriod) => void;
   actionsEl: HTMLDivElement | null;
   headerActionsEl: HTMLDivElement | null;
+  monthActionsEl: HTMLDivElement | null;
 };
 
 const OfficeShellCtx = createContext<Ctx | null>(null);
@@ -107,19 +108,20 @@ export function OfficeActions({ children }: { children: ReactNode }) {
  * month status badge (Stage 2B, 2026-09-01). Use for the primary tab actions;
  * OfficeActions (second row) stays for overflow/secondary controls.
  */
-export function OfficeHeaderActions({ children }: { children: ReactNode }) {
+export function OfficeHeaderActions({ children, besideMonth }: { children: ReactNode; besideMonth?: boolean }) {
   const ctx = useContext(OfficeShellCtx);
   const [, force] = useState(0);
   useEffect(() => {
     force((n) => n + 1);
   }, []);
-  if (!ctx?.headerActionsEl) return null;
+  const el = besideMonth ? ctx?.monthActionsEl : ctx?.headerActionsEl;
+  if (!el) return null;
   // Uniform size: every header action matches the month status badge / dropdown (h-8, text-xs).
   return createPortal(
     <div className="flex items-center gap-2 flex-wrap [&_button]:h-8 [&_button]:text-xs [&_button]:whitespace-nowrap">
       {children}
     </div>,
-    ctx.headerActionsEl,
+    el,
   );
 }
 
@@ -229,6 +231,7 @@ export function OfficeShell({
   const [expanded, setExpanded] = useState(false);
   const actionsRef = useRef<HTMLDivElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
+  const [monthActionsEl, setMonthActionsEl] = useState<HTMLDivElement | null>(null);
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const [headerActionsEl, setHeaderActionsEl] = useState<HTMLDivElement | null>(
     null,
@@ -253,12 +256,12 @@ export function OfficeShell({
       period,
       setPeriod: changePeriod,
       actionsEl,
-      headerActionsEl,
+      headerActionsEl, monthActionsEl,
       more,
       moreEl,
       setExpanded,
     }),
-    [period, actionsEl, headerActionsEl, more, moreEl],
+    [period, actionsEl, headerActionsEl, monthActionsEl, more, moreEl],
   );
 
   const monthActions = (
@@ -354,6 +357,7 @@ export function OfficeShell({
               />
               {!more && monthActions}
               <div className="flex items-center gap-2">
+                <div className="empty:hidden" ref={setMonthActionsEl} />
                 {/* Month status badge — same height/rhythm as the month dropdown. */}
                 {showPeriod && monthStatus && (
                   <span

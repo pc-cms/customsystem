@@ -282,8 +282,18 @@ export default function CollectionsTab() {
     } finally { setBusy(false); }
   };
 
-  type Selection = {site:string;row:Row;revision:string;action:"edit"|"move"|"delete";category:string};
+  const isCage = (r:Row) => r.origin==="expense" && (r.source==="live_game" || r.source==="slots");
+  type Selection = {mismatch?:boolean;site:string;row:Row;revision:string;action:"edit"|"move"|"delete";category:string};
   const [selected,selectRow] = useState<Selection|null>(null);
+  const cageEdit = !!selected && selected.action==="edit" && isCage(selected.row);
+  const [reviewed,setReviewed] = useState(false);
+  const warning = selected?.mismatch && (
+    <label className="flex items-start gap-2 py-2 text-sm text-amber-600 dark:text-amber-400">
+      <input type="checkbox" className="mt-1" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>
+      {selected.action==="delete" ? "Category or note differs. Reverse this exact posting and void the source expense." :
+        "Wallet category or note differs. Use the expense details and selected category for this posting."}
+    </label>
+  );
   const [target,setTarget] = useState("");
   const [destination,setDestination] = useState("expense");
   function refreshLedger() {
@@ -293,20 +303,22 @@ export default function CollectionsTab() {
   }
   async function choose(row:Row,action:Selection["action"]) {
     if (!activeCasinoId || busy) return;
-    if (action==="edit" && row.origin==="expense") return openLinked(row);
+    const cage=isCage(row);
+    if (action==="edit" && row.origin==="expense" && !cage) return openLinked(row);
     setBusy(true);
     try {
-      const {data,error}=await (supabase as any).rpc("office_collection_action",{
-        p_site:activeCasinoId,p_id:row.id,p_origin:row.origin,p_action:"preview",p_revision:null,p_patch:null
+      const {data,error}=await (supabase as any).rpc(cage?"office_cage_collection":"office_collection_action",{
+        p_site:activeCasinoId,p_id:row.id,p_origin:cage?row.source:row.origin,p_action:"preview",p_revision:null,p_patch:null
       });
       if(error || !data?.revision) return toast.error(error?.message || "Reopen this entry");
       if(Number(data.amount)!==row.amount || data.day!==row.business_date ||
-         row.walletId!==data.wallet || row.categoryId!==data.category) {
+         (!cage && row.walletId!==data.wallet) || row.categoryId!==data.category) {
         refreshLedger();
         return toast.error("Entry changed. Refresh and reopen");
       }
       setLinked(null);
-      selectRow({site:activeCasinoId,row,revision:data.revision,action,category:data.category});
+      setReviewed(false);
+      selectRow({site:activeCasinoId,row:cage?{...row,wallet:data.walletName}:row,mismatch:data.mismatch,revision:data.revision,action,category:data.category});
       setTarget(""); setDestination("expense");
       if(action==="edit"){
         setMode(data.amount<0?"out":"in");
@@ -317,7 +329,7 @@ export default function CollectionsTab() {
     } finally {setBusy(false)}
   }
   async function confirmAction(){
-    if(!selected || busy) return;
+    if(!selected || busy || (selected.mismatch && !reviewed)) return;
     const {site,row,revision,action}=selected;
     if(site!==activeCasinoId) return toast.error("Branch changed. Reopen the entry.");
     const patch=action==="move"?{category:target}:action==="edit"?{
@@ -326,11 +338,14 @@ export default function CollectionsTab() {
     }:null;
     setBusy(true);
     try {
-      const {error}=await (supabase as any).rpc("office_collection_action",{
-        p_site:site,p_id:row.id,p_origin:row.origin,p_revision:revision,p_action:action,p_patch:patch
+      const {error}=await (supabase as any).rpc(isCage(row)?"office_cage_collection":"office_collection_action",{
+        p_site:site,p_id:row.id,p_origin:isCage(row)?row.source:row.origin,p_revision:revision,p_action:action,
+        p_patch:isCage(row)?{...patch,ack:reviewed}:patch
       });
       if(error) return toast.error(error.message);
-      refreshLedger(); selectRow(null); setDialogOpen(false);
+      refreshLedger();
+      if (isCage(row)) for (const key of ["shifts","shift","cage-slots-shift","cage-slots-expenses","shift-balance"]) void qc.invalidateQueries({queryKey:[key]});
+      selectRow(null); setDialogOpen(false);
       toast.success(action==="delete"?"Collection reversed":action==="move"?"Entry moved":"Collection updated");
     } finally {setBusy(false)}
   }
@@ -442,7 +457,8 @@ export default function CollectionsTab() {
       accessor: (r) => (
         <span className="text-xs uppercase tracking-wider text-muted-foreground">
           {r.category}
-          {r.origin === "expense" && (
+          {isCage(r) ? <Link to="/expenses" className="ml-2 text-[10px] underline" title="Open Expenses">
+            {r.source==="slots"?"Slots":"Cashier"} ↗</Link> : r.origin === "expense" && (
             <span
               className="ml-1.5 rounded border border-border px-1 py-0.5 text-[9px] tracking-wider"
               title="Booked as an expense"
@@ -500,16 +516,12 @@ export default function CollectionsTab() {
         const closed=link.data?.[0]?.month_closed && r.business_date.slice(0,7)===range.from.slice(0,7);
         if(marked===r.id) return null;
         if(closed) return <span className="text-xs text-muted-foreground">Month closed</span>;
-        const external=r.origin==="expense" && r.source!=="office";
-        if(!finance && !external) return <span className="text-xs">Finance review</span>;
+        if(!finance) return <span className="text-xs">Finance review</span>;
         const editLabel=r.origin==="expense"?"Edit linked expense":"Edit";
         return <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
-          {external ? <Link to="/expenses" className="text-xs underline" title="Cashier entries must be corrected in Expenses">
-            {r.source==="slots"?"Slots":"Cashier"} · Expenses ↗</Link> : <>
             <Button variant="ghost" size="icon" className="h-7 w-7" title={editLabel} aria-label={editLabel} disabled={busy} onClick={()=>choose(r,"edit")}><Pencil className="w-3.5 h-3.5"/></Button>
             <Button variant="outline" size="sm" className="h-7 px-2" title="Move" disabled={busy} onClick={()=>choose(r,"move")}>Move</Button>
             <Button variant="ghost" size="icon" className="h-7 w-7" title="Delete" aria-label="Delete" disabled={busy} onClick={()=>choose(r,"delete")}><Trash2 className="w-3.5 h-3.5"/></Button>
-          </>}
         </div>;
       },
       style: { width: 148 },
@@ -565,14 +577,18 @@ export default function CollectionsTab() {
   return (
     <PageShell>
       {canWrite && (
-        <OfficeHeaderActions>
+        <>
+        <OfficeHeaderActions besideMonth>
           {!managerOnly && <Button size="sm" variant="outline" disabled={!canMark || busy}
             title={link.data?.[0]?.month_closed ? "Month closed" : "Final Collection for the monthly report"}
             onClick={()=>setFinalDialog({scope,pick:""})}>Final</Button>}
+        </OfficeHeaderActions>
+        <OfficeHeaderActions>
           <Button onClick={() => openAdd("out")} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete collection entries." : undefined}>
             <Plus className="w-4 h-4" /> Add Collection
           </Button>
         </OfficeHeaderActions>
+        </>
       )}
 
       <div className="grid gap-3 lg:grid-cols-4">
@@ -645,6 +661,7 @@ export default function CollectionsTab() {
           onOpenChange={open=>{if(!busy&&!open)selectRow(null)}}>
           <p className="break-words">{selected.row.business_date} · {selected.row.wallet} · {selected.row.category}</p>
           <p className="font-mono my-2">{selected.row.amount<0?"OUT":"IN"} · {selected.row.currency} {formatNumberSpaces(Math.abs(selected.row.amount))}</p>
+          {warning}
           {selected.action==="move"?<>
             <label>Move to
               <select value={destination} disabled={busy} className="block w-full rounded border bg-background h-10 mb-2" onChange={e=>{setDestination(e.target.value);setTarget("")}}>
@@ -662,7 +679,7 @@ export default function CollectionsTab() {
           </>:<p className="my-3 text-sm">This will reverse the wallet movement and keep the original entry in the audit history.</p>}
           <div className="flex justify-end gap-2">
             <Button variant="outline" disabled={busy} onClick={()=>selectRow(null)}>Cancel</Button>
-            <Button variant={selected.action==="delete"?"destructive":"default"} disabled={busy||(selected.action==="move"&&!target)} onClick={confirmAction}>
+            <Button variant={selected.action==="delete"?"destructive":"default"} disabled={busy|| (!!selected.mismatch && !reviewed) ||(selected.action==="move"&&!target)} onClick={confirmAction}>
               {selected.action==="move"?"Confirm move":"Confirm delete"}
             </Button>
           </div>
@@ -670,13 +687,14 @@ export default function CollectionsTab() {
       <ResponsiveDialog
         open={dialogOpen && (!selected || selected.site===activeCasinoId) && (!linked || linked.site===activeCasinoId)}
         onOpenChange={open=>{if (!busy) setDialogOpen(open)}}
-        title={linked ? "Edit linked Office expense" : selected ? "Edit collection" : "Add Collection"}
+        title={cageEdit ? "Edit cashier expense" : linked ? "Edit linked Office expense" : selected ? "Edit collection" : "Add Collection"}
       >
+        {cageEdit && warning}
         <FormGrid>
           <FormField span={6} label="Business Date">
             <Input
               type="date"
-              disabled={managerOnly || !!linked}
+              disabled={managerOnly || !!linked || cageEdit}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(
@@ -691,7 +709,7 @@ export default function CollectionsTab() {
             />
           </FormField>
           <FormField span={6} label="Direction">
-            <Select value={mode} onValueChange={(v) => setMode(v as "out" | "in")}>
+            <Select disabled={cageEdit} value={mode} onValueChange={(v) => setMode(v as "out" | "in")}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -721,7 +739,7 @@ export default function CollectionsTab() {
           </FormField>
           <FormField span={6} label="Wallet">
             <Select
-              disabled={!!linked}
+              disabled={!!linked || cageEdit}
               value={form.wallet_id}
               onValueChange={(v) => {
                 const w = (wallets as any[]).find((x) => x.id === v);
@@ -759,7 +777,7 @@ export default function CollectionsTab() {
           <Button variant="outline" disabled={busy} onClick={() => setDialogOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || addIncome.isPending}>
+          <Button onClick={submit} disabled={busy || addIncome.isPending || (!!selected?.mismatch && !reviewed)}>
             {addIncome.isPending ? "Saving…" : "Save"}
           </Button>
         </div>

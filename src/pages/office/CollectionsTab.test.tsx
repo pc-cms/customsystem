@@ -14,7 +14,7 @@ vi.mock("@/hooks/use-boss-final-rows",()=>({useBossFinalRows:()=>({data:[{month_
 vi.mock("sonner",()=>({toast:{error:ctx.error,success:vi.fn()}}));
 vi.mock("@/components/layout/PageShell",()=>({PageShell:"div",PageSection:"section"}));
 vi.mock("@/components/office/office-shell",()=>({OfficeHeaderActions:"div",useOfficePeriod:()=>({period:{from:"2026-12-01",to:"2026-12-31"}})}));
-vi.mock("@/components/ui/smart-table",()=>({SmartTable:({data,columns}:any)=><>{data.map((r:any)=><div key={r.id}>{columns.find((c:any)=>c.key==="actions").accessor(r)}</div>)}</>}));
+vi.mock("@/components/ui/smart-table",()=>({SmartTable:({data,columns}:any)=><>{data.map((r:any)=><div key={r.id}>{columns.find((c:any)=>c.key==="category").accessor(r)}{columns.find((c:any)=>c.key==="actions").accessor(r)}</div>)}</>}));
 vi.mock("@/components/ui/responsive-dialog",()=>({ResponsiveDialog:({open,children}:any)=>open?<div role="dialog">{children}</div>:null}));
 vi.mock("@/components/ui/select",()=>({Select:({value,onValueChange,children,disabled}:any)=><select value={value} disabled={disabled} onChange={e=>onValueChange(e.target.value)}>{children}</select>,SelectContent:({children}:any)=>children,SelectItem:"option",SelectTrigger:()=>null,SelectValue:()=>null}));
 vi.mock("@/components/ui/number-input",()=>({NumberInput:({value,onValueChange}:any)=><input data-testid="amount" value={value} onChange={e=>onValueChange(e.target.value)}/>}));
@@ -114,3 +114,25 @@ it("prevents closed month marking",async()=>{
  ctx.closed=true;open();await screen.findByText("Month closed");
  expect(screen.getByText("Final").hasAttribute("disabled")).toBe(true);
 });
+for (const source of ["live_game","slots"]) {
+ it.each(["edit","move","delete"])("confirms "+source+" %s with the original posting",async action=>{
+  ctx.source=source;
+  ctx.rpc.mockResolvedValue({data:{revision:"r",day:"2026-12-05",amount:-10,wallet:"cash",walletName:"Cash",category:"c",mismatch:true,note:"original"}});
+  open();expect((await screen.findByRole("link")).getAttribute("href")).toBe("/expenses");
+  fireEvent.click(screen.getByTitle(action==="edit"?"Edit linked expense":action==="move"?"Move":"Delete"));
+  const dialog=await screen.findByRole("dialog");
+  if(action==="edit"){
+   const fields=dialog.querySelectorAll("select");
+   expect(fields[0].disabled&&fields[2].disabled).toBe(true);
+   expect(dialog.querySelector("input[type=date]")?.hasAttribute("disabled")).toBe(true);
+   fireEvent.change(screen.getByTestId("amount"),{target:{value:"25"}});
+  }
+  if(action==="move")fireEvent.change(screen.getByLabelText("Category"),{target:{value:"rent"}});
+  const confirm=screen.getByText(action==="edit"?"Save":"Confirm "+action);
+  expect(confirm.hasAttribute("disabled")).toBe(true);
+  expect(ctx.rpc).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("checkbox"));fireEvent.click(confirm);
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(ctx.rpc).toHaveBeenLastCalledWith("office_cage_collection",expect.objectContaining({p_site:"aru",p_origin:source,p_id:"exp",p_revision:"r",p_action:action,p_patch:expect.objectContaining({ack:true})}));
+ });
+}
