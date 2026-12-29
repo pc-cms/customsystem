@@ -159,7 +159,8 @@ export default function DayClosingsTab() {
   const { data: aggMap } = useMonthAggregates(year, month);
   const { data: closureMap } = useMonthClosures(year, month);
   const { isManager, roles=[] } = useAuth() as any;
-  const restricted = (roles.includes("manager")||roles.includes("shift_manager"))&&!roles.some((r:string)=>["finance_manager","super_admin","boss"].includes(r));
+  const officeManager = roles.includes("manager") || roles.includes("general_manager");
+  const restricted = !roles.some((role: string) => ["finance_manager", "super_admin", "boss"].includes(role));
 
   const { data: incomes = [] } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"] });
   const { data: wallets = [] } = useFinWallets();
@@ -268,8 +269,12 @@ export default function DayClosingsTab() {
   const isOpenDay = (r: Row) => r.date >= openBusinessDate && r.closedByManager === null;
 
   const isLocked = (r: Row) => !!r.existing?.locked_at;
+  // Cage closes first. Only its immediately preceding business day can be reconciled.
+  const previousDay = new Date(Date.parse(openBusinessDate + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const blocked = (r: Row) => restricted && (!officeManager || roles.includes("shift_manager") ||
+    r.date !== previousDay || r.closedByManager === null || isLocked(r));
   const isEditable = (r: Row) =>
-    !restricted && !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
+    !blocked(r) && !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
   const varianceOf = (r: Row) => {
     const v = val(r);
     // Slot figures have no shift-derived reference — only Table Result is compared.
@@ -285,6 +290,10 @@ export default function DayClosingsTab() {
   const [varianceNote, setVarianceNote] = useState("");
 
   const doSave = async (r: Row, noteOverride?: string) => {
+    if (restricted && (blocked(r) || openBusinessDate !== getBusinessDate())) {
+      toast.error("Day unavailable. Refresh Day Closing.");
+      return;
+    }
     const v = val(r);
     const finalComment = noteOverride ?? v.comment;
     const tid = `day-${r.date}`;
@@ -596,7 +605,7 @@ export default function DayClosingsTab() {
             </div>
           );
         }
-        if (restricted) return <span className="text-xs text-muted-foreground">Closed</span>;
+        if (blocked(r)) return <span className="text-xs text-muted-foreground">Closed</span>;
         if (isLocked(r) && !unlocked[r.date]) {
           return (
             <div className="flex items-center justify-end gap-1">
