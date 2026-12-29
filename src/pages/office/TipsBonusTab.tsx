@@ -8,7 +8,11 @@
  * Transactions tab. Lives on /tips-and-bonuses?tab=tips since 2026-09-01 —
  * standalone month picker + action row (no Office shell dependency).
  */
-import { useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCasino } from "@/lib/casino-context";
+import { supabase } from "@/integrations/supabase/client";
+import { invalidateFinance } from "@/lib/fin-invalidate";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Minus, Pencil, Trash2 } from "lucide-react";
 import { PageShell, PageSection } from "@/components/layout/PageShell";
 import { useOfficePeriod } from "@/components/office/office-shell";
@@ -47,7 +51,46 @@ type Filter = "all" | Kind;
 const kindOf = (r: OtherIncomeRow): Kind => (r.source === "bonus" ? "bonus" : "tips");
 
 export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode }) {
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
+  const { activeCasinoId } = useCasino();
+  const qc = useQueryClient();
+  const manager = roles.includes("manager") &&
+    !roles.some(r => ["super_admin","finance_manager","boss"].includes(r));
+  const [posting, setPosting] = useState(false);
+  const postingNow = useRef(false);
+  const request = useRef("");
+  const original = useRef<OtherIncomeRow | null>(null);
+  const draftSite = useRef<string | null>(null);
+  // Business midnight is 07:00 EAT (04:00 UTC). The server validates both dates.
+  const businessDay = (offset = 0) =>
+    new Date(Date.now() - 4 * 3600_000 + offset * 86400_000).toISOString().slice(0, 10);
+  const inWindow = (d: string) => d === businessDay() || d === businessDay(-1);
+
+  async function post(action: "add" | "edit" | "reverse", row: OtherIncomeRow | null,
+    data: {business_date:string;wallet_id:string;source:string;amount:number;note:string|null}) {
+    if (postingNow.current || !activeCasinoId || (row && row.casino_id !== activeCasinoId)) return false;
+    postingNow.current = true;
+    setPosting(true);
+    try {
+      const {error} = await (supabase as any).rpc("office_tip_post", {
+        p_site: activeCasinoId, p_request: action === "reverse" ? crypto.randomUUID() : request.current,
+        p_action: action, p_day: data.business_date, p_wallet: data.wallet_id,
+        p_kind: data.source, p_amount: data.amount, p_note: data.note, p_id: row?.id ?? null,
+        p_expected: row ? [row.business_date,row.wallet_id,row.source,Number(row.amount),row.note] : null,
+      });
+      if (error) throw error;
+      void invalidateFinance(qc);
+      void qc.invalidateQueries({queryKey:["other-incomes","carry","tips",activeCasinoId]});
+      toast.success(action === "reverse" ? "Entry reversed" : "Entry saved");
+      return true;
+    } catch (error) {
+      toast.error((error as {message?:string})?.message || "Check the ledger before retrying.");
+      return false;
+    } finally {
+      postingNow.current = false;
+      setPosting(false);
+    }
+  }
   const canWrite =
     roles.includes("super_admin") ||
     roles.includes("finance_manager") ||
@@ -81,6 +124,7 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
     const empty = () => ({ inSum: 0, outSum: 0, net: 0 });
     const acc = { tips: empty(), bonus: empty() };
     (allRows as OtherIncomeRow[]).forEach((r) => {
+      if (r.reverses_id || r.reversed_by_id) return;
       const v = Number(r.amount || 0) * Number(r.fx_rate || 1);
       const bucket = acc[kindOf(r)];
       if (v >= 0) bucket.inSum += v;
@@ -125,11 +169,14 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
   }, [wallets]);
 
   const openAdd = (m: "in" | "out") => {
+    if (manager) request.current = crypto.randomUUID();
+    draftSite.current = activeCasinoId ?? null;
+    original.current = null;
     setEditId(null);
     setMode(m);
     setKind(filter === "bonus" ? "bonus" : "tips");
     setForm({
-      business_date: defaultPostingDate(range),
+      business_date: manager && !isOutsideWindow(businessDay(), range) ? businessDay() : defaultPostingDate(range),
       wallet_id: defaultWalletId,
       currency: "TZS",
       amount: "",
@@ -139,6 +186,9 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
   };
 
   const openEdit = (r: OtherIncomeRow) => {
+    original.current = r;
+    draftSite.current = activeCasinoId ?? null;
+    if (manager) request.current = crypto.randomUUID();
     setEditId(r.id);
     setMode(Number(r.amount) < 0 ? "out" : "in");
     setKind(kindOf(r));
@@ -152,7 +202,13 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
     setDialogOpen(true);
   };
 
+  const cash = activeWallet?.kind === "cash" && activeWallet.currency === "TZS";
+  const reason = !manager ? "" : draftSite.current !== activeCasinoId ? "Branch changed. Reopen the form." :
+    !inWindow(form.business_date) ? "Only today and yesterday are editable (07:00 EAT)." :
+    (!cash || !activeWallet?.is_active) && (editId || form.business_date !== businessDay()) ?
+      "Use an active Cash TZS wallet for reconciliation." : "";
   const submit = async () => {
+    if (posting || reason) return;
     if (!form.wallet_id) return toast.error("Select wallet");
     const raw = Math.abs(Number(form.amount));
     if (!raw) return toast.error("Amount must not be 0");
@@ -165,7 +221,9 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
       amount: mode === "out" ? -raw : raw,
       note: form.note,
     };
-    if (editId) await updateIncome.mutateAsync({ id: editId, ...payload });
+    if (manager && cash) {
+      if (!await post(editId ? "edit" : "add", original.current, payload)) return;
+    } else if (editId) await updateIncome.mutateAsync({ id: editId, ...payload });
     else await addIncome.mutateAsync(payload);
     setDialogOpen(false);
   };
@@ -247,13 +305,19 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
       header: "",
       type: "actions",
       accessor: (r) => {
+        if (r.reverses_id || r.reversed_by_id) return r.reverses_id ? "Reversal" : "Reversed";
         if (!canWrite) return null;
+        if (manager && (r.created_by !== user?.id || !inWindow(r.business_date) ||
+            r.source === "tips_bonus" || r.fin_category_id || r.currency !== "TZS" ||
+            !wallets.some(w => w.id === r.wallet_id && w.kind === "cash" && w.is_active))) return null;
         return (
           <div className="flex items-center gap-0.5">
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)} aria-label="Edit">
               <Pencil className="w-3.5 h-3.5" />
             </Button>
-            <Button
+            {manager ? <Button variant="ghost" size="sm" disabled={posting} onClick={()=>{
+              if (confirm("Reverse this entry on its original business date?")) void post("reverse",r,r);
+            }}>Reverse</Button> : <Button
               variant="ghost"
               size="icon"
               className="h-7 w-7 text-destructive"
@@ -263,11 +327,11 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
               aria-label="Delete"
             >
               <Trash2 className="w-3.5 h-3.5" />
-            </Button>
+            </Button>}
           </div>
         );
       },
-      style: { width: 90 },
+      style: { width: manager ? 130 : 90 },
     },
   ];
 
@@ -369,7 +433,7 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
 
       <ResponsiveDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        onOpenChange={open => { if (!posting) setDialogOpen(open); }}
         title={editId ? "Edit entry" : mode === "out" ? "Payout (OUT)" : "Add Tips / Bonus (IN)"}
       >
         <FormGrid>
@@ -388,6 +452,7 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
                   : "Posting date"
               }
             />
+            {reason && <p role="status">{reason}</p>}
           </FormField>
           <FormField span={6} label="Type">
             <Select value={kind} onValueChange={(v) => setKind(v as Kind)}>
@@ -414,6 +479,7 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
           </FormField>
           <FormField span={6} label="Wallet">
             <Select
+              disabled={manager && !!editId}
               value={form.wallet_id}
               onValueChange={(v) => {
                 const w = (wallets as any[]).find((x) => x.id === v);
@@ -449,11 +515,11 @@ export default function TipsBonusTab({ belowHeader }: { belowHeader?: ReactNode 
         </FormGrid>
 
         <div className="flex justify-end gap-2 mt-4">
-          <Button variant="outline" onClick={() => setDialogOpen(false)}>
+          <Button variant="outline" disabled={posting} onClick={() => setDialogOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={addIncome.isPending || updateIncome.isPending}>
-            {addIncome.isPending || updateIncome.isPending ? "Saving…" : "Save"}
+          <Button onClick={submit} disabled={posting || !!reason || addIncome.isPending || updateIncome.isPending}>
+            {posting || addIncome.isPending || updateIncome.isPending ? "Saving…" : "Save"}
           </Button>
         </div>
       </ResponsiveDialog>
