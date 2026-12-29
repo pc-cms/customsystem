@@ -307,6 +307,9 @@ export default function CollectionsTab() {
   };
 
   const submit = async () => {
+    if (managerOnly && form.business_date !== getBusinessDate()) {
+      return toast.error("Business day changed. Reopen the form.");
+    }
     if (!form.wallet_id) return toast.error("Select wallet");
     const raw = Math.abs(Number(form.amount));
     if (!raw) return toast.error("Amount must not be 0");
@@ -440,7 +443,7 @@ export default function CollectionsTab() {
           return <div className="flex gap-1"><Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Final</Button>{expenseDirection(r)}</div>
         }
         if (r.origin === "expense") return expenseDirection(r);
-        if (!r.raw) return null;
+        if (managerOnly || !r.raw) return null;
         const raw = r.raw;
         return (
           <div className="flex items-center gap-0.5">
@@ -517,7 +520,7 @@ export default function CollectionsTab() {
     <PageShell>
       {canWrite && (
         <OfficeHeaderActions>
-          <Button onClick={() => openAdd("out")} size="sm">
+          <Button onClick={() => openAdd("out")} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete collection entries." : undefined}>
             <Plus className="w-4 h-4" /> Add Collection
           </Button>
         </OfficeHeaderActions>
@@ -576,6 +579,7 @@ export default function CollectionsTab() {
           <FormField span={6} label="Business Date">
             <Input
               type="date"
+              disabled={managerOnly}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(

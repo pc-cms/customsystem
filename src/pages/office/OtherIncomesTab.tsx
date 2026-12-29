@@ -166,6 +166,9 @@ export default function OtherIncomesTab() {
   };
 
   const submit = async () => {
+    if (managerOnly && form.business_date !== getBusinessDate()) {
+      return toast.error("Business day changed. Reopen the form.");
+    }
     if (!form.wallet_id) return toast.error("Select wallet");
     const amt = Number(form.amount);
     if (!amt) return toast.error("Amount must not be 0");
@@ -261,7 +264,7 @@ export default function OtherIncomesTab() {
       header: "",
       type: "actions",
       accessor: (r) => {
-        if (!canWrite || (managerOnly && r.business_date!==workday)) return null;
+        if (!canWrite || managerOnly) return null;
         return (
           <div className="flex items-center gap-0.5">
             <Button
@@ -297,7 +300,7 @@ export default function OtherIncomesTab() {
     <PageShell>
       {canWrite && (
         <OfficeHeaderActions>
-          <Button onClick={() => openAdd()} size="sm">
+          <Button onClick={() => openAdd()} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete transactions." : undefined}>
             <Plus className="w-4 h-4" /> Add Transaction
           </Button>
         </OfficeHeaderActions>
@@ -370,6 +373,7 @@ export default function OtherIncomesTab() {
           <FormField span={6} label="Business Date">
             <Input
               type="date"
+              disabled={managerOnly}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(

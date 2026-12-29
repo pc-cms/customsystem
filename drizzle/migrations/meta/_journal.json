@@ -1121,6 +1121,20 @@
       "when": 1798535503916,
       "tag": "0159_apply_pending_manager_office_0158",
       "breakpoints": true
+    },
+    {
+      "idx": 160,
+      "version": "7",
+      "when": 1798540500000,
+      "tag": "0160_manager_jp_reconcile",
+      "breakpoints": true
+    },
+    {
+      "idx": 161,
+      "version": "7",
+      "when": 1798540500001,
+      "tag": "0161_manager_day_boundary",
+      "breakpoints": true
     }
   ]
 }

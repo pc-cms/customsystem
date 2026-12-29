@@ -1,3 +1,4 @@
+import { getBusinessDate } from "@/lib/business-day";
 import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → JP
@@ -21,7 +22,7 @@ import { carryFooterRow } from "@/components/office/carry-footer-row";
 import { SmartTable, type ColumnDef } from "@/components/ui/smart-table";
 import { useSessionState } from "@/hooks/use-session-state";
 import { DateRangePresets, type DatePreset, presetRange } from "@/components/ui/date-range-presets";
-import { useFinWallets } from "@/hooks/use-fin";
+import { useDayClosingList, useFinWallets } from "@/hooks/use-fin";
 import {
   useOtherIncomes,
   useAddOtherIncome,
@@ -41,12 +42,11 @@ const JP_ONLY = ["jp"] as const;
 export default function JpTab() {
   const desktop = !useIsMobile();
   const { roles } = useAuth();
-  const canWrite =
-    roles.includes("super_admin") ||
-    roles.includes("finance_manager") ||
-    roles.includes("manager");
-
   const { period } = useOfficePeriod();
+  const workday = getBusinessDate();
+  const managerOnly = roles.includes("manager") && !roles.includes("finance_manager") && !roles.includes("super_admin");
+  const canWrite = roles.includes("super_admin") || roles.includes("finance_manager") ||
+    (managerOnly && period.from <= workday && workday <= period.to);
   const range = { from: period.from, to: period.to };
   const { whole: jpWhole, start: jpStart } = useFinCarry("jp", range.from, range.to);
 
@@ -54,6 +54,12 @@ export default function JpTab() {
     only: [...JP_ONLY] as any,
   });
   const { data: wallets = [] } = useFinWallets();
+  const previous = new Date(Date.parse(workday + "T00:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const { data: closing = [] } = useDayClosingList({ from: previous, to: previous });
+  const [expected, setExpected] = useState<number | null>(null);
+  const previousOpen = closing.some((c) => c.business_date === previous && !c.locked_at);
+  const priorContributions = rows.filter((r) => r.business_date === previous && r.source === "jp" &&
+    Number(r.amount) > 0 && !r.reverses_id && !r.reversed_by_id);
   const addIncome = useAddOtherIncome();
   const updateIncome = useUpdateJpEntry();
   const deleteIncome = useDeleteJpEntry();
@@ -85,7 +91,7 @@ export default function JpTab() {
   const [editId, setEditId] = useState<string | null>(null);
   const [mode, setMode] = useState<"in" | "out">("in");
   const [form, setForm] = useState({
-    business_date: defaultPostingDate(range),
+    business_date: managerOnly ? workday : defaultPostingDate(range),
     wallet_id: "",
     currency: "TZS",
     amount: "",
@@ -99,10 +105,11 @@ export default function JpTab() {
   }, [wallets]);
 
   const openAdd = (m: "in" | "out") => {
+    setExpected(null);
     setEditId(null);
     setMode(m);
     setForm({
-      business_date: defaultPostingDate(range),
+      business_date: managerOnly ? workday : defaultPostingDate(range),
       wallet_id: defaultWalletId,
       currency: "TZS",
       amount: "",
@@ -112,6 +119,7 @@ export default function JpTab() {
   };
 
   const openEdit = (r: OtherIncomeRow) => {
+    setExpected(managerOnly && r.business_date === previous ? Number(r.amount) : null);
     setEditId(r.id);
     setMode(Number(r.amount) < 0 ? "out" : "in");
     setForm({
@@ -125,6 +133,9 @@ export default function JpTab() {
   };
 
   const submit = async () => {
+    if (managerOnly && (workday !== getBusinessDate() || (expected === null ? form.business_date !== workday : !previousOpen || form.business_date !== previous))) {
+      return toast.error("Business day changed. Reopen the form.");
+    }
     if (!form.wallet_id) return toast.error("Select wallet");
     const raw = Math.abs(Number(form.amount));
     if (!raw) return toast.error("Amount must not be 0");
@@ -137,7 +148,8 @@ export default function JpTab() {
       amount: mode === "out" ? -raw : raw,
       note: form.note,
     };
-    if (editId) await updateIncome.mutateAsync({ id: editId, ...payload });
+    if (expected !== null && (Number(form.amount) <= 0 || mode !== "in")) return toast.error("Enter a positive contribution");
+    if (editId) await updateIncome.mutateAsync({ id: editId, ...payload, expected });
     else await addIncome.mutateAsync(payload);
     setDialogOpen(false);
   };
@@ -243,6 +255,11 @@ export default function JpTab() {
       header: "",
       type: "actions",
       accessor: (r) => {
+        if (managerOnly && r.business_date !== workday) {
+          if (!previousOpen || priorContributions.length !== 1 || priorContributions[0].id !== r.id) return null;
+          return <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)}
+            aria-label="Adjust contribution" title="Adjust contribution before Day Closing"><Pencil className="w-3.5 h-3.5" /></Button>;
+        }
         if (!canWrite) return null;
         return (
           <div className="flex items-center gap-0.5">
@@ -343,6 +360,7 @@ export default function JpTab() {
           <FormField span={6} label="Business Date">
             <Input
               type="date"
+              disabled={managerOnly}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(
@@ -357,7 +375,7 @@ export default function JpTab() {
             />
           </FormField>
           <FormField span={6} label="Direction">
-            <Select value={mode} onValueChange={(v) => setMode(v as "in" | "out")}>
+            <Select disabled={expected !== null} value={mode} onValueChange={(v) => setMode(v as "in" | "out")}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -370,6 +388,7 @@ export default function JpTab() {
 
           <FormField span={6} label="Wallet">
             <Select
+              disabled={expected !== null}
               value={form.wallet_id}
               onValueChange={(v) => {
                 const w = (wallets as any[]).find((x) => x.id === v);
@@ -391,7 +410,7 @@ export default function JpTab() {
           <FormField span={6} label={`Amount (${activeWallet?.currency || form.currency})`}>
             <NumberInput
               decimals={2}
-              allowNegative
+              allowNegative={expected === null}
               value={form.amount}
               onValueChange={(v) => setForm({ ...form, amount: v == null ? "" : String(v) })}
               placeholder="0"
@@ -399,7 +418,7 @@ export default function JpTab() {
           </FormField>
 
           <FormField span={12} label="Note (optional)">
-            <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={2} />
+            <Textarea disabled={expected !== null} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} rows={2} />
           </FormField>
         </FormGrid>
         <div className="mt-4 flex justify-end gap-2">

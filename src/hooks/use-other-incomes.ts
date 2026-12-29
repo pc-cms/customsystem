@@ -267,16 +267,26 @@ export const useDeleteJpEntry = () => {
 
 /** JP-only direct edit. Unlike general finance corrections, this does not create a storno row. */
 export const useUpdateJpEntry = () => {
+  const { activeCasinoId } = useCasino();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
       id: string;
+      expected?: number | null;
       business_date: string;
       wallet_id: string;
       currency: string;
       amount: number;
       note?: string;
     }) => {
+      if (input.expected != null) {
+        const { error } = await (supabase as any).rpc("office_reconcile_jp", {
+          p_site: activeCasinoId, p_day: input.business_date, p_id: input.id,
+          p_expected: input.expected, p_amount: input.amount,
+        });
+        if (error) throw error;
+        return;
+      }
       const { error } = await (supabase as any)
         .from("fin_other_incomes")
         .update({
@@ -287,7 +297,8 @@ export const useUpdateJpEntry = () => {
           note: input.note || null,
         })
         .eq("id", input.id)
-        .eq("source", "jp");
+        .eq("source", "jp")
+        .select("id").single();
       if (error) throw error;
     },
     onSuccess: () => {

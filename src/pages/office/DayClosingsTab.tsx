@@ -413,14 +413,14 @@ export default function DayClosingsTab() {
     r: Row,
     value: number,
     onChange: (n: number) => void,
-    opts: { tone?: boolean; allowNegative?: boolean; placeholder?: number | null; title?: string } = {},
+    opts: { readOnly?: boolean; tone?: boolean; allowNegative?: boolean; placeholder?: number | null; title?: string } = {},
   ) => (
     <NumberInput
       value={value}
       keepZero
       allowNegative={opts.allowNegative ?? true}
       placeholderValue={opts.placeholder ?? 0}
-      disabled={!isEditable(r)}
+      disabled={opts.readOnly || !isEditable(r)}
       title={opts.title}
       onValueChange={(n) => onChange(n ?? 0)}
       className={cn(
@@ -548,10 +548,11 @@ export default function DayClosingsTab() {
       sortValue: (r) => val(r).jp,
       accessor: (r) => numCell(r, val(r).jp, (n) => setField(r.date, { jp: Math.abs(n) }), {
 
+        readOnly: restricted && !!r.jpRow,
         allowNegative: false,
         placeholder: aceJpSlipOut?.get(r.date) ?? 0,
         title:
-          `JP contributions booked on this business day. Posted: ${formatNumberSpaces(r.jpPosted)}`
+          (restricted && r.jpRow ? "Adjust a single contribution in JP before closing. For multiple entries contact Finance. " : "") + `JP contributions booked on this business day. Posted: ${formatNumberSpaces(r.jpPosted)}`
           + (aceJpSlipOut?.get(r.date) != null ? ` · ACE: ${formatNumberSpaces(aceJpSlipOut.get(r.date) as number)}` : "")
           + (Number(r.jpRowsCount || 0) > 1 ? ` · ${r.jpRowsCount} entries — editing the Day Closings one` : "")
           + ". Payouts are entered on the JP tab and never shown here.",
