@@ -1226,6 +1226,13 @@
       "when": 1798566248861,
       "tag": "0174_apply_pending_0173",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798577216424,
+      "tag": "0175_sync_expense_posting_category",
+      "breakpoints": true
     }
   ]
 }
