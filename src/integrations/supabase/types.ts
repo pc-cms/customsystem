@@ -8449,6 +8449,31 @@ export type Database = {
         }
         Relationships: []
       }
+      office_tip_receipts: {
+        Row: {
+          actor: string
+          entry_id: string
+          payload: NonNullable<Json>
+          recorded_at: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor: string
+          entry_id: string
+          payload: NonNullable<Json>
+          recorded_at?: string
+          request_id: string
+        }
+        Update: {
+          actor?: string
+          entry_id?: string
+          payload?: NonNullable<Json>
+          recorded_at?: string
+          request_id?: string
+        }
+        Relationships: []
+      }
       onprem_channel_migrations: {
         Row: {
           applied_at: string
@@ -16992,6 +17017,21 @@ export type Database = {
           id: string
           signer: string
         }[]
+      }
+      office_tip_post: {
+        Args: {
+          p_action: string
+          p_amount: number
+          p_day: string
+          p_expected: Json
+          p_id: string
+          p_kind: string
+          p_note: string
+          p_request: string
+          p_site: string
+          p_wallet: string
+        }
+        Returns: string
       }
       payroll_apply_advances: {
         Args: { _period_id: string }
