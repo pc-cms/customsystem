@@ -16959,6 +16959,15 @@ export type Database = {
         Args: { p_month: number; p_site: string; p_year: number }
         Returns: undefined
       }
+      office_collection_edit: {
+        Args: {
+          p_expense: string
+          p_patch: Json
+          p_revision: string
+          p_site: string
+        }
+        Returns: Json
+      }
       office_mark_final: {
         Args: {
           p_amount: number
