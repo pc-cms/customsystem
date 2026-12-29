@@ -1,3 +1,4 @@
+import {getBusinessDate} from "@/lib/business-day";
 import {supabase} from "@/integrations/supabase/client";
 import { useIsMobile } from "@/hooks/use-mobile";
 /**
@@ -54,12 +55,13 @@ const SOURCE_LABEL: Record<OtherIncomeSource, string> = ALL_INCOME_SOURCES.reduc
 export default function OtherIncomesTab() {
   const desktop = !useIsMobile();
   const { roles } = useAuth();
+  const { period } = useOfficePeriod();
+  const workday=getBusinessDate();
+  const managerOnly=roles.includes("manager")&&!roles.includes("finance_manager")&&!roles.includes("super_admin");
   const canWrite =
     roles.includes("super_admin") ||
     roles.includes("finance_manager") ||
-    roles.includes("manager");
-
-  const { period } = useOfficePeriod();
+    (managerOnly && period.from<=workday && period.to>=workday);
   const range = { from: period.from, to: period.to };
 
   // JP, Tips, Bonuses and Collections live on their own Office tabs — keep them out of this list.
@@ -97,6 +99,7 @@ export default function OtherIncomesTab() {
 
 
   const [moving,move]=useState<OtherIncomeRow|null>(null);
+  const [bucket,setBucket]=useState("expense");
   const [target,setTarget]=useState("");
   const [pending,busy]=useState(false);
   const qc=useQueryClient();
@@ -123,7 +126,7 @@ export default function OtherIncomesTab() {
     amount: string;
     note: string;
   }>({
-    business_date: defaultPostingDate(range),
+    business_date: managerOnly?workday:defaultPostingDate(range),
     wallet_id: "",
     fin_category_id: "",
     source: "commission",
@@ -137,7 +140,7 @@ export default function OtherIncomesTab() {
   const openAdd = (source: OtherIncomeSource = "commission") => {
     setEditId(null);
     setForm({
-      business_date: defaultPostingDate(range),
+      business_date: managerOnly?workday:defaultPostingDate(range),
       wallet_id: "",
       fin_category_id: "",
       source,
@@ -258,7 +261,7 @@ export default function OtherIncomesTab() {
       header: "",
       type: "actions",
       accessor: (r) => {
-        if (!canWrite) return null;
+        if (!canWrite || (managerOnly && r.business_date!==workday)) return null;
         return (
           <div className="flex items-center gap-0.5">
             <Button
@@ -270,7 +273,7 @@ export default function OtherIncomesTab() {
             >
               <Pencil className="w-3.5 h-3.5" />
             </Button>
-            {(roles.includes("super_admin")||roles.includes("finance_manager"))&&!r.reverses_id&&!r.reversed_by_id&&["commission","agent_commission","fee","investment","office","other"].includes(r.source)&&<Button variant="outline" size="sm" className="h-7 px-2" onClick={()=>{setTarget("");move(r)}}>Move</Button>}
+            {(roles.includes("super_admin")||roles.includes("finance_manager"))&&!r.reverses_id&&!r.reversed_by_id&&["commission","agent_commission","fee","investment","office","other"].includes(r.source)&&<Button variant="outline" size="sm" className="h-7 px-2" onClick={()=>{setBucket("expense");setTarget("");move(r)}}>Move</Button>}
             <Button
               variant="ghost"
               size="icon"
@@ -345,11 +348,16 @@ export default function OtherIncomesTab() {
       {moving && moving.casino_id===activeCasinoId && <ResponsiveDialog title="Move transaction" open onOpenChange={v=>{if(!v&&!pending)move(null)}}>
         <p>{moving.business_date} · {moving.fin_wallets?.name} · {moving.note}</p>
         <p className="font-mono my-2">{moving.currency} {formatNumberSpaces(moving.amount)} → {formatNumberSpaces(-moving.amount)}</p>
-        <select className="h-10 rounded border bg-background w-full" aria-label="Destination" value={target} onChange={e=>setTarget(e.target.value)}>
-          <option value="">Choose destination and category</option>
-          {destinations.map(c=><option key={c.id} value={c.id}>{c.bucket.toUpperCase()} · {c.name}</option>)}
+        <label className="block mb-2">Move to
+          <select className="h-10 rounded border bg-background w-full" value={bucket} disabled={pending} onChange={e=>{setBucket(e.target.value);setTarget("")}}>
+            <option value="expense">Expenses</option><option value="collection">Collection</option><option value="capex">CAPEX</option>
+          </select>
+        </label>
+        <select className="h-10 rounded border bg-background w-full" disabled={pending} aria-label="Category" value={target} onChange={e=>setTarget(e.target.value)}>
+          <option value="">Choose category</option>
+          {destinations.filter(c=>c.bucket===bucket).sort((a,b)=>a.name.localeCompare(b.name)).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <p className="my-3 text-sm">Replaces this transaction with one signed expense. Wallet balance, date and exchange rate stay unchanged.</p>
+        <p className="my-3 text-sm">The original transaction will move once. Wallet balance, date and exchange rate stay unchanged. This cannot be undone here.</p>
         <Button disabled={pending||!target} onClick={postMove}>Confirm move</Button>
       </ResponsiveDialog>}
       {/* ADD / EDIT DIALOG */}

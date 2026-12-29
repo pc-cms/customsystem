@@ -36,7 +36,7 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
  const options=useRead<LinkOptions>(menu.scope,site,"cms_case_link_options",book&&direct);
  const writer=useModuleWrite("incidents");
  const manager=roles.includes("manager")||menu.admin,hr=roles.includes("hr")||menu.admin;
- const reports=journal&&(manager&&writer||menu.camera||menu.admin);
+ const reports=journal&&menu.tabs.Incidents.some(tab=>tab.label==="CCTV");
  const [days,setDays]=useListValue("register.days",30);
  const end=localNow().slice(0,10);
  const period={p_from:addDays(end,1-days),p_until:addDays(end,1)};
@@ -66,7 +66,7 @@ function Workspace({menu,site,roles}:{menu:ReturnType<typeof usePeopleMenu>;site
    {shift&&<><h2>Shift coverage · {d?.day??status(today.isError)}</h2>
     {d&&<ShiftSummary rows={d.rows}/>}</>}
    <div className="hr-queues"><section><h2>{menu.camera?"Follow-up":"Inbox"}</h2>
-    {reports&&queue(manager?"Reports awaiting decision":"My reports · "+days+" days",inbox.data?.length??status(inbox.isError),manager?"/incidents?cctv=Manager%20Inbox&pending=1":register+"&type=Report")}
+    {reports&&queue(manager?"Reports awaiting decision":"CCTV reports · "+days+" days",inbox.data?.length??status(inbox.isError),manager?"/incidents?cctv=Manager%20Inbox&pending=1":register+"&type=Report")}
     {journal&&queue(menu.camera?"Incidents · "+days+" days":"Incidents requiring review",(menu.camera?pending.data?.rows.length:pending.data?.pending)??status(pending.isError),
      menu.camera?register+"&type=Incident":"/incidents?pending=1&cctv="+(manager?"Manager%20Inbox":"HR"))}
     {cases&&queue("Open cases",matters.data?.filter(m=>!m.referred&&!["closed","cancelled"].includes(m.state)).length??status(matters.isError),"/people/cases?filter=open")}

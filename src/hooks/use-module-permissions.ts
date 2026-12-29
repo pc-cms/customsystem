@@ -11,6 +11,7 @@
  */
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { hrSitePermissions } from "@/lib/hr-site";
 import { useAuth } from "@/lib/auth-context";
 import type { ModuleKey } from "@/lib/modules";
 import { toast } from "sonner";
@@ -32,12 +33,13 @@ const fetchEffective = async (userId: string): Promise<EffectivePerm[]> => {
 
 /** Full effective permission map for current user. */
 export const useMyEffectivePerms = () => {
-  const { user } = useAuth();
+  const { user, hrSiteOnly } = useAuth();
   return useQuery({
-    queryKey: ["my-effective-perms", user?.id, "hr-0126"],
+    queryKey: ["my-effective-perms", user?.id, "hr-0126", !!hrSiteOnly],
     queryFn: async () => {
       if (!user?.id) return [] as EffectivePerm[];
-      return fetchEffective(user.id);
+      const rows=await fetchEffective(user.id);
+      return hrSiteOnly ? hrSitePermissions(rows) : rows;
     },
     enabled: !!user?.id,
     // On older on-prem nodes the RPC may be temporarily missing until schema
@@ -68,10 +70,10 @@ export const useMyModulePermissions = () => {
 
 /** Single module: can the current user view it? Matrix is the source of truth. */
 export const useModuleAccess = (moduleKey: ModuleKey): boolean => {
-  const { roles } = useAuth();
+  const { roles, hrSiteOnly } = useAuth();
   const { data, isLoading } = useMyEffectivePerms();
   if (roles.includes("super_admin")) return true;
-  if (isLoading || !data) return true; // avoid flicker while loading
+  if (isLoading || !data) return !hrSiteOnly; // avoid flicker while loading
   const row = data.find(r => r.module_key === moduleKey);
   return row ? row.can_view : false;
 };

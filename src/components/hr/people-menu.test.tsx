@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { ScheduleDepartmentLinks, AttendanceSourceFilters, ScheduleToolbar } from "@/components/attendance/AttendanceToolbar";
 import { blocks, groupPeople, peopleMenu, sectionOf } from "./people-menu";
 
-const state = vi.hoisted(()=>({roles:["super_admin"], code:"ARU", site:"demo", denied:""}));
-vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:state.roles,user:{id:"u"},casinoId:"demo"})}));
+const state = vi.hoisted(()=>({hrSiteOnly:false,roles:["super_admin"], code:"ARU", site:"demo", denied:""}));
+vi.mock("@/lib/auth-context",()=>({useAuth:()=>({hrSiteOnly:state.hrSiteOnly,roles:state.roles,user:{id:"u"},casinoId:"demo"})}));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasino:{id:state.site,code:state.code,name:"Site"}})}));
 vi.mock("@/hooks/use-module-permissions",()=>({useMyModulePermissions:()=>({data:new Set(["incidents","staff_presence","pit_rota","pit_attendance","staff_rota","staff_attendance","staff_master"])})}));
 vi.mock("@/hooks/use-license",()=>({useLicense:()=>({}),hasModule:(_:unknown,key:string)=>key!==state.denied}));
-afterEach(()=>{cleanup();state.roles=["super_admin"];state.site="demo";state.code="ARU";state.denied=""});
+afterEach(()=>{cleanup();state.hrSiteOnly=false;state.roles=["super_admin"];state.site="demo";state.code="ARU";state.denied=""});
 const open = (path:string)=> render(<MemoryRouter initialEntries={[path]}><StaffNavigation/></MemoryRouter>);
 const labels=()=>Array.from(document.querySelectorAll("nav:not(.hr-section-navigation) > .staff-tab a, nav[aria-label$=departments] a")).map(a=>a.textContent);
 const current=()=>document.querySelector("nav:not(.hr-section-navigation) [aria-current=page]")?.textContent;
@@ -138,7 +138,7 @@ it("shows independent Auto and Device filters and respects device availability",
 });
 it("maps the legacy inbox to the register",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["Register","Case workspace","HR policy"]);
+  expect(labels()).toEqual(["Register","CCTV","Manager","HR","Case workspace","HR policy"]);
   expect(current()).toBe("Register");
   expect(screen.queryByRole("combobox")).toBeNull();
   fireEvent.click(screen.getByText("Case workspace"));
@@ -153,7 +153,7 @@ it("gives the approved manager the HR navigation",()=>{
 });
 it("keeps surveillance in the register without the private case workspace",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["Register"]);
+  expect(labels()).toEqual(["Register","CCTV","Manager","HR"]);
   expect(screen.queryByText("Payroll")).toBeNull();
 });
 it("honours site and licence checks even for an admin",()=>{
@@ -224,7 +224,7 @@ it("keeps a single plain title on desktop across sidebar transitions",()=>{
   expect(document.querySelector(".staff-shell")).toBe(shell);
   expect(shell?.getAttribute("data-section")).toBe("Incidents");
   expect(shell?.querySelector("button[aria-haspopup=menu]")).toBeNull();
-  expect(current()).toBe("Register");
+  expect(current()).toBe("CCTV");
 });
 it("keeps the correct tab for a trailing slash",()=>{
   open("/people/staff/?view=rota");
@@ -258,4 +258,25 @@ it("keeps the desktop section links and monthly controls together across HR",()=
 it("preserves the standalone mobile schedule",()=>{
   render(<MemoryRouter initialEntries={["/attendance/monthly"]}><StaffNavigation mobile/></MemoryRouter>);
   expect(document.querySelector(".staff-shell")).toBeNull();
+});
+
+it.each(["surveillance","manager","hr","super_admin"])("keeps the three role tabs visible and navigable for %s", role=>{
+  state.roles=[role];
+  open("/incidents?cctv=Queue&pending=1");
+  expect(current()).toBe("Manager");
+  const navigation=screen.getByRole("navigation",{name:"Incidents navigation"});
+  for(const name of ["CCTV","Manager","HR"]){
+    const link=Array.from(navigation.querySelectorAll("a")).find(a=>a.textContent===name)!;
+    expect(link).toBeVisible();
+    fireEvent.click(link);
+    expect(current()).toBe(name);
+  }
+});
+
+it("does not expose Manager from the retained HR site header",()=>{
+ state.roles=["hr"]; state.hrSiteOnly=true;
+ open("/incidents?cctv=HR");
+ const tabs=Array.from(document.querySelectorAll("#incident-navigation a"),el=>el.textContent);
+ expect(tabs).toContain("HR");
+ expect(tabs).not.toContain("Manager");
 });

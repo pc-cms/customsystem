@@ -91,34 +91,11 @@ export function useAceFinancePeriods(locationCode: string | null | undefined, li
 /** ACE live feed is only trusted while it is at most 15 minutes old. */
 export const ACE_LIVE_MAX_AGE_MS = 15 * 60 * 1000;
 
-/**
- * Live ACE slots result for a location, already gated by freshness.
- * `fresh === false` means callers MUST keep their existing calculation.
- */
-export function useAceLiveSlotsResult(locationCode: string | null | undefined) {
-  const { data } = useAceFinanceLive(locationCode);
-  const receivedAt = data?.received_at ? new Date(data.received_at).getTime() : null;
-  const ageMs = receivedAt ? Date.now() - receivedAt : null;
-  const fresh = ageMs != null && ageMs >= 0 && ageMs <= ACE_LIVE_MAX_AGE_MS;
-  return {
-    fresh,
-    totalDrop: fresh ? Number(data?.total_drop ?? 0) : null,
-    netWin: fresh ? Number(data?.net_win ?? 0) : null,
-    activeCredits:
-      fresh && data?.active_credits != null ? Number(data.active_credits) : null,
-    winCashdesk:
-      fresh && (data as any)?.win_cashdesk != null ? Number((data as any).win_cashdesk) : null,
-    cashlessDiff:
-      fresh && (data as any)?.cashless_money_difference != null
-        ? Number((data as any).cashless_money_difference)
-        : null,
-    ageMs,
-    periodLabel: data?.period_label ?? null,
-    receivedAt: data?.received_at ?? null,
-  };
+/** Single and multi-site displays share the same EAT cutoff and cached sample. */
+export function useAceLiveSlotsResult(locationCode: string | null | undefined): AceLiveSlots {
+  const all = useAceLiveSlotsResultMany([locationCode ?? null]);
+  return all[locationCode ?? ""] ?? {fresh:false,retained:false,totalDrop:null,netWin:null,activeCredits:null,winCashdesk:null,cashlessDiff:null,ageMs:null,periodLabel:null};
 }
-
-
 /**
  * Applied ACE closed snapshots for one casino in a business-date range.
  * Returns a map business_date → jackpot_slip_out (ACE-only figure, never JP IN).
@@ -173,7 +150,9 @@ export function useAceLiveSlotsResultMany(locationCodes: (string | null)[]) {
           .eq("period_id", 0)
           .maybeSingle();
         if (error) throw error;
-        return (data ?? null) as unknown as AceFinanceSnapshot | null;
+        // React Query keeps the previous sample on errors. Zero is a valid reading.
+        if (!data || (data as any).win_cashdesk == null) throw new Error("Missing ACE sample");
+        return data as unknown as AceFinanceSnapshot;
       },
       staleTime: 10_000,
       refetchInterval: 10_000,

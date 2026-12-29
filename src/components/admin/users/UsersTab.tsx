@@ -603,7 +603,7 @@ const RoleCell = ({
 };
 
 // Mirrors the branch selector in casino-context. Server policies still decide data access.
-const globalSelectorRoles = ["super_admin", "finance_manager", "general_manager", "boss", "surveillance"];
+const globalSelectorRoles = ["super_admin", "finance_manager", "general_manager", "boss"];
 
 const CasinoCell = ({
   row,

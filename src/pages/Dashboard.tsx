@@ -286,34 +286,35 @@ const Dashboard = () => {
         const DOT = "·";
         // Live Slots Result canon: CashDesk Win − Active Credits − Cashless Diff.
         // Net Win is deliberately NOT displayed here — Statistics · Slots owns it.
+        const available = (ace.fresh || ace.retained) && ace.winCashdesk != null;
         const slotsResult =
-          ace.fresh && ace.winCashdesk != null
+          available && ace.winCashdesk != null
             ? Number(ace.winCashdesk) -
               Number(ace.activeCredits ?? 0) -
               Number((ace as any).cashlessDiff ?? 0)
             : 0;
         const grandTotal = totalResult + slotsResult;
-        const aceHint = ace.fresh
-          ? `ACE Live · ${Math.max(0, Math.round((ace.ageMs ?? 0) / 60000))}m ago`
+        const aceHint = available
+          ? `ACE ${ace.fresh ? "Live" : "Last known"} · ${Math.max(0, Math.round((ace.ageMs ?? 0) / 60000))}m ago`
           : "No ACE data";
 
         const slotsRows = [
           {
             label: "Drop",
-            value: ace.fresh ? formatCurrency(Number(ace.totalDrop ?? 0)) : DOT,
+            value: available && ace.totalDrop != null ? formatCurrency(Number(ace.totalDrop)) : DOT,
           },
           {
             label: "Active Credits",
             value:
-              ace.fresh && ace.activeCredits != null
+              available && ace.activeCredits != null
                 ? formatCurrency(Number(ace.activeCredits))
                 : DOT,
           },
           {
             label: "Cashdesk Win",
-            signed: ace.fresh && ace.winCashdesk != null ? ace.winCashdesk : undefined,
+            signed: available && ace.winCashdesk != null ? ace.winCashdesk : undefined,
             value:
-              ace.fresh && ace.winCashdesk != null
+              available && ace.winCashdesk != null
                 ? `${ace.winCashdesk >= 0 ? "+" : ""}${formatCurrency(ace.winCashdesk)}`
                 : DOT,
           },
@@ -353,7 +354,7 @@ const Dashboard = () => {
                 label="Total · Live Table + Slots"
                 value={`${grandTotal >= 0 ? "+" : ""}${formatCurrency(grandTotal)}`}
                 signed={grandTotal}
-                hint={ace.fresh ? "incl. ACE slots net win" : "slots not included (no ACE)"}
+                hint={available ? aceHint : "slots not included (no ACE)"}
                 emphasis
               />
             </div>
@@ -365,8 +366,8 @@ const Dashboard = () => {
                 total={{
                   label: "Result",
 
-                  signed: ace.fresh ? slotsResult : undefined,
-                  value: ace.fresh
+                  signed: available ? slotsResult : undefined,
+                  value: available
                     ? `${slotsResult >= 0 ? "+" : ""}${formatCurrency(slotsResult)}`
                     : DOT,
                 }}

@@ -470,9 +470,9 @@ const TableResults = ({ embedded = false, embeddedFrom, embeddedTo }: TableResul
   if(embedded && (isLoading||dropBusy||peakBusy))return <p role="status">Loading table results…</p>;
   return (
     <div className="space-y-3 h-full flex flex-col">
-      {embedded && <ManagerTables key={[casinoId,from,to].join(':')} casinoId={casinoId} from={from} to={to} days={buckets} peaks={dropByDate}
+      {embedded && <ManagerTables key={[casinoId,from,to,...roles].join(':')} casinoId={casinoId} from={from} to={to} days={buckets} peaks={dropByDate}
         groups={groupOrder.map(k=>({label:GROUPS[k].label,tables:tablesByGroup[k]})).sort((a,b)=>naturalCompare(a.label,b.label))}
-        enabled={!isSurveillanceOnly && roles.some(r=>['manager','super_admin','finance_manager','general_manager','boss','shift_manager'].includes(r))}
+        enabled={!isSurveillanceOnly && roles.some(r=>['super_admin','finance_manager','boss'].includes(r))}
         details={details} openDetails={openDetails}/>}
       {(!embedded || details) && <>
       {!embedded && (

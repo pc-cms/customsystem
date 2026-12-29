@@ -6,7 +6,7 @@ import { graphicsHold, graphicsSlotsResult, graphicsSlotsDrop, graphicsPoints, g
 import YearlyGraphicsReport from './YearlyGraphicsReport';
 const {rpc} = vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock('@/hooks/use-game-types',()=>({useGameTypes:()=>({})}));
-vi.mock('@/lib/auth-context',()=>({useAuth:()=>({casinoId:'casino'})}));
+vi.mock('@/lib/auth-context',()=>({useAuth:()=>({casinoId:'casino',roles:['manager']})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
 vi.mock('./GraphicsChart',()=>({GRAPHICS_COLORS:['blue','green','purple','pink','gold','grey'],GraphicsChart:({title,points,series}: {title: string; points: unknown[]; series: {key: string; name: string}[]})=><div role="region" aria-label={title} data-points={JSON.stringify(points)}>{series.map((s: {key: string; name: string})=><span key={s.key}>{s.name}</span>)}</div>}));
 const row = {m:8,dropTable:1000,resultTable:-100,dropSlots:2000,resultSlots:400,headCount:12,uniquePlayers:4,newPlayers:2};

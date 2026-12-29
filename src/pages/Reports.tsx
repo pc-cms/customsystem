@@ -1,3 +1,4 @@
+import {shiftWindow,limitDate} from "@/lib/shift-window";
 import {useDayShiftManagers} from "@/hooks/use-manager-ranking";
 import {formatDayManagers} from "@/lib/manager-ranking";
 import "@/components/reports/analytics.css";
@@ -98,8 +99,11 @@ const Reports = () => {
   const now = new Date();
   const monthStart = toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
   const today = toIsoDate(now);
-  const [from, setFrom] = useSessionState<string>("from", monthStart);
-  const [to, setTo] = useSessionState<string>("to", today);
+  const [requestedFrom, setFrom] = useSessionState<string>("from", monthStart);
+  const [requestedTo, setTo] = useSessionState<string>("to", today);
+  const limit=shiftWindow(useAuth().roles);
+  const from=limitDate(requestedFrom,limit);
+  const to=limitDate(requestedTo,limit);
   const [preset, setPreset] = useSessionState<DatePreset>("preset", "custom");
   const initialTab = (typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("tab")
@@ -201,13 +205,13 @@ const Reports = () => {
           {preset === "custom" && (
             <>
               <Input
-                type="date"
+                type="date" min={limit?.min} max={limit?.max}
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
                 className="w-[150px] h-9"
               />
               <Input
-                type="date"
+                type="date" min={limit?.min} max={limit?.max}
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
                 className="w-[150px] h-9"
@@ -218,6 +222,7 @@ const Reports = () => {
         <MoneyToggle />
       </div>
 
+        {limit&&<small>30 days · {from} – {to}</small>}
         <TabsContent value="daily"><DailyReport from={from} to={to} /></TabsContent>
         <TabsContent value="slots"><SlotsHistoryReport from={from} to={to} embedded /></TabsContent>
         <TabsContent value="total"><TotalReport from={from} to={to} /></TabsContent>
@@ -403,12 +408,12 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
   return (
     <div className="space-y-3">
       <StatStrip items={[
-        { label: "Drop Table", value: fmt(totals.dropTables) },
+        { label: "Casino Drop", value: fmt(totals.dropTables) },
         { label: "Result Table", value: fmt(totals.tablesResult), cls: signCls(totals.tablesResult) },
-        { label: "Hold %", value: fmtHold(totals.holdTables) },
+        { label: "Casino Hold %", value: fmtHold(totals.holdTables) },
         { label: "Drop Slots", value: fmt(totals.dropSlots) },
         { label: "Result Slots", value: fmt(totals.slotsResult), cls: signCls(totals.slotsResult) },
-        { label: "Hold %", value: fmtHold(totals.holdSlots) },
+        { label: "Slots Hold %", value: fmtHold(totals.holdSlots) },
         { label: "Total Result", value: fmt(totals.totalResult), cls: signCls(totals.totalResult) },
       ]} />
 
@@ -416,12 +421,12 @@ const TotalReport = ({ from, to }: { from: string; to: string }) => {
         <DTHead>
           <DTRow>
             <SortHeader label="Business Day" k="date" sort={sort as any} toggle={toggle} type="date" />{showRoster && <DTHeader>Manager on shift</DTHeader>}
-            <SortHeader label="Drop Table" k="dropTables" sort={sort as any} toggle={toggle} type="money" />
+            <SortHeader label="Casino Drop" k="dropTables" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Result Table" k="tablesResult" sort={sort as any} toggle={toggle} type="money" />
-            <SortHeader label="Hold" k="holdTables" sort={sort as any} toggle={toggle} type="money" />
+            <SortHeader label="Casino Hold" k="holdTables" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Drop Slots" k="dropSlots" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Result Slots" k="slotsResult" sort={sort as any} toggle={toggle} type="money" />
-            <SortHeader label="Hold" k="holdSlots" sort={sort as any} toggle={toggle} type="money" />
+            <SortHeader label="Slots Hold" k="holdSlots" sort={sort as any} toggle={toggle} type="money" />
             <SortHeader label="Total Result" k="totalResults" sort={sort as any} toggle={toggle} type="money" />
           </DTRow>
           {sorted.length > 0 && (

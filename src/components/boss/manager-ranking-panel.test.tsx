@@ -3,10 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { ManagerRankingPanel } from "./manager-ranking-panel";
 
-vi.mock("@/hooks/use-manager-ranking", () => ({ useManagerRanking: () => ({ isLoading: false, data: [
+vi.mock("@/hooks/use-manager-ranking", () => ({ useManagerRanking: () => ({ isLoading: false, data: { days: [
   { casino_id: "aru", business_date: "2026-12-21", live: 1000, slots: -200, drop: 10000, managers: [{ id: "a", name: "Alice", shift: "N" }, { id: "b", name: "Bob", shift: "M" }] },
   { casino_id: "dod", business_date: "2026-12-20", live: -50, slots: 0, drop: 500, managers: [{ id: "b", name: "Bob", shift: "N" }] },
-] }) }));
+], facts:new Map([
+ ["aru",[{day:"2026-12-21",amount:1000,drop_amount:10000,signer:"Alice",closed:true}]],
+ ["dod",[{day:"2026-12-20",amount:-50,drop_amount:500,signer:"Bob",closed:true}]]
+])} }) }));
 afterEach(cleanup);
 function Location() { return <output data-testid="url">{useLocation().search}</output>; }
 function setup(url = "/?keep=1") {

@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useBossMonthlyReport, type CasinoRef } from "@/hooks/use-boss-monthly-report";
 import { useBossReportExtras, useUpsertBossReportExtra, useDeleteBossReportExtra } from "@/hooks/use-boss-report-extras";
-import { useBossFinalRows, useSetFinalCollection, visibleTransactions } from "@/hooks/use-boss-final-rows";
+import { useBossFinalRows, visibleTransactions } from "@/hooks/use-boss-final-rows";
 import { UnplannedExpensesDialog } from "@/components/boss/UnplannedExpensesDialog";
 import { formatMoneyFull } from "@/lib/format-money";
 import { useAuth } from "@/lib/auth-context";
@@ -227,7 +227,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
   const { data: extrasRaw } = useBossReportExtras(casinoIds, reportYear, reportMonth);
   const upsert = useUpsertBossReportExtra();
   const { data: finalRows = [], isError: linesError } = useBossFinalRows(casinoIds, reportYear, reportMonth);
-  const setFinal = useSetFinalCollection();
+
   const finalById = useMemo(() => new Map(finalRows.map((r) => [r.casino_id, r])), [finalRows]);
   const del = useDeleteBossReportExtra();
 
@@ -492,7 +492,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
             <tbody>
               {linesError && <tr><td role="alert" colSpan={casinos.length+2}>Financial data unavailable. Reload the report.</td></tr>}
               {rows.flatMap((r) => [
-              ...lines.filter(line=>line.label==="Total Expenses"?r.label==="Result (Table + Slot)":r.label==="CAPEX" && (line.label!=="Transactions"||transactions.some(t=>t?.month_closed))).map(line=>
+              ...lines.filter(line=>line.label==="Total Expenses"?r.label==="Slot Result":r.label==="Slot Result" && (line.label!=="Transactions"||transactions.some(t=>t?.month_closed))).map(line=>
                 <tr key={line.label} className={line.label==="Current Balance"?"bg-primary/10 font-bold border-y border-primary/40":"border-t border-white/5"}>
                   <td className={`px-4 py-2 whitespace-nowrap ${stickyCell}`}>{line.label}<HintIcon text={line.hint}/></td>
                   {[...line.values,sumAll(line.values)].map((v,i)=>v==null?<td key={i} className="text-right px-4" title="Unavailable or not closed">—</td>:<AmountCell key={i} value={v} bold={line.label==="Current Balance"}/>)}
@@ -520,17 +520,7 @@ export function MonthlyReportPanel({ casinos, accentFor, year, month }: Props) {
                   <HintIcon text="Linked to Office → Collections. Unlinked historical values use the manual amount. A linked payment is counted only once." />
                 </td>
                 {casinos.map((c) => (
-                  <EditableAmountCell
-                    key={c.id}
-                    value={Number(finalById.get(c.id)?.final_collection || 0)}
-                    disabled={!canEdit || linesError || !complete || !!finalById.get(c.id)?.entry_id || !!finalById.get(c.id)?.month_closed}
-                    onCommit={(v) =>
-                      setFinal.mutate(
-                        { casinoId: c.id, year: reportYear, month: reportMonth, amount: v },
-                        { onError: (err) => toast({ title: "Save failed", description: String(err), variant: "destructive" }) },
-                      )
-                    }
-                  />
+                  <AmountCell key={c.id} value={Number(finalById.get(c.id)?.final_collection || 0)} />
                 ))}
                 <AmountCell value={casinos.reduce((s, c) => s + Number(finalById.get(c.id)?.final_collection || 0), 0)} bold />
                 {canEdit && <td />}

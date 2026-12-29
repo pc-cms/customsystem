@@ -85,6 +85,7 @@ export function ManagerTables({
   );
 
   const playerDrop = actual && !game && !table;
+  const holdLabel = playerDrop ? "Casino Hold %" : "Table Hold %";
   const rows = (ranked ? report.ranking : report.rows).slice().sort((a, b) => {
     const x = a[sort],
       y = b[sort];
@@ -122,7 +123,7 @@ export function ManagerTables({
           : []),
         ["label", view === "By Game" ? "Game" : "Table"],
       ];
-  cols.push(["drop", playerDrop ? "Player Drop" : "Table Drop"], ["result", "Result"]);
+  cols.push(["drop", playerDrop ? "Casino Drop" : "Table Drop"], ["result", "Result"]);
   const select = (
     title: string,
     v: string,
@@ -171,7 +172,7 @@ export function ManagerTables({
             actual ? "Excluded days: " + report.skipped : "",
             ranked || who ? `Closed shifts · Rota only ${report.rotaOnly}` : "Daily results",
           ],
-          [...cols.map((c) => c[1]), "Hold %"],
+          [...cols.map((c) => c[1]), holdLabel],
           total,
           ...rows.map((r) => [
             ...cols.map(([k]) => k === "label" && ranked && r.rotaOnly ? r.label + " · Rota " + r.rotaOnly : r[k]),
@@ -252,9 +253,9 @@ export function ManagerTables({
           <>
             <StatStrip
               items={[
-                { label: playerDrop ? "Player Drop · Cashier" : "Table Drop · IN + Buy", value: fmt(drop) },
+                { label: playerDrop ? "Casino Drop · Cashier" : "Table Drop · IN + Buy", value: fmt(drop) },
                 { label: "Result", value: fmt(result) },
-                { label: "Hold %", value: hold(drop, result) },
+                { label: holdLabel, value: hold(drop, result) },
                 ...(enabled
                   ? [
                       {
@@ -308,7 +309,7 @@ export function ManagerTables({
                         </button>
                       </th>
                     ))}
-                    <th>Hold %</th>
+                    <th>{holdLabel}</th>
                   </tr>
                   <tr>
                     {total.map((v, i) => (

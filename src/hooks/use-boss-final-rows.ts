@@ -3,7 +3,7 @@
  * (Office → Transactions, visible only after month closure) for the
  * Dashboard TV Monthly Report. Presentation-only: never feeds Balance.
  */
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export type BossFinalRow = {
@@ -33,16 +33,3 @@ export const useBossFinalRows = (casinoIds: string[], year: number, month: numbe
       return (data || []) as BossFinalRow[];
     },
   });
-
-export const useSetFinalCollection = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (v: { casinoId: string; year: number; month: number; amount: number }) => {
-      const { error } = await (supabase as any).rpc("set_month_final_collection", {
-        _casino_id: v.casinoId, _year: v.year, _month: v.month, _amount: v.amount,
-      });
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["boss-final-rows"] }),
-  });
-};

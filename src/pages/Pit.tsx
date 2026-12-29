@@ -1,3 +1,4 @@
+import {shiftWindow,limitDate} from "@/lib/shift-window";
 import { dayProps, gridEvents, markScroll, scheduleStatusColors } from "@/components/attendance/schedule-grid";
 import { ShiftSummaryToggle, TodayButton, ordered, useScheduleOrder } from "@/components/attendance/ScheduleTools";
 import React, { useState, useMemo, useCallback, useRef, useEffect, Suspense } from "react";
@@ -133,7 +134,10 @@ interface PitProps {
 const Pit = ({ forcedTab }: PitProps = {}) => {
   const { data: serverBusinessDate } = useEffectiveBusinessDate();
   const businessToday = serverBusinessDate || getBusinessDate();
-  const [date, setDate] = useState(businessToday);
+  const [requestedDate,setDate]=useState(businessToday);
+  const { roles, isManager } = useAuth();
+  const windowLimit=shiftWindow(roles,businessToday);
+  const date=limitDate(requestedDate,windowLimit);
   const currentMonth = useMemo(() => {
     const [y, m] = businessToday.split("-").map(Number);
     return `${y}-${String(m).padStart(2, "0")}`;
@@ -153,7 +157,6 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
     return `${MONTH_NAMES[m - 1]} ${y}`;
   }, [month]);
 
-  const { roles, isManager } = useAuth();
   const { activeCasino } = useCasino();
   const pitLabels = usesArushaShiftGrid(activeCasino) ? ARUSHA_PIT_SHIFT_LABELS : SHIFT_LABELS;
   const [pitUnit, setPitUnit] = useSessionState<PitUnitView>("pitUnit", "all");
@@ -241,6 +244,7 @@ const Pit = ({ forcedTab }: PitProps = {}) => {
       <DateNavigator
         value={date}
         onChange={(iso) => setDate(iso || businessToday)}
+        minDate={windowLimit?new Date(windowLimit.min+"T00:00:00"):undefined}
         maxDate={new Date(businessToday + "T00:00:00")}
       />
     ) : (

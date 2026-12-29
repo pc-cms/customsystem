@@ -66,14 +66,13 @@ it("shows the HR action on the original incident row",async()=>{
   expect(screen.getByLabelText("Incident status")).toHaveValue("pending");
   expect(screen.queryByLabelText("Period")).toBeNull();
   expect(state.rpc).toHaveBeenCalledWith("cms_incident_lane",expect.objectContaining({p_pending_only:true}));
-  fireEvent.click(screen.getByRole("button",{name:"Open"}));
-  expect(screen.getByRole("button",{name:"Review incident"})).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Review incident"})).toHaveAttribute("aria-expanded","false");
   expect(screen.queryByRole("button",{name:"New incident"})).toBeNull();
 });
 
 it.each([
   {role:"manager", tab:"Manager%20Inbox", stage:"Manager", step:"Make Action", open:"Choose action for HR", submit:"Send to HR"},
-  {role:"hr", tab:"HR", stage:"HR", step:"Review", open:"Review no-action proposal", submit:"Confirm no action"},
+  {role:"hr", tab:"HR", stage:"HR", step:"Review", open:"Review incident", submit:"Confirm no action"},
 ])("records no action using the existing $role handoff", async ({role,tab,stage,step,open,submit})=>{
   state.roles=[role];
   const proposal=stage==="HR"?"No Action":null;
@@ -87,8 +86,7 @@ it.each([
     return {version:3};
   });
   mount("?cctv="+tab);
-  fireEvent.click(await screen.findByRole("button",{name:"Open"}));
-  fireEvent.click(screen.getByRole("button",{name:open}));
+  fireEvent.click(await screen.findByRole("button",{name:open}));
   const button=await screen.findByRole("button",{name:submit});
   if(role==="manager") fireEvent.change(screen.getByLabelText("Action"),{target:{value:"No Action"}});
   fireEvent.change(screen.getByLabelText("Reason"),{target:{value:"Synthetic review"}});
@@ -111,10 +109,9 @@ it.each([["Keep as report","report_only"],["Create incident","incident"]])("Mana
   expect(screen.getByRole("button",{name:"New incident"})).toBeInTheDocument();
   fireEvent.click(await screen.findByRole("button",{name:/Awaiting Manager/}));
   fireEvent.click(screen.getByRole("button",{name:label}));
-  if(choice==="report_only"){
-    expect(state.rpc.mock.calls.some(([name])=>name==="cms_observation_decide")).toBe(false);
-    fireEvent.click(screen.getByRole("button",{name:"Confirm report only"}));
-  }
+  expect(state.rpc.mock.calls.some(([name])=>name==="cms_observation_decide")).toBe(false);
+  expect(screen.getByRole("form",{name:choice==="report_only"?"Keep as report":"Create linked incident"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:choice==="report_only"?"Confirm report only":"Create linked incident"}));
   await waitFor(()=>expect(state.rpc).toHaveBeenCalledWith("cms_observation_decide",expect.objectContaining({
     p_report:"report-a",p_choice:choice,p_casino:"aru",p_request:expect.any(String)
   })));
@@ -135,4 +132,48 @@ it("separates manager counts and links a loaded incident to its source report",a
   fireEvent.click(screen.getByRole("button",{name:/Outside period/}));
   expect(screen.queryByRole("button",{name:/Open incident /})).toBeNull();
   expect(screen.getByText("Linked incident is unavailable in this view.")).toBeVisible();
+});
+
+it.each([["surveillance","","New report","New incident"],["manager","?cctv=Manager%20Inbox","New incident","New report"],["super_admin","","New report","New incident"],["super_admin","?cctv=Manager%20Inbox","New incident","New report"]])(
+  "keeps one stable create action for %s on %s",async(role,query,shown,hidden)=>{
+    state.roles=[role];
+    state.rpc.mockImplementation(async name=>name==="cms_observations"?[]:name==="cms_cctv_options"?{staff:[],types:[],tables:[],managers:[]}:{rows:[],canAct:true,pending:0});
+    mount(query);
+    const action=screen.getByRole("button",{name:shown});
+    expect(screen.queryByRole("button",{name:hidden})).toBeNull();
+    fireEvent.click(action);
+    expect(await screen.findByRole("form",{name:"Inline incident editor"})).toBeVisible();
+    expect(action).toBeDisabled();
+  }
+);
+
+it("distinguishes an empty CCTV queue from an error and retries",async()=>{
+  let fail=true;
+  state.rpc.mockImplementation(async name=>{
+    if(name==="cms_observations"){
+      if(fail)throw new Error("Unavailable");
+      return [];
+    }
+    return {rows:[],canAct:false,pending:0};
+  });
+  mount();
+  expect(await screen.findByText("Could not load CCTV reports.")).toBeVisible();
+  expect(screen.queryByText("No CCTV reports in this period.")).toBeNull();
+  fail=false;
+  fireEvent.click(screen.getByRole("button",{name:"Retry"}));
+  expect(await screen.findByText("No CCTV reports in this period.")).toBeVisible();
+});
+
+it("keeps source reports read-only in HR history and out of the HR action queue",async()=>{
+  state.roles=["hr"];
+  state.rpc.mockImplementation(async name=>name==="cms_observations"?
+    [{id:"source",at:incident.at,staff:"Synthetic",type:"Procedure",photo:false,decision:null,incident:null,canDecide:true}]
+    :{rows:[],canAct:true,pending:0});
+  mount("?cctv=HR");
+  await screen.findByText("0 waiting for HR");
+  expect(state.rpc).not.toHaveBeenCalledWith("cms_observations",expect.anything());
+  fireEvent.change(screen.getByLabelText("Incident status"),{target:{value:"all"}});
+  expect(await screen.findByRole("heading",{name:"CCTV reports"})).toBeVisible();
+  fireEvent.click(await screen.findByRole("button",{name:/Awaiting Manager/}));
+  expect(screen.queryByRole("button",{name:"Create incident"})).toBeNull();
 });

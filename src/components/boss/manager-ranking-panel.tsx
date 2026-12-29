@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SmartTable, type ColumnDef } from "@/components/ui/smart-table";
 import { useManagerRanking } from "@/hooks/use-manager-ranking";
-import { rankManagers, formatDayManagers, filterRankingDays, type RankingRow, type RankingDay } from "@/lib/manager-ranking";
+import { rankManagers } from "../reports/manager-days";
+import { formatDayManagers, filterRankingDays, type RankingRow, type RankingDay } from "@/lib/manager-ranking";
 import { fmtDate } from "@/lib/format-date";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -39,8 +40,9 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
   const monthKey = `${year}-${month}`;
   const from = range?.key === monthKey && range.from ? range.from : monthFrom;
   const to = range?.key === monthKey && range.to ? range.to : monthTo;
-  const { data = [], isLoading } = useManagerRanking(ids, from, to, from <= to);
-  const rows = useMemo(() => rankManagers(data), [data]);
+  const { data: result, isLoading, isError } = useManagerRanking(ids, from, to, from <= to);
+  const data=result?.days??[];
+  const {rows,skipped}=useMemo(()=>rankManagers(result?.days??[],result?.facts??new Map()),[result]);
   const managers = useMemo(() => [...new Map(data.flatMap((d) => d.managers).map((m) => [m.id, m])).values()].sort((a, b) => a.name.localeCompare(b.name)), [data]);
   const dayRows = filterRankingDays(data, {
     casino: getFilter("casino"), manager: getFilter("manager"), live: getFilter("live"), slots: getFilter("slots"), search: debouncedSearch,
@@ -48,13 +50,13 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
 
   const casinoNames = (ids: string[]) => ids.map((id) => casinos.find((c) => c.id === id)?.name ?? "·").join(", ");
   const columns: ColumnDef<RankingRow>[] = [
-    { key: "name", header: "Name", type: "name", accessor: (r) => r.name, sortValue: (r) => r.name },
+    { key: "name", header: "Name", type: "name", accessor: (r) => r.rotaOnly ? r.name+" · Rota "+r.rotaOnly : r.name, sortValue: (r) => r.name },
     { key: "casino", header: "Casino", type: "name", accessor: (r) => casinoNames(r.casinos), sortValue: (r) => casinoNames(r.casinos) },
     { key: "days", header: "Shifts", type: "int", accessor: (r) => r.days, sortValue: (r) => r.days },
-    { key: "drop", header: "Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(r.drop)), sortValue: (r) => r.drop },
+    { key: "drop", header: "Casino Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(r.drop)), sortValue: (r) => r.drop },
     { key: "live", header: "Live Game", type: "money", accessor: (r) => money(r.live), sortValue: (r) => r.live },
-    { key: "hold", header: "Hold", type: "money", accessor: (r) => (r.hold == null ? "·" : `${r.hold.toFixed(1)}%`), sortValue: (r) => r.hold ?? -Infinity },
-    { key: "avg", header: "AVG Per Day", type: "money", accessor: (r) => money(r.days ? r.live / r.days : 0), sortValue: (r) => (r.days ? r.live / r.days : 0) },
+    { key: "hold", header: "Casino Hold", type: "money", accessor: (r) => (r.hold == null ? "·" : `${r.hold.toFixed(1)}%`), sortValue: (r) => r.hold ?? -Infinity },
+    { key: "avg", header: "AVG Per Shift", type: "money", accessor: (r) => money(r.days ? r.live / r.days : 0), sortValue: (r) => (r.days ? r.live / r.days : 0) },
   ];
 
   const casinoName = (id: string) => casinos.find((c) => c.id === id)?.name ?? "·";
@@ -62,7 +64,7 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
     { key: "date", header: "Date", type: "date", accessor: (r) => fmtDate(r.business_date), sortValue: (r) => r.business_date },
     { key: "casino", header: "Casino", type: "name", accessor: (r) => casinoName(r.casino_id), sortValue: (r) => casinoName(r.casino_id) },
     { key: "manager", header: "Manager", type: "name", accessor: (r) => formatDayManagers(r.managers) || "·", sortValue: (r) => formatDayManagers(r.managers) },
-    { key: "drop", header: "Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(Number(r.drop || 0))), sortValue: (r) => Number(r.drop || 0) },
+    { key: "drop", header: "Casino Drop", type: "money", accessor: (r) => formatMoneyFull(Math.round(Number(r.drop || 0))), sortValue: (r) => Number(r.drop || 0) },
     { key: "live", header: "Live Game", type: "money", accessor: (r) => money(Number(r.live)), sortValue: (r) => Number(r.live) },
     { key: "slots", header: "Slots", type: "money", accessor: (r) => money(Number(r.slots)), sortValue: (r) => Number(r.slots) },
   ];
@@ -93,6 +95,8 @@ export function ManagerRankingPanel({ casinos, year, month }: Props) {
         </select>
         </div>
       </div>
+      {isError && <p role="alert">Unable to verify shift results.</p>}
+      {skipped>0 && <p role="status">Excluded days without a verified match · {skipped}</p>}
       <SmartTable data={rows} columns={columns} rowKey={(r) => r.id} loading={isLoading} empty="·" />
       <h3 className="pt-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">By Day</h3>
       <div className="flex flex-wrap items-end gap-2">

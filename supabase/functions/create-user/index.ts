@@ -40,6 +40,10 @@ Deno.serve(async (req) => {
     const cleanLogin = String(login || "").trim().toLowerCase();
     if (!cleanLogin || !password || !display_name) throw new Error("Missing fields");
 
+    const isCctv = Array.isArray(roles) && roles.includes("surveillance");
+    if (isCctv && roles.length !== 1) throw new Error("Surveillance must be assigned alone at creation");
+    if (isCctv && hasSuperAdmin && !casino_id) throw new Error("Select a casino for Surveillance");
+
     // Managers may grant only their own level or lower; top roles are Super Admin only.
     const SUPER_ONLY_ROLES = ["super_admin", "boss", "general_manager"];
     if (!hasSuperAdmin && Array.isArray(roles) && roles.some((r: unknown) => SUPER_ONLY_ROLES.includes(String(r)))) {
@@ -91,6 +95,27 @@ Deno.serve(async (req) => {
         });
       }
       throw createError;
+    }
+
+    // A CCTV role must not be assigned against the bootstrap casino on a failed update.
+    if (isCctv) {
+      const id = newUser.user.id;
+      const { data: profile, error: profileError } = await adminClient.from("profiles")
+        .update({ casino_id: targetCasinoId, display_name }).eq("user_id", id)
+        .select("casino_id").single();
+      if (profileError || profile?.casino_id !== targetCasinoId) {
+        throw new Error("Account created without Surveillance. Check the casino before assigning a role.");
+      }
+      const { data: existing, error: rolesError } = await adminClient.from("user_roles")
+        .select("role").eq("user_id", id);
+      if (rolesError || !existing || existing.length !== 0) {
+        throw new Error("Unexpected initial roles. Review this account before use.");
+      }
+      const { error: assignmentError } = await adminClient.from("user_roles").insert({user_id:id, role:"surveillance"});
+      if (assignmentError) throw new Error("Account created without Surveillance. Review role assignment.");
+      return new Response(JSON.stringify({ id, login: cleanLogin }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
     }
 
     // Update profile with correct casino_id (trigger creates it with default casino)

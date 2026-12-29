@@ -105,7 +105,7 @@ const accentFor = (slug: string | null, idx: number) => {
 export default function BossDashboard() {
   const { accessibleCasinos: ctxCasinos } = useCasino();
   const { hasRole } = useAuth();
-  const canSeeRanking = hasRole("boss") || hasRole("super_admin");
+  const canSeeRanking = hasRole("boss") || hasRole("super_admin") || hasRole("finance_manager");
 
   const { data: allCasinos = [] } = useQuery({
     queryKey: ["boss-dashboard-casinos"],

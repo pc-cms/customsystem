@@ -53,6 +53,7 @@ const useStatutoryNumbers = () => {
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const fmt = (n: number) => new Intl.NumberFormat("en-US").format(n).replace(/,/g, " ");
 
+import {useModuleWrite} from "@/hooks/use-module-permissions";
 const PayrollPeriodPage = () => {
   const nav = useNavigate();
   const { id } = useParams<{ id: string }>();
@@ -66,6 +67,7 @@ const PayrollPeriodPage = () => {
   const { data: period } = usePayrollPeriod(id);
   const { data: entries = [], isLoading } = usePayrollEntries(id);
 
+  const moduleWrite=useModuleWrite("payroll");
   const approveHR = useApproveHR();
   const approveMgr = useApproveManager();
   const markPaid = useMarkPaid();
@@ -85,7 +87,8 @@ const PayrollPeriodPage = () => {
   const isHrApproved = period.status === "hr_approved";
   const isLocked = period.status === "locked";
   const isPaid = period.status === "paid";
-  const canEdit = isDraft && isHR;
+  const canEdit = isDraft && period.casino_id===activeCasino?.id &&
+    (isSuper || (moduleWrite && (isFinance || (!roles.includes("shift_manager") && (isHR || roles.includes("manager"))))));
   const validate=period.casino_id===activeCasino?.id && assignedSite===period.casino_id && (isHR||isFinance);
   const periodLabel = `${MONTHS[period.month - 1]} ${period.year}`;
 
@@ -328,7 +331,11 @@ const EntriesGrid = ({ entries, canEdit, period }: { entries: PayrollEntry[]; ca
   const onBlur = (id: string, field: string) => {
     const val = draft[id]?.[field as keyof PayrollEntry];
     if (val === undefined) return;
-    update.mutate({ id, [field]: val } as any);
+    const original=entries.find(e=>e.id===id)?.[field as keyof PayrollEntry];
+    if(original===val)return;
+    update.mutate({ id, [field]: val, expected:original??null } as any,{
+      onError:()=>setDraft(prev=>{const next={...prev,[id]:{...prev[id]}};delete next[id][field as keyof PayrollEntry];return next;})
+    });
   };
 
   const colCount = 7 + READONLY_FIELDS.length + NUMERIC_INPUT_FIELDS.length + 5; // employee + basic + inputs + 4 calc + net + slip

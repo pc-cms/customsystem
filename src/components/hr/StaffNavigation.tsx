@@ -47,7 +47,7 @@ function Header({block,mobile,children}: {children?:ReactNode; mobile:boolean; b
   return (
     <HrListMemory scope={mobile ? null : scope}>
     <div className="staff-shell no-print" data-section={block}>
-      {(!mobile || block==="Staff")&&<nav className="hr-section-navigation" aria-label="HR sections"><strong>HR</strong>
+      {(!mobile || block==="Staff")&&Object.values(tabs).filter(group=>group.length).length>1&&<nav className="hr-section-navigation" aria-label="HR sections"><strong>HR</strong>
         {(["Staff","Attendance","Payroll","Incidents"] as const).filter(name=>tabs[name].length>0).map(name=>
           <Link key={name} to={tabs[name][0].to} aria-current={name===block?"page":undefined}>{name}</Link>)}
       </nav>}

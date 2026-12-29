@@ -9,10 +9,15 @@ export function DesktopHeader({menu}:{menu:ReturnType<typeof usePeopleMenu>}){
  const items=page==="Employees"?directory:page==="Payroll"?menu.tabs.Payroll:
    page==="Attendance"?attendance:page==="Incidents"?[
     ...(journal?[{to:register,label:"Register"}]:[]),
+    ...menu.tabs.Incidents.filter(t=>["CCTV","Manager","HR"].includes(t.label)&&t.to.startsWith("/incidents")),
     ...menu.tabs.Incidents.filter(t=>t.to.startsWith("/people/cases")&&t.to!=="/people/cases?view=inbox"&&(menu.policy||!t.to.endsWith("view=policy")))
    ]:[];
- const active=items.find(t=>t.to===path+"?view="+view)?.to??
-   (path==="/hr"?register:path==="/staff/employees"?directory[0]?.to:page==="Payroll"&&!items.some(t=>t.to===path)?"/payroll":path==="/incidents"||path==="/people/cases"&&view==="inbox"?register:path);
+ const incidentTab=path==="/incidents"
+   ? params.get("cctv")==="HR" ? "/incidents?cctv=HR"
+     : ["Manager Inbox","Queue"].includes(params.get("cctv")??"") ? "/incidents?cctv=Manager%20Inbox" : "/incidents"
+   : undefined;
+ const active=items.find(t=>t.to===(incidentTab??path+"?view="+view))?.to??
+   (path==="/hr"?register:path==="/staff/employees"?directory[0]?.to:page==="Payroll"&&!items.some(t=>t.to===path)?"/payroll":path==="/people/cases"&&view==="inbox"?register:path);
  const monthly=path==="/attendance/monthly";
  const mode=path==="/hr"?coverage:path==="/hr/warnings"||params.get("cctv")==="Attendance"?issues?.to:"/people/staff";
  return <div className="staff-shell no-print hr-desktop" data-section={page}>

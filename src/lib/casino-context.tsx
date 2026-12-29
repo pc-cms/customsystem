@@ -12,7 +12,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/lib/auth-context";
+import { siteMode } from "./hr-site";
+import { HrSiteBoundary, useAuth } from "@/lib/auth-context";
 import { getCachedRuntimeConfig } from "@/lib/runtime-config";
 import { clearIDBPersistedQueryCache } from "@/lib/query-persister";
 import { clearBlacklistCache } from "@/lib/blacklist-cache";
@@ -154,7 +155,9 @@ export const CasinoProvider = ({ children }: { children: ReactNode }) => {
   const isGM = roles.includes("general_manager");
   // Network accounts: work identically on EVERY subdomain. There is no "home casino"
   // notion for them — the subdomain dictates the active casino, RLS grants the data.
-  const hasGlobalAccess = isSuperOrFM || isSurveillance || isBoss || isGM;
+  const hasGlobalAccess = isSuperOrFM || isBoss || isGM;
+  const dual = !hasGlobalAccess && roles.includes("hr") && (roles.includes("manager") || roles.includes("shift_manager"));
+  const [scoped, setScoped] = useState<{user:string;sites:string[]} | null>(null);
   const isSummaryMode = detectedSlug === "__premier__" && (isSuperOrFM || isBoss || isGM);
 
 
@@ -191,11 +194,24 @@ export const CasinoProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    let cancelled = false;
     const fetchCasinos = async () => {
       setLoading(true);
 
-      if (hasGlobalAccess) {
-        // Super admin, FM and Surveillance see all casinos.
+      if (dual) {
+        const {data} = await supabase.from("casinos").select("id, name, slug, code").order("name");
+        const sites = await Promise.all((data ?? []).map(async site => {
+          const [op, hr] = await Promise.all([
+            supabase.rpc("has_casino_scope", {_uid:user.id, _casino_id:site.id}),
+            supabase.rpc("cms_hr_read_access", {p_casino:site.id}),
+          ]);
+          return {site, mode:siteMode(op.data===true, hr.data===true)};
+        }));
+        if (cancelled) return;
+        setScoped({user:user.id,sites:sites.filter(s=>s.mode==="hr").map(s=>s.site.id)});
+        setAccessibleCasinos(sites.filter(s=>s.mode!=="denied").map(s=>s.site) as CasinoInfo[]);
+      } else if (hasGlobalAccess) {
+        // Network roles see all casinos.
         // Subdomain dictates which one is active; data isolation stays per-casino.
         const { data } = await supabase
           .from("casinos")
@@ -227,7 +243,8 @@ export const CasinoProvider = ({ children }: { children: ReactNode }) => {
     };
 
     fetchCasinos();
-  }, [user, primaryCasinoId, hasGlobalAccess]);
+    return () => { cancelled = true; };
+  }, [user, primaryCasinoId, hasGlobalAccess, dual]);
 
   // Resolve active casino from slug or primary
   useEffect(() => {
@@ -308,7 +325,13 @@ export const CasinoProvider = ({ children }: { children: ReactNode }) => {
       detectedSlug,
       loading,
     }}>
-      {deniedCasino ? (
+      {user && isSurveillance && !hasGlobalAccess && !isSummaryMode &&
+        detectedSlug && !detectedSlug.startsWith("__") &&
+        (loading || !activeCasino || activeCasino.slug!==detectedSlug)
+        ? <p role="status">{loading ? "Loading casino…" : "No access to this casino."}</p> :
+       dual && (loading || scoped?.user!==user?.id) ? null :
+       dual && !activeCasino ? <p role="alert">No access to this casino.</p> :
+       deniedCasino ? (
         <div className="min-h-screen flex items-center justify-center p-6 bg-background">
           <div className="max-w-sm w-full text-center space-y-3 rounded-lg border border-border p-6">
             <h1 className="text-lg font-semibold text-foreground">No access to {deniedCasino.name}</h1>
@@ -323,7 +346,8 @@ export const CasinoProvider = ({ children }: { children: ReactNode }) => {
             </button>
           </div>
         </div>
-      ) : children}
+      ) : dual && activeCasino && scoped?.sites.includes(activeCasino.id)
+        ? <HrSiteBoundary key={activeCasino.id} site={activeCasino.id}>{children}</HrSiteBoundary> : children}
     </CasinoContext.Provider>
   );
 };

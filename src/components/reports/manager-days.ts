@@ -156,3 +156,28 @@ export function managerReport(
   }
   return { rows, ranking: [...ranking.values()], shifts, skipped, rotaOnly };
 }
+
+// Dashboard eligibility is limited to locked days. Reuse Statistics attribution,
+// including its reconciliation checks, without allocating Slots to a person.
+export function rankManagers(days: RankingDay[], facts: Map<string,ShiftFact[]>) {
+  const totals = new Map<string,import("@/lib/manager-ranking").RankingRow>();
+  let skipped=0;
+  for (const casino of new Set(days.map(d=>d.casino_id))) {
+    const site=days.filter(d=>d.casino_id===casino);
+    const report=managerReport(site.map(d=>({date:d.business_date,cells:{all:{drop:Number(d.drop),result:Number(d.live)}}})),
+      [{label:"Casino",tables:["all"]}],new Map(site.map(d=>[d.business_date,d.managers])),
+      "",false,facts.get(casino)??[],true,false,new Map(site.map(d=>[d.business_date,Number(d.drop)])));
+    skipped+=report.skipped;
+    for(const src of report.ranking){
+      const row=totals.get(src.id)??{id:src.id,name:src.manager,days:0,live:0,drop:0,hold:null,casinos:[] as string[],rotaOnly:0};
+      row.casinos.push(casino);
+      row.live+=src.result;
+      row.days+=src.shifts;
+      row.rotaOnly+=src.rotaOnly??0;
+      row.drop+=src.drop;
+      row.hold=row.drop>0?100*row.live/row.drop:null;
+      totals.set(src.id,row);
+    }
+  }
+  return {rows:[...totals.values()].sort((a,b)=>b.live-a.live),skipped};
+}

@@ -158,7 +158,8 @@ export default function DayClosingsTab() {
   const { data: list = [] } = useDayClosingList({ from: monthFrom, to: monthTo });
   const { data: aggMap } = useMonthAggregates(year, month);
   const { data: closureMap } = useMonthClosures(year, month);
-  const { isManager } = useAuth() as any;
+  const { isManager, roles=[] } = useAuth() as any;
+  const restricted = (roles.includes("manager")||roles.includes("shift_manager"))&&!roles.some((r:string)=>["finance_manager","super_admin","boss"].includes(r));
 
   const { data: incomes = [] } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"] });
   const { data: wallets = [] } = useFinWallets();
@@ -268,7 +269,7 @@ export default function DayClosingsTab() {
 
   const isLocked = (r: Row) => !!r.existing?.locked_at;
   const isEditable = (r: Row) =>
-    !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
+    !restricted && !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
   const varianceOf = (r: Row) => {
     const v = val(r);
     // Slot figures have no shift-derived reference — only Table Result is compared.
@@ -595,6 +596,7 @@ export default function DayClosingsTab() {
             </div>
           );
         }
+        if (restricted) return <span className="text-xs text-muted-foreground">Closed</span>;
         if (isLocked(r) && !unlocked[r.date]) {
           return (
             <div className="flex items-center justify-end gap-1">

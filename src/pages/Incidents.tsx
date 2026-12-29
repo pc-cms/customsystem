@@ -113,7 +113,7 @@ const Incidents = () => {
     ? <CctvWorkspace key={casinoId+user.id+roles.join(",")} site={casinoId} legacy={original(true)} fallback={original(activeCasino?.code === "ARU")}/>
     : <>{user&&casinoId&&<EvidenceAccess key={casinoId+user.id} site={casinoId}/>}{original()}</>;
 };
-const IncidentJournal = ({embedded}: {embedded: boolean}) => {
+export const IncidentJournal = ({embedded}: {embedded: boolean}) => {
   const { roles, casinoId, user } = useAuth();
   const { activeCasino } = useCasino();
   const [pending, setPending] = useState<DraftPhoto>();

@@ -134,7 +134,7 @@ export function CctvEntry({
     >
       {!inline && <div className="ct-bar wide">
         {!arusha && <button type="button" onClick={close} disabled={cmd.busy || uploading}>← Back</button>}
-        <strong>{directManager ? "New incident" : "New report"}</strong>
+        <strong>{directManager || (unified && !observation) ? "New incident" : "New report"}</strong>
         <span>{arusha ? (directManager ? "Manager on duty · " : "CCTV operator · ") : ""}{list.observer} · EAT</span>
       </div>}
       <label className="ct-draft-time">

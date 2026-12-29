@@ -16,7 +16,6 @@ import { toast } from "sonner";
 
 export const ALL_ROLES = [
   "super_admin",
-  "general_manager",
   "manager",
   "shift_manager",
   "cashier",

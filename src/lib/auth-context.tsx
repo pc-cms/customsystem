@@ -32,6 +32,7 @@ type ManagerOverride = {
 };
 
 type AuthState = {
+  hrSiteOnly?: boolean;
   user: User | null;
   session: Session | null;
   roles: AppRole[];
@@ -373,3 +374,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     </AuthContext.Provider>
   );
 };
+
+
+export function HrSiteBoundary({children,site}:{children:React.ReactNode;site:string}) {
+  const auth = useAuth();
+  return <AuthContext.Provider value={{...auth, casinoId:site, roles:["hr"], hrSiteOnly:true,
+    hasRole: role=>role==="hr", isManager:false, activateManagerOverride:()=>{},
+    managerOverride:{active:false,managerId:null,managerName:null}}}>
+    {children}
+  </AuthContext.Provider>;
+}

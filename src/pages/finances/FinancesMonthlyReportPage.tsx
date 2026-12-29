@@ -18,7 +18,7 @@ import { useUpsertFinBudgetCell, useRenameFinCategory, useFinCategories, useArch
 
 
 import { InlineNumberCell } from "@/components/finances/InlineNumberCell";
-import { useBossFinalRows, useSetFinalCollection } from "@/hooks/use-boss-final-rows";
+import { useBossFinalRows } from "@/hooks/use-boss-final-rows";
 import { toast } from "sonner";
 import { MonthlyReportActions } from "@/components/finances/MonthlyReportActions";
 import { useMonthFinance, useOverrideManagerBonus } from "@/hooks/use-fin-month-finance";
@@ -296,7 +296,6 @@ export default function FinancesMonthlyReportPage() {
           year={year}
           month={month}
           finalCasinoIds={isNetwork ? accessibleCasinos.map((c) => c.id) : [scope || activeCasinoId].filter(Boolean) as string[]}
-          canSetFinal={canDelete && !isNetwork}
         />
       )}
 
@@ -443,7 +442,6 @@ const SummaryBlock = ({
   year,
   month,
   finalCasinoIds,
-  canSetFinal,
 }: {
   data: import("@/hooks/use-fin-monthly-report").MonthlyReport;
   casinoId: string | null;
@@ -453,11 +451,10 @@ const SummaryBlock = ({
   /** Casinos whose Final Collection is shown (one, or all in network scope). */
   finalCasinoIds: string[];
   /** Finance Manager / Super Admin on a single casino — same rule as Dashboard TV. */
-  canSetFinal: boolean;
 }) => {
   /* Final Collection — the same manual value Dashboard TV → Report shows. Display-only, never feeds totals. */
   const { data: finalRows = [] } = useBossFinalRows(finalCasinoIds, year, month);
-  const setFinal = useSetFinalCollection();
+
   const linkedFinal=finalRows.filter(r=>r.entry_id).reduce((s,r)=>s+Number(r.final_collection),0);
   const finalCollection = finalRows.reduce((s, r) => s + Number(r.final_collection || 0), 0);
   const inc = data.incomes;
@@ -949,18 +946,7 @@ const SummaryBlock = ({
               </TooltipContent>
             </Tooltip>
             <span className="w-40 shrink-0">
-              <InlineNumberCell
-                value={finalCollection}
-                disabled={!canSetFinal || !casinoId || !finalRows.length || finalRows.some(r=>!!r.entry_id || r.month_closed)}
-                className="text-[15px] font-semibold block text-right"
-                onCommit={(v) =>
-                  casinoId &&
-                  setFinal.mutate(
-                    { casinoId, year, month, amount: v },
-                    { onError: (err) => toast.error("Save failed", { description: String((err as any)?.message || err) }) },
-                  )
-                }
-              />
+              <strong className="block text-right">{finalCollection.toLocaleString("en-US")}</strong>
             </span>
           </div>
           {data.capex && (

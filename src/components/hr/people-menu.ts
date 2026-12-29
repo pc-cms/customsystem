@@ -78,7 +78,7 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
 }
 
 export function usePeopleMenu() {
-  const {roles, user, casinoId} = useAuth();
+  const {roles, user, casinoId, hrSiteOnly} = useAuth();
   const {activeCasino, isSummaryMode} = useCasino();
   const license = useLicense();
   const {data: perms} = useMyModulePermissions();
@@ -89,6 +89,7 @@ export function usePeopleMenu() {
     return !!key && hasModule(license, key) && (roles.includes("super_admin") || !!perms?.has(key) || arushaHrIncidents ||
        (path===desk+"/corrections" && roles.includes("finance_manager") && !!perms?.has("staff_master")));
   }, activeCasino?.code);
+  if (hrSiteOnly) menu.tabs.Incidents=menu.tabs.Incidents.filter(t=>t.label!=="Manager" && t.label!=="Attendance");
   return {...menu, site:activeCasino?.name, siteId:activeCasino?.id, scope:JSON.stringify([user?.id, activeCasino?.id, casinoId, roles, [...(perms??[])].sort()]), enabled:!!user && !isSummaryMode && staffUiAtSite(activeCasino, casinoId)};
 }
 

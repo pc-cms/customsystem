@@ -55,7 +55,7 @@ beforeEach(()=>{
    const result={recorded_at:time};requests.set(request,result);return result;
   }
   if(name==="cms_staff_card_manage_v2")return{done:true};
-  if(name==="cms_case_inbox_v2")return[{id:"case",employee_id:"employee",incident_ids:["source-incident"],full_name:"Synthetic Employee",department:"Floor",state:"queued",version:1,referred:false,created_at:now()}];
+  if(name==="cms_incident_lane")return {rows:[],pending:0}; if(name==="cms_observations")return []; if(name==="cms_case_inbox_v2")return[{id:"case",employee_id:"employee",incident_ids:["source-incident"],full_name:"Synthetic Employee",department:"Floor",state:"queued",version:1,referred:false,created_at:now()}];
   if(name==="cms_case_link_options")return{employees:[],managers:[],hr:[]};
   if(name==="cms_case_workflow")return{version:2};if(name==="cms_people_policy_get")return null;
   if(name==="cms_case_detail_v2")return {actor_id:"operator",can_hr:false,server_now:now(),matter:{id:"case",manager_id:"operator",state:"queued",version:1,subject_snapshot:{full_name:"Synthetic Employee",department:"Floor"}},incidents:[{id:"source-incident",snapshot:{}}],events:[],files:[],documents:[],services:[],explanations:[],hearings:[],decisions:[],decision_reviews:[],warnings:[],referrals:[]};
@@ -362,7 +362,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   fireEvent.mouseDown(screen.getByRole("tab",{name:"Corrections"}),{button:0,ctrlKey:false});
   fireEvent.click(await screen.findByRole("button",{name:"New correction"}));
   const choose=(name:string,value:string)=>fireEvent.change(screen.getByLabelText(name),{target:{value}});
-  choose("Employee","employee");choose("Shift","new");choose("Reason","Reader unavailable");choose("Supporting record","Signed log");
+  choose("Employee","employee");choose("Shift","new");choose("Reason and source","Reader unavailable · Signed log");
   fireEvent.click(screen.getByLabelText("Time unknown"));
   fireEvent.click(screen.getByRole("button",{name:"Send for review"}));
   await screen.findByText("Correction saved.");
@@ -379,7 +379,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   await screen.findByRole("table",{name:"Staff check-in list"});
   fireEvent.mouseDown(screen.getByRole("tab",{name:/Corrections/}),{button:0,ctrlKey:false});
   fireEvent.click(await screen.findByRole("button",{name:"Review"}));
-  await screen.findByText("Recorded events");
+  await screen.findByText(/Signed log 7/);
   expect(screen.getByRole("dialog")).toHaveTextContent("Signed log 7");
   expect(screen.getByRole("dialog")).not.toHaveTextContent("internal-");
   fireEvent.click(screen.getByRole("button",{name:"Approve"}));
@@ -402,7 +402,7 @@ describe("guest-style staff check-in through real Reception",()=>{
   const press=(name:string)=>fireEvent.click(screen.getByRole("button",{name}));
   choose("Employee","employee");choose("Shift","new");
   choose("Actual time (EAT)","2026-12-09T21:55");
-  choose("Reason","Offline");choose("Supporting record","Door log");
+  choose("Reason and source","Offline · Door log");
   const actions=["temporary_exit","return","end"];
   for(const [i,t] of ["01:00","01:20","00:50"].entries()){
    press("+ Add another event");
@@ -410,7 +410,7 @@ describe("guest-style staff check-in through real Reception",()=>{
    choose("Actual time (EAT)","2026-12-10T"+t,i+1);
   }
   press("Send for review");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Check event dates");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Check the order and times");
   expect(m.rpc.mock.calls.some(([n])=>n==="cms_staff_correction_propose")).toBe(false);
   choose("Actual time (EAT)","2026-12-10T06:05",3);press("Send for review");
   await screen.findByText("Correction saved.");
@@ -475,7 +475,7 @@ describe("guest-style staff check-in through real Reception",()=>{
 });
 describe("existing disciplinary entry points",()=>{
  it("retains the manager next-step workflow",async()=>{m.roles=["manager"];mount(DisciplinaryCasesPage,"/people/cases");fireEvent.click(await screen.findByRole("button",{name:/Synthetic Employee.*Floor/}));await screen.findByRole("heading",{name:"Review the reported facts"});fireEvent.click(screen.getByRole("button",{name:"Start fact review"}));await waitFor(()=>expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_workflow")).toBe(true));});
- it("keeps CCTV intake separate from the HR inbox",async()=>{m.roles=["surveillance"];mount(Incidents,"/incidents");await screen.findByRole("button",{name:"Link to case"});expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_inbox_v2")).toBe(false);});
+ it("keeps CCTV intake separate from the HR inbox",async()=>{m.roles=["surveillance"];mount(Incidents,"/incidents");await screen.findByRole("button",{name:"New report"});expect(screen.queryByRole("button",{name:"New case"})).toBeNull();expect(m.rpc.mock.calls.some(c=>c[0]==="cms_case_inbox_v2")).toBe(false);});
 });
 describe("profile photo and movement safeguards",()=>{
  it("keeps malformed and cross-person photos from breaking manual check-in",async()=>{

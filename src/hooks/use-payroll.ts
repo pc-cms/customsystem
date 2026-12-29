@@ -526,6 +526,8 @@ export const usePayrollEntries = (periodId: string | undefined) => {
 };
 
 export const useUpdatePayrollEntry = () => {
+  const {roles}=useAuth();
+  const {activeCasinoId}=useCasino();
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: Partial<PayrollEntry> & { id: string }) => {
@@ -535,7 +537,10 @@ export const useUpdatePayrollEntry = () => {
       const allowed = ["public_holiday_worked","hrs_worked_on_holiday","off_days","off_days_hours",
                        "cash_shortage","salary_advances","missing_days","gepf_loan"];
       for (const k of allowed) if (k in patch) editable[k] = (patch as any)[k];
-      const { error } = await supabase.from("payroll_entries").update(editable).eq("id", id);
+      const field=Object.keys(editable)[0];
+      const { error } = roles.some(r=>["manager","super_admin","finance_manager"].includes(r))
+        ? await (supabase as any).rpc("cms_edit_payroll_input",{p_entry:id,p_field:field,p_site:activeCasinoId,p_value:editable[field],p_expected:(input as any).expected})
+        : await supabase.from("payroll_entries").update(editable).eq("id", id);
       if (error) throw error;
     },
     onSuccess: (_d, vars) => { qc.invalidateQueries({ queryKey: ["payroll_entries"] }); },

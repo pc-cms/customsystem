@@ -1,3 +1,4 @@
+import {shiftWindow} from "@/lib/shift-window";
 import { useGameTypes } from "@/hooks/use-game-types";
 import { GAME_GROUP_LABEL, gameGroupOf } from "@/lib/table-game-group";
 import { useState } from "react";
@@ -22,7 +23,7 @@ import {
 } from "./graphics-model";
 
 const overview: GraphicsSeries[] = [
-  { key: "dropTable", name: "Drop Table", color: colors[0] },
+  { key: "dropTable", name: "Casino Drop", color: colors[0] },
   { key: "resultTable", name: "Result Table", color: colors[1] },
   { key: "dropSlots", name: "Drop Slots", color: colors[2] },
   { key: "resultSlots", name: "Result Slots", color: colors[3] },
@@ -35,13 +36,15 @@ const overview: GraphicsSeries[] = [
   },
 ];
 export default function YearlyGraphicsReport() {
-  const { casinoId } = useAuth();
+  const { casinoId,roles } = useAuth();
+  const limit=shiftWindow(roles);
   const [params, setParams] = useSearchParams();
   const current = eatYearMonth();
+  const firstYear=limit?Number(limit.min.slice(0,4)):2000;
   const requested = Number(params.get("year"));
   const year =
     Number.isInteger(requested) &&
-    requested >= 2000 &&
+    requested >= firstYear &&
     requested <= current.year
       ? requested
       : current.year;
@@ -54,11 +57,11 @@ export default function YearlyGraphicsReport() {
   const [grouping, setGrouping] = useState<"game" | "table">("game");
   const [metric, setMetric] = useState<"drop" | "result">("result");
   const query = useQuery({
-    queryKey: ["yearly-graphics-v3", casinoId, year],
+    queryKey: ["yearly-graphics-v3", casinoId, year,limit?.min],
     enabled: !!casinoId,
     staleTime: 60_000,
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === casinoId ? previous : undefined,
+      previousQuery?.queryKey[1] === casinoId && previousQuery?.queryKey[3]===limit?.min ? previous : undefined,
     queryFn: async (): Promise<GraphicsData> => {
       const { data, error } = await supabase.rpc("graphics_yearly", {
         _casino_id: casinoId!,
@@ -102,12 +105,13 @@ export default function YearlyGraphicsReport() {
           ))}
         </div>
         <div className="flex items-center gap-1">
+          {limit&&<small>30 days · {limit.min} – {limit.max}</small>}
           <Button
             aria-label="Previous year"
             variant="outline"
             size="icon"
             className="h-8 w-8"
-            disabled={year <= 2000}
+            disabled={year <= firstYear}
             onClick={() => setYear(year - 1)}
           >
             <ChevronLeft className="h-4 w-4" />
@@ -196,14 +200,14 @@ export default function YearlyGraphicsReport() {
                   series={[
                     {
                       key: "dropTable",
-                      name: "Drop",
+                      name: "Casino Drop",
                       color: colors[0],
                       kind: "bar",
                     },
                     { key: "resultTable", name: "Result", color: colors[1] },
                     {
                       key: "holdTable",
-                      name: "Hold %",
+                      name: "Casino Hold %",
                       color: colors[4],
                       axis: "right",
                     },
@@ -227,7 +231,7 @@ export default function YearlyGraphicsReport() {
                     { key: "resultSlots", name: "Result", color: colors[3] },
                     {
                       key: "holdSlots",
-                      name: "Hold %",
+                      name: "Slots Hold %",
                       color: colors[4],
                       axis: "right",
                     },

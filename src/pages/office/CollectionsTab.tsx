@@ -1,3 +1,4 @@
+import {getBusinessDate} from "@/lib/business-day";
 import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * Office → Collections
@@ -76,12 +77,13 @@ const sumRows = (list: Row[]) => {
 export default function CollectionsTab() {
   const desktop = !useIsMobile();
   const { roles } = useAuth();
+  const { period } = useOfficePeriod();
+  const workday=getBusinessDate();
+  const managerOnly=roles.includes("manager")&&!roles.includes("finance_manager")&&!roles.includes("super_admin");
   const canWrite =
     roles.includes("super_admin") ||
     roles.includes("finance_manager") ||
-    roles.includes("manager");
-
-  const { period } = useOfficePeriod();
+    (managerOnly && period.from<=workday && period.to>=workday);
   const range = { from: period.from, to: period.to };
   const { activeCasinoId } = useCasino();
 
@@ -109,11 +111,43 @@ export default function CollectionsTab() {
   };
   const [year,month]=range.from.split("-").map(Number);
   const link=useBossFinalRows(activeCasinoId?[activeCasinoId]:[],year,month);
+  function expenseDirection(r:Row){
+          const out = r.amount < 0;
+          return (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              title={`Switch direction → ${out ? "Returned (IN)" : "Collected (OUT)"}`}
+              aria-label="Switch direction"
+              disabled={editExpense.isPending}
+              onClick={() => {
+                if (
+                  !confirm(
+                    `Switch this legacy row to ${out ? "Returned (IN)" : "Collected (OUT)"}? Only the direction changes; it is logged in the audit log.`,
+                  )
+                )
+                  return;
+                editExpense.mutate(
+                  {
+                    id: r.id,
+                    amount: -Number(r.expense_amount || 0),
+                    currency: r.expense_currency,
+                  },
+                  { onSuccess: () => qc.invalidateQueries({ queryKey: ["collections-expenses"] }) },
+                );
+              }}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+            </Button>
+          );
+        }
+
   const marked=link.data?.[0]?.entry_id;
-  const toggleFinal=async (row:OtherIncomeRow)=>{
+  const toggleFinal=async (row:Row)=>{
     const next=marked!==row.id;
     if(!confirm((next?"Use this payment as Final Collection":"Restore as ordinary Collection")+"? The wallet stays unchanged.")) return;
-    const {error}=await (supabase as any).rpc("office_mark_final",{p_site:activeCasinoId,p_entry:row.id,p_amount:row.amount,p_final:next});
+    const {error}=await (supabase as any).rpc(row.origin==="expense"?"office_mark_final_expense":"office_mark_final",{p_site:activeCasinoId,p_entry:row.id,p_amount:row.amount,p_final:next});
     if(error) return toast.error(error.message);
     await qc.invalidateQueries({queryKey:["boss-final-rows"]});
   };
@@ -226,7 +260,7 @@ export default function CollectionsTab() {
   const [editId, setEditId] = useState<string | null>(null);
   const [mode, setMode] = useState<"out" | "in">("out");
   const [form, setForm] = useState({
-    business_date: defaultPostingDate(range),
+    business_date: managerOnly?workday:defaultPostingDate(range),
     wallet_id: "",
     fin_category_id: "",
     currency: "TZS",
@@ -248,7 +282,7 @@ export default function CollectionsTab() {
     setEditId(null);
     setMode(m);
     setForm({
-      business_date: defaultPostingDate(range),
+      business_date: managerOnly?workday:defaultPostingDate(range),
       wallet_id: defaultWalletId,
       fin_category_id: defaultCategoryId,
       currency: "TZS",
@@ -399,45 +433,18 @@ export default function CollectionsTab() {
       header: "",
       type: "actions",
       accessor: (r) => {
-        if (!canWrite) return null;
-        if (r.origin === "expense") {
-          const out = r.amount < 0;
-          return (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              title={`Switch direction → ${out ? "Returned (IN)" : "Collected (OUT)"}`}
-              aria-label="Switch direction"
-              disabled={editExpense.isPending}
-              onClick={() => {
-                if (
-                  !confirm(
-                    `Switch this legacy row to ${out ? "Returned (IN)" : "Collected (OUT)"}? Only the direction changes; it is logged in the audit log.`,
-                  )
-                )
-                  return;
-                editExpense.mutate(
-                  {
-                    id: r.id,
-                    amount: -Number(r.expense_amount || 0),
-                    currency: r.expense_currency,
-                  },
-                  { onSuccess: () => qc.invalidateQueries({ queryKey: ["collections-expenses"] }) },
-                );
-              }}
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
-            </Button>
-          );
+        if (!canWrite || (managerOnly && r.business_date!==workday)) return null;
+        const canMark=roles.includes("super_admin")||roles.includes("finance_manager");
+        if(marked===r.id) return canMark&&!link.data?.[0]?.month_closed?<Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Unmark</Button>:null;
+        if (r.origin === "expense" && canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && r.business_date.slice(0,7)===range.from.slice(0,7)) {
+          return <div className="flex gap-1"><Button size="sm" variant="outline" onClick={()=>toggleFinal(r)}>Final</Button>{expenseDirection(r)}</div>
         }
+        if (r.origin === "expense") return expenseDirection(r);
         if (!r.raw) return null;
         const raw = r.raw;
-        const canMark=roles.includes("super_admin")||roles.includes("finance_manager");
-        if(marked===r.id) return canMark?<Button size="sm" variant="outline" onClick={()=>toggleFinal(raw)}>Unmark</Button>:null;
         return (
           <div className="flex items-center gap-0.5">
-            {canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && raw.business_date.slice(0,7)===range.from.slice(0,7) && <Button size="sm" variant="outline" className="h-7 px-2" onClick={()=>toggleFinal(raw)}>Final</Button>}
+            {canMark && !!link.data?.length && !marked && !link.data[0].month_closed && r.amount<0 && r.bucket==="collection" && raw.business_date.slice(0,7)===range.from.slice(0,7) && <Button size="sm" variant="outline" className="h-7 px-2" onClick={()=>toggleFinal(r)}>Final</Button>}
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(raw)} aria-label="Edit">
               <Pencil className="w-3.5 h-3.5" />
             </Button>

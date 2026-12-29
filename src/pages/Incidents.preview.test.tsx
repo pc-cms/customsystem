@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import Incidents from "./Incidents";
+import {IncidentJournal} from "./Incidents";
 import { JournalPhoto } from "../components/people/DraftPhoto";
 
 const s = vi.hoisted(() => ({ site:"ARU", actor:"synthetic", upload:vi.fn(), read:vi.fn(), revoke:vi.fn() }));
@@ -44,7 +45,7 @@ function urls(){
 for(const site of ["ARU","MWZ"]) for(const edit of [false,true]) {
  it(site+" journal "+(edit?"replace":"attach")+" and open preview",async()=>{
   urls();s.site=site;
-  const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+  const {container}=render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><IncidentJournal embedded={mode.embedded}/></MemoryRouter></QueryClientProvider>);
   if(edit)fireEvent.click(screen.getByTitle(/Edit \(audit/));
   const files=container.querySelectorAll('input[type=file]');
   fireEvent.change(edit?files[0]:files[files.length-1],{target:{files:[new File(["test"],"same.jpg",{type:"image/jpeg"})]}});
@@ -78,7 +79,7 @@ it("drops the draft on user or site switch and keeps persisted refs on the origi
 
 it("blocks both legacy upload inputs in shared Arusha mode",()=>{
  mode.shared=true;
- const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+ const {container}=render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><IncidentJournal embedded={mode.embedded}/></MemoryRouter></QueryClientProvider>);
  fireEvent.click(screen.getByTitle(/Edit \(audit/));
  expect(container.querySelector('input[type=file]')).toBeNull();
  expect(s.upload).not.toHaveBeenCalled();
@@ -86,7 +87,7 @@ it("blocks both legacy upload inputs in shared Arusha mode",()=>{
 it("rechecks the server before a stale journal form can upload",async()=>{
  urls();
  mode.rpc.mockResolvedValueOnce({shared:true});
- const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+ const {container}=render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><IncidentJournal embedded={mode.embedded}/></MemoryRouter></QueryClientProvider>);
  const inputs=container.querySelectorAll('input[type=file]');
  fireEvent.change(inputs[inputs.length-1],{target:{files:[new File(["x"],"same.jpg",{type:"image/jpeg"})]}});
  await waitFor(()=>expect(mode.rpc).toHaveBeenCalledWith("cms_report_board",{p_casino:"ARU"}));
@@ -95,7 +96,7 @@ it("rechecks the server before a stale journal form can upload",async()=>{
 
 it("uses a single journal toolbar and the staff report intake in Arusha",()=>{
  mode.embedded=true;
- const {container}=render(<MemoryRouter><Incidents/></MemoryRouter>);
+ const {container}=render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><IncidentJournal embedded={mode.embedded}/></MemoryRouter></QueryClientProvider>);
  expect(screen.queryByText("Incidents · All records")).toBeNull();
  expect(screen.getByRole("searchbox",{name:"Search journal"})).toBeTruthy();
  expect(container.querySelector('input[placeholder="describe…"]')).toBeNull();

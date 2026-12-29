@@ -55,10 +55,10 @@ it("limits CCTV to operational queries and linked cases",async()=>{
  expect(screen.getByText("Dealer")).toBeVisible();
  expect(state.rpc.mock.calls.every(([name])=>["cms_hr_today","cms_hr_cctv_directory","cms_incident_lane","cms_observations"].includes(name))).toBe(true);
 });
-it("HR has no report intake or manager-only observation query",async()=>{
+it("HR can read CCTV report progress without a report intake action",async()=>{
  mount("hr");await screen.findByText(/Contracts/);
  expect(screen.queryByText(/New report|New incident/)).toBeNull();
- expect(state.rpc.mock.calls.some(([n])=>n==="cms_observations")).toBe(false);
+ expect(state.rpc).toHaveBeenCalledWith("cms_observations",expect.objectContaining({p_pending:false}));
 });
 it("filters coverage by shift and opens manager incident creation",async()=>{
  mount("manager");
