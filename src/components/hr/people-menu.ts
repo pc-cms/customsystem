@@ -52,14 +52,15 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/bank-export", "Bank export", Landmark, office);
   add("/payroll/settings", "Settings", Settings, office);
   const arusha = siteCode==="ARU";
+  const localManager = !arusha && !!siteCode && !admin && roles.includes("manager");
   const incidentReader = has("surveillance","manager","hr");
-  add(arusha && incidentReader ? incidentPaths.cctv : "/incidents", arusha ? "CCTV" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
+  add(arusha && incidentReader ? incidentPaths.cctv : "/incidents", arusha ? "CCTV" : localManager ? "Manager Inbox" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
   if (arusha && incidentReader) {
     add(incidentPaths.manager, "Manager", ClipboardList);
     add(incidentPaths.hr, "HR", Mail);
   } else {
     if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, office);
-    add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, office);
+    add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, office && (!localManager || roles.includes("hr")));
     if (!arusha) add(cases+"?view=inbox", "CCTV archive", ClipboardList, office);
   }
   add(issues, "Attendance", AlertTriangle, office);

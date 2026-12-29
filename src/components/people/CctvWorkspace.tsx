@@ -186,11 +186,13 @@ function Review({
   inline?: boolean;
   refresh: () => Promise<void>;
 }) {
-  const {user}=useAuth();
+  const {user,roles}=useAuth();
+  const reviewer = roles.includes("manager") || roles.includes("super_admin");
+  const canLink = useModuleWrite("disciplinary_cases") && reviewer;
   const cmd = usePeopleCommand(),
     [reason, write] = useState(""),
     [link, setLink] = useState(false);
-  const actions = canAct(r)
+  const actions = reviewer && canAct(r)
     ? ["No violation", "Clarification requested", "Coaching"]
     : r.author && r.state === "Clarification requested"
       ? ["Clarified"]
@@ -264,7 +266,7 @@ function Review({
                       : a}
               </button>
             ))}
-            {canAct(r) && (
+            {canLink && canAct(r) && (
               <button className="ct-main" disabled={cmd.busy} onClick={() => setLink(true)}>
                 Send to HR…
               </button>
@@ -319,27 +321,33 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   const {activeCasino} = useCasino();
   const aru = activeCasino?.code === "ARU" && activeCasino.id === site;
   const manager = admin || roles.includes("manager");
+  const localManager = !aru && activeCasino?.id === site && !admin && roles.includes("manager");
+  const caseWrite = useModuleWrite("disciplinary_cases");
   const [direct, setDirect] = useState(false);
   const [draftRevision, resetDraft] = useState(0);
   const [edit, setEdit] = useState<{id:string; original:string; text:string}>();
   const [editError, setEditError] = useState("");
   const updateIncident = useUpdateIncidentFollowup();
   const [handoff, setHandoff] = useState<{id:string;employee:string;manager:string;at:string}>();
-  const directManager = aru && manager && !routing.data ? user?.id : undefined;
+  const directManager = (aru || (localManager && caseWrite)) && manager && !routing.data ? user?.id : undefined;
   const [params, setParams] = useSearchParams();
-  const primary = aru ? ["Reports"] : ["All", "Reports", "Journal", ...(routing.data?.manager ? ["Manager Inbox"] : []),
-    ...(!routing.data ? ["Queue"] : []), ...(routing.data ? ["Report photos"] : [])];
+  const primary = aru ? ["Reports"] : ["All", "Reports", "Journal", ...((localManager || routing.data?.manager) ? ["Manager Inbox"] : []),
+    ...(!routing.data && !localManager ? ["Queue"] : []), ...(routing.data ? ["Report photos"] : [])];
   const cctvOnly = aru && roles.includes("surveillance") && !roles.some(role => ["manager","hr","super_admin"].includes(role));
   const secondary = [...(aru ? ["All", "Journal", ...(routing.data ? ["Report photos"] : [])] : []),
     ...(!aru && routing.data ? ["Queue"] : []), "Analytics", ...(admin ? ["Types"] : [])];
   const menu = [...primary, ...secondary, ...(aru && manager ? ["Manager Inbox"] : []), ...(cctvOnly ? ["Attendance"] : [])];
   const requested = params.get("cctv");
-  const current = aru && requested==="Queue" && manager ? "Manager Inbox" : requested || (aru ? "Reports" : "All");
-  const view = menu.includes(current) ? current : aru ? "Reports" : "All";
+  // Outside Arusha the existing assigned review feed is the inbox. Keep explicit All links.
+  const home = aru ? "Reports" : localManager ? "Manager Inbox" : "All";
+  const current = requested==="Queue" && (aru && manager || localManager && !routing.data)
+    ? "Manager Inbox" : requested || home;
+  const view = menu.includes(current) ? current : home;
   const creating = draftView === view;
   const legacyManager = view==="Manager Inbox" && !routing.data?.manager && !routing.isLoading && !routing.isError;
   const feedView = legacyManager ? "Queue" : view;
   const label = (v: string) => {
+    if (localManager && v === "Manager Inbox") return "Pending review";
     if (v === "All") return "All records";
     if (v === "Reports") return aru ? "Reports" : "Staff reports";
     if (v === "Journal" && aru) return "Old journal";
@@ -349,7 +357,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   };
   function navigate(v: string) {
     const next = new URLSearchParams(params);
-    if (v === (aru ? "Reports" : "All")) next.delete("cctv");
+    if (v === home) next.delete("cctv");
     else next.set("cctv", v);
     if (v !== view) setParams(next);
     if (aru && v === "Queue") {find(""); filter(""); pick("all"); through(business(localNow()));}
@@ -391,7 +399,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   if (aru && view==="Manager Inbox" && routing.data?.manager) return <ReportInbox site={site} box="manager"/>;
   if (options.isLoading && !options.data) return <p role="status">Opening CCTV reports…</p>;
   if (!options.data) return <>{aru && (admin||roles.includes("hr")) && <Link className="ct-old-link" to="/people/cases?view=inbox"><Archive size={15} aria-hidden="true"/> Old</Link>}{fallback && <p role="alert">Staff list unavailable. <button className="underline" onClick={()=>void options.refetch()}>Retry</button></p>}{fallback ?? legacy}</>;
-  const canStartReport = canWrite && (!aru || view === "Reports" && (admin || roles.includes("surveillance")));
+  const canStartReport = canWrite && (admin || roles.includes("surveillance")) && (aru ? view === "Reports" : view !== "Manager Inbox");
   const inlineCreator = aru && view === "Reports" && canStartReport && !routing.isLoading && !routing.isError;
   const inCreateDialog = inlineCreator && creating;
   const canStartIncident = canWrite && view === "Manager Inbox" && !!directManager && options.data.managers.some(m => m.id === directManager);
@@ -404,7 +412,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
         (area === "all" || area === r.area) &&
         (!status || r.state === status) &&
         (feedView !== "Queue" || (needsReview(r) && (admin || r.mine || r.author)) ||
-          (aru && manager && r.state === "Logged" && r.canReview)) &&
+          ((aru || localManager) && manager && r.state === "Logged" && r.canReview)) &&
         [r.name, r.type, r.department, r.place, r.duty, r.shift, r.id, r.managerName, ref(r.id)]
           .join(" ")
           .toLowerCase()
@@ -425,7 +433,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
     filter("");
     select("");
   };
-  const inlineWorkspace = aru && ["Reports", "Manager Inbox"].includes(view);
+  const inlineWorkspace = aru ? ["Reports", "Manager Inbox"].includes(view) : creating && (direct ? !!directManager : canStartReport);
   const editableReports = new Set(rows.filter(r => r.author && !!r.facts).map(r => r.id));
   for (const row of rows) if (row.state !== "Logged" && row.state !== "To review") editableReports.delete(row.id);
   const reportEditable = (r: Report) => view === "Reports" && aru && canWrite && !!user && editableReports.has(r.id);
@@ -460,7 +468,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
       )}
       {canStartReport && !creating && (
         <button className="ct-main" disabled={routing.isLoading || routing.isError}
-          onClick={() => { setDirect(false); setAt(localNow()); start(view); saved(""); }}>
+          onClick={() => { setDirect(false); setAt(localNow()); navigate("Reports"); start("Reports"); saved(""); }}>
           <Plus size={16} /> {inlineCreator ? "New incident" : "New report"}
         </button>
       )}
@@ -498,7 +506,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   return (
     <>
       <section className="ct-work" data-journal={!creating && view === "Journal"}>
-        <h1 className="sr-only">CCTV Reports</h1>
+        <h1 className="sr-only">{localManager && view === home ? "Manager Inbox" : "CCTV Reports"}</h1>
         {!inlineWorkspace && !creating && (
           <nav className="ct-switch" aria-label="CCTV views">
             {!aru && <>
@@ -530,7 +538,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
           </p>
         )}
         {success && <p role="status">{success}</p>}
-        {view === "Manager Inbox" && handoff && <CaseQueuePanel key={handoff.id} casinoId={site} embedded canRead inline
+        {view === "Manager Inbox" && canWrite && manager && caseWrite && handoff && <CaseQueuePanel key={handoff.id} casinoId={site} embedded canRead inline
           incidents={[{id:handoff.id,incident_date:handoff.at.slice(0,10),incident_time:handoff.at.slice(11,16)}]}
           selection={handoff} onLinked={linked=>{
             setHandoff(undefined);
@@ -544,7 +552,7 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
         ) : view === "Manager Inbox" && routing.isLoading ? <p role="status">Opening Manager Inbox…</p> :
           (view === "Manager Inbox" && routing.data?.manager) || view === "Report photos" ? (
           <ReportInbox key={view} site={site} box={view === "Manager Inbox" ? "manager" : "photos"}/>
-        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected && !aru ? (
+        ) : view === "All" ? <IncidentRegister key={site+user?.id} site={site}/> : view === "Journal" ? null : selected && !aru && !creating ? (
           <Review
             r={selected}
             site={site}

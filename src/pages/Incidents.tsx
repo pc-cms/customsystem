@@ -104,6 +104,10 @@ const COLS = {
 const Incidents = () => {
   const {roles,user,casinoId}=useAuth();
   const {activeCasino}=useCasino();
+  if (user && activeCasino && activeCasino.id !== casinoId &&
+      roles.some(r => ["manager", "surveillance"].includes(r)) && !roles.includes("super_admin")) {
+    return <p role="alert">Select an assigned branch to open Incidents.</p>;
+  }
   if (user && casinoId && activeCasino?.id === casinoId && activeCasino.code === "ARU" &&
     roles.some(role => ["surveillance", "manager", "hr", "super_admin"].includes(role))) {
     return <UnifiedIncidents key={casinoId+user.id+roles.join(",")} site={casinoId} />;
