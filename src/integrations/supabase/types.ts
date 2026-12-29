@@ -15309,6 +15309,11 @@ export type Database = {
         Args: { p_casino: string; p_data?: Json; p_mode: string }
         Returns: Json
       }
+      cms_camera_ace_status: { Args: { p_casino: string }; Returns: Json }
+      cms_camera_photo_allowed: {
+        Args: { object_name: string }
+        Returns: boolean
+      }
       cms_candidates: {
         Args: { p_action: string; p_casino: string; p_data?: Json }
         Returns: Json
