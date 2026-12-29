@@ -1233,6 +1233,13 @@
       "when": 1798577216424,
       "tag": "0175_sync_expense_posting_category",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798577354886,
+      "tag": "0176_0176_apply_pending_0175",
+      "breakpoints": true
     }
   ]
 }
