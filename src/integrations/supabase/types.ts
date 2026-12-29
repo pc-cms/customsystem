@@ -15401,6 +15401,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      cms_finance_tables_read: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       cms_former_staff: { Args: { p_casino: string }; Returns: Json }
       cms_hikvision_push: {
         Args: { p_device_username: string; p_event: Json; p_hostname: string }
@@ -15561,6 +15565,16 @@ export type Database = {
       }
       cms_shift_limited: { Args: Record<PropertyKey, never>; Returns: boolean }
       cms_site_cctv: { Args: Record<PropertyKey, never>; Returns: boolean }
+      cms_slots_fill: {
+        Args: {
+          p_day: string
+          p_field: string
+          p_site: string
+          p_value: number
+        }
+        Returns: undefined
+      }
+      cms_slots_fill_days: { Args: { p_site: string }; Returns: string[] }
       cms_staff_actual_desk: { Args: { p_casino: string }; Returns: Json }
       cms_staff_actual_month: {
         Args: { p_casino: string; p_month: string }
