@@ -69,7 +69,10 @@
  }
  .no-print:has(+.staff-shell) > header[data-people-block] > div {display:none;}
  .no-print:has(>header[data-people-block]) + .staff-shell {padding-left:44px;}
- .staff-shell .staff-tab:not(:has([aria-current])),.staff-shell nav:not(#monthly-navigation) > select:not([aria-current]) {display:none;}
+ .staff-shell nav:not([data-incident-lanes]) .staff-tab:not(:has([aria-current])),
+ .staff-shell nav:not(#monthly-navigation) > select:not([aria-current]) {display:none;}
+ .staff-shell nav[data-incident-lanes] .staff-tab a {padding-inline:7px;}
+ .staff-shell:has(nav[data-incident-lanes]) > strong {margin-inline-end:2px;}
  .staff-shell nav:not(#monthly-navigation) > * {min-width:0;max-width:100%;}
  .staff-shell .staff-section {gap:2px;padding:0 4px;}
  .staff-shell .staff-section strong,.staff-shell > strong {font-size:13px;max-width:90px;white-space:normal;line-height:1.05;}

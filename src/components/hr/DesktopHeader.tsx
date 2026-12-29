@@ -1,6 +1,7 @@
 import {Link,useLocation,useNavigate} from "react-router-dom";
 import {MapPin} from "lucide-react";
 import {currentPage,hrPages,coverage,register} from "./workspace";
+import {incidentLane, incidentPaths} from "../people/incident-lanes";
 import type {usePeopleMenu} from "./people-menu";
 export function DesktopHeader({menu}:{menu:ReturnType<typeof usePeopleMenu>}){
  const loc=useLocation(),go=useNavigate(),path=loc.pathname.replace(/\/+$/,""),params=new URLSearchParams(loc.search);
@@ -8,16 +9,15 @@ export function DesktopHeader({menu}:{menu:ReturnType<typeof usePeopleMenu>}){
  const page=currentPage(path,params),view=params.get("view");
  const items=page==="Employees"?directory:page==="Payroll"?menu.tabs.Payroll:
    page==="Attendance"?attendance:page==="Incidents"?[
-    ...(journal?[{to:register,label:"Register"}]:[]),
+    ...(journal&&(!menu.incidentHome||path==="/hr"&&view==="register")?[{to:register,label:"Register"}]:[]),
     ...menu.tabs.Incidents.filter(t=>["CCTV","Manager","HR"].includes(t.label)&&t.to.startsWith("/incidents")),
-    ...menu.tabs.Incidents.filter(t=>t.to.startsWith("/people/cases")&&t.to!=="/people/cases?view=inbox"&&(menu.policy||!t.to.endsWith("view=policy")))
+    ...menu.tabs.Incidents.filter(t=>t.to.startsWith("/people/cases")&&t.to!=="/people/cases?view=inbox"&&
+      (!menu.incidentHome||menu.policy||path==="/people/cases")&&(menu.policy||!t.to.endsWith("view=policy")))
    ]:[];
- const incidentTab=path==="/incidents"
-   ? params.get("cctv")==="HR" ? "/incidents?cctv=HR"
-     : ["Manager Inbox","Queue"].includes(params.get("cctv")??"") ? "/incidents?cctv=Manager%20Inbox" : "/incidents"
-   : undefined;
+ const incidentTab=path==="/incidents"&&menu.incidentHome
+   ? incidentPaths[incidentLane(params,menu.roles)] : undefined;
  const active=items.find(t=>t.to===(incidentTab??path+"?view="+view))?.to??
-   (path==="/hr"?register:path==="/staff/employees"?directory[0]?.to:page==="Payroll"&&!items.some(t=>t.to===path)?"/payroll":path==="/people/cases"&&view==="inbox"?register:path);
+   (path==="/hr"?register:path==="/staff/employees"?directory[0]?.to:page==="Payroll"&&!items.some(t=>t.to===path)?"/payroll":path==="/people/cases"&&view==="inbox"?menu.incidentHome??register:path);
  const monthly=path==="/attendance/monthly";
  const mode=path==="/hr"?coverage:path==="/hr/warnings"||params.get("cctv")==="Attendance"?issues?.to:"/people/staff";
  return <div className="staff-shell no-print hr-desktop" data-section={page}>
@@ -28,7 +28,7 @@ export function DesktopHeader({menu}:{menu:ReturnType<typeof usePeopleMenu>}){
   <nav aria-label={page+" navigation"} id={page==="Attendance"?"hr-staff-tabs":page==="Incidents"?"incident-navigation":undefined}>
    {page==="Overview"&&<strong>Today · 07:00 EAT</strong>}
    {items.map(t=><div className="staff-tab" key={t.to}><Link to={t.to} aria-current={active===t.to?"page":undefined}>
-     {t.label==="Employee List"?"Directory":t.label==="Cases"&&journal?"Case workspace":t.label}
+     {t.label==="Employee List"?"Directory":t.label}
    </Link></div>)}
    {page==="Attendance"&&!monthly&&path!=="/people/staff/corrections"&&(issues||shift)&&
     <select aria-label="Attendance view" value={mode} onChange={e=>go(e.target.value)}>

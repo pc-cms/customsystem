@@ -136,13 +136,13 @@ it("shows independent Auto and Device filters and respects device availability",
   fireEvent.click(screen.getByRole("button", { name: "Device" }));
   expect(choose).toHaveBeenCalledWith("device");
 });
-it("maps the legacy inbox to the register",()=>{
+it("keeps CCTV active on the legacy inbox link",()=>{
   open("/people/cases?view=inbox");
-  expect(labels()).toEqual(["Register","CCTV","Manager","HR","Case workspace","HR policy"]);
-  expect(current()).toBe("Register");
+  expect(labels()).toEqual(["CCTV","Manager","HR","Cases","HR policy"]);
+  expect(current()).toBe("CCTV");
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.click(screen.getByText("Case workspace"));
-  expect(current()).toBe("Case workspace");
+  fireEvent.click(screen.getByText("Cases"));
+  expect(current()).toBe("Cases");
 });
 it("gives the approved manager the HR navigation",()=>{
   expect(peopleMenu(["manager"],()=>true,"ARU").tabs.Incidents.map(t=>t.label)).toEqual([
@@ -153,7 +153,7 @@ it("gives the approved manager the HR navigation",()=>{
 });
 it("keeps surveillance in the register without the private case workspace",()=>{
   state.roles=["surveillance"]; open("/incidents");
-  expect(labels()).toEqual(["Register","CCTV","Manager","HR"]);
+  expect(labels()).toEqual(["CCTV","Manager","HR"]);
   expect(screen.queryByText("Payroll")).toBeNull();
 });
 it("honours site and licence checks even for an admin",()=>{
@@ -189,7 +189,7 @@ it("returns via local tabs without duplicating the sidebar",()=>{
   fireEvent.change(screen.getByLabelText("Attendance view"),{target:{value:"/hr/warnings"}});
   expect(screen.getByLabelText("Attendance view")).toHaveValue("/hr/warnings");
   fireEvent.click(screen.getByRole("link",{name:"Incidents"}));
-  expect(current()).toBe("Register");
+  expect(current()).toBe("CCTV");
   cleanup();open("/payroll/settings");
   fireEvent.click(screen.getByRole("link",{name:"Periods"}));
   expect(current()).toBe("Periods");
@@ -279,4 +279,26 @@ it("does not expose Manager from the retained HR site header",()=>{
  const tabs=Array.from(document.querySelectorAll("#incident-navigation a"),el=>el.textContent);
  expect(tabs).toContain("HR");
  expect(tabs).not.toContain("Manager");
+});
+
+it.each([
+  ["surveillance","CCTV"], ["manager","Manager"], ["hr","HR"], ["super_admin","CCTV"]
+])("opens the role lane from the Incidents section for %s", (role, lane) => {
+  state.roles=[role];
+  open("/hr");
+  fireEvent.click(screen.getByRole("link",{name:/^Incidents$/}));
+  expect(current()).toBe(lane);
+  expect(labels().slice(0,3)).toEqual(["CCTV","Manager","HR"]);
+  expect(labels()).not.toContain("Register");
+  if(role==="manager") expect(labels()).toEqual(["CCTV","Manager","HR"]);
+});
+
+it("shows all three mobile lane links with one active tab and no dropdown", () => {
+  state.roles=["manager"];
+  render(<MemoryRouter initialEntries={["/incidents"]}><StaffNavigation mobile/></MemoryRouter>);
+  expect(labels()).toEqual(["CCTV","Manager","HR"]);
+  expect(current()).toBe("Manager");
+  expect(screen.queryByRole("button",{name:"Incidents pages"})).toBeNull();
+  fireEvent.click(screen.getByRole("link",{name:/^CCTV$/}));
+  expect(current()).toBe("CCTV");
 });

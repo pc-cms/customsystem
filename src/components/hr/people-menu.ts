@@ -1,3 +1,4 @@
+import {defaultIncidentLane, incidentPaths} from "../people/incident-lanes";
 import {hrPages} from "./workspace";
 import {isHrOperator} from "@/lib/hr-access";
 import { Mail, Users, UserPlus, UserMinus, LogIn, AlertTriangle, Clock3,
@@ -52,10 +53,10 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   add("/payroll/settings", "Settings", Settings, office);
   const arusha = siteCode==="ARU";
   const incidentReader = has("surveillance","manager","hr");
-  add("/incidents", arusha ? "CCTV" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
+  add(arusha && incidentReader ? incidentPaths.cctv : "/incidents", arusha ? "CCTV" : "CCTV Reports", Video, (arusha && incidentReader) || office || has("shift_manager","surveillance"));
   if (arusha && incidentReader) {
-    add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList);
-    add("/incidents?cctv=HR", "HR", Mail);
+    add(incidentPaths.manager, "Manager", ClipboardList);
+    add(incidentPaths.hr, "HR", Mail);
   } else {
     if (arusha) add("/incidents?cctv=Manager%20Inbox", "Manager", ClipboardList, office);
     add(cases+"?view=hr", arusha ? "HR" : "HR Inbox", Mail, office);
@@ -74,7 +75,8 @@ export function peopleMenu(roles: readonly string[], can: (path:string)=>boolean
   }
   const camera=roles.includes("surveillance")&&!office;
   const workspace=arusha && has("hr","manager","surveillance") && Object.values(tabs).some(group=>group.length);
-  return {tabs, departments, office, admin, camera, workspace, policy:has("hr")};
+  const incidentHome = tabs.Incidents.find(tab => tab.to === incidentPaths[defaultIncidentLane(roles)])?.to;
+  return {tabs, departments, office, admin, camera, workspace, policy:has("hr"), incidentHome, roles};
 }
 
 export function usePeopleMenu() {
@@ -106,7 +108,7 @@ export function groupPeople<T extends {to:string;label:string;section:string}>(
     const entry = items.find(i=>i.to===tabs[0]?.to.split("?")[0]);
     if (!entry) continue;
     tabs.forEach(t=>{covered.add(t.to); covered.add(t.to.split("?")[0]);});
-    grouped.push({...entry,to:tabs[0].to,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
+    grouped.push({...entry,to:block==="Incidents" ? menu.incidentHome ?? tabs[0].to : tabs[0].to,section,label:block,blockActive:!onDepartment && sectionOf(current)===block});
   }
   covered.add(notes);
   // Department groups stay in the sidebar with their own Rota and Attendance links.

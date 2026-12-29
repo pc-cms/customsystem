@@ -27,7 +27,7 @@ function mount(role:string,url="/hr"){
   return [];
  });
  render(<MemoryRouter initialEntries={[url]}><QueryClientProvider client={new QueryClient()}><StaffNavigation><main>
-  <Routes><Route path="/hr" element={<HrWorkspace/>}/><Route path="/staff/playlist" element={<CameraDirectory site="aru"/>}/></Routes>
+  <Routes><Route path="/hr" element={<HrWorkspace/>}/><Route path="/incidents" element={<p>Functional incident lane</p>}/><Route path="/staff/playlist" element={<CameraDirectory site="aru"/>}/></Routes>
  </main></StaffNavigation></QueryClientProvider></MemoryRouter>);
 }
 it.each(["manager","hr","surveillance"])("one sidebar link retains department entries for %s",role=>{
@@ -68,16 +68,19 @@ it("filters coverage by shift and opens manager incident creation",async()=>{
  fireEvent.change(screen.getByLabelText("shift"),{target:{value:"Day"}});
  expect(screen.queryByText("Example")).toBeNull();
 });
-it("retains the register type and search across navigation",async()=>{
+it("keeps bookmarked register filters and opens the Manager work queue from Incidents",async()=>{
  state.write=false;mount("manager","/hr?view=register");
  expect(await screen.findByText("Procedure")).toBeVisible();
  expect(screen.queryByText(/New incident|New case/)).toBeNull();
  expect(state.rpc.mock.calls.some(([n])=>n==="cms_case_link_options")).toBe(false);
  fireEvent.change(screen.getByLabelText("Record type"),{target:{value:"Case"}});
  fireEvent.change(screen.getByLabelText("Search register"),{target:{value:"CASE-1"}});
- fireEvent.click(screen.getByText("Overview"));fireEvent.click(screen.getByText("Incidents"));
  expect(screen.getByLabelText("Record type")).toHaveValue("Case");
  expect(screen.getByLabelText("Search register")).toHaveValue("CASE-1");
+ fireEvent.click(screen.getByText("Overview"));fireEvent.click(screen.getByText("Incidents"));
+ expect(screen.getByText("Functional incident lane")).toBeVisible();
+ expect(screen.getByRole("link",{name:/^Manager$/})).toHaveAttribute("aria-current","page");
+
 });
 
 it.each(["manager","hr","super_admin"])("opens a direct case from the register as %s", async role=>{

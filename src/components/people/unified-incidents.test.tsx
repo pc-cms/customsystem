@@ -177,3 +177,13 @@ it("keeps source reports read-only in HR history and out of the HR action queue"
   fireEvent.click(await screen.findByRole("button",{name:/Awaiting Manager/}));
   expect(screen.queryByRole("button",{name:"Create incident"})).toBeNull();
 });
+
+it.each([["manager","Manager Inbox"],["hr","HR Inbox"],["surveillance","CCTV register"],["super_admin","CCTV register"]])(
+  "uses the correct default for %s on the bare incidents route", async (role, heading) => {
+    state.roles=[role];
+    state.rpc.mockImplementation(async name => name==="cms_observations" ? [] : {rows:[],canAct:false,pending:0});
+    mount();
+    expect(screen.getByRole("heading",{name:heading})).toBeVisible();
+    if(role!=="surveillance" && role!=="super_admin") expect(screen.queryByRole("button",{name:"New report"})).toBeNull();
+  }
+);

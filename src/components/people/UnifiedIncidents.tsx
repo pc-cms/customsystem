@@ -1,3 +1,4 @@
+import {incidentLane} from "./incident-lanes";
 import {useListValue} from "@/components/hr/list-memory";
 import { ReportQueue, type Observation } from "./ReportQueue";
 import { Fragment, useState,useEffect } from "react";
@@ -52,8 +53,9 @@ function taskStatus(task: Task) {
 
 export function UnifiedIncidents({site}: {site: string}) {
   const [params] = useSearchParams();
+  const {roles} = useAuth();
   const view = params.get("cctv");
-  const lane: Lane = view === "HR" ? "hr" : view === "Manager Inbox" || view === "Queue" ? "manager" : "cctv";
+  const lane = incidentLane(params,roles);
   return <IncidentLane key={site+":"+lane+":"+params.toString()} site={site} lane={lane} view={view}/>;
 }
 
@@ -66,7 +68,8 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   const direct=!!target||params.has("pending")||params.has("create");
   const [creating, create] = useState<"report"|"incident"|null>(()=>params.get("create")==="report"?"report":params.get("create")==="incident"?"incident":null);
   const [at, setAt] = useState(localNow);
-  const [end, through] = useListValue(direct?null:lane+".end", () => localNow().slice(0,10));
+  const [throughDate, through] = useListValue(direct?null:lane+".end", "");
+  const end = throughDate || localNow().slice(0,10);
   const [days, range] = useListValue(direct?null:lane+".days", [7,30,90].includes(Number(params.get("days")))?Number(params.get("days")):30);
   const [search, find] = useListValue(direct?null:lane+".search", "");
   const [scope, setScope] = useListValue(direct?null:lane+".scope", target?"all":"pending");
@@ -78,7 +81,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
 
   const author = canWrite && roles.some(role=>["surveillance","super_admin"].includes(role));
   const manager = canWrite && roles.some(role=>["manager","super_admin"].includes(role));
-  const draft = creating==="report" ? author && lane==="cctv" : creating==="incident" && manager && lane!=="hr";
+  const draft = creating==="report" ? author && lane==="cctv" : creating==="incident" && manager && lane==="manager";
   const showReports = lane !== "hr" || !pendingOnly;
   const from=addDays(end,1-days), until=addDays(end,1);
   const pendingReports = lane === "manager" && pendingOnly;
@@ -110,6 +113,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   const pending = list.data?.pending ?? 0;
   const observations = showReports && Array.isArray(reports.data) ? reports.data : [];
   const awaiting = observations.filter(r=>!r.decision && !r.incident).length;
+  const hasAction = lane === "manager" && list.data?.canAct;
   const sources = new Map(observations.filter(r=>r.incident).map(r=>[r.incident,r.id]));
   const jump = (kind:"report"|"incident",id:string) => {
     find(""); openTask("");
@@ -135,6 +139,15 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
   if (view === "Attendance" && roles.includes("surveillance")) return <HrWarnings cctvView/>;
 
   return <section className="ct-work ui-incidents" aria-label={laneLabel[lane]+" incidents"}>
+    <div className="ui-incidents-heading">
+      <h1>{lane === "cctv" ? "CCTV register" : laneLabel[lane]+" Inbox"}</h1>
+      {list.data && lane !== "cctv" && <p role="status" className="ui-incidents-pending">
+        <Bell size={14} aria-hidden="true"/>
+        {lane === "manager"
+          ? (reports.isError ? "Reports unavailable" : reports.isPending ? "Loading reports…" : awaiting+(awaiting===1?" report":" reports")+" awaiting Manager")+" · "+pending+(pending===1?" incident":" incidents")+" awaiting Manager"
+          : pending+" waiting for HR"}
+      </p>}
+    </div>
     <div className="ct-bar ui-incidents-tools">
       <label className="ct-search"><Search size={16}/><input type="search" aria-label="Search incidents"
         value={search} onChange={event=>find(event.target.value)} placeholder="Search employee, table, incident or case"/></label>
@@ -156,10 +169,10 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
       </div>
     </div>
     {lane==="manager" && <p className="ui-incidents-guide">
-      {list.data?.canAct ? "Review incoming CCTV reports. Keep the report or create a linked incident, then choose an action for HR." : "Manager queue · read-only for your role"}
+      {hasAction ? "Review incoming CCTV reports. Keep the report or create a linked incident, then choose an action for HR." : list.data ? "Read-only for your role" : null}
     </p>}
     {lane==="hr" && <p className="ui-incidents-guide">
-      {list.data?.canAct ? "Review Manager proposals. Open the incident, review the facts and record your decision." : "HR queue · read-only for your role"}
+      {list.data?.canAct ? "Review Manager proposals. Open the incident, review the facts and record your decision." : list.data ? "Read-only for your role" : null}
     </p>}
     {draft && (routing.isLoading || options.isLoading ? <p role="status">Opening incident editor…</p> :
       !routing.data || !options.data || options.isError ? <p role="alert">Incident entry is unavailable. <button type="button" onClick={()=>{void routing.refetch();void options.refetch();}}>Retry</button><button type="button" onClick={closeDraft}>Cancel</button></p> :
@@ -168,7 +181,9 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
           setNotice(creating==="report"?"Report sent to Manager.":"Incident "+ref(id)+" created.");
           if(creating==="report") void reports.refetch(); else open(id);
           closeDraft(); find("");
-          through(at.slice(0,10)); void list.refetch();
+          const eventDay = at.slice(0,10);
+          if (eventDay < from || eventDay > end) through(eventDay);
+          void list.refetch();
         }}/>)}
     {notice && <p role="status">{notice}</p>}
     {showReports && <div className="ui-incidents-reports">
@@ -185,13 +200,9 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
             if(incident && !updated[1].isError) jump("incident",incident);
           }}/>}
     </div>}
-    {list.data && <p role="status" className="ui-incidents-pending">
-      <Bell size={14} aria-hidden="true"/> {lane === "cctv"
-        ? rows.length+" incidents · "+rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length+" with Manager · "+
-          rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length+" with HR"
-        : lane==="manager" && showReports
-          ? (reports.isError?"Reports unavailable":reports.isPending?"Loading reports…":awaiting+(awaiting===1?" report":" reports")+" awaiting Manager")+" · "+pending+(pending===1?" incident":" incidents")+" awaiting Manager"
-          : pending+" waiting for "+laneLabel[lane]}
+    {lane === "cctv" && list.data && <p role="status" className="ui-incidents-pending">
+      {rows.length} incidents · {rows.filter(row=>row.tasks.some(task=>task.stage==="Manager")).length} with Manager ·{" "}
+      {rows.filter(row=>row.tasks.some(task=>["HR","Suspension"].includes(task.stage))).length} with HR
     </p>}
     {list.isError && <p role="alert">Could not load incidents. Refresh to try again.</p>}
     {list.isPending ? <p role="status">Loading incidents…</p> : !list.isError && visible.length === 0 ?
@@ -236,7 +247,7 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
               {!row.structured && lane==="cctv" && author && routing.data?.shared && <ForwardIncident
                 site={site} row={row} saved={async()=>{setNotice(ref(row.id)+" sent to Manager."); await refresh();}}/>}
               <ol className="ui-incidents-timeline" aria-label="Incident timeline">
-                <li><strong>CCTV</strong> · {row.at.slice(0,16).replace("T"," ")} EAT · Recorded</li>
+                <li><strong>{sources.has(row.id) ? "CCTV report" : "Incident recorded"}</strong> · {row.at.slice(0,16).replace("T"," ")} EAT</li>
                 {row.tasks.map(task=><li key={task.id}>
                   <strong>{task.name}</strong>
                   <p>Manager · {eat(task.sentToManager)}{task.proposal && " · "+task.proposal}</p>

@@ -32,9 +32,12 @@ export function ReportQueue({rows,site,from,until,changed,expanded,show,incident
     {rows.map(r=><article id={"report-"+r.id} key={r.id} className="ui-incidents-report">
       <button type="button" className="ui-incidents-report-summary" aria-expanded={expanded===r.id}
         disabled={cmd.busy} onClick={()=>{show(expanded===r.id?"":r.id);preview("");setChoice(null);cmd.setError("");}}>
-        <strong>Report · {r.at.slice(0,16).replace("T"," ")} EAT</strong>
-        <span>{[r.staff,r.type].filter(Boolean).join(" · ")}</span>
-        <span className="ct-status">{r.incident?"Incident "+ref(r.incident):r.decision==="report_only"?"Report only":"Awaiting Manager"}</span>
+        <strong><time dateTime={r.at+"+03:00"}>{r.at.slice(0,16).replace("T"," ")} EAT</time></strong>
+        <span>{[r.staff,r.type].filter(Boolean).join(" · ")}<small>{["CCTV",r.area,r.table,r.author].filter(Boolean).join(" · ")}</small></span>
+        <span className={canReview && r.canDecide ? "ct-pending" : "ct-status"}>
+          {r.incident?"Incident "+ref(r.incident):r.decision==="report_only"?"Report only":"Awaiting Manager"}
+        </span>
+        <span className="ui-incidents-report-open">{expanded===r.id?"Close":canReview && r.canDecide?"Review report":"Open"}</span>
       </button>
       {expanded===r.id&&<div className="space-y-2 p-3">
         {r.incident&&(incidentIds.has(r.incident)

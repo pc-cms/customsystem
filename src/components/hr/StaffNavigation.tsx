@@ -1,3 +1,4 @@
+import {incidentLane, incidentPaths} from "../people/incident-lanes";
 import {DesktopHeader} from "./DesktopHeader";
 import { useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -21,18 +22,23 @@ function Header({block,mobile,children}: {children?:ReactNode; mobile:boolean; b
   const pathname = path.replace(/\/+$/, "");
   const menu=usePeopleMenu();
   const {tabs,enabled,site,scope}=menu;
-  const links = tabs[block];
+  const unified = block === "Incidents" && !!menu.incidentHome;
+  const links = unified ? tabs.Incidents.filter(tab =>
+    Object.values(incidentPaths).some(path => path === tab.to) ||
+    (menu.policy || pathname === "/people/cases") && tab.to === "/people/cases"
+  ) : tabs[block];
   const params = new URLSearchParams(search);
   const view = params.get("view");
   const cctv = params.get("cctv");
-  const active = (pathname==="/people/cases"&&view==="inbox"&&!links.some(t=>t.to===pathname+"?view=inbox")?"/incidents":undefined) ??
+  const active = (unified && pathname === "/incidents" ? incidentPaths[incidentLane(params,menu.roles)] : undefined) ??
+    (pathname==="/people/cases"&&view==="inbox"&&!links.some(t=>t.to===pathname+"?view=inbox")?"/incidents":undefined) ??
     (cctv?links.find(t=>t.to===pathname+"?cctv="+encodeURIComponent(cctv))?.to:undefined) ??
     links.find(t=>t.to===pathname+"?view="+view)?.to ??
     links.find(t=>t.to===pathname)?.to ??
     (pathname==="/people/staff/corrections" ? "/people/staff" : undefined) ??
     (block==="Payroll" ? "/payroll" : pathname==="/staff/employees" ? links[0]?.to : pathname);
   const strip = useRef<HTMLElement>(null);
-  const showPages = mobile && block!=="Attendance" && links.length>1;
+  const showPages = mobile && block!=="Attendance" && !unified && links.length>1;
   useLayoutEffect(() => {
     const bar = strip.current;
     if (!bar) return;
@@ -67,7 +73,7 @@ function Header({block,mobile,children}: {children?:ReactNode; mobile:boolean; b
         </DropdownMenuContent>
       </DropdownMenu> : <strong>{block}</strong>}
       {block==="Attendance" ? <div id="monthly-navigation"/> : (
-        <nav key={block} ref={strip} id={block==="Incidents"?"incident-navigation":block==="Staff"?"hr-staff-tabs":undefined} aria-label={block+" navigation"}>
+        <nav key={block} ref={strip} data-incident-lanes={unified||undefined} id={block==="Incidents"?"incident-navigation":block==="Staff"?"hr-staff-tabs":undefined} aria-label={block+" navigation"}>
           {links.map(({to,label,icon:Icon})=>(
             <div className="staff-tab" key={to} data-page={to}>
               <Link to={to} aria-current={active===to?"page":undefined}>
