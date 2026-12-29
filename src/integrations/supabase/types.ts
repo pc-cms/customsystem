@@ -16947,6 +16947,16 @@ export type Database = {
         }
         Returns: string
       }
+      office_reconcile_jp: {
+        Args: {
+          p_amount: number
+          p_day: string
+          p_expected: number
+          p_id: string
+          p_site: string
+        }
+        Returns: undefined
+      }
       office_report_lines: {
         Args: { p_month: number; p_sites: string[]; p_year: number }
         Returns: {
