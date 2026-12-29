@@ -1114,6 +1114,13 @@
       "when": 1798535400000,
       "tag": "0158_manager_office_closing",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798535503916,
+      "tag": "0159_apply_pending_manager_office_0158",
+      "breakpoints": true
     }
   ]
 }

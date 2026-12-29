@@ -15444,6 +15444,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_manager_closing_editable: {
+        Args: { d: string; site: string }
+        Returns: boolean
+      }
       cms_manager_day_editable: {
         Args: { d: string; site: string }
         Returns: boolean
