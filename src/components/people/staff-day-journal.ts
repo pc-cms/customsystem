@@ -1,0 +1,11 @@
+import {staffDay} from "./business-staff";
+import type {StaffEvent} from "./staff-desk";
+export type JournalRow={session_id:string;employee_id:string;full_name:string;department:string;photo_url:string|null;
+ classification?:"work"|"visit";business_date:string;date_basis:"shift"|"actual"|"unconfirmed";shift:string|null;check_in_at:string|null;check_out_at:string|null;
+ last_kind:string;state:string;events:(StaffEvent&{event_id:string})[];fingerprint:string;missing_out:boolean;can_correct:boolean;
+ audit:{actor_id:string;actor_name?:string;at:string;reason:string;business_date:string;before:StaffEvent[];after:StaffEvent[]}[]};
+export type StaffJournal={today:string;day:string;observed_at:string;can_previous:boolean;has_more:boolean;rows:JournalRow[]};
+export const moveStaffDay=(day:string,delta:number)=>new Date(Date.parse(day+"T12:00:00Z")+delta*86400000).toISOString().slice(0,10);
+export const journalToday=(observed:string)=>staffDay(observed).date;
+export const journalStatus=(r:JournalRow)=>r.date_basis==="unconfirmed"?"Date unconfirmed":r.missing_out?"Missing check-out":r.check_out_at?"Checked out":r.last_kind==="temporary_exit"?"Temporary exit":"In";
+export const localStaffTime=(at:string|null)=>at?new Date(Date.parse(at)+10800000).toISOString().slice(0,16):"";

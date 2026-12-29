@@ -1,3 +1,4 @@
+import {StaffDayJournal} from "./StaffDayJournal";
 import {isHrOperator} from "@/lib/hr-access";
 import {BusinessDesk} from "./BusinessDesk";
 import {businessStaff} from "./business-staff";
@@ -28,7 +29,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  const route=staffUiAtSite(activeCasino,casinoId)?view:null;
  const {roles}=useAuth(),canManage=isHrOperator(roles);
  const [board,setBoard]=useState<StaffBoard|null>(null),[context,setContext]=useState<StaffContext|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[station,setStation]=useState(""),[localTab,setLocalTab]=useState<string>(()=>{const page=standalone?new URLSearchParams(location.search).get("view"):null;return page==="rota"||canManage&&(page==="confirmations"||page==="cards")?page:"desk"}),[scan,setScan]=useState(false),[profileBusy,setProfileBusy]=useState(false),[registrationUid,setRegistrationUid]=useState(""),[selected,setSelected]=useState<{id:string;action:StaffAction;restartId?:string;requested?:StaffPlan;cardEntry?:string}|null>(null);
- const tab=route?(["rota","confirmations"].includes(route.view)||canManage&&route.view==="cards"?route.view:"desk"):localTab;
+ const tab=route?(["rota","confirmations","journal"].includes(route.view)||canManage&&route.view==="cards"?route.view:"desk"):localTab;
  const setTab=(v:string)=>route?route.change(v):setLocalTab(v);
  const [numbers,updateNumbers]=useState<Record<string,string>>({});
  useEffect(()=>{
@@ -67,7 +68,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
  function open(row:StaffRow,requested?:StaffPlan,restartId?:string){setSelected({id:row.person.id,restartId,action:restartId?'start':primaryStaffAction(row.presence?.state),requested});setNotice("");}
  const navigationHost=useStaffHeaderSlot("hr-staff-tabs",!!route);
  const clockHost=useStaffHeaderSlot("staff-clock",!!route);
- const clock=<div className="order-1 sm:order-none ml-auto flex items-center gap-2">{board&&<time className="text-xs font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{clockHost ? <span>{displayDay(board.date)} &middot; </span> : displayDay(board.date)+" \u00b7 "}{staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>;
+ const clock=<div className="order-1 sm:order-none ml-auto flex items-center gap-2">{actual&&route&&tab!=="journal"&&<Button size="sm" variant="outline" onClick={()=>setTab("journal")}>Day journal</Button>}{board&&<time className="text-xs font-semibold text-foreground dark:text-white tabular-nums" title={"Updated "+eat(board.observed_at)}>{clockHost ? <span>{displayDay(board.date)} &middot; </span> : displayDay(board.date)+" \u00b7 "}{staffClock(board.observed_at)} EAT</time>}<Button variant="ghost" size="icon" className="h-8 w-8 text-foreground dark:text-white" aria-label="Refresh staff desk" onClick={()=>void refresh()}><RefreshCw stroke="currentColor" className="w-3.5 h-3.5"/></Button></div>;
  const Heading=standalone?"h1":"h2";
  return <section aria-label="Staff roster and presence" className="space-y-2">
   {error&&<div role="alert" className="cms-panel p-4 text-sm text-destructive">{error}<Button variant="outline" className="ml-3" onClick={()=>void refresh()}>Retry</Button></div>}
@@ -79,7 +80,7 @@ export function StaffPresencePanel({casinoId,standalone=false,actual=false}:{cas
     {clockHost ? createPortal(clock,clockHost) : clock}
    </div>
    {!board&&!error&&<div className="cms-panel p-8 text-center text-sm text-muted-foreground">Loading staff check-in…</div>}
-   {board&&context&&<>
+   {actual&&route&&tab==="journal"?<StaffDayJournal key={casinoId} casinoId={casinoId} close={()=>setTab("desk")}/>:board&&context&&<>
     {daily&&tab!=="cards"?<BusinessDesk correctionsInHeader={!!navigationHost} updated={async()=>{await refresh(true);}} key={casinoId+":"+(tab==="rota"?"rota":"desk")+daily.day.date} board={board} daily={daily} rows={rows}
       rota={tab==="rota"} corrections={()=>setTab("confirmations")} pending={pending.length} open={open} canManage={canManage} casinoId={casinoId}/>:<>
     <CheckInList key={"desk-"+board.date} board={board} rows={rows} open={open} scan={()=>setScan(true)}/>
