@@ -93,7 +93,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
     queryKey: ["slots-report-day-closings", casinoId, "eligible", roles],
     enabled: !!casinoId && managerFill,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("cms_slots_fill_days", { p_site: casinoId });
+      const { data, error } = await (supabase as any).rpc("cms_slots_fill_days", { p_site: casinoId });
       if (error) throw error;
       return data ?? [];
     },
@@ -260,7 +260,7 @@ const SlotsHistoryReport = ({ from, to, embedded = false }: { from: string; to: 
     mutationFn: async ({ date, field, value }: { date: string; field: "net_win" | "cashdesk_win" | "players_card_balance"; value: number }) => {
       if (!financeEdit) {
         if (!canFill(date)) throw new Error("This day is read-only");
-        const { error } = await supabase.rpc("cms_slots_fill", {
+        const { error } = await (supabase as any).rpc("cms_slots_fill", {
           p_site: casinoId, p_day: date, p_field: field, p_value: value,
         });
         if (error) throw error;
