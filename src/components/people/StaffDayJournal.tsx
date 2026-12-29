@@ -32,7 +32,7 @@ export function StaffDayJournal({casinoId,close}:{casinoId:string;close:()=>void
  const rows=(data?.rows||[]).filter(r=>[r.full_name,r.department,r.shift].join(" ").toLowerCase().includes(search.toLowerCase().trim()));
  const value=(r:JournalRow)=>sort==="name"?r.full_name:sort==="department"?r.department:sort==="shift"?r.shift||"":sort==="status"?journalStatus(r):sort==="check_out_at"?r.check_out_at||"~":r.check_in_at||"~";
  rows.sort((a,b)=>value(a).localeCompare(value(b))*(desc?-1:1)||a.session_id.localeCompare(b.session_id));
- return <section aria-label="Staff business-day journal" className="space-y-2">
+ return <section aria-label="Staff business-day journal" className="hr-dir staff-list space-y-2" data-desk="journal">
   <div className="hr-toolbar hr-tools flex flex-wrap gap-2">
    <Button size="sm" variant="outline" onClick={close}>Live desk</Button>
    <Button size="sm" variant="outline" aria-label="Previous business day" disabled={!data||!data.can_previous} onClick={()=>data&&navigate(moveStaffDay(data.day,-1))}><ArrowLeft size={16}/></Button>
@@ -47,10 +47,10 @@ export function StaffDayJournal({casinoId,close}:{casinoId:string;close:()=>void
   {!data&&!error&&<p role="status">Loading staff journal…</p>}
   {data&&<StaffTable label="Staff day journal" columns={{name:"Employee",department:"Department",shift:"Shift",check_in_at:"Check-in (EAT)",check_out_at:"Check-out (EAT)",status:"Status"}} sort={sort} desc={desc} order={(s,d)=>{setSort(s);setDesc(d);}} action empty={rows.length?undefined:"No recorded intervals for this business day."}>
    {rows.map(r=><Fragment key={r.session_id}><tr>
-    <td><PersonLabel id={r.employee_id} name={r.full_name} photo={r.photo_url}/></td><td>{r.department}</td><td>{r.classification==="visit"?"Visit":r.shift||"Unplanned"}</td>
-    <td>{r.check_in_at?eat(r.check_in_at):"Unknown"}</td><td>{r.check_out_at?eat(r.check_out_at):"Not recorded"}</td>
-    <td><span className={r.missing_out?"text-amber-600 dark:text-amber-400 font-medium":""}>{journalStatus(r)}</span></td>
-    <td>{r.can_correct?<Button size="xs" variant="outline" aria-expanded={selected===r.session_id} aria-label={"Correct checkout for "+r.full_name} onClick={()=>setSelected(selected===r.session_id?null:r.session_id)}>Correct checkout</Button>:<span className="text-xs text-muted-foreground">Read only</span>}</td>
+    <td><div className="hr-name"><PersonLabel id={r.employee_id} name={r.full_name} photo={r.photo_url}/></div></td><td data-field="Department">{r.department}</td><td data-field="Shift">{r.classification==="visit"?"Visit":r.shift||"Unplanned"}</td>
+    <td data-field="Check-in">{r.check_in_at?eat(r.check_in_at):"Unknown"}</td><td data-field="Check-out">{r.check_out_at?eat(r.check_out_at):"Not recorded"}</td>
+    <td data-field="Status"><span className={r.missing_out?"text-amber-600 dark:text-amber-400 font-medium":""}>{journalStatus(r)}</span></td>
+    <td className="staff-actions">{r.can_correct?<Button size="xs" variant="outline" aria-expanded={selected===r.session_id} aria-label={"Correct checkout for "+r.full_name} onClick={()=>setSelected(selected===r.session_id?null:r.session_id)}>Correct checkout</Button>:<span className="text-xs text-muted-foreground">Read only</span>}</td>
    </tr>{selected===r.session_id&&<tr><td colSpan={7}><JournalCheckout key={r.session_id+":"+r.fingerprint} row={r} casinoId={casinoId} day={data.day} close={()=>setSelected(null)} saved={async()=>{await load();setSelected(current=>current===r.session_id?null:current);}}/></td></tr>}
    <tr><td colSpan={7}><details className="text-xs text-muted-foreground"><summary>Events and audit · {r.events.length} facts · {r.audit.length} journal edits</summary>
     <ul className="py-2 space-y-1">{r.events.map(e=><li key={e.event_id}>{STAFF_ACTIONS[e.kind]} · {e.occurred_at?eat(e.occurred_at):"Unknown"} · {attendanceSource(e.method)}{e.corrected?" · corrected (original retained)":""}</li>)}</ul>

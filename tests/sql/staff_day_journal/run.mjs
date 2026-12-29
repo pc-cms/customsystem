@@ -60,8 +60,9 @@ try {
   await unused.close();
   await exec('tests/sql/staff_day_journal/test.sql');
   if(!(await db.query("select bool_and(pg_get_functiondef(to_regprocedure(sig))=definition) ok from test.journal_consumers")).rows[0].ok)throw Error('Existing consumer changed');
+  await exec('tests/sql/staff_day_journal/site-replay.sql');
   const used=new PGlite({loadDataDir:await db.dumpDataDir()});let denied=false;
   try {await used.exec('BEGIN;'+fs.readFileSync('docs/staff-day-journal/rollback.sql','utf8')+'COMMIT;');}catch{denied=true;await used.exec('ROLLBACK;');}
-  if(!denied||!(await used.query('select count(*)=3 ok from people_private.staff_journal_edits')).rows[0].ok)throw Error('Used rollback lost audit');
+  if(!denied||!(await used.query('select count(*)=5 ok from people_private.staff_journal_edits')).rows[0].ok)throw Error('Used rollback lost audit');
   await used.close();console.log('PASS isolated journal install, rollback, retained audit and unchanged consumers');
 } catch(error) {console.error('FAIL',error.cause?.message??error.message,error.cause?.where??error.where??'',error.cause?.detail??error.detail??'');process.exitCode=1;} finally {await db.close();}

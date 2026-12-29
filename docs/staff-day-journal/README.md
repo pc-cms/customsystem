@@ -23,11 +23,11 @@ There is **no new dependency on editing** the old actual-month/CCTV consumers: t
 ## Evidence
 
 -17 focused UI/model tests passed (new journal7 plus existing handover5 and shift decisions5); TypeScript passed.
--40 new synthetic SQL assertions plus existing handover fixtures:07:00, midnight, yesterday/day-before-yesterday, old and future dates, multiple intervals, missing exit, foreign branch/Reception/read-only denial, Finance path, idempotency, stale fingerprint, overlap, original facts, audit and unchanged consumers.
--Isolated install and before-use rollback passed; after-use rollback refuses with all3 audit records retained.
+-55 new synthetic SQL assertions plus existing handover fixtures:07:00, midnight, yesterday/day-before-yesterday, old and future dates, multiple intervals, missing exit, foreign branch/Reception/read-only denial, Finance path, idempotency, stale fingerprint, overlap, original facts, audit and unchanged consumers.
+-Isolated install and before-use rollback passed; after-use rollback refuses with all5 audit records retained.
 -Mutation: removing the two-day limit caused the actual third-preceding-day regression to fail; exact SQL restored.
 -Production Vite/PWA build passed; generated unrelated MCP SDK diff was excluded.
--Standalone synthetic preview saved as Staff-Day-Journal-TEST.html (no CMS connection). Cloud browser loopback was refused; Library materialization on Windows failed before reserving a directory and was not retried. Browser screenshots remain pending until the independent repository fixture is opened on an available browser. No authenticated deployed TEST or actual role sign-in is claimed.
+-Standalone synthetic preview saved as Staff-Day-Journal-TEST.html (no CMS connection). Cloud browser loopback was refused; Library materialization on Windows failed before reserving a directory and was not retried. The independent Git branch was subsequently cloned into a fresh Windows temp workspace. Chrome synthetic UI verified previous workday, missing checkout, one actual06:00 Save and one before/after audit. Final styled desktop/mobile captures are being retained separately. Windows used the existing Vite dependency cache and an esbuild-only QA config because its SWC native cache rejected ownership; neither product dependencies nor security/cache permissions changed. No authenticated deployed TEST or actual role sign-in is claimed.
 
 Run:
 
@@ -39,3 +39,11 @@ npx vite --config tests/ui/staff-journal/vite.config.ts
 ```
 
 The SQL fixture reconstructs the relevant installed Staff definitions and applies0130/0131/0135 on a throwaway PGlite database. It is not a full replay of all155 production migrations or a PROD backup restore. PGlite was installed only into temporary QA tools, not package.json/lockfiles. A final migration wrapper and authenticated TEST acceptance are still required before approval to release.
+
+## Requested site/replay acceptance
+
+`site-replay.sql` repeats the exact28Dec19:00/no-exit →29Dec07:05 new arrival → retrospective28Dec shift checkout at29Dec06:00 for ARU and enabled synthetic DOD with configured shifts. ARU uses Finance Manager; DOD uses a Manager explicitly assigned to that synthetic site. Both retain exactly one effective exit after late native checkout is held for review/dedup, and the new07:05 projection/fingerprint remains unchanged. No source punches or other shift facts are rewritten.
+
+Source leads checked:0130 already contains immutable handover and the authorised monthly/CCTV compatibility fix;0135's no-Rota new-day exception is ARU-only;0137's today/directory projection is ARU-only;0152 changes HR scope, not workday or city rollout. All remain untouched. The new journal itself is site-generic behind existing Staff flags and access, but it does not silently extend no-Rota device handover to other cities. Non-ARU acceptance here uses configured shifts; any request to extend the existing no-Rota rule is a separate explicit dependency.
+
+Owner29Dec11:11 authorised a coordinated Staff publication after proven TEST/recovery. This worker does not publish or run Build: UI Audit remains the sole release writer. Source journal includes inert0155; handoff must distinguish that marker from the root-reported last functional0154 and re-read the installed ledger before assigning a new slot.

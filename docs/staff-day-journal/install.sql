@@ -1,6 +1,9 @@
 -- TEST template only: coordinator assigns a new migration after the 1.3.853 train.
+--> statement-breakpoint
 SET LOCAL lock_timeout='3s';
+--> statement-breakpoint
 SET LOCAL statement_timeout='60s';
+--> statement-breakpoint
 DO $$ BEGIN
  IF to_regprocedure('public.cms_staff_correction_save(uuid,uuid,uuid,jsonb,text,text,uuid,text)') IS NULL
  OR to_regclass('people_private.staff_session_rollovers') IS NULL
@@ -8,6 +11,7 @@ DO $$ BEGIN
  OR to_regprocedure('public.effective_module_perms(uuid)') IS NULL THEN
  RAISE EXCEPTION 'Staff journal dependency missing'; END IF;
 END $$;
+--> statement-breakpoint
 CREATE TABLE people_private.staff_journal_edits(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),casino_id uuid NOT NULL REFERENCES public.casinos(id),employee_id uuid NOT NULL REFERENCES public.employees(id),
  session_id uuid NOT NULL REFERENCES people_private.sessions(id),business_date date NOT NULL,
@@ -15,12 +19,17 @@ CREATE TABLE people_private.staff_journal_edits(
  reason text NOT NULL CHECK(length(btrim(reason))>0),before_events jsonb NOT NULL,after_events jsonb NOT NULL,
  request_id uuid NOT NULL,UNIQUE(actor_id,request_id)
 );
+--> statement-breakpoint
 CREATE INDEX staff_journal_edits_session ON people_private.staff_journal_edits(session_id,recorded_at,id);
+--> statement-breakpoint
 ALTER TABLE people_private.staff_journal_edits ENABLE ROW LEVEL SECURITY;
+--> statement-breakpoint
 REVOKE ALL ON people_private.staff_journal_edits FROM PUBLIC,anon,authenticated;
+--> statement-breakpoint
 CREATE TRIGGER immutable_history BEFORE UPDATE OR DELETE ON people_private.staff_journal_edits
  FOR EACH ROW EXECUTE FUNCTION people_private.immutable();
 
+--> statement-breakpoint
 CREATE FUNCTION people_private.staff_journal_sessions(c uuid,d date)
 RETURNS TABLE(session_id uuid,employee_id uuid,business_date date,date_basis text,check_in_at timestamptz,
  check_out_at timestamptz,last_at timestamptz,last_kind text,state text,events jsonb)
@@ -44,8 +53,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  FROM people_private.staff_effective(s.id) e
  ) f WHERE s.business_date=d AND f.events IS NOT NULL;
 $$;
+--> statement-breakpoint
 REVOKE ALL ON FUNCTION people_private.staff_journal_sessions(uuid,date) FROM PUBLIC,anon,authenticated;
 
+--> statement-breakpoint
 CREATE FUNCTION people_private.staff_journal_access(c uuid,editing boolean DEFAULT false)
 RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE u uuid:=people_private.authorize(c,CASE WHEN editing THEN 'corrections' ELSE 'presence' END);
@@ -56,8 +67,10 @@ BEGIN
  IF editing AND NOT people_private.hr_operator(u) THEN RAISE insufficient_privilege; END IF;
  RETURN u;
 END $$;
+--> statement-breakpoint
 REVOKE ALL ON FUNCTION people_private.staff_journal_access(uuid,boolean) FROM PUBLIC,anon,authenticated;
 
+--> statement-breakpoint
 CREATE FUNCTION public.cms_staff_day_journal(p_casino uuid,p_day date DEFAULT NULL,p_offset integer DEFAULT 0)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE u uuid:=people_private.staff_journal_access(p_casino,false);
@@ -91,9 +104,12 @@ BEGIN
  RETURN jsonb_build_object('today',today,'day',d,'timezone','Africa/Dar_es_Salaam','cutoff','07:00',
  'observed_at',people_private.clock_now(),'can_previous',d>oldest,'has_more',n>100,'rows',rows);
 END $$;
+--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.cms_staff_day_journal(uuid,date,integer) FROM PUBLIC,anon;
+--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.cms_staff_day_journal(uuid,date,integer) TO authenticated;
 
+--> statement-breakpoint
 CREATE FUNCTION public.cms_staff_day_checkout(p_casino uuid,p_session uuid,p_day date,p_at timestamptz,
  p_reason text,p_fingerprint text,p_request uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -136,5 +152,7 @@ BEGIN
  VALUES(p_casino,s.employee_id,p_session,p_day,u,btrim(p_reason),before_json,after_json,p_request);
  RETURN people_private.op_finish(u,p_request,result||jsonb_build_object('business_date',p_day,'status','saved'));
 END $$;
+--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.cms_staff_day_checkout(uuid,uuid,date,timestamptz,text,text,uuid) FROM PUBLIC,anon;
+--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.cms_staff_day_checkout(uuid,uuid,date,timestamptz,text,text,uuid) TO authenticated;
