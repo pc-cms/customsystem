@@ -32,6 +32,8 @@ import { ExpenseHistoryTable } from "@/components/expenses/ExpenseHistoryTable";
 import { useCasino } from "@/lib/casino-context";
 import { CategoryCombobox } from "@/components/expenses/CategoryCombobox";
 import { EditExpenseDialog, type EditableExpense } from "@/components/expenses/EditExpenseDialog";
+import { EditExpenseNote } from "@/components/expenses/EditExpenseNote";
+import { useModuleWrite } from "@/hooks/use-module-permissions";
 import { Pencil } from "lucide-react";
 
 import { PlayerNameAutocomplete } from "@/components/PlayerNameAutocomplete";
@@ -149,6 +151,9 @@ const Expenses = ({
   const isCashierSlots = roles.includes("cashier_slots") && !roles.includes("cashier");
   // Management roles always win over secondary cashier roles. Super Admin
   // accounts commonly also carry cashier, pit and reception roles.
+  const expensesWrite = useModuleWrite("expenses");
+  const financeNotes = roles.includes("finance_manager") || roles.includes("super_admin");
+  const managerNotes = roles.includes("manager") && !roles.includes("shift_manager");
   const isManagerView = hasExpenseManagementAccess(roles, managerOverride.active);
 
   // Default source per role (governs both the filter and new-row defaults).
@@ -508,6 +513,11 @@ const Expenses = ({
                         Approve
                       </Button>
                     )}
+                    {casinoId && expensesWrite && (financeNotes || (managerNotes && r.business_date === businessDate))
+                      && src === "office" && r.approved && !r.voided_at && !r.reversed_by
+                      && !r.reversal_of && r.category !== "bar_charge" && (
+                        <EditExpenseNote key={casinoId + r.id} site={casinoId} expenseId={r.id} description={r.description ?? null} />
+                    )}
                     {isManagerView && r.category !== "bar_charge" && (
                       <Button
                         variant="ghost"
@@ -590,6 +600,7 @@ const Expenses = ({
       search,
       finCatById,
       isManagerView,
+      casinoId, expensesWrite, financeNotes, managerNotes, businessDate,
       embedded,
       approve.isPending,
       cancelAsManager.isPending,
