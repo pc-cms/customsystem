@@ -15981,6 +15981,15 @@ export type Database = {
         Args: { p_expense_id: string; p_patch: Json }
         Returns: undefined
       }
+      edit_office_expense_note: {
+        Args: {
+          p_expected: string
+          p_expense_id: string
+          p_note: string
+          p_site: string
+        }
+        Returns: boolean
+      }
       effective_module_perms: {
         Args: { p_user_id: string }
         Returns: {
