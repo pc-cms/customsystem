@@ -6,7 +6,17 @@ Preferred host is the existing Mwanza collector `ubuntu-22`. An independently au
 
 The receiver is the already-installed, multi-site `cms_hikvision_push` RPC. The caller uses only the CMS public anon key and two MWZ-specific secrets. The old IBM pull RPCs are still ARU-only. MWZ already has the reception and actual attendance flags. No migration or Lovable deployment belongs in this plan. Provision the canonical MWZ source, route and credential together using the existing managed operator workflow, initially with `accept_events=false`. Require the full authenticated ISAPI serial, not a derived prefix. Supply a prospective matching EAT cutoff in CMS and the local encrypted credential. Rollback disables only the MWZ route and stops only the isolated service while retaining its queue/receipts.
 
-## Protected handoff for the coordinating operator
+## Separate protected handoffs
+
+On HAPA, the device operator only enters the Hikvision password. Pass the existing device login and confirmed excluded pilot Employee ID as non-secret arguments. The helper checks the pinned endpoint and returns the exact authenticated serial before encrypting the device credential.
+
+```sh
+ssh -t arusha-cms-dev 'sudo /usr/bin/python3 /opt/mwanza-hikvision/deploy/mwanza-hikvision-collector/provision_separate.py device --login DEVICE_LOGIN --pilot-id MWZ_PILOT_ID'
+```
+
+The CMS operator runs `provision_separate.py cms --serial SERIAL --cutoff EAT_ISO_TIMESTAMP` separately in an authorized HAPA root TTY. It prompts for the CMS publishable key, generates scoped credentials on the host, saves them encrypted and emits only the public username, cutoff and key verifiers for the approved CMS registration. Use the same future time for `first_live_at` in the CMS source. The route must be enabled with `accept_events=false` for the null-event preflight. The existing CMS Admin inactive registration is ARU-only. An authorized MWZ CMS operator is required for registration.
+
+## Combined protected handoff
 
 Once the candidate checkout and both MWZ receiver keys are available, open an interactive authorized SSH session on the chosen host. The intended fallback command is:
 
