@@ -31,6 +31,7 @@ export interface EditableExpense {
   fin_category_id?: string | null;
   wallet_id?: string | null;
   amount: number;
+  approved?: boolean;
   currency?: string | null;
   description?: string | null;
   player_id?: string | null;
@@ -73,11 +74,11 @@ export const EditExpenseDialog = ({ open, onOpenChange, expense }: Props) => {
 
   const isOffice = (expense.source || "").toLowerCase() === "office";
 
-  const handleSave = async () => {
+  const handleSave = () => {
     const amt = Number(amount);
     if (!amt) return;
     if (amt < 0 && !(isFinance && isOffice)) return;
-    await edit.mutateAsync({
+    const patch = {
       id: expense.id,
       fin_category_id: finCatId || null,
       wallet_id: walletId || null,
@@ -86,16 +87,31 @@ export const EditExpenseDialog = ({ open, onOpenChange, expense }: Props) => {
       description: description.trim(),
       player_id: target === "player" ? expense.player_id ?? null : null,
       player_name: target === "player" ? playerName.trim() : "",
-      before: {
-        fin_category_id: expense.fin_category_id ?? null,
-        wallet_id: expense.wallet_id ?? null,
-        amount: expense.amount,
-        currency: expense.currency ?? "TZS",
-        description: expense.description ?? "",
-        player_name: expense.player_name ?? "",
-      },
-    });
-    onOpenChange(false);
+    };
+    const originalTarget = expense.player_id || expense.player_name?.trim() ? "player" : "casino";
+    const sameNonNoteFields = patch.fin_category_id === (expense.fin_category_id || null)
+      && patch.wallet_id === (expense.wallet_id || null)
+      && patch.amount === Number(expense.amount)
+      && patch.currency === (expense.currency || "TZS")
+      && target === originalTarget
+      && patch.player_id === (expense.player_id || null)
+      && patch.player_name === (expense.player_name ?? "").trim();
+
+    if (isOffice && expense.approved === true && sameNonNoteFields) {
+      if (patch.description === (expense.description ?? "").trim()) {
+        onOpenChange(false);
+        return;
+      }
+
+      edit.mutate({
+        id: expense.id,
+        description: patch.description,
+        noteOnly: { expected: expense.description ?? null },
+      }, { onSuccess: () => onOpenChange(false) });
+      return;
+    }
+
+    edit.mutate(patch, { onSuccess: () => onOpenChange(false) });
   };
 
   return (
@@ -106,7 +122,7 @@ export const EditExpenseDialog = ({ open, onOpenChange, expense }: Props) => {
       description={
         isFinance
           ? "Finance Manager edit. Audited."
-          : "Manager edit — current business day only. Saving removes the approval, finance must approve again."
+          : "Manager edit — current business day only. Changes to expense details may require Finance to approve again."
       }
       size="form"
     >

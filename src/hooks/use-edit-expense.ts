@@ -22,6 +22,7 @@ export type EditExpensePatch = {
   description?: string;
   player_id?: string | null;
   player_name?: string;
+  noteOnly?: { expected: string | null };
   /** Retained for edit-form compatibility; database audit captures the full row. */
   before?: Record<string, any>;
 };
@@ -40,6 +41,17 @@ export const useEditExpense = () => {
         roles.includes("general_manager");
       if (!isFinance && !isManager) throw new Error("Manager or Finance Manager role required");
       if (!casinoId) throw new Error("No casino");
+
+      if (patch.noteOnly) {
+        const { error } = await (supabase as any).rpc("edit_office_expense_note", {
+          p_site: casinoId,
+          p_expense_id: patch.id,
+          p_expected: patch.noteOnly.expected,
+          p_note: patch.description,
+        });
+        if (error) throw error;
+        return;
+      }
 
       const update: Record<string, any> = {};
       if (patch.fin_category_id !== undefined) update.fin_category_id = patch.fin_category_id;
@@ -75,6 +87,7 @@ export const useEditExpense = () => {
       qc.invalidateQueries({ queryKey: ["expenses-slots"] });
       qc.invalidateQueries({ queryKey: ["daily-expenses"] });
       qc.invalidateQueries({ queryKey: ["fin-expenses"] });
+      qc.invalidateQueries({ queryKey: ["fin-audit-log"] });
       qc.invalidateQueries({ queryKey: ["fin-monthly-report"] });
       qc.invalidateQueries({ queryKey: ["fin-wallet-tx"] });
       qc.invalidateQueries({ queryKey: ["fin-wallet-balances"] });
