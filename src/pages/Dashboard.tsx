@@ -16,7 +16,6 @@ import { useEffectiveBusinessDate } from "@/hooks/use-business-day-closure";
 import { useTotalDrop } from "@/lib/drop-source";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { AceCollectorStatus } from "@/components/dashboard/AceCollectorStatus";
 import { CCTVDashboardSection } from "@/components/dashboard/CCTVDashboardSection";
 import { useCasino } from "@/lib/casino-context";
 import { useAceLiveSlotsResult } from "@/hooks/use-ace-finance";
@@ -274,8 +273,6 @@ const Dashboard = () => {
         subtitle={displayName ?? undefined}
         date
       />
-
-      <AceCollectorStatus />
 
       {(roles.includes("surveillance") || roles.includes("super_admin")) && (
         <CCTVDashboardSection />

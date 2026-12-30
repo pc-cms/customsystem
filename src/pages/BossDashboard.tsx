@@ -542,8 +542,6 @@ export default function BossDashboard() {
         const prior=c.slug?aceMap[c.slug]?.pendingPrevious:null;
         return prior?<div key={c.id} role="status" className="text-xs text-amber-300 text-center">{c.name} · Last ACE · {prior.date} · {prior.result.toLocaleString("en")} · excluded from today</div>:null
       })}
-      {!isReport && periodView==="today" && casinos.some(c=>displayedMap[c.id]?.aceHint?.startsWith("Last")) &&
-        <div role="status" className="text-xs text-amber-300 text-center">{casinos.filter(c=>displayedMap[c.id]?.aceHint?.startsWith("Last")).map(c=>c.name+" · "+displayedMap[c.id]?.aceHint).join(" / ")}</div>}
 
       {liveTv ? (
         <Popover open={dockOpen} onOpenChange={setDockOpen}>
