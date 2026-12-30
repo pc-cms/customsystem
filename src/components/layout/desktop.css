@@ -150,11 +150,14 @@
     flex-wrap: wrap;
     padding: 6px 10px;
   }
-  div:has(> table > .desktop-totals) {
+  /* Virtual rows must scroll on the wrapper observed by the virtualizer. */
+  div:has(> table:not([data-virtual]) > .desktop-totals),
+  div:has(> div > table[data-virtual] > .desktop-totals) {
     overflow: auto;
     max-height: clamp(260px, calc(100dvh - 220px), 78dvh) !important;
   }
-  .expenses-workspace div:has(> table > .desktop-totals) {
+  .expenses-workspace div:has(> table:not([data-virtual]) > .desktop-totals),
+  .expenses-workspace div:has(> div > table[data-virtual] > .desktop-totals) {
     max-height: max(260px, calc(100dvh - 390px)) !important;
   }
   thead.desktop-totals {

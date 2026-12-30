@@ -209,7 +209,7 @@ function VirtualBody<T>({
   rowClassName,
   onRowClick,
   rowHeight,
-  scrollRef,
+  scrollElement,
 }: {
   rows: T[];
   visibleCols: ColumnDef<T>[];
@@ -217,11 +217,11 @@ function VirtualBody<T>({
   rowClassName?: SmartTableProps<T>["rowClassName"];
   onRowClick?: SmartTableProps<T>["onRowClick"];
   rowHeight: number;
-  scrollRef: React.RefObject<HTMLDivElement>;
+  scrollElement: HTMLDivElement | null;
 }) {
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => scrollElement,
     estimateSize: () => rowHeight,
     overscan: 12,
   });
@@ -357,7 +357,8 @@ export function SmartTable<T>({
   const threshold =
     typeof virtualize === "number" ? virtualize : virtualize ? DEFAULT_VIRTUAL_THRESHOLD : Infinity;
   const useVirtual = sortedData.length > threshold && !loading && !rowDetail;
-  const scrollRef = React.useRef<HTMLDivElement>(null);
+  // Mounting the scroll target must re-render VirtualBody after a plain/virtual switch.
+  const [scrollElement, setScrollElement] = React.useState<HTMLDivElement | null>(null);
 
   /** Height of the group header row — column headers stick right below it. */
   const GROUP_ROW_H = 25;
@@ -512,7 +513,7 @@ export function SmartTable<T>({
   if (useVirtual) {
     return (
       <div
-        ref={scrollRef}
+        ref={setScrollElement}
         className={cn(
           "w-full overflow-auto",
           !bare && "rounded-lg border border-border",
@@ -529,7 +530,7 @@ export function SmartTable<T>({
             rowClassName={rowClassName}
             onRowClick={onRowClick}
             rowHeight={rowHeight}
-            scrollRef={scrollRef}
+            scrollElement={scrollElement}
           />
           {footer}
         </DataTable>
