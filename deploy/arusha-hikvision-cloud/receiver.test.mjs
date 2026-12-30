@@ -314,6 +314,54 @@ try {
   assert.equal(await push(null, mby), "unauthorized");
   await setPushHeaders(mwz.gateway, mwz.key);
   assert.equal(await push(null, mwz), "ready");
+  // Use the actual receiver RPC and an independent Mwanza source in the disposable database.
+  await query(`
+    INSERT INTO public.employees(id,casino_id,full_name,department,position)
+      VALUES(test.id('mwz-retry'),test.id('mwz'),'Synthetic Mwanza Reception','Floor','Receptionist')
+  `);
+  const mwzMark = { ...scenario, source_event_id: "790001", employee_id: await employee("mwz-retry") };
+  const mwzCounts = async () => (await query(`
+    SELECT
+      (SELECT count(*)::int FROM people_private.aru_hikvision_facts
+        WHERE source_id=test.id('MWZ-terminal') AND source_event_id=$1) AS facts,
+      (SELECT count(*)::int FROM people_private.aru_hikvision_push_receipts
+        WHERE source_id=test.id('MWZ-terminal') AND source_event_id=$1) AS receipts
+  `, [mwzMark.source_event_id])).rows[0];
+  const beforeMwanzaFacts = await facts();
+  const beforeMwanzaReceipts = await receipts();
+
+  await query("UPDATE people_private.hikvision_push_routes SET accept_events=false WHERE hostname=$1", [mwz.host]);
+  await db.exec("SET ROLE anon");
+  assert.equal(await push(null, mwz), "ready");
+  assert.equal(await push(mwzMark, mwz), "unavailable");
+  await db.exec("RESET ROLE");
+  assert.deepEqual(await mwzCounts(), { facts: 0, receipts: 0 });
+
+  await query("UPDATE people_private.hikvision_push_routes SET accept_events=true WHERE hostname=$1", [mwz.host]);
+  await db.exec(`ALTER TABLE people_private.aru_hikvision_push_receipts
+    ADD CONSTRAINT synthetic_mwz_fail_receipt CHECK (source_event_id <> '790001')`);
+  await db.exec("SET ROLE anon");
+  await assert.rejects(() => push(mwzMark, mwz), /synthetic_mwz_fail_receipt/);
+  await db.exec("RESET ROLE");
+  assert.deepEqual(await mwzCounts(), { facts: 0, receipts: 0 });
+  assert.equal(await value(`
+    SELECT count(*)::int AS value FROM people_private.sessions WHERE employee_id=test.id('mwz-retry')
+  `), 0);
+  await db.exec("ALTER TABLE people_private.aru_hikvision_push_receipts DROP CONSTRAINT synthetic_mwz_fail_receipt");
+  await db.exec("SET ROLE anon");
+  assert.equal(await push(mwzMark, mwz), "accepted");
+  // Push replay returns its original receipt status; row counts must still stay at one.
+  assert.equal(await push(mwzMark, mwz), "accepted");
+  assert.equal(await push({ ...mwzMark, action: "end" }, mwz), "conflict");
+  await db.exec("RESET ROLE");
+  assert.deepEqual(await mwzCounts(), { facts: 1, receipts: 1 });
+  assert.equal(await facts(), beforeMwanzaFacts + 1);
+  assert.equal(await receipts(), beforeMwanzaReceipts + 1);
+  assert.equal(await value(`
+    SELECT count(*)::int AS value FROM people_private.sessions
+    WHERE employee_id=test.id('mwz-retry') AND casino_id=test.id('mwz')
+  `), 1);
+  console.log("PASS Mwanza auth-only gate, transaction rollback, retry, receipt dedup and conflict");
   console.log("PASS four tenant bindings, cross-host/site/key denial, scoped serials, rotation and independent revocation");
   console.log("PASS exact-source binding, isolated credentials, two-way IBM dedup, receipt rollback and key revocation");
 } finally {
