@@ -751,7 +751,6 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
         <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-0 bg-card z-10 w-[180px]">
           Employee
         </th>
-        <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
         {days.map(day => {
           const dateObj = new Date(y, m - 1, day);
           const weekday = WEEKDAYS[dateObj.getDay()];
@@ -767,6 +766,7 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
         {(unit ? shiftsFor(unit) : summaryCodes).map(s => (
            <th key={s} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(s)}`}>{s}</span></th>
         ))}
+        <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
       </tr>
     </thead>
   );
@@ -877,7 +877,6 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
           <tbody>
             <tr>
                <td className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className="inline-flex items-center h-6 rounded px-2 bg-muted text-foreground">Σ All</span>{summaryCodes.length > 0 && <ShiftSummaryToggle expanded={showSummary} toggle={() => setShowSummary(v => !v)} />}</td>
-              <td className="schedule-hours" />
               {days.map(day => {
                 const filteredStaff = filterDept === "all" ? activeStaff : activeStaff.filter(s => s.department === filterDept);
                 const count = filteredStaff.filter(s => {
@@ -887,17 +886,18 @@ const StaffRotaGrid = ({ month, businessToday, groupKey, monthLabel, readOnly = 
                  return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? "inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold bg-muted text-foreground" : ""}>{count || ""}</span></td>;
               })}
               {summaryCodes.length > 0 && <td colSpan={summaryCodes.length} />}
+              <td className="schedule-hours" />
             </tr>
             {summaryCodes.map((shiftKey, si) => (
               <tr key={shiftKey} className={cn("shift-summary", si === 0 && "border-t border-border", !showSummary && "summary-hidden")}>
                  <td className="px-1 py-1 text-[11px] font-mono font-bold sticky left-0 bg-card z-10"><span className={`inline-flex items-center h-6 rounded px-2 ${getShiftColor(shiftKey)}`}>Σ {shiftKey}</span></td>
-                <td className="schedule-hours" />
                 {days.map(day => {
                   const filteredStaff = filterDept === "all" ? activeStaff : activeStaff.filter(s => s.department === filterDept);
                   const count = filteredStaff.filter(s => isWorking(shiftKey, s.department) && getDisplayShift(s.id, day)?.shift === shiftKey).length;
                    return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${getShiftColor(shiftKey)}` : ""}>{count || ""}</span></td>;
                 })}
                 {summaryCodes.length > 0 && <td colSpan={summaryCodes.length} />}
+                <td className="schedule-hours" />
               </tr>
             ))}
           </tbody>
@@ -946,9 +946,6 @@ const DepartmentBlock = ({
           <td className={`px-3 py-1 text-[13px] font-medium text-card-foreground sticky left-0 z-10 ${idx % 2 === 0 ? "bg-card" : "bg-card/95"}`}>
             <span className="text-muted-foreground font-mono mr-1.5">{idx + 1}.</span>{staff.name}
           </td>
-          <td className="schedule-hours px-2 py-1 text-center border-l border-border/25">
-            <span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span>
-          </td>
           {days.map(day => {
             const display = getDisplayShift(staff.id, day);
             const isToday = isCurrentMonth && day === todayDay;
@@ -983,6 +980,9 @@ const DepartmentBlock = ({
                <span className={stats.counts[s] ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-xs font-mono ${getShiftColor(s)}` : ""}>{stats.counts[s] || ""}</span>
             </td>
           ))}
+          <td className="schedule-hours px-2 py-1 text-center border-l border-border/25">
+            <span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span>
+          </td>
         </tr>
       );
     })}

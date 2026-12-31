@@ -426,7 +426,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
             <th className="sticky left-0 z-20 bg-card border-b border-r border-border px-2 py-1 text-left font-semibold min-w-[160px]">
               Employee
             </th>
-            <th className="schedule-hours">Hours</th>
+            {mode === "attendance" && <th className="schedule-hours">Hours</th>}
             {dates.map((d) => {
               const dt = new Date(d + "T12:00:00Z");
               const dow = WEEKDAYS[dt.getUTCDay()];
@@ -440,6 +440,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
               );
             })}
             <th className="border-b border-l border-border bg-muted px-2 py-1 text-right font-semibold min-w-[110px]">Details</th>
+            {mode === "rota" && <th className="schedule-hours" title="Planned hours (forecast)">Hours</th>}
           </tr>
         </thead>
         <tbody>
@@ -501,7 +502,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                           </SelectContent>
                         </Select>
                       </td>
-                      <td className="schedule-hours font-mono text-primary font-bold">{person ? formatAttendanceHours(t.hours) : ""}</td>
+                      {mode === "attendance" && <td className="schedule-hours font-mono text-primary font-bold">{person ? formatAttendanceHours(t.hours) : ""}</td>}
                       {dates.map((d) => {
                         const dt = new Date(d + "T12:00:00Z");
                         const weekend = dt.getUTCDay() === 0 || dt.getUTCDay() === 6;
@@ -523,6 +524,7 @@ export default function ManagementGrid({ order = "default", month, mode, busines
                           <span className="text-muted-foreground/40">·</span>
                         )}
                       </td>
+                      {mode === "rota" && <td className="schedule-hours font-mono text-primary font-bold">{person ? formatAttendanceHours(t.hours) : ""}</td>}
                     </tr>
                   );
                 })}

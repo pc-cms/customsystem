@@ -892,7 +892,6 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                 <span className="text-muted-foreground font-mono mr-1.5">{idx + 1}.</span>{dealer.name}
               </span>
             </td>
-            <td className="schedule-hours px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span></td>
             {days.map(day => {
               const display = getDisplayShift(dealer.id, day);
               const isToday = isCurrentMonth && day === todayDay;
@@ -931,6 +930,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
             {summaryShifts.map(code => (
               <td key={code} className="px-1 py-1 text-center border-l border-border/25"><span className={stats.counts[code] && isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-xs font-mono ${getShiftColor(code)}` : ""}>{isWorking(code, forcePitBoss ? "pit_bosses" : "dealers") ? stats.counts[code] || "" : ""}</span></td>
             ))}
+            <td className="schedule-hours px-2 py-1 text-center border-l border-border/25"><span className="text-xs font-mono font-bold text-primary">{stats.hours ? formatAttendanceHours(stats.hours) : ""}</span></td>
           </tr>
         );
       })}
@@ -957,7 +957,6 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
             <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
             <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
 
-            <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
             {days.map(day => {
               const dateObj = new Date(y, m - 1, day);
               const weekday = WEEKDAYS[dateObj.getDay()];
@@ -971,6 +970,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
               );
             })}
             {summaryShifts.map(code => <th key={code} title={labelForUnit(code, pitUnit === "pit_bosses" ? "pit_bosses" : "dealers")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
+            <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
           </tr>
         </thead>
         <tbody>
@@ -978,7 +978,6 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
           {activeDealers.length > 0 && ["All", ...activeDealersCodes].map((code, index) => (
             <tr key={code} className={cn("shift-summary", index === 0 && "border-t border-border", code !== "All" && !showDealers && "summary-hidden")}>
                <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span>{code === "All" && activeDealersCodes.length > 0 && <ShiftSummaryToggle expanded={showDealers} toggle={() => setShowDealers(v => !v)} />}</td>
-              <td className="schedule-hours" />
               {days.map(day => {
                 const count = activeDealers.filter(d => {
                   const shift = getDisplayShift(d.id, day)?.shift;
@@ -987,6 +986,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                  return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
               })}
               {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
+              <td className="schedule-hours" />
             </tr>
           ))}
           {pitBosses.length > 0 && (
@@ -994,7 +994,6 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
               <tr className="hidden print:table-row border-t-2 border-border bg-muted/20 no-print">
                 <th className="text-center text-xs font-medium text-muted-foreground uppercase px-0.5 py-2 sticky left-0 bg-card z-10 w-7">C</th>
                 <th className="text-left text-xs font-medium text-muted-foreground uppercase px-1 py-2 sticky left-[28px] bg-card z-10 w-[180px]">Employee</th>
-                <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
                 {days.map(day => {
                   const dateObj = new Date(y, m - 1, day);
                   const weekday = WEEKDAYS[dateObj.getDay()];
@@ -1008,12 +1007,12 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                   );
                 })}
                 {summaryShifts.map(code => <th key={code} title={labelForUnit(code, "pit_bosses")} className="text-center px-1 py-2 min-w-8"><span className={`inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono ${getShiftColor(code)}`}>{code}</span></th>)}
+                <th className="schedule-hours text-center text-[10px] font-medium text-primary uppercase px-1 py-2 w-10" title="Planned hours (forecast)">Hours</th>
               </tr>
               {renderDealerRows(pitBosses, "Pit Bosses", "border-purple-400 dark:border-purple-500/50 text-purple-600 dark:text-purple-400", "no-print", true)}
               {["All", ...pitBossesCodes].map((code, index) => (
                 <tr key={code} className={cn("shift-summary", index === 0 && "border-t border-border", code !== "All" && !showBosses && "summary-hidden", "no-print")}>
                    <td colSpan={2} className="px-1 py-1 text-[11px] font-mono font-bold text-card-foreground sticky left-0 bg-card z-10"><span className={code === "All" ? "inline-flex items-center h-6 rounded px-2 bg-muted text-foreground" : `inline-flex items-center h-6 rounded px-2 ${getShiftColor(code)}`}>Σ {code}</span>{code === "All" && pitBossesCodes.length > 0 && <ShiftSummaryToggle expanded={showBosses} toggle={() => setShowBosses(v => !v)} />}</td>
-                  <td className="schedule-hours" />
                   {days.map(day => {
                     const count = pitBosses.filter(d => {
                       const shift = getDisplayShift(d.id, day)?.shift;
@@ -1022,6 +1021,7 @@ const RotaGrid = ({ month, businessToday, readOnly = false, pitUnit, setPitUnit 
                      return <td key={day} {...dayProps(month, day)} className={cn("text-center px-0.5 py-1", isCurrentMonth && day === todayDay && ROTA_CURRENT_DAY_CELL)}><span className={count ? `inline-flex min-w-6 h-6 items-center justify-center rounded px-1 text-[11px] font-mono font-bold ${code === "All" ? "bg-muted text-foreground" : getShiftColor(code)}` : ""}>{count || ""}</span></td>;
                   })}
                   {summaryShifts.length > 0 && <td colSpan={summaryShifts.length} />}
+                  <td className="schedule-hours" />
                 </tr>
               ))}
             </>

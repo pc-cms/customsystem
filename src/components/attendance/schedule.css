@@ -76,6 +76,8 @@
     min-width:68px;
     font-variant-numeric:tabular-nums;
   }
+  .schedule-panel:has(table[data-mode="rota"]) {scroll-padding-inline:208px 68px}
+  .schedule-panel [data-mode="rota"] .schedule-hours {left:auto; right:0}
   .schedule-panel td:has(> [data-attendance-source]) {padding-inline:0}
   .schedule-panel [data-attendance-source] {padding-inline:0}
   .schedule-panel td button {padding-inline:0;letter-spacing:-.25px}
@@ -108,6 +110,8 @@
     border-bottom:1px solid var(--grid-line);
   }
   .schedule-panel[data-scrolled] .schedule-hours {box-shadow:inset 1px 0 var(--grid-line),4px 0 8px -3px #0005}
+  .schedule-panel [data-mode="rota"] .schedule-hours {border-right:0; border-left:1px solid var(--week-line)}
+  .schedule-panel[data-scrolled] [data-mode="rota"] .schedule-hours {box-shadow:inset 1px 0 var(--grid-line),-4px 0 8px -3px #0005}
   .schedule-panel td.sticky {background-color:hsl(var(--card));border-bottom:1px solid var(--grid-line)}
   .schedule-panel td.sticky[colspan] > div.flex {height:100%; align-items:center}
   .schedule-panel td.sticky[colspan]:has(> div.flex) {background:hsl(var(--muted))}
