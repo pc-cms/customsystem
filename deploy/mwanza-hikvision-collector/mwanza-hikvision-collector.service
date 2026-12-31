@@ -1,0 +1,26 @@
+[Unit]
+Description=Mwanza Hikvision attendance collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=mwanza-hikvision-collector
+StateDirectoryMode=0700
+UMask=0077
+LoadCredentialEncrypted=device:/etc/credstore.encrypted/mwz-hikvision-device.cred
+LoadCredentialEncrypted=cms:/etc/credstore.encrypted/mwz-hikvision-cms.cred
+ExecStart=/usr/bin/python3 /opt/mwanza-hikvision/deploy/mwanza-hikvision-collector/collector.py
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=78
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
