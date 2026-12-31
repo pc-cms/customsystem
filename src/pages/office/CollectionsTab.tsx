@@ -729,7 +729,7 @@ export default function CollectionsTab() {
                 <SelectValue placeholder="Select category…" />
               </SelectTrigger>
               <SelectContent>
-                {collectionCats.filter(c=>!selected || c.bucket===selected.row.bucket).map((c: any) => (
+                {collectionCats.filter(c=>!selected || selected.row.origin==="entry" || c.bucket===selected.row.bucket).map((c: any) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.name}
                   </SelectItem>

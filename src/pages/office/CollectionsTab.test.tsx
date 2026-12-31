@@ -136,3 +136,31 @@ for (const source of ["live_game","slots"]) {
   expect(ctx.rpc).toHaveBeenLastCalledWith("office_cage_collection",expect.objectContaining({p_site:"aru",p_origin:source,p_id:"exp",p_revision:"r",p_action:action,p_patch:expect.objectContaining({ack:true})}));
  });
 }
+it("restores CAPEX in ordinary Edit for an existing direct collection", async () => {
+ ctx.source="direct";
+ ctx.rpc.mockResolvedValue({data:{revision:"r",amount:-10,category:"c",day:"2026-12-05",wallet:"cash",note:"original"}});
+ open();fireEvent.click(await screen.findByTitle("Edit"));
+ const dialog=await screen.findByRole("dialog");
+ const category=dialog.querySelectorAll("select")[1];
+ expect(Array.from(category.options,o=>o.value)).toEqual(["c","k"]);
+ fireEvent.change(category,{target:{value:"k"}});
+ fireEvent.click(screen.getByText("Save"));
+ await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenLastCalledWith("office_collection_action",{
+  p_site:"aru",p_id:"direct",p_origin:"entry",p_action:"edit",p_revision:"r",
+  p_patch:{amount:-10,category:"k",day:"2026-12-05",wallet:"cash",note:"original"}
+ });
+});
+it("moves a direct collection to CAPEX with only the category patch",async()=>{
+ ctx.source="direct";
+ ctx.rpc.mockResolvedValue({data:{revision:"r",amount:-10,category:"c",day:"2026-12-05",wallet:"cash",note:"original"}});
+ open();fireEvent.click(await screen.findByTitle("Move"));
+ await screen.findByRole("dialog");
+ fireEvent.change(screen.getByLabelText("Move to"),{target:{value:"capex"}});
+ fireEvent.change(screen.getByLabelText("Category"),{target:{value:"k"}});
+ fireEvent.click(screen.getByText("Confirm move"));
+ await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenLastCalledWith("office_collection_action",{
+  p_site:"aru",p_id:"direct",p_origin:"entry",p_action:"move",p_revision:"r",p_patch:{category:"k"}
+ });
+});
