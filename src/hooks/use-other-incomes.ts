@@ -122,13 +122,13 @@ export type OtherIncomeRow = {
 export const useOtherIncomes = (
   from: string,
   to: string,
-  opts?: { only?: OtherIncomeSource[]; exclude?: OtherIncomeSource[] },
+  opts?: { only?: OtherIncomeSource[]; exclude?: OtherIncomeSource[]; strict?: boolean },
 ) => {
   const { activeCasinoId } = useCasino();
   const only = opts?.only;
   const exclude = opts?.exclude;
   return useQuery({
-    queryKey: ["fin-other-incomes", activeCasinoId, from, to, only?.join(",") || "", exclude?.join(",") || ""],
+    queryKey: ["fin-other-incomes", activeCasinoId, from, to, only?.join(",") || "", exclude?.join(",") || "", ...(opts?.strict ? ["strict-day-closing"] : [])],
     enabled: !!activeCasinoId && !!from && !!to,
     queryFn: async () => {
       let q = (supabase as any)
@@ -147,6 +147,7 @@ export const useOtherIncomes = (
     },
     ...liveQueryOptions(),
     ...instantRangeOptions(from, to),
+    ...(opts?.strict ? { placeholderData: undefined, refetchOnMount: "always" as const, refetchOnWindowFocus: true } : {}),
   });
 };
 
