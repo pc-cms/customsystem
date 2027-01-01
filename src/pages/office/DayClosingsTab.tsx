@@ -1,4 +1,5 @@
 import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayClosingSources, dayClosingScopeKey, type ClosedVariance } from "@/lib/office-report-lines";
+import { DecemberCashdeskReviewAdmin } from "@/components/office/DecemberCashdeskReviewAdmin";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -180,11 +181,15 @@ function DayClosingsBody() {
   const { data: list, isError: listError, isFetching: listFetching } = useDayClosingList({ from: monthFrom, to: monthTo, strict: true });
   const { data: aggMap, isError: aggregateError, isFetching: aggregateFetching } = useMonthAggregates(year, month);
   const { data: closureMap, isError: closureError, isFetching: closureFetching } = useMonthClosures(year, month);
-  const closingLoadFailed = listError || aggregateError || closureError;
+  const { data: incomes, isError: jpError, isFetching: jpFetching } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"], strict: true });
+  const { data: wallets, isError: walletError, isFetching: walletFetching } = useFinWallets({ strict: true });
+  const closingLoadFailed = listError || aggregateError || closureError || jpError || walletError;
   const aggregatesReady = canEditWithDayClosingSources(
     { loaded: list !== undefined, fetching: listFetching, failed: listError },
     { loaded: aggMap !== undefined, fetching: aggregateFetching, failed: aggregateError },
     { loaded: closureMap !== undefined, fetching: closureFetching, failed: closureError },
+    { loaded: incomes !== undefined, fetching: jpFetching, failed: jpError },
+    { loaded: wallets !== undefined, fetching: walletFetching, failed: walletError },
   );
   const aggregateBlockedReason = closingLoadFailed
     ? "Day Closing records could not be refreshed. Existing values are read-only; do not re-enter."
@@ -193,8 +198,7 @@ function DayClosingsBody() {
   const officeManager = roles.includes("manager") || roles.includes("general_manager");
   const restricted = !roles.some((role: string) => ["finance_manager", "super_admin", "boss"].includes(role));
 
-  const { data: incomes = [] } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"] });
-  const { data: wallets = [] } = useFinWallets();
+
   const { activeCasinoId: aceCasinoId, activeCasino } = useCasino();
   type AccountedRow = { business_date: string; module: "LG" | "Slots"; recognized: number; replacement: number; held_count: number; reviewed_count: number };
   const { data: accountedRows, isError: accountedError } = useQuery({
@@ -222,7 +226,7 @@ function DayClosingsBody() {
 
 
   const jpWalletId = useMemo(() => {
-    const w = (wallets as any[]).filter((x) => (x.currency || "TZS") === "TZS");
+    const w = ((wallets || []) as any[]).filter((x) => (x.currency || "TZS") === "TZS");
     return (w.find((x) => x.kind === "cash") || w[0])?.id || "";
   }, [wallets]);
 
@@ -232,7 +236,7 @@ function DayClosingsBody() {
    */
   const jpPositive = useMemo(
     () =>
-      (incomes as any[]).filter(
+      ((incomes || []) as any[]).filter(
         (r) =>
           r.source === "jp" &&
           Number(r.amount || 0) > 0 &&
@@ -351,6 +355,27 @@ function DayClosingsBody() {
     const finalComment = noteOverride ?? v.comment;
     const tid = `day-${r.date}`;
     try {
+      // Persisted row and lock can change after the initial display, including
+      // background ACE activity. Revalidate before the first financial write.
+      if (!activeCasinoId) throw new Error("No casino selected");
+      const { data: current, error: currentError } = await supabase.from("fin_day_closing")
+        .select("id,updated_at,locked_at").eq("casino_id", activeCasinoId).eq("business_date", r.date).maybeSingle();
+      if (currentError) throw currentError;
+      if ((current?.id ?? null) !== (r.existing?.id ?? null) ||
+          ((current as any)?.updated_at ?? null) !== (r.existing?.updated_at ?? null) ||
+          ((current as any)?.locked_at ?? null) !== (r.existing?.locked_at ?? null)) {
+        throw new Error("Day Closing changed on the server. Refresh before saving.");
+      }
+      if (v.jp !== r.jpPosted) {
+        const { data: latestJp, error: latestJpError } = await supabase.from("fin_other_incomes")
+          .select("id,amount,wallet_id,fx_rate,note,fin_category_id").eq("casino_id", activeCasinoId)
+          .eq("business_date", r.date).eq("source", "jp").gt("amount", 0).is("reverses_id", null).is("reversed_by_id", null);
+        if (latestJpError) throw latestJpError;
+        const signature = (items: any[]) => items.map(x => JSON.stringify([x.id, Number(x.amount), x.wallet_id, Number(x.fx_rate), x.note, x.fin_category_id])).sort().join("|");
+        if (signature(latestJp || []) !== signature(jpPositive.filter(x => x.business_date === r.date))) {
+          throw new Error("JP changed on the server. Refresh before saving.");
+        }
+      }
       // JP (IN): edit the existing contribution row of the day instead of
       // stacking correction rows. Payouts are never touched from here.
       if (v.jp !== r.jpPosted) {
@@ -618,8 +643,8 @@ function DayClosingsBody() {
       header: "JP",
       type: "money",
       style: { width: 104 },
-      sortValue: (r) => val(r).jp,
-      accessor: (r) => numCell(r, val(r).jp, (n) => setField(r.date, { jp: Math.abs(n) }), {
+      sortValue: (r) => incomes === undefined ? null : val(r).jp,
+      accessor: (r) => incomes === undefined ? <span title="JP data not yet loaded">—</span> : numCell(r, val(r).jp, (n) => setField(r.date, { jp: Math.abs(n) }), {
 
         readOnly: restricted && !!r.jpRow,
         allowNegative: false,
@@ -729,7 +754,7 @@ function DayClosingsBody() {
       case "cards": return <span className="font-mono text-[12px]" title="Sum of daily Card Balance">{formatNumberSpaces(totals.cards)}</span>;
       case "slotsVariance": return <VarianceMoney value={totals.slotsVariance} label="Slots month" accounted={accountedTotal("Slots")} />;
       case "lgVariance": return <VarianceMoney value={totals.lgVariance} label="Live Game month" accounted={accountedTotal("LG")} />;
-      case "jp": return <Money v={totals.jp} />;
+      case "jp": return incomes === undefined ? <span>—</span> : <Money v={totals.jp} />;
       default: return null;
     }
   };
@@ -764,6 +789,7 @@ function DayClosingsBody() {
           />
         </div>
         {accountedError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Accounted variance could not be loaded. Raw shift values do not imply accounting recognition.</p>}
+        {year === 2026 && month === 12 && roles.includes("super_admin") && <DecemberCashdeskReviewAdmin />}
         {(totals.slotsVariance.missing > 0 || totals.lgVariance.missing > 0) && <p className="px-2 py-1 text-[11px] text-muted-foreground">* A closed shift has no recorded variance. Totals include recorded values only.</p>}
       </PageSection>
 
