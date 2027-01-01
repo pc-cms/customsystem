@@ -25,6 +25,9 @@ import {
   presetRange,
 } from "@/components/ui/date-range-presets";
 import { useFinWallets, useFinCategories } from "@/hooks/use-fin";
+import { monthStatusOf, useMonthOpenings } from "@/hooks/use-fin-month-opening";
+import { useMonthClosures } from "@/hooks/use-fin-month-closures";
+import { managerTransactionWindow, managerTransactionDateAllowed } from "@/lib/manager-transaction-date";
 import {
   useOtherIncomes,
   useAddOtherIncome,
@@ -40,7 +43,7 @@ import { fmtDateOnly } from "@/lib/format-date";
 import { useAuth } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { defaultPostingDate, isOutsideWindow } from "@/lib/office-posting-date";
-import {useQueryClient} from "@tanstack/react-query";
+import {useQuery, useQueryClient} from "@tanstack/react-query";
 import {useCasino} from "@/lib/casino-context";
 import { toast } from "sonner";
 
@@ -58,10 +61,31 @@ export default function OtherIncomesTab() {
   const { period } = useOfficePeriod();
   const workday=getBusinessDate();
   const managerOnly=roles.includes("manager")&&!roles.includes("finance_manager")&&!roles.includes("super_admin");
+  const {activeCasinoId}=useCasino();
+  const openings=useMonthOpenings();
+  const closures=useMonthClosures();
+  const report=useQuery({
+    queryKey:["fin-transaction-month-frozen",activeCasinoId,period.year,period.month],
+    enabled:managerOnly && !!activeCasinoId,
+    refetchInterval:60_000,
+    queryFn:async()=>{
+      const {data,error}=await supabase.rpc("fin_month_report_is_closed",{
+        p_casino_id:activeCasinoId!,p_year:period.year,p_month:period.month,
+      });
+      if(error)throw error;
+      return data;
+    },
+  });
+  const monthStatus=monthStatusOf(openings.data??[],closures.data??[],period.year,period.month);
+  const monthOpen=period.mode==="month" && openings.isSuccess && closures.isSuccess &&
+    report.isSuccess && report.data===false && monthStatus==="open";
+  const window=managerTransactionWindow(period,workday,monthOpen,
+    monthStatus==="closed" || report.data===true);
+  const managerCanAdd=managerOnly && !roles.includes("shift_manager") && window!==null;
   const canWrite =
     roles.includes("super_admin") ||
     roles.includes("finance_manager") ||
-    (managerOnly && period.from<=workday && period.to>=workday);
+    managerCanAdd;
   const range = { from: period.from, to: period.to };
 
   // JP, Tips, Bonuses and Collections live on their own Office tabs — keep them out of this list.
@@ -103,7 +127,6 @@ export default function OtherIncomesTab() {
   const [target,setTarget]=useState("");
   const [pending,busy]=useState(false);
   const qc=useQueryClient();
-  const {activeCasinoId}=useCasino();
   const destinations=categories.filter(c=>c.is_active&&!c.is_income&&["expense","collection","capex"].includes(c.bucket));
   async function postMove(){
     if(!moving||pending||moving.casino_id!==activeCasinoId||!target)return;
@@ -117,6 +140,7 @@ export default function OtherIncomesTab() {
   }
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [formCasinoId,setFormCasinoId]=useState(activeCasinoId);
   const [form, setForm] = useState<{
     business_date: string;
     wallet_id: string;
@@ -126,7 +150,7 @@ export default function OtherIncomesTab() {
     amount: string;
     note: string;
   }>({
-    business_date: managerOnly?workday:defaultPostingDate(range),
+    business_date: managerOnly?(window?.max ?? workday):defaultPostingDate(range),
     wallet_id: "",
     fin_category_id: "",
     source: "commission",
@@ -139,8 +163,9 @@ export default function OtherIncomesTab() {
 
   const openAdd = (source: OtherIncomeSource = "commission") => {
     setEditId(null);
+    setFormCasinoId(activeCasinoId);
     setForm({
-      business_date: managerOnly?workday:defaultPostingDate(range),
+      business_date: managerOnly?(window?.max ?? workday):defaultPostingDate(range),
       wallet_id: "",
       fin_category_id: "",
       source,
@@ -166,8 +191,10 @@ export default function OtherIncomesTab() {
   };
 
   const submit = async () => {
-    if (managerOnly && form.business_date !== getBusinessDate()) {
-      return toast.error("Business day changed. Reopen the form.");
+    if (managerOnly && (!managerCanAdd || editId || formCasinoId!==activeCasinoId ||
+        !managerTransactionDateAllowed(form.business_date,managerTransactionWindow(period,getBusinessDate(),monthOpen,
+          monthStatus==="closed" || report.data===true)))) {
+      return toast.error("Choose a business date in an open month. Refresh and reopen the form.");
     }
     if (!form.wallet_id) return toast.error("Select wallet");
     const amt = Number(form.amount);
@@ -300,7 +327,7 @@ export default function OtherIncomesTab() {
     <PageShell>
       {canWrite && (
         <OfficeHeaderActions>
-          <Button onClick={() => openAdd()} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete transactions." : undefined}>
+          <Button onClick={() => openAdd()} size="sm" title={managerOnly ? "Managers can add entries in an open month. Contact Finance to edit or delete transactions." : undefined}>
             <Plus className="w-4 h-4" /> Add Transaction
           </Button>
         </OfficeHeaderActions>
@@ -373,7 +400,9 @@ export default function OtherIncomesTab() {
           <FormField span={6} label="Business Date">
             <Input
               type="date"
-              disabled={managerOnly}
+              disabled={managerOnly && (!monthOpen || Boolean(editId))}
+              min={managerOnly ? window?.min : undefined}
+              max={managerOnly ? window?.max : undefined}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(

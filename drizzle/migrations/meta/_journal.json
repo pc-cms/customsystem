@@ -1275,6 +1275,13 @@
       "when": 1798739955548,
       "tag": "0181_collection_capex_reclassify",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798796554790,
+      "tag": "0182_manager_open_month_transaction",
+      "breakpoints": true
     }
   ]
 }
