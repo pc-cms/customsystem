@@ -1324,6 +1324,13 @@
       "when": 1798812720000,
       "tag": "0188_finance_card_miss_sign_dec2026",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798812975326,
+      "tag": "0189_apply_pending_0188",
+      "breakpoints": true
     }
   ]
 }
