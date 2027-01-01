@@ -28,6 +28,11 @@ import { useCasino } from "@/lib/casino-context";
 import { formatNumberSpaces, CASH_DENOMS, COIN_KEY } from "@/lib/currency";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { getBusinessDate } from "@/lib/business-day";
+import { defaultPostingDate, todayEatIso } from "@/lib/office-posting-date";
+import { useMonthOpenings, monthStatusOf } from "@/hooks/use-fin-month-opening";
+import { useMonthClosures } from "@/hooks/use-fin-month-closures";
+import { useMonthFinance } from "@/hooks/use-fin-month-finance";
 
 const CASH_LIKE_KINDS = new Set(["cash", "safe", "cage"]);
 
@@ -57,7 +62,6 @@ export default function WalletMovementDialog({
   wallets,
   defaultWalletId,
   defaultMode = "in",
-  usdRate = 2600,
   minDate,
   maxDate,
   windowFrom,
@@ -68,24 +72,38 @@ export default function WalletMovementDialog({
   wallets: any[];
   defaultWalletId?: string;
   defaultMode?: MovementMode;
-  usdRate?: number;
   minDate?: string;
   maxDate?: string;
-  /** Selected Office month window — used only for a soft warning. */
+  /** Selected Office month window. Managers post within it. */
   windowFrom?: string;
   windowTo?: string;
 }) {
-  const { user } = useAuth();
+  const { user, roles } = useAuth();
   const { activeCasinoId } = useCasino();
   const qc = useQueryClient();
 
-  const todayEat = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
-  const clamp = (d: string) => (minDate && d < minDate ? minDate : maxDate && d > maxDate ? maxDate : d);
+  const managerOnly = roles.includes("manager") && !roles.some(r => ["finance_manager","super_admin","boss"].includes(r));
+  const dateCap = managerOnly ? getBusinessDate() : todayEatIso();
+  const min = minDate || (managerOnly ? windowFrom : undefined);
+  const max = [maxDate, managerOnly ? windowTo : undefined, dateCap].filter((v): v is string => !!v).sort()[0];
+  const defaultDate = () => {
+    const selected = windowFrom && windowTo ? defaultPostingDate({from:windowFrom,to:windowTo}) : dateCap;
+    return max && selected>max ? max : min && selected<min ? min : selected;
+  };
 
   const [mode, setMode] = useState<MovementMode>(defaultMode);
   const [walletId, setWalletId] = useState<string>(defaultWalletId || "");
   const [toWalletId, setToWalletId] = useState<string>("");
-  const [date, setDate] = useState<string>(clamp(todayEat));
+  const [date, setDate] = useState<string>(defaultDate);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const openings = useMonthOpenings();
+  const closures = useMonthClosures();
+  const year = Number(date.slice(0,4)), month = Number(date.slice(5,7));
+  const report = useMonthFinance(open && !!date ? activeCasinoId : null, year, month);
+  const dateBlocked = !date || (!!min && date<min) || (!!max && date>max)
+    || !openings.isSuccess || !closures.isSuccess || !report.isSuccess
+    || monthStatusOf(openings.data ?? [], closures.data ?? [], year, month)!=="open"
+    || report.data?.status==="closed";
   /** Backdating outside the selected month window is allowed but flagged. */
   const outsideWindow =
     !!date && !!((windowFrom && date < windowFrom) || (windowTo && date > windowTo));
@@ -99,28 +117,28 @@ export default function WalletMovementDialog({
     setMode(defaultMode);
     setWalletId(defaultWalletId || "");
     setToWalletId("");
-    setDate(clamp(todayEat));
+    setDate(defaultDate());
+    setRequestId(crypto.randomUUID());
     setDenoms({});
     setAmountInput("");
     setNote("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, defaultWalletId, defaultMode]);
+  }, [open, defaultWalletId, defaultMode, activeCasinoId, windowFrom, windowTo]);
 
-  const wallet = useMemo(() => wallets.find((w) => w.id === walletId), [wallets, walletId]);
-  const toWallet = useMemo(() => wallets.find((w) => w.id === toWalletId), [wallets, toWalletId]);
+  const wallet = useMemo(() => wallets.find((w) => w.id === walletId && w.is_active !== false), [wallets, walletId]);
+  const toWallet = useMemo(() => wallets.find((w) => w.id === toWalletId && w.is_active !== false), [wallets, toWalletId]);
   const useDenoms = !!wallet && CASH_LIKE_KINDS.has(wallet.kind);
   const currency = wallet?.currency || "TZS";
   const denomList = CASH_DENOMS[currency] || CASH_DENOMS.TZS;
-  const amount = useDenoms ? cashSum(denoms) : Number(amountInput || 0);
+  const amount = useDenoms ? Math.round((cashSum(denoms)+Number.EPSILON)*100)/100 : Number(amountInput || 0);
 
   const transferTargets = useMemo(
-    () => wallets.filter((w) => w.id !== walletId && w.currency === currency),
+    () => wallets.filter((w) => w.id !== walletId && w.currency === currency && w.is_active !== false),
     [wallets, walletId, currency],
   );
 
-  const fxRate = currency === "USD" ? usdRate : 1;
-
   const [actualNow, setActualNow] = useState<number | null>(null);
+  const [actualReady, setActualReady] = useState(false);
 
 
   /**
@@ -135,25 +153,28 @@ export default function WalletMovementDialog({
       p_period_start: monthStart,
       p_period_end: date,
     });
-    if (error) return 0;
+    if (error) throw error;
     const row = (data?.wallets || []).find((r: any) => r.wallet_id === w.id);
-    return Number(row?.actual_native ?? 0);
+    return row?.actual_native == null ? null : Number(row.actual_native);
   };
 
 
   useEffect(() => {
     let cancelled = false;
     setActualNow(null);
-    if (!open || !wallet) return;
+    setActualReady(false);
+    if (!open || !wallet || dateBlocked) return;
     (async () => {
-      const v = await fetchActual(wallet);
-      if (!cancelled) setActualNow(v);
+      try {
+        const v = await fetchActual(wallet);
+        if (!cancelled) { setActualNow(v); setActualReady(true); }
+      } catch { /* Save remains disabled until the selected Actual is loaded. */ }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, wallet?.id, date]);
+  }, [open, wallet?.id, date, activeCasinoId, dateBlocked]);
 
   const resultingActual =
     actualNow == null ? null : mode === "out" ? actualNow - amount : actualNow + amount;
@@ -164,7 +185,10 @@ export default function WalletMovementDialog({
     if (!user || !activeCasinoId) return toast.error("Not authorised");
     if (!wallet) return toast.error("Select a wallet");
     if (mode === "transfer" && !toWallet) return toast.error("Select destination wallet");
-    if (!(amount > 0)) return toast.error("Enter amount");
+    if (!(amount > 0) || !Number.isFinite(amount)) return toast.error("Enter amount");
+    if (dateBlocked) return toast.error("Select a date in an open accounting month");
+    if (!actualReady) return toast.error("Loading wallet balance, try again");
+    if (mode !== "in" && actualNow == null) return toast.error("Record an Actual balance before taking money");
 
     const breakdown = useDenoms ? denomNote(denoms, currency) : "";
     // Structured per-note breakdown so the next physical count can show
@@ -175,79 +199,23 @@ export default function WalletMovementDialog({
     const baseNote = [note.trim(), breakdown].filter(Boolean).join(" · ");
     setSaving(true);
     try {
-      let rate = fxRate;
-      if (currency !== "TZS" && currency !== "USD") {
-        const { data: rateRow } = await supabase
-          .from("fin_daily_rates")
-          .select("rate_to_tzs")
-          .eq("casino_id", activeCasinoId)
-          .eq("currency", currency)
-          .lte("business_date", date)
-          .order("business_date", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        rate = Number(rateRow?.rate_to_tzs || 1);
-      }
-
-      const common = {
-        casino_id: activeCasinoId,
-        currency,
-        fx_rate: rate,
-        business_date: date,
-        created_by: user.id,
-        denominations: denomJson,
-        // Manual wallet movements post immediately (no Pending until day close)
-        posted_at: new Date().toISOString(),
-      };
-
-      /**
-       * Actual-only movement. It writes ONE signed audit row
-       * (`kind = 'adjustment'`, `ref_table = 'wallet_movement'`) and never a
-       * frozen physical count, so the wallet always recalculates as
-       * "last real count + movements after it".
-       */
-      const applyActual = async (
-        w: { id: string; name: string; starting_float_amount?: number | null },
-        delta: number,
-        label: string,
-      ) => {
-        const current = await fetchActual(w);
-        const next = current + delta;
-        if (next < 0) throw new Error(`Resulting balance of ${w.name} cannot be negative`);
-        const fullNote = [label, baseNote].filter(Boolean).join(" · ");
-        const { error: auditError } = await supabase.from("fin_wallet_tx").insert([
-          {
-            ...common,
-            wallet_id: w.id,
-            kind: "adjustment",
-            ref_table: "wallet_movement",
-            amount: delta,
-            amount_tzs: delta * rate,
-            note: fullNote,
-          },
-        ] as any);
-        if (auditError) throw auditError;
-
-        return next;
-      };
-
-      if (mode !== "transfer") {
-        // Actual-only correction: exactly like a physical recount.
-        if (actualNow == null) return toast.error("Loading wallet balance, try again");
-        const label = `${mode === "in" ? "Add money" : "Take money"} · ${formatNumberSpaces(amount)} ${currency}`;
-        const next = await applyActual(wallet, mode === "out" ? -amount : amount, label);
-        toast.success(`Actual · ${wallet.name} → ${formatNumberSpaces(next)} ${currency}`);
-        invalidateFinance(qc);
-        onOpenChange(false);
-        return;
-      }
-
-      // Transfer inside the casino = two Actual recounts, no ledger movement,
-      // so Expected stays untouched on both sides.
-      const label = `Transfer ${wallet.name} → ${toWallet!.name}`;
-      await applyActual(wallet, -amount, label);
-      await applyActual(toWallet!, amount, label);
-      toast.success(`Transferred ${formatNumberSpaces(amount)} ${currency} (Actual only)`);
+      // Both legs (if transferring), balance, rate and audit are enforced atomically by the server.
+      const { data, error } = await (supabase as any).rpc("cms_post_wallet_movement", {
+        p_site: activeCasinoId,
+        p_day: date,
+        p_wallet: wallet.id,
+        p_to_wallet: mode==="transfer" ? toWallet!.id : null,
+        p_mode: mode,
+        p_amount: amount,
+        p_currency: currency,
+        p_denominations: denomJson,
+        p_note: baseNote,
+        p_request: requestId,
+      });
+      if (error) throw error;
+      if (mode==="transfer") toast.success(`Transferred ${formatNumberSpaces(amount)} ${currency} (Actual only)`);
+      else if (data?.actual != null) toast.success(`Actual · ${wallet.name} → ${formatNumberSpaces(Number(data.actual))} ${currency}`);
+      else toast.success("Wallet movement saved");
       invalidateFinance(qc);
       onOpenChange(false);
     } catch (e: any) {
@@ -297,7 +265,7 @@ export default function WalletMovementDialog({
                 <SelectValue placeholder="Select wallet" />
               </SelectTrigger>
               <SelectContent>
-                {wallets.map((w) => (
+                {wallets.filter(w=>w.is_active!==false).map((w) => (
                   <SelectItem key={w.id} value={w.id}>
                     {w.name} · {w.currency}
                   </SelectItem>
@@ -329,8 +297,10 @@ export default function WalletMovementDialog({
               <Input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(clamp(e.target.value))}
-                className={cn(outsideWindow && "border-amber-500 text-amber-600 dark:text-amber-400")}
+                min={min}
+                max={max}
+                onChange={(e) => setDate(e.target.value)}
+                className={cn(outsideWindow && "border-amber-500 text-amber-600 dark:text-amber-400",dateBlocked && "border-destructive")}
                 title={outsideWindow ? "Date is outside the selected month window" : "Posting date"}
               />
             </div>
@@ -343,8 +313,10 @@ export default function WalletMovementDialog({
             <Input
                 type="date"
                 value={date}
-                onChange={(e) => setDate(clamp(e.target.value))}
-                className={cn(outsideWindow && "border-amber-500 text-amber-600 dark:text-amber-400")}
+                min={min}
+                max={max}
+                onChange={(e) => setDate(e.target.value)}
+                className={cn(outsideWindow && "border-amber-500 text-amber-600 dark:text-amber-400",dateBlocked && "border-destructive")}
                 title={outsideWindow ? "Date is outside the selected month window" : "Posting date"}
               />
           </div>
@@ -401,7 +373,7 @@ export default function WalletMovementDialog({
             <div className="flex items-center justify-between">
               <span className="text-xs text-muted-foreground">Actual now</span>
               <span className="font-mono tabular-nums text-sm">
-                {actualNow == null ? "—" : `${formatNumberSpaces(actualNow)} ${currency}`}
+                {actualNow == null ? (actualReady ? "Not counted" : "—") : `${formatNumberSpaces(actualNow)} ${currency}`}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -429,7 +401,7 @@ export default function WalletMovementDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving || !(amount > 0)}>
+          <Button onClick={save} disabled={saving || !(amount > 0) || dateBlocked || !actualReady || (mode!=="in" && actualNow==null) || (mode==="transfer" && !toWallet)} title={dateBlocked ? "Select an open accounting date" : undefined}>
             {saving ? "Saving…" : "Save Movement"}
           </Button>
         </ResponsiveDialogFooter>
