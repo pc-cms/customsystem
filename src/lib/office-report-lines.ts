@@ -53,3 +53,8 @@ export function sumClosedVariances(values: ClosedVariance[]): ClosedVariance {
     missing: a.missing + v.missing,
   }), emptyClosedVariance());
 }
+
+/** Editing requires a successful aggregate load for the selected casino/month. */
+export function canEditWithDayAggregates(loaded: boolean, failed: boolean): boolean {
+  return loaded && !failed;
+}
