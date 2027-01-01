@@ -368,8 +368,8 @@ export function CctvWorkspace({ site, legacy, fallback }: { site: string; legacy
   }
   const query = ["hr-cctv", site, user?.id, roles];
   const options = useQuery({
-    queryKey: [...query, "options", at],
-    queryFn: () => peopleRpc<List>("cms_cctv_options", { p_casino: site, p_at: at }),
+    queryKey: [...query, "report-options", at],
+    queryFn: () => peopleRpc<List>("cms_cctv_report_options", { p_casino: site, p_at: at }),
     gcTime: 0,
     retry: false,
     enabled: !!at,
