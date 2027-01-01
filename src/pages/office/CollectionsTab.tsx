@@ -91,11 +91,11 @@ export default function CollectionsTab() {
   const range = { from: period.from, to: period.to };
   const { activeCasinoId } = useCasino();
   const openings=useMonthOpenings(), closures=useMonthClosures();
-  const year=Number(range.from.slice(0,4)),month=Number(range.from.slice(5,7));
-  const monthFinance=useMonthFinance(activeCasinoId,year,month);
+  const postingYear=Number(range.from.slice(0,4)),postingMonth=Number(range.from.slice(5,7));
+  const monthFinance=useMonthFinance(activeCasinoId,postingYear,postingMonth);
   const selectedMonthOpen=range.from.slice(0,7)===range.to.slice(0,7) &&
     openings.isSuccess && closures.isSuccess && monthFinance.isSuccess &&
-    monthStatusOf(openings.data ?? [],closures.data ?? [],year,month)==="open" && monthFinance.data?.status==="open";
+    monthStatusOf(openings.data ?? [],closures.data ?? [],postingYear,postingMonth)==="open" && monthFinance.data?.status==="open";
   const addWindow=selectedMonthOpen
     ? managerTransactionWindow(range,managerOnly?workday:todayEatIso(),true,false) : null;
   const canAdd=!!addWindow && (roles.includes("super_admin") || roles.includes("finance_manager") ||
@@ -599,7 +599,7 @@ export default function CollectionsTab() {
       {(canWrite || canAdd) && (
         <>
         <OfficeHeaderActions besideMonth>
-          {!managerOnly && <Button size="sm" variant="outline" disabled={!canMark || busy}
+          {canWrite && !managerOnly && <Button size="sm" variant="outline" disabled={!canMark || busy}
             title={link.data?.[0]?.month_closed ? "Month closed" : "Final Collection for the monthly report"}
             onClick={()=>setFinalDialog({scope,pick:""})}>Final</Button>}
         </OfficeHeaderActions>
