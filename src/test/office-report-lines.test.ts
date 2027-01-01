@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { businessDateOf } from "@/lib/business-day";
-import { currentBalance, cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayAggregates } from "@/lib/office-report-lines";
+import { currentBalance, cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayAggregates, canEditWithDayClosingSources, dayClosingScopeKey } from "@/lib/office-report-lines";
 it("uses signed transactions, including the open month", () => {
   expect(
     currentBalance(300, 200, { transactions_total: -100, expenses_total: 220 }),
@@ -65,4 +65,21 @@ it("blocks Day Closing edits until selected cashier aggregates loaded successful
   expect(canEditWithDayAggregates(false, true)).toBe(false); // query failure
   expect(canEditWithDayAggregates(true, true)).toBe(false); // failed refetch with cached data
   expect(canEditWithDayAggregates(true, false)).toBe(true);
+});
+
+it("does not infer an unlocked row when aggregates finish while persisted records or locks are unavailable", () => {
+  const ready = {loaded:true, fetching:false, failed:false};
+  const delay = {loaded:false, fetching:true, failed:false};
+  const error = {loaded:false, fetching:false, failed:true};
+  expect(canEditWithDayClosingSources(delay,ready,ready)).toBe(false);
+  expect(canEditWithDayClosingSources(error,ready,ready)).toBe(false);
+  expect(canEditWithDayClosingSources(ready,ready,delay)).toBe(false);
+  expect(canEditWithDayClosingSources(ready,ready,error)).toBe(false);
+  expect(canEditWithDayClosingSources({...ready,fetching:true},ready,ready)).toBe(false);
+  expect(canEditWithDayClosingSources(ready,ready,ready)).toBe(true);
+});
+it("branch or month switches remount all local drafts, unlocks and dialog state", () => {
+  expect(dayClosingScopeKey("site-a",2026,12)).not.toBe(dayClosingScopeKey("site-b",2026,12));
+  expect(dayClosingScopeKey("site-a",2026,12)).not.toBe(dayClosingScopeKey("site-a",2027,1));
+  expect(dayClosingScopeKey("site-b",2026,12)).not.toBe(dayClosingScopeKey("site-b",2026,11));
 });
