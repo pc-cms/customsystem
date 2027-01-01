@@ -1493,7 +1493,6 @@ export default function FinancesWalletsPage() {
         wallets={wallets as any[]}
         defaultWalletId={moveWalletId}
         defaultMode={moveMode}
-        usdRate={usdRate}
         {...(canCloseMonth ? {} : { minDate: range.from, maxDate: range.to })}
         windowFrom={range.from}
         windowTo={range.to}
