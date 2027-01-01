@@ -15268,6 +15268,18 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_add_office_collection: {
+        Args: {
+          p_amount: number
+          p_category: string
+          p_currency: string
+          p_day: string
+          p_note: string
+          p_site: string
+          p_wallet: string
+        }
+        Returns: string
+      }
       cms_archive_history: {
         Args: { p_casino: string; p_employee: string; p_month: string }
         Returns: Json
@@ -15518,6 +15530,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_office_posting_guard: {
+        Args: { p_day: string; p_module: string; p_site: string }
+        Returns: undefined
+      }
       cms_operational_manager: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -15554,6 +15570,21 @@ export type Database = {
           p_department?: string
           p_employee?: string
           p_month: string
+        }
+        Returns: Json
+      }
+      cms_post_wallet_movement: {
+        Args: {
+          p_amount: number
+          p_currency: string
+          p_day: string
+          p_denominations: Json
+          p_mode: string
+          p_note: string
+          p_request: string
+          p_site: string
+          p_to_wallet: string
+          p_wallet: string
         }
         Returns: Json
       }
