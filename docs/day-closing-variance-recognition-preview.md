@@ -1,0 +1,23 @@
+# Day Closing cashier variance recognition: review-only design
+
+Status: draft preview, not a migration, not approved for publication or execution.
+The existing raw LG/Slots Variance columns are preserved. The preview renders raw, recognized, matched manual counter-entry, net Expected change and explicit held/missing exceptions. No automatic recognition from the numerical threshold or note matching alone.
+
+## Required private, durable data model
+
+Proposed table `fin_cashdesk_variance_recognition`: casino_id, business_date, module, source_shift_id, reviewed_signed_balance_tzs, decision (recognize / replace / hold), reason, status (prepared / applied / revoked), approval_batch_id, reviewed_by/at, applied_by/at, revoked_by/at, source revision/fingerprint. Unique current applied recognition key (casino_id, module, source_shift_id); source shift references verified according to module, not inferred from date or amount. Missing/unverified/large shifts remain held and retain original raw balance.
+
+Proposed child `fin_cashdesk_variance_replacement`: recognition_id, original_other_income_id, original business date, native signed amount/currency/source/wallet/category, reviewed mirror ref and fingerprint, applied_storno_id, optional reinstatement_id. Unique original counter-entry across applied recognitions; exact signed matching and gross threshold. Preserve original notes and audit links; never mutate source cashdesk balances, source day closings, physical count snapshots, other manual entries, or historical frozen reports.
+
+All approved production values and IDs belong only in private database or restricted manifest storage, not this repository. Generic helper and presentation in this draft receive a verified manifest and are read-only; they do not query/write an unimplemented table or post a recognition.
+
+## Proposed atomic application (requires separate approval)
+
+1. Present same-boundary preview of actual, expected, raw and recognized totals, exact counter exclusions and holds, unchanged JP/payouts/recoveries.
+2. Explicit authorized Finance actor, scoped site/period, existing month-open/not-frozen policy, lock batch/period/source and counterpart rows in deterministic order. Reject late data, changed shift/value/day/module, missing mirror, reversal, duplicate or stale manifest. A closed shift must have an explicit reviewed decision; a small amount is merely eligible for review. The same idempotency key on retry returns the prior recorded outcome.
+3. For each explicitly approved original active counter-entry only: use supported same-date `fin_other_income_replace` with amount zero, original business date/wallet/source/category. It creates a linked storno and opposite wallet ledger; original remains auditable. The normal standalone RPC is not sufficient as a whole-batch gate: an authorized atomic coordinator must re-enforce roles, month and scope, compare exact manifest, and perform all-or-none. No hard deletes or direct table bypass. Record resulting storno IDs in the private replacement relation.
+4. Apply signed recognized amount once in the Finance read path as its own reconciliation field. Add consistently in Wallet Expected and every authorized monthly/close consumer that uses Expected, not as a duplicate Other income, not in independent Tables/ACE gaming results, not physical counts. A held raw variance contributes zero to recognized amounts; missing raw remains unknown. Before allowing a close, verify consistency with the persisted reviewed source and show any newly conflicting manual counter. Frozen historical snapshots are never rewritten.
+5. In one transaction compare before/after Expected delta = sum(recognized) − sum(active replaced original signed amounts), Actual unchanged, 0 unapproved mutations, no payment, no changed source/JP/fee/payroll/recovery entries. Lock ordering and concurrent close/reversal scenarios require isolated integration tests before release. Any unexpected delta aborts all changes.
+6. Rollback only by separately approved atomic forward correction: mark precise recognition revoked, reinstate each original contribution with its original site/day/source/wallet/category/native amount and explicit link to reversal/recognition, preserving original and storno; verify Expected restored, Actual unchanged. Never silently rewrite or delete an original history record.
+
+Future business days default unreviewed/held. Product decision still required: grant, review workflow, period transition, durable audit screen, late manual corrections after recognition, and exact handling of any larger or ambiguous item. Until approved, neither this component nor any future recognition should be wired into live accounting. 
