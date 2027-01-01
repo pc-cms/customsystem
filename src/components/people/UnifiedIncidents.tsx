@@ -91,9 +91,9 @@ function IncidentLane({site,lane,view}: {site:string;lane:Lane;view:string|null}
     queryFn:()=>peopleRpc<Observation[]>("cms_observations",{p_casino:site,p_from:from,p_until:until,p_pending:pendingReports}),
   });
   const options = useQuery({
-    queryKey:["incident-entry",site,user?.id,roles,at,"report-options"],
+    queryKey:["incident-entry",site,user?.id,roles,at],
     enabled:draft && !!at, meta:{persist:false}, gcTime:0, retry:false,
-    queryFn:()=>peopleRpc<List>("cms_cctv_report_options",{p_casino:site,p_at:at}),
+    queryFn:()=>peopleRpc<List>("cms_cctv_options",{p_casino:site,p_at:at}),
   });
   const draftScope=JSON.stringify([site,user?.id,roles,creating]);
   const [previous,setPrevious]=useState<{scope:string;list:List}>();
