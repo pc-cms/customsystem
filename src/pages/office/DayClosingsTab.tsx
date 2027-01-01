@@ -1,4 +1,4 @@
-import {cardTotal} from "@/lib/office-report-lines";
+import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, type ClosedVariance } from "@/lib/office-report-lines";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -32,7 +32,7 @@ import { fmtDate } from "@/lib/format-date";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { getBusinessDate } from "@/lib/business-day";
+import { businessDateOf, getBusinessDate } from "@/lib/business-day";
 import { instantMonthOptions } from "@/lib/instant-query";
 
 const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -54,7 +54,11 @@ function buildMonthDates(year: number, month: number): string[] {
 const amountToneClass = (value: number) =>
   value > 0 ? "cms-amount-positive" : value < 0 ? "cms-amount-negative" : "text-muted-foreground";
 
-type DayAgg = { tables: number; slots: number; missChips: number; missCards: number };
+type DayAgg = { tables: number; slots: number; missChips: number; missCards: number; slotsVariance: ClosedVariance; lgVariance: ClosedVariance };
+const emptyDayAgg = (): DayAgg => ({
+  tables: 0, slots: 0, missChips: 0, missCards: 0,
+  slotsVariance: emptyClosedVariance(), lgVariance: emptyClosedVariance(),
+});
 type Draft = { tables?: number | null; drop?: number | null; cash?: number | null; cashIn?: number | null; cashOut?: number | null; cards?: number | null; jp?: number | null; comment?: string };
 type Row = {
   date: string;
@@ -76,6 +80,8 @@ function useMonthAggregates(year: number, month: number) {
     queryKey: ["day-closings-month-agg", activeCasinoId, year, month],
     enabled: !!activeCasinoId,
     ...instantMonthOptions(year, month),
+    // Never display the previous casino/month's cashier totals while a new query loads.
+    placeholderData: undefined,
     queryFn: async () => {
       const lastDay = new Date(year, month, 0).getDate();
       const startDate = `${year}-${pad(month)}-01`;
@@ -88,36 +94,39 @@ function useMonthAggregates(year: number, month: number) {
       const [shifts, slots] = await Promise.all([
         supabase
           .from("shifts")
-          .select("opened_at, tables_result, miss_total")
+          .select("opened_at, tables_result, miss_total, status, balance")
           .eq("casino_id", activeCasinoId)
           .gte("opened_at", startIso)
           .lt("opened_at", endIso),
         supabase
           .from("cage_slots_shifts")
-          .select("business_date, cards_miss")
+          .select("business_date, cards_miss, status, balance")
           .eq("casino_id", activeCasinoId)
           .gte("business_date", startDate)
           .lte("business_date", endDateIncl),
       ]);
 
+      if (shifts.error) throw shifts.error;
+      if (slots.error) throw slots.error;
       const map = new Map<string, DayAgg>();
       const get = (d: string) => {
         let v = map.get(d);
-        if (!v) { v = { tables: 0, slots: 0, missChips: 0, missCards: 0 }; map.set(d, v); }
+        if (!v) { v = emptyDayAgg(); map.set(d, v); }
         return v;
       };
       (shifts.data || []).forEach((r: any) => {
-        const t = new Date(r.opened_at).getTime() - 4 * 3600 * 1000;
-        const bd = new Date(t).toISOString().slice(0, 10);
+        const bd = businessDateOf(r.opened_at);
         const g = get(bd);
         g.tables += Number(r.tables_result || 0);
         g.missChips += Number(r.miss_total || 0);
+        g.lgVariance = addClosedVariance(g.lgVariance, r, bd);
       });
       (slots.data || []).forEach((r: any) => {
         // Slot shift results are deliberately NOT aggregated here: they must
-        // never prefill Day Closings slot fields. Only Miss Cards is displayed.
+        // never prefill Day Closings slot fields. Variance is independent, read-only.
         const g = get(r.business_date);
         g.missCards += Number(r.cards_miss || 0);
+        g.slotsVariance = addClosedVariance(g.slotsVariance, r, r.business_date);
       });
       return map;
     },
@@ -156,7 +165,7 @@ export default function DayClosingsTab() {
   const monthFrom = `${year}-${pad(month)}-01`;
   const monthTo = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`;
   const { data: list = [] } = useDayClosingList({ from: monthFrom, to: monthTo });
-  const { data: aggMap } = useMonthAggregates(year, month);
+  const { data: aggMap, isError: aggregateError } = useMonthAggregates(year, month);
   const { data: closureMap } = useMonthClosures(year, month);
   const { isManager, roles=[] } = useAuth() as any;
   const officeManager = roles.includes("manager") || roles.includes("general_manager");
@@ -219,7 +228,7 @@ export default function DayClosingsTab() {
   }, [list]);
 
   const rows: Row[] = useMemo(() => dates.map((date) => {
-    const agg = aggMap?.get(date) || { tables: 0, slots: 0, missChips: 0, missCards: 0 };
+    const agg = aggMap?.get(date) || emptyDayAgg();
     return {
       date,
       existing: byDate.get(date),
@@ -402,7 +411,7 @@ export default function DayClosingsTab() {
       t.jp += r.jpPosted;
 
     });
-    return t;
+    return { ...t, slotsVariance: sumClosedVariances(rows.map(r => r.agg.slotsVariance)), lgVariance: sumClosedVariances(rows.map(r => r.agg.lgVariance)) };
   }, [rows]);
 
 
@@ -435,7 +444,7 @@ export default function DayClosingsTab() {
       key: "date",
       header: "Date",
       type: "date",
-      style: { width: 100 },
+      style: { width: 86 },
       sortValue: (r) => r.date,
 
       accessor: (r) => <span className="font-mono text-[11px] whitespace-nowrap">{fmtDate(r.date)}</span>,
@@ -444,14 +453,14 @@ export default function DayClosingsTab() {
       key: "status",
       header: "",
       type: "status",
-      style: { width: 48 },
+      style: { width: 40 },
       accessor: (r) => <div className="flex justify-center"><StatusBadge row={r} /></div>,
     },
     {
       key: "tables",
       header: "Table Result",
       type: "money",
-      style: { width: 168 },
+      style: { width: 116 },
       sortValue: (r) => val(r).tables,
 
       headerClassName: "text-right",
@@ -464,7 +473,7 @@ export default function DayClosingsTab() {
       key: "cash",
       header: "CashDesk Win",
       type: "money",
-      style: { width: 168 },
+      style: { width: 124 },
       sortValue: (r) => val(r).cashNet,
 
       accessor: (r) => {
@@ -476,7 +485,7 @@ export default function DayClosingsTab() {
              <span className="text-xs text-amber-700 dark:text-amber-300">Last ACE result · {Math.round((ace.ageMs||0)/60000)}m · {formatNumberSpaces(preview)}</span>}
             {numCell(r, v.cash, (n) => setField(r.date, { cash: n }), {
               placeholder: 0,
-              title: "CashDesk Win — physical slots cash desk win. Final value = this amount + Out − In. The ONLY slots figure that flows into Wallets / Expected.",
+              title: "CashDesk Win — final value = entered amount + Out − In. The only slots gaming-result field in Wallet Expected; cashier adjustments are separate.",
             })}
             {v.cashNet !== v.cash && (
               <span
@@ -494,7 +503,7 @@ export default function DayClosingsTab() {
       key: "cashIn",
       header: "In",
       type: "money",
-      style: { width: 140 },
+      style: { width: 92 },
       sortValue: (r) => val(r).cashIn,
       accessor: (r) => numCell(r, val(r).cashIn, (n) => setField(r.date, { cashIn: n }), {
         tone: false,
@@ -506,7 +515,7 @@ export default function DayClosingsTab() {
       key: "cashOut",
       header: "Out",
       type: "money",
-      style: { width: 140 },
+      style: { width: 92 },
       sortValue: (r) => val(r).cashOut,
       accessor: (r) => numCell(r, val(r).cashOut, (n) => setField(r.date, { cashOut: n }), {
         tone: false,
@@ -518,12 +527,12 @@ export default function DayClosingsTab() {
       key: "drop",
       header: "Slot Drop",
       type: "money",
-      style: { width: 168 },
+      style: { width: 126 },
       sortValue: (r) => val(r).drop,
       accessor: (r) => numCell(r, val(r).drop, (n) => setField(r.date, { drop: n }), {
 
         tone: false,
-        title: "Slot Drop from Close Day. Editable manually.",
+        title: "ACE closed-day Slot Drop. Manual entry is allowed on editable days. Not part of Wallet Expected.",
       }),
     },
 
@@ -531,20 +540,36 @@ export default function DayClosingsTab() {
       key: "cards",
       header: "Card Balance",
       type: "money",
-      style: { width: 150 },
+      style: { width: 116 },
       sortValue: (r) => val(r).cards,
       accessor: (r) => numCell(r, val(r).cards, (n) => setField(r.date, { cards: n }), {
 
         tone: false,
         allowNegative: true,
-        title: "Client balance held on player cards. Separate figure — added to Wallet Expected exactly once, never subtracted from Net Win. Negative values allowed.",
+        title: "Signed daily ACE change in player card accounts. Excluded from Wallet Expected and separate from Net Win. Boss dashboard Slots Result = CashDesk Win − Card Balance.",
       }),
+    },
+    {
+      key: "slotsVariance",
+      header: "Slots Variance",
+      type: "money",
+      style: { width: 112 },
+      sortValue: (r) => r.agg.slotsVariance.amount,
+      accessor: (r) => <VarianceMoney value={r.agg.slotsVariance} label="Slots" />,
+    },
+    {
+      key: "lgVariance",
+      header: "LG Variance",
+      type: "money",
+      style: { width: 112 },
+      sortValue: (r) => r.agg.lgVariance.amount,
+      accessor: (r) => <VarianceMoney value={r.agg.lgVariance} label="Live Game" />,
     },
     {
       key: "jp",
       header: "JP",
       type: "money",
-      style: { width: 150 },
+      style: { width: 104 },
       sortValue: (r) => val(r).jp,
       accessor: (r) => numCell(r, val(r).jp, (n) => setField(r.date, { jp: Math.abs(n) }), {
 
@@ -552,7 +577,7 @@ export default function DayClosingsTab() {
         allowNegative: false,
         placeholder: aceJpSlipOut?.get(r.date) ?? 0,
         title:
-          (restricted && r.jpRow ? "Adjust a single contribution in JP before closing. For multiple entries contact Finance. " : "") + `JP contributions booked on this business day. Posted: ${formatNumberSpaces(r.jpPosted)}`
+          (restricted && r.jpRow ? "Adjust a single contribution in JP before closing. For multiple entries contact Finance. " : "") + `Positive JP amounts recognized for this business day. Posted: ${formatNumberSpaces(r.jpPosted)}`
           + (aceJpSlipOut?.get(r.date) != null ? ` · ACE: ${formatNumberSpaces(aceJpSlipOut.get(r.date) as number)}` : "")
           + (Number(r.jpRowsCount || 0) > 1 ? ` · ${r.jpRowsCount} entries — editing the Day Closings one` : "")
           + ". Payouts are entered on the JP tab and never shown here.",
@@ -565,25 +590,26 @@ export default function DayClosingsTab() {
       key: "manager",
       header: "Manager",
       type: "text",
-      style: { minWidth: 160 },
+      style: { width: 112, maxWidth: 112 },
       sortValue: (r) => formatDayManagers(shiftManagers?.get(r.date)),
       accessor: (r) => {
         const t = formatDayManagers(shiftManagers?.get(r.date));
-        return <span className="text-[12px] whitespace-nowrap" title={t}>{t || "·"}</span>;
+        return <span className="block truncate text-[12px]" title={t}>{t || "·"}</span>;
       },
     },
     {
       key: "comment",
       header: "Comment",
       type: "text",
-      style: { minWidth: 180 },
+      style: { width: 120, maxWidth: 120 },
       accessor: (r) => (
         <Input
           disabled={!isEditable(r)}
           value={val(r).comment}
           placeholder="Optional"
+          title={val(r).comment || undefined}
           onChange={(e) => setField(r.date, { comment: e.target.value })}
-          className="h-7 px-1.5 text-[12px]"
+          className="h-7 min-w-0 w-full px-1.5 text-[12px]"
         />
       ),
     },
@@ -592,7 +618,7 @@ export default function DayClosingsTab() {
       key: "actions",
       header: "",
       type: "actions",
-      style: { width: 96 },
+      style: { width: 78 },
       accessor: (r) => {
         if (isOpenDay(r)) {
           return (
@@ -652,6 +678,8 @@ export default function DayClosingsTab() {
 
       case "drop": return <span className="font-mono text-[12px] text-muted-foreground">{formatNumberSpaces(totals.drop)}</span>;
       case "cards": return <span className="font-mono text-[12px]" title="Sum of daily Card Balance">{formatNumberSpaces(totals.cards)}</span>;
+      case "slotsVariance": return <VarianceMoney value={totals.slotsVariance} label="Slots month" />;
+      case "lgVariance": return <VarianceMoney value={totals.lgVariance} label="Live Game month" />;
       case "jp": return <Money v={totals.jp} />;
       default: return null;
     }
@@ -665,6 +693,7 @@ export default function DayClosingsTab() {
 
 
       <PageSection bodyClassName="p-0">
+        {aggregateError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Cashier shift figures could not be loaded. Variance values may be unavailable.</p>}
         <div className="overflow-x-auto">
           <SmartTable<Row>
             data={rows}
@@ -685,6 +714,7 @@ export default function DayClosingsTab() {
             empty={<span className="text-[12px] text-muted-foreground">No days in this month</span>}
           />
         </div>
+        {(totals.slotsVariance.missing > 0 || totals.lgVariance.missing > 0) && <p className="px-2 py-1 text-[11px] text-muted-foreground">* A closed shift has no recorded variance. Totals include recorded values only.</p>}
       </PageSection>
 
       <ResponsiveDialog
@@ -730,6 +760,15 @@ export default function DayClosingsTab() {
     </PageShell>
   );
 }
+
+const VarianceMoney = ({ value, label }: { value: ClosedVariance; label: string }) => (
+  <span
+    className={cn("font-mono whitespace-nowrap text-[12px]", value.amount == null ? "text-muted-foreground" : amountToneClass(value.amount))}
+    title={`${label}: signed balance of closed shifts (read-only; does not change wallets).${value.missing ? ` ${value.missing} closed shift(s) without recorded balance.` : ""}`}
+  >
+    {value.amount == null ? "—" : `${value.amount > 0 ? "+" : ""}${formatNumberSpaces(value.amount)}`}{value.missing ? "*" : ""}
+  </span>
+);
 
 const Money = ({ v }: { v: number }) => (
   <span className={cn("font-mono text-[12px]", amountToneClass(v))}>{formatNumberSpaces(v)}</span>
