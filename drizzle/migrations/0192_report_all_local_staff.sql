@@ -6,6 +6,10 @@ DECLARE u uuid; result jsonb; staff jsonb; numbers jsonb:='{}';
 BEGIN
  -- Existing function enforces the reporting role, casino scope and time.
  result:=public.cms_cctv_options(p_casino,p_at);
+ -- Readers retain their previous active-only view; expanded report selection
+ -- is needed only by callers who already have authoring permission.
+ BEGIN PERFORM people_private.cctv_access(p_casino,true);
+ EXCEPTION WHEN raise_exception OR insufficient_privilege THEN RETURN result; END;
  u:=auth.uid();
  IF people_private.role_is(u,ARRAY['manager','super_admin']) THEN
    BEGIN numbers:=public.cms_hr_number(p_casino);
