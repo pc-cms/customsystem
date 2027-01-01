@@ -3,13 +3,16 @@ import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { vi, beforeEach, afterEach, it, expect } from "vitest";
 import CollectionsTab from "./CollectionsTab";
-const ctx=vi.hoisted(()=>({rpc:vi.fn(),error:vi.fn(),role:"finance_manager",source:"office",closed:false,final:false}));
-vi.mock("@/lib/business-day",()=>({getBusinessDate:()=>"2026-12-29"}));
+const ctx=vi.hoisted(()=>({rpc:vi.fn(),error:vi.fn(),role:"finance_manager",source:"office",closed:false,final:false,workday:"2026-12-29",opened:true}));
+vi.mock("@/lib/business-day",()=>({getBusinessDate:()=>ctx.workday}));
 vi.mock("@/lib/auth-context",()=>({useAuth:()=>({roles:[ctx.role]})}));
 vi.mock("@/lib/casino-context",()=>({useCasino:()=>({activeCasinoId:"aru"})}));
 vi.mock("@/hooks/use-mobile",()=>({useIsMobile:()=>false}));
 vi.mock("@/hooks/use-fin",()=>({useFinWallets:()=>({data:[{id:"cash",currency:"TZS",name:"Cash"}]}),useFinCategories:()=>({data:[{id:"c",bucket:"collection",is_active:true,name:"Collection"},{id:"k",bucket:"capex",is_active:true,name:"CAPEX"},{id:"rent",name:"Rent",bucket:"expense",is_active:true}]})}));
 vi.mock("@/hooks/use-other-incomes",()=>({useOtherIncomes:()=>({data:ctx.source==="direct"?[{id:"direct",fx_rate:1,wallet_id:"cash",fin_category_id:"c",business_date:"2026-12-05",amount:-10,currency:"TZS",fin_categories:{name:"Collection"}}]:[]}),useAddOtherIncome:()=>({}),useUpdateOtherIncome:()=>({}),useDeleteOtherIncome:()=>({})}));
+vi.mock("@/hooks/use-fin-month-opening",()=>({useMonthOpenings:()=>({data:ctx.opened?[{year:2026,month:12}]:[],isSuccess:true}),monthStatusOf:(o:any[],c:any[],y:number,m:number)=>c.some(x=>x.year===y&&x.month===m)?"closed":o.some(x=>x.year===y&&x.month===m)?"open":"not_opened"}));
+vi.mock("@/hooks/use-fin-month-closures",()=>({useMonthClosures:()=>({data:[],isSuccess:true})}));
+vi.mock("@/hooks/use-fin-month-finance",()=>({useMonthFinance:()=>({data:{status:ctx.closed?"closed":"open"},isSuccess:true})}));
 vi.mock("@/hooks/use-boss-final-rows",()=>({useBossFinalRows:()=>({data:[{month_closed:ctx.closed,entry_id:ctx.final?"exp":null}]})}));
 vi.mock("sonner",()=>({toast:{error:ctx.error,success:vi.fn()}}));
 vi.mock("@/components/layout/PageShell",()=>({PageShell:"div",PageSection:"section"}));
@@ -20,7 +23,7 @@ vi.mock("@/components/ui/select",()=>({Select:({value,onValueChange,children,dis
 vi.mock("@/components/ui/number-input",()=>({NumberInput:({value,onValueChange}:any)=><input data-testid="amount" value={value} onChange={e=>onValueChange(e.target.value)}/>}));
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc:ctx.rpc,from:()=>{const chain:any={order:()=>({data:ctx.source==="direct"?[]:[{id:"exp",approved:true,wallet_id:"cash",fin_category_id:"c",source:ctx.source,business_date:"2026-12-05",amount:10,amount_tzs:10,fin_categories:{name:"Collection"}}]})};for(const k of ["select","eq","in","gte","lte","is"])chain[k]=()=>chain;return chain;}}}));
 beforeEach(()=>{
- ctx.source="office";ctx.role="finance_manager";ctx.final=false;ctx.closed=false;ctx.error.mockReset();
+ ctx.source="office";ctx.role="finance_manager";ctx.final=false;ctx.closed=false;ctx.workday="2026-12-29";ctx.opened=true;ctx.error.mockReset();
  ctx.rpc.mockReset().mockResolvedValue({data:{revision:"rev",day:"2026-12-05",amount:10,category:"c",wallet:"cash",note:"initial"}});
 });
 afterEach(cleanup);
@@ -163,4 +166,19 @@ it("moves a direct collection to CAPEX with only the category patch",async()=>{
  expect(ctx.rpc).toHaveBeenLastCalledWith("office_collection_action",{
   p_site:"aru",p_id:"direct",p_origin:"entry",p_action:"move",p_revision:"r",p_patch:{category:"k"}
  });
+});
+
+it("Manager adds signed Collection on 31 Dec from open prior month on Jan 1",async()=>{
+ ctx.role="manager";ctx.workday="2027-01-01";open();
+ fireEvent.click(await screen.findByText("Add Collection"));
+ let dialog=await screen.findByRole("dialog");
+ let date=dialog.querySelector<HTMLInputElement>("input[type=date]")!;
+ expect(date.disabled).toBe(false);expect(date.value).toBe("2026-12-31");
+ fireEvent.change(screen.getByTestId("amount"),{target:{value:"50000"}});
+ fireEvent.click(screen.getByText("Save"));await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+ expect(ctx.rpc).toHaveBeenLastCalledWith("cms_add_office_collection",{p_site:"aru",p_day:"2026-12-31",p_wallet:"cash",p_category:"c",p_currency:"TZS",p_amount:-50000,p_note:""});
+});
+it("Manager cannot add into a closed or unopened historical month",async()=>{
+ ctx.role="manager";ctx.workday="2027-01-01";ctx.closed=true;open();
+ expect(screen.queryByText("Add Collection")).toBeNull();expect(ctx.rpc).not.toHaveBeenCalled();
 });
