@@ -25,7 +25,6 @@ import { SmartTable, type ColumnDef } from "@/components/ui/smart-table";
 import { useFinWallets, useFinCategories } from "@/hooks/use-fin";
 import {
   useOtherIncomes,
-  useAddOtherIncome,
   type OtherIncomeRow,
 } from "@/hooks/use-other-incomes";
 import { Link } from "react-router-dom";
@@ -34,7 +33,11 @@ import { fmtDateOnly } from "@/lib/format-date";
 import { useAuth } from "@/lib/auth-context";
 import { useCasino } from "@/lib/casino-context";
 import { cn } from "@/lib/utils";
-import { defaultPostingDate, isOutsideWindow } from "@/lib/office-posting-date";
+import { defaultPostingDate, isOutsideWindow, todayEatIso } from "@/lib/office-posting-date";
+import { useMonthOpenings, monthStatusOf } from "@/hooks/use-fin-month-opening";
+import { useMonthClosures } from "@/hooks/use-fin-month-closures";
+import { useMonthFinance } from "@/hooks/use-fin-month-finance";
+import { managerTransactionWindow, managerTransactionDateAllowed } from "@/lib/manager-transaction-date";
 import {useBossFinalRows} from "@/hooks/use-boss-final-rows";
 import { toast } from "sonner";
 
@@ -87,6 +90,17 @@ export default function CollectionsTab() {
     (managerOnly && period.from<=workday && period.to>=workday);
   const range = { from: period.from, to: period.to };
   const { activeCasinoId } = useCasino();
+  const openings=useMonthOpenings(), closures=useMonthClosures();
+  const year=Number(range.from.slice(0,4)),month=Number(range.from.slice(5,7));
+  const monthFinance=useMonthFinance(activeCasinoId,year,month);
+  const selectedMonthOpen=range.from.slice(0,7)===range.to.slice(0,7) &&
+    openings.isSuccess && closures.isSuccess && monthFinance.isSuccess &&
+    monthStatusOf(openings.data ?? [],closures.data ?? [],year,month)==="open" && monthFinance.data?.status==="open";
+  const addWindow=selectedMonthOpen
+    ? managerTransactionWindow(range,managerOnly?workday:todayEatIso(),true,false) : null;
+  const canAdd=!!addWindow && (roles.includes("super_admin") || roles.includes("finance_manager") ||
+    (managerOnly && !roles.includes("shift_manager")));
+  const [newSite,setNewSite]=useState<string|null>(null);
 
 
   const { data: allEntries = [], isLoading } = useOtherIncomes(range.from, range.to, {
@@ -94,7 +108,6 @@ export default function CollectionsTab() {
   });
   const { data: wallets = [] } = useFinWallets();
   const { data: categories = [] } = useFinCategories();
-  const addIncome = useAddOtherIncome();
 
   const qc = useQueryClient();
 
@@ -350,11 +363,13 @@ export default function CollectionsTab() {
     } finally {setBusy(false)}
   }
   const openAdd = (m: "out" | "in") => {
+    if (!canAdd || !activeCasinoId) return;
+    setNewSite(activeCasinoId);
     setLinked(null);
     selectRow(null);
     setMode(m);
     setForm({
-      business_date: managerOnly?workday:defaultPostingDate(range),
+      business_date: managerOnly?(addWindow?.max ?? workday):defaultPostingDate(range),
       wallet_id: defaultWalletId,
       fin_category_id: defaultCategoryId,
       currency: "TZS",
@@ -365,7 +380,7 @@ export default function CollectionsTab() {
   };
 
   const submit = async () => {
-    if (managerOnly && form.business_date !== getBusinessDate()) {
+    if (managerOnly && (selected || linked || cageEdit) && form.business_date !== getBusinessDate()) {
       return toast.error("Business day changed. Reopen the form.");
     }
     if (!form.wallet_id) return toast.error("Select wallet");
@@ -388,17 +403,22 @@ export default function CollectionsTab() {
       } finally { setBusy(false); }
       return;
     }
-    const payload = {
-      business_date: form.business_date,
-      wallet_id: form.wallet_id,
-      fin_category_id: form.fin_category_id || null,
-      source: "collection" as const,
-      currency: activeWallet?.currency || form.currency,
-      amount: mode === "out" ? -raw : raw,
-      note: form.note,
-    };
-    await addIncome.mutateAsync(payload);
-    setDialogOpen(false);
+    if (busy || !canAdd || newSite!==activeCasinoId ||
+        !managerTransactionDateAllowed(form.business_date,addWindow)) {
+      return toast.error("Select a date in an open accounting month");
+    }
+    setBusy(true);
+    try {
+      const {error}=await (supabase as any).rpc("cms_add_office_collection",{
+        p_site:activeCasinoId,p_day:form.business_date,p_wallet:form.wallet_id,
+        p_category:form.fin_category_id,p_currency:activeWallet?.currency || form.currency,
+        p_amount:mode==="out"?-raw:raw,p_note:form.note,
+      });
+      if(error) return toast.error(error.message);
+      refreshLedger();
+      toast.success("Collection added");
+      setDialogOpen(false);
+    } finally {setBusy(false)}
   };
 
   const columns: ColumnDef<Row>[] = [
@@ -576,7 +596,7 @@ export default function CollectionsTab() {
 
   return (
     <PageShell>
-      {canWrite && (
+      {(canWrite || canAdd) && (
         <>
         <OfficeHeaderActions besideMonth>
           {!managerOnly && <Button size="sm" variant="outline" disabled={!canMark || busy}
@@ -584,7 +604,8 @@ export default function CollectionsTab() {
             onClick={()=>setFinalDialog({scope,pick:""})}>Final</Button>}
         </OfficeHeaderActions>
         <OfficeHeaderActions>
-          <Button onClick={() => openAdd("out")} size="sm" title={managerOnly ? "Managers can add entries for the current business day. Contact Finance to edit or delete collection entries." : undefined}>
+          <Button onClick={() => openAdd("out")} size="sm" disabled={!canAdd}
+            title={!canAdd ? "Select an open accounting month" : managerOnly ? "Managers can add entries in an open month. Contact Finance to edit or delete previous entries." : undefined}>
             <Plus className="w-4 h-4" /> Add Collection
           </Button>
         </OfficeHeaderActions>
@@ -694,7 +715,9 @@ export default function CollectionsTab() {
           <FormField span={6} label="Business Date">
             <Input
               type="date"
-              disabled={managerOnly || !!linked || cageEdit}
+              disabled={!!linked || cageEdit || (!!selected && managerOnly)}
+              min={!selected && !linked ? addWindow?.min : undefined}
+              max={!selected && !linked ? addWindow?.max : undefined}
               value={form.business_date}
               onChange={(e) => setForm({ ...form, business_date: e.target.value })}
               className={cn(
@@ -777,8 +800,9 @@ export default function CollectionsTab() {
           <Button variant="outline" disabled={busy} onClick={() => setDialogOpen(false)}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || addIncome.isPending || (!!selected?.mismatch && !reviewed)}>
-            {addIncome.isPending ? "Saving…" : "Save"}
+          <Button onClick={submit} disabled={busy || (!!selected?.mismatch && !reviewed) ||
+            (!selected && !linked && (!canAdd || !managerTransactionDateAllowed(form.business_date,addWindow)))}>
+            {busy ? "Saving…" : "Save"}
           </Button>
         </div>
       </ResponsiveDialog>
