@@ -1,4 +1,4 @@
-import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayAggregates, type ClosedVariance } from "@/lib/office-report-lines";
+import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayClosingSources, dayClosingScopeKey, type ClosedVariance } from "@/lib/office-report-lines";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -82,6 +82,8 @@ function useMonthAggregates(year: number, month: number) {
     ...instantMonthOptions(year, month),
     // Never display the previous casino/month's cashier totals while a new query loads.
     placeholderData: undefined,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const lastDay = new Date(year, month, 0).getDate();
       const startDate = `${year}-${pad(month)}-01`;
@@ -140,14 +142,18 @@ function useMonthClosures(year: number, month: number) {
     queryKey: ["day-closings-bdc", activeCasinoId, year, month],
     enabled: !!activeCasinoId,
     ...instantMonthOptions(year, month),
+    placeholderData: undefined,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const lastDay = new Date(year, month, 0).getDate();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("business_day_closures")
         .select("business_date, closed_by, closed_at")
         .eq("casino_id", activeCasinoId)
         .gte("business_date", `${year}-${pad(month)}-01`)
         .lte("business_date", `${year}-${pad(month)}-${pad(lastDay)}`);
+      if (error) throw error;
       const m = new Map<string, boolean>();
       (data || []).forEach((r: any) => m.set(r.business_date, !!r.closed_by));
       return m;
@@ -156,6 +162,13 @@ function useMonthClosures(year: number, month: number) {
 }
 
 export default function DayClosingsTab() {
+  const { activeCasinoId } = useCasino();
+  const { period } = useOfficePeriod();
+  // Drafts and local unlocks must never bleed into another casino or month.
+  return <DayClosingsBody key={dayClosingScopeKey(activeCasinoId, period.year, period.month)} />;
+}
+
+function DayClosingsBody() {
   const desktop = !useIsMobile();
   const { period } = useOfficePeriod();
   const year = period.year;
@@ -164,13 +177,18 @@ export default function DayClosingsTab() {
 
   const monthFrom = `${year}-${pad(month)}-01`;
   const monthTo = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`;
-  const { data: list = [] } = useDayClosingList({ from: monthFrom, to: monthTo });
-  const { data: aggMap, isError: aggregateError } = useMonthAggregates(year, month);
-  const aggregatesReady = canEditWithDayAggregates(aggMap !== undefined, aggregateError);
-  const aggregateBlockedReason = aggregateError
-    ? "Cashier shift figures could not be loaded. Day Closing editing is disabled."
-    : "Loading cashier shift figures. Day Closing editing is disabled until available.";
-  const { data: closureMap } = useMonthClosures(year, month);
+  const { data: list, isError: listError, isFetching: listFetching } = useDayClosingList({ from: monthFrom, to: monthTo, strict: true });
+  const { data: aggMap, isError: aggregateError, isFetching: aggregateFetching } = useMonthAggregates(year, month);
+  const { data: closureMap, isError: closureError, isFetching: closureFetching } = useMonthClosures(year, month);
+  const closingLoadFailed = listError || aggregateError || closureError;
+  const aggregatesReady = canEditWithDayClosingSources(
+    { loaded: list !== undefined, fetching: listFetching, failed: listError },
+    { loaded: aggMap !== undefined, fetching: aggregateFetching, failed: aggregateError },
+    { loaded: closureMap !== undefined, fetching: closureFetching, failed: closureError },
+  );
+  const aggregateBlockedReason = closingLoadFailed
+    ? "Day Closing records could not be refreshed. Existing values are read-only; do not re-enter."
+    : "Refreshing Day Closing records. Editing is disabled until figures and locks are verified.";
   const { isManager, roles=[] } = useAuth() as any;
   const officeManager = roles.includes("manager") || roles.includes("general_manager");
   const restricted = !roles.some((role: string) => ["finance_manager", "super_admin", "boss"].includes(role));
@@ -178,6 +196,24 @@ export default function DayClosingsTab() {
   const { data: incomes = [] } = useOtherIncomes(monthFrom, monthTo, { only: ["jp"] });
   const { data: wallets = [] } = useFinWallets();
   const { activeCasinoId: aceCasinoId, activeCasino } = useCasino();
+  type AccountedRow = { business_date: string; module: "LG" | "Slots"; recognized: number; replacement: number; held_count: number; reviewed_count: number };
+  const { data: accountedRows, isError: accountedError } = useQuery({
+    queryKey: ["cashdesk-recognition-day", aceCasinoId, monthFrom, monthTo],
+    enabled: !!aceCasinoId && year === 2026 && month === 12,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc("cms_cashdesk_recognition_by_day", { p_site: aceCasinoId, p_from: monthFrom, p_to: monthTo });
+      if (error) throw error;
+      return (data || []) as AccountedRow[];
+    },
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+  const accountedByDate = new Map((accountedRows || []).map(r => [`${r.business_date}:${r.module}`, r]));
+  const accountedTotal = (module: "LG" | "Slots") => {
+    const items = (accountedRows || []).filter(r => r.module === module);
+    if (!items.length) return undefined;
+    return { recognized: items.reduce((n,r)=>n+Number(r.recognized),0), held_count: items.reduce((n,r)=>n+Number(r.held_count),0) };
+  };
   const ace = useAceLiveSlotsResultMany([activeCasino?.slug ?? null])[activeCasino?.slug ?? ""];
   const preview = ace?.retained && ace.winCashdesk != null ? ace.winCashdesk - (ace.activeCredits ?? 0) - (ace.cashlessDiff ?? 0) : null;
   // Read-only ACE figure — never mixed with JP (IN).
@@ -227,11 +263,11 @@ export default function DayClosingsTab() {
 
   const byDate = useMemo(() => {
     const m = new Map<string, any>();
-    (list as any[]).forEach((r) => m.set(r.business_date, r));
+    ((list || []) as any[]).forEach((r) => m.set(r.business_date, r));
     return m;
   }, [list]);
 
-  const rows: Row[] = useMemo(() => dates.map((date) => {
+  const rows: Row[] = useMemo(() => list === undefined ? [] : dates.map((date) => {
     const agg = (aggregatesReady ? aggMap?.get(date) : undefined) || emptyDayAgg();
     return {
       date,
@@ -243,7 +279,7 @@ export default function DayClosingsTab() {
       closedByManager: closureMap?.has(date) ? !!closureMap.get(date) : null,
       hadActivity: agg.tables !== 0 || agg.missChips !== 0 || agg.missCards !== 0,
     };
-  }), [dates, byDate, aggMap, aggregatesReady, jpByDate, jpRowByDate, jpPositive, closureMap]);
+  }), [dates, list, byDate, aggMap, aggregatesReady, jpByDate, jpRowByDate, jpPositive, closureMap]);
 
 
   /* ---------- editing state (kept in the parent so row heights never shift) ---------- */
@@ -567,7 +603,7 @@ export default function DayClosingsTab() {
       type: "money",
       style: { width: 112 },
       sortValue: (r) => r.agg.slotsVariance.amount,
-      accessor: (r) => <VarianceMoney value={r.agg.slotsVariance} label="Slots" />,
+      accessor: (r) => <VarianceMoney value={r.agg.slotsVariance} label="Slots" accounted={accountedByDate.get(`${r.date}:Slots`)} />,
     },
     {
       key: "lgVariance",
@@ -575,7 +611,7 @@ export default function DayClosingsTab() {
       type: "money",
       style: { width: 112 },
       sortValue: (r) => r.agg.lgVariance.amount,
-      accessor: (r) => <VarianceMoney value={r.agg.lgVariance} label="Live Game" />,
+      accessor: (r) => <VarianceMoney value={r.agg.lgVariance} label="Live Game" accounted={accountedByDate.get(`${r.date}:LG`)} />,
     },
     {
       key: "jp",
@@ -691,8 +727,8 @@ export default function DayClosingsTab() {
 
       case "drop": return <span className="font-mono text-[12px] text-muted-foreground">{formatNumberSpaces(totals.drop)}</span>;
       case "cards": return <span className="font-mono text-[12px]" title="Sum of daily Card Balance">{formatNumberSpaces(totals.cards)}</span>;
-      case "slotsVariance": return <VarianceMoney value={totals.slotsVariance} label="Slots month" />;
-      case "lgVariance": return <VarianceMoney value={totals.lgVariance} label="Live Game month" />;
+      case "slotsVariance": return <VarianceMoney value={totals.slotsVariance} label="Slots month" accounted={accountedTotal("Slots")} />;
+      case "lgVariance": return <VarianceMoney value={totals.lgVariance} label="Live Game month" accounted={accountedTotal("LG")} />;
       case "jp": return <Money v={totals.jp} />;
       default: return null;
     }
@@ -706,7 +742,7 @@ export default function DayClosingsTab() {
 
 
       <PageSection bodyClassName="p-0">
-        {!aggregatesReady && <p role={aggregateError ? "alert" : "status"} className={cn("px-2 py-1 text-xs", aggregateError ? "text-destructive" : "text-muted-foreground")}>{aggregateBlockedReason} Variance values are unavailable.</p>}
+        {!aggregatesReady && <p role={closingLoadFailed ? "alert" : "status"} className={cn("px-2 py-1 text-xs", closingLoadFailed ? "text-destructive" : "text-muted-foreground")}>{aggregateBlockedReason} Variance values are unavailable.</p>}
         <div className="overflow-x-auto">
           <SmartTable<Row>
             data={rows}
@@ -727,6 +763,7 @@ export default function DayClosingsTab() {
             empty={<span className="text-[12px] text-muted-foreground">No days in this month</span>}
           />
         </div>
+        {accountedError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Accounted variance could not be loaded. Raw shift values do not imply accounting recognition.</p>}
         {(totals.slotsVariance.missing > 0 || totals.lgVariance.missing > 0) && <p className="px-2 py-1 text-[11px] text-muted-foreground">* A closed shift has no recorded variance. Totals include recorded values only.</p>}
       </PageSection>
 
@@ -774,13 +811,16 @@ export default function DayClosingsTab() {
   );
 }
 
-const VarianceMoney = ({ value, label }: { value: ClosedVariance; label: string }) => (
+const VarianceMoney = ({ value, label, accounted }: { value: ClosedVariance; label: string; accounted?: { recognized: number; held_count: number } }) => (
+  <div className="flex flex-col items-end">
   <span
     className={cn("font-mono whitespace-nowrap text-[12px]", value.amount == null ? "text-muted-foreground" : amountToneClass(value.amount))}
-    title={`${label}: signed balance of closed shifts (read-only; does not change wallets).${value.missing ? ` ${value.missing} closed shift(s) without recorded balance.` : ""}`}
+    title={`${label}: raw signed balance of closed shifts. Only explicitly accounted amounts affect Wallet Expected.${value.missing ? ` ${value.missing} closed shift(s) without recorded balance.` : ""}`}
   >
     {value.amount == null ? "—" : `${value.amount > 0 ? "+" : ""}${formatNumberSpaces(value.amount)}`}{value.missing ? "*" : ""}
   </span>
+    {accounted && <span className="text-[10px] text-muted-foreground whitespace-nowrap" title="Recognized cashier variance included in Wallet Expected once; held exceptions excluded.">Acct {accounted.recognized > 0 ? "+" : ""}{formatNumberSpaces(Number(accounted.recognized))}{accounted.held_count ? ` · Hold ${accounted.held_count}` : ""}</span>}
+  </div>
 );
 
 const Money = ({ v }: { v: number }) => (
