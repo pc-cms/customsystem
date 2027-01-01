@@ -103,7 +103,7 @@ export default function WalletMovementDialog({
   const dateBlocked = !date || (!!min && date<min) || (!!max && date>max)
     || !openings.isSuccess || !closures.isSuccess || !report.isSuccess
     || monthStatusOf(openings.data ?? [], closures.data ?? [], year, month)!=="open"
-    || report.data?.status==="closed";
+    || report.data?.status!=="open";
   /** Backdating outside the selected month window is allowed but flagged. */
   const outsideWindow =
     !!date && !!((windowFrom && date < windowFrom) || (windowTo && date > windowTo));
@@ -177,7 +177,7 @@ export default function WalletMovementDialog({
   }, [open, wallet?.id, date, activeCasinoId, dateBlocked]);
 
   const resultingActual =
-    actualNow == null ? null : mode === "out" ? actualNow - amount : actualNow + amount;
+    actualNow == null ? null : mode === "in" ? actualNow + amount : actualNow - amount;
 
 
 
