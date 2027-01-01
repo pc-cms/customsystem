@@ -115,6 +115,7 @@ try {
  const directColl=(c,source,date='2027-01-01')=>c.query("INSERT INTO fin_other_incomes(casino_id,wallet_id,source,business_date,amount,currency,fx_rate,created_by,fin_category_id) VALUES($1,$2,$3,$4,1,'TZS',1,$5,$6)",[site,cash,source,date,actor,coll]);
  await ok(()=>auth(a,()=>direct(a,'wallet_movement')));await ok(()=>auth(a,()=>directColl(a,'collection')));
  await deny(()=>auth(a,()=>direct(a,'wallet_movement','2026-12-31'))); // old Manager restriction intact
+ await deny(()=>auth(a,()=>a.query("INSERT INTO fin_wallet_tx(casino_id,wallet_id,kind,ref_table,ref_id,amount,currency,fx_rate,amount_tzs,business_date,created_by) VALUES($1,$2,'adjustment','wallet_movement',$3,1,'TZS',1,1,'2027-01-01',$4)",[site,cash,randomUUID(),actor])));
  await configure(a,'finance_manager');
  await deny(()=>auth(a,()=>direct(a,'wallet_movement','2027-01-02')));await deny(()=>auth(a,()=>directColl(a,'collection','2027-01-02')));
  await ok(()=>auth(a,()=>direct(a,'unrelated','2027-01-02')));await ok(()=>auth(a,()=>directColl(a,'other','2027-01-02')));
@@ -136,6 +137,9 @@ try {
  let pending=auth(b,()=>move(b,args('in',1000,cash,null,'2026-12-31','TZS',{1000:1}))).then(()=>false,()=>true);
  await new Promise(r=>setTimeout(r,150));await a.query('COMMIT');assert.equal(await pending,true);passed++;
  await db.query('DELETE FROM fin_month_closures');
+ // Existing corrupt negative destination cannot produce another negative Actual.
+ await db.query("INSERT INTO cash_count_snapshots(casino_id,wallet_id,business_date,physical_total) VALUES($1,$2,'2026-12-31',-2000)",[site,safe]);
+ await deny(()=>auth(a,()=>move(a,args('transfer',1000,cash,safe,'2026-12-31','TZS',{1000:1}))));
  // A conflicting wallet writer held longer than the bounded lock timeout
  // aborts the movement with no adjustment or half transfer.
  await a.query('BEGIN');await a.query('SELECT id FROM fin_wallets WHERE id=$1 FOR UPDATE',[cash]);
