@@ -5,6 +5,7 @@ export type Person = {
   name: string;
   position: string;
   department: string;
+  payrollStatus?: "active" | "inactive";
   breakTable?: string | null;
   breakRole?: string | null;
   present: boolean | null;
@@ -60,9 +61,10 @@ export function tableCandidates(list:Person[],table:string,role:string) {
   return list.filter(p=>p.breakTable===table && !!p.breakRole && !p.breakRole.endsWith("c") &&
     (role==="Inspector" ? p.breakRole.endsWith("i") : !p.breakRole.endsWith("i")));
 }
-export function candidates(list: Person[], area: Area) {
+export function candidates(list: Person[], area: Area, allReportStaff = false) {
   return list
-    .filter((p) => area === "other" || p.department === (area === "game" ? "Pit" : "Floor"))
+    .filter((p) => allReportStaff ||
+      (p.payrollStatus !== "inactive" && (area === "other" || p.department === (area === "game" ? "Pit" : "Floor"))))
     .sort(
       (a, b) =>
         Number(!!b.present) - Number(!!a.present) ||
@@ -78,6 +80,7 @@ export const staffLabel = (p: Person) =>
     p.number,
     p.position,
     p.department,
+    p.payrollStatus === "inactive" ? "Inactive" : p.payrollStatus === "active" ? "Active" : "",
     p.present ? "IN" : "",
     p.breakRole ? ["Break List",p.breakTable,p.breakRole].filter(Boolean).join(" ") : "",
     p.plans.map((x) => ["Rota", x.code, x.start].filter(Boolean).join(" ")).join(" / "),
