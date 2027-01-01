@@ -681,6 +681,7 @@ export default function FinancesWalletsPage() {
 
             <BreakdownRow label="Missed Chips (±)" v={snap?.incomes?.missed_chips || 0} signed />
             <BreakdownRow label="Missed Cards (±)" v={snap?.incomes?.missed_cards || 0} signed />
+            <BreakdownRow label="Accounted Cashdesk Variance (±)" v={snap?.incomes?.cashdesk_variance || 0} signed />
             <BreakdownRow label="− Expenses" v={snap?.expenses_total || 0} negative />
             {/* Owner withdrawal — cash physically leaves the casino, subtracted from Expected */}
             <BreakdownRow label="− Collections (owner withdrawal)" v={snap?.collections_total || 0} negative />
