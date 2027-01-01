@@ -56,7 +56,7 @@ export function CctvEntry({
   const [text, describe] = useState(""),
     [photo, attach] = useState(""),
     [uploading, upload] = useState(false);
-  // Reports refer to any local staff member; legacy standalone incidents retain their roster rules.
+  // Reports refer to active staff in any local department; legacy incidents retain area rules.
   const reportPicker = !!inbox || kind === "Observation";
   const searchEnabled = arusha || reportPicker;
   const cmd = usePeopleCommand(),
@@ -327,7 +327,7 @@ export function CctvEntry({
             <strong>
               {who?.name || "Employee unavailable"}
               {who?.number ? " · " + who.number : ""}
-              {arusha && who && <span className="font-normal"> · {who.position} · {who.department}</span>}{who?.payrollStatus === "inactive" && <span className="font-normal"> · Inactive</span>}
+              {arusha && who && <span className="font-normal"> · {who.position} · {who.department}</span>}
             </strong>
             {area === "game" && who?.department === "Pit" && (
               <select
