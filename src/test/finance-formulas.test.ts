@@ -110,6 +110,15 @@ describe("computeBalanceTotals — Card Balance is not part of Expected", () => 
     expect(variance).toBe(actual - expected);
   });
 
+  it("applies only accounted signed cashier variance once; Actual stays unchanged", () => {
+    const base=computeBalanceTotals(baseSnap);
+    const plus=computeBalanceTotals({...baseSnap,incomes:{...baseSnap.incomes,cashdesk_variance:1234}});
+    const minus=computeBalanceTotals({...baseSnap,incomes:{...baseSnap.incomes,cashdesk_variance:-321}});
+    expect(plus.expected-base.expected).toBe(1234);
+    expect(minus.expected-base.expected).toBe(-321);
+    expect(plus.actual).toBe(base.actual);
+    expect(plus.variance-base.variance).toBe(-1234);
+  });
   it("still works when card_balance is missing", () => {
     const { expected } = computeBalanceTotals({
       ...baseSnap,
