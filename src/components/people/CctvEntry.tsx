@@ -56,35 +56,33 @@ export function CctvEntry({
   const [text, describe] = useState(""),
     [photo, attach] = useState(""),
     [uploading, upload] = useState(false);
+  // Reports refer to any local staff member; legacy standalone incidents retain their roster rules.
+  const reportPicker = !!inbox || kind === "Observation";
+  const searchEnabled = arusha || reportPicker;
   const cmd = usePeopleCommand(),
-    people = candidates(list.staff, area);
+    people = candidates(list.staff, area, reportPicker);
   const labels = people.map(staffLabel),
     ambiguous = new Set(labels.filter((v, i) => labels.indexOf(v) !== i));
   const submitLabel = observation ? "Send to Manager" : unified ? "Create incident" : directManager ? "Save & choose HR" : inbox ? "Submit report" : kind === "Observation" ? "Save observation" : "Send for review";
   const managerRequired = !inbox && !directManager && kind === "Incident";
   const invalidStaff = staff.some(p => !people.some(v => v.id === p.id && !ambiguous.has(staffLabel(v))));
   const staffFull = loading || staff.length >= (directManager ? 1 : 16);
-  const assigned = people.filter(p=>p.present || p.breakRole || p.plans.length);
+  const assigned = candidates(list.staff, area).filter(p=>p.present || p.breakRole || p.plans.length);
   const narrow = arusha && !showAll && !staffSearch.trim() && assigned.length>0;
   const available = (narrow ? assigned : people).filter(p => !staff.some(s => s.id === p.id) &&
-    (!arusha || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())));
+    (!searchEnabled || staffLabel(p).toLowerCase().includes(staffSearch.trim().toLowerCase())));
   function choices(role:string){
-    if(!narrow || !table)return available;
-    return tableCandidates(available,table,role);
+    const pit = available.filter(p => p.department === "Pit");
+    if(!narrow || !table)return pit;
+    return tableCandidates(pit,table,role);
   }
   function add(id: string, role?: "Dealer" | "Inspector") {
     const p = people.find((v) => v.id === id);
     if ((directManager && staff.length) || !p || ambiguous.has(staffLabel(p)) || staff.some((v) => v.id === id)) return;
-    const duty = role ?? (
-      area !== "game"
-        ? "Employee"
-        : /inspect/i.test(p.position)
-          ? "Inspector"
-          : /boss/i.test(p.position)
-            ? "Pit boss"
-            : /dealer/i.test(p.position)
-              ? "Dealer"
-              : "Employee");
+    const duty = area !== "game" || p.department !== "Pit" ? "Employee" : role ?? (
+      /inspect/i.test(p.position) ? "Inspector" :
+      /boss/i.test(p.position) ? "Pit boss" :
+      /dealer/i.test(p.position) ? "Dealer" : "Employee");
     searchStaff("");
     assign([...staff, { id, duty, plan: p.plans.length === 1 ? p.plans[0].key : "" }]);
   }
@@ -200,7 +198,7 @@ export function CctvEntry({
       </label>
       {!inbox && !directManager && <label>
         Record as
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select value={kind} onChange={(e) => {setKind(e.target.value); assign([]); searchStaff("");}}>
           <option>Incident</option>
           <option>Observation</option>
         </select>
@@ -224,7 +222,7 @@ export function CctvEntry({
         {hint && <span id="matrix-help">{hint}</span>}
       </label>}
       <div className={inline ? "ct-draft-staff" : "wide ct-staff-fields"}>
-        {arusha && (!directManager || !staff.length) && <label>
+        {searchEnabled && (!directManager || !staff.length) && <label>
           Find staff
           <input type="search" value={staffSearch} placeholder="Search" onChange={e=>searchStaff(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
@@ -329,9 +327,9 @@ export function CctvEntry({
             <strong>
               {who?.name || "Employee unavailable"}
               {who?.number ? " · " + who.number : ""}
-              {arusha && who && <span className="font-normal"> · {who.position} · {who.department}</span>}
+              {arusha && who && <span className="font-normal"> · {who.position} · {who.department}</span>}{who?.payrollStatus === "inactive" && <span className="font-normal"> · Inactive</span>}
             </strong>
-            {area === "game" && (
+            {area === "game" && who?.department === "Pit" && (
               <select
                 aria-label={"Role for " + who?.name}
                 value={p.duty}
