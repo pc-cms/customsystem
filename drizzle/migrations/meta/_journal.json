@@ -1296,6 +1296,13 @@
       "when": 1798803600000,
       "tag": "0184_manager_open_month_expense",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798803830004,
+      "tag": "0185_apply_pending_0184",
+      "breakpoints": true
     }
   ]
 }
