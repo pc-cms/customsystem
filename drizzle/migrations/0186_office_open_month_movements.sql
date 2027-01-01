@@ -61,6 +61,7 @@ DECLARE
   snapshot jsonb;
   cur_actual numeric;
   next_actual numeric;
+  dest_actual numeric;
   rate numeric;
   delta numeric;
   label text;
@@ -127,7 +128,8 @@ BEGIN
          AND casino_id=p_site AND business_date=p_day AND created_by=actor AND posted_at IS NOT NULL
          AND kind='adjustment' AND currency=p_currency AND note=stored_note
          AND denominations IS NOT DISTINCT FROM p_denominations
-         AND ((wallet_id=p_wallet AND amount=delta) OR (p_mode='transfer' AND wallet_id=p_to_wallet AND amount=p_amount)))=expected_rows THEN
+         AND ((wallet_id=p_wallet AND amount=delta) OR (p_mode='transfer' AND wallet_id=p_to_wallet AND amount=p_amount)))=expected_rows
+       AND (SELECT count(DISTINCT wallet_id) FROM public.fin_wallet_tx WHERE ref_table='wallet_movement' AND ref_id=p_request)=expected_rows THEN
       RETURN jsonb_build_object('request_id',p_request,'already_saved',true);
     END IF;
     RAISE EXCEPTION 'Movement request already exists with different values';
@@ -153,6 +155,14 @@ BEGIN
   END IF;
   next_actual := cur_actual+delta;
   IF next_actual<0 THEN RAISE EXCEPTION 'Resulting wallet Actual cannot be negative'; END IF;
+  IF p_mode='transfer' THEN
+    SELECT (j->>'actual_native')::numeric INTO dest_actual FROM jsonb_array_elements(snapshot->'wallets') j
+      WHERE j->>'wallet_id'=p_to_wallet::text;
+    IF dest_actual IS NULL THEN
+      SELECT amount INTO dest_actual FROM public.fin_wallet_float_asof(p_site,month_start) WHERE wallet_id=p_to_wallet;
+    END IF;
+    IF coalesce(dest_actual,0)+p_amount<0 THEN RAISE EXCEPTION 'Resulting destination Actual cannot be negative'; END IF;
+  END IF;
   rate := CASE WHEN p_currency='TZS' THEN 1 ELSE nullif(snapshot->'rates'->>p_currency,'')::numeric END;
   IF rate IS NULL OR rate<=0 OR rate::text IN ('NaN','Infinity','-Infinity') THEN
     RAISE EXCEPTION 'No valid rate for this accounting date';
@@ -214,7 +224,8 @@ GRANT EXECUTE ON FUNCTION public.cms_add_office_collection(uuid,date,uuid,uuid,t
 -- bypass the new RPC's month/future boundary. All other sources pass unchanged.
 CREATE POLICY cms_wallet_movement_posting_dates ON public.fin_wallet_tx AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (
   ref_table IS DISTINCT FROM 'wallet_movement' OR (
-    business_date <= CASE WHEN public.cms_operational_manager() THEN public.cms_today_eat()
+    kind='adjustment' AND ref_id IS NULL
+    AND business_date <= CASE WHEN public.cms_operational_manager() THEN public.cms_today_eat()
       ELSE (now() AT TIME ZONE 'Africa/Dar_es_Salaam')::date END
     AND public.fin_month_opening_status(casino_id,extract(year FROM business_date)::int,extract(month FROM business_date)::int)='open'
     AND public.fin_month_report_is_closed(casino_id,extract(year FROM business_date)::int,extract(month FROM business_date)::int) IS FALSE
