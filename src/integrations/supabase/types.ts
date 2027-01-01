@@ -15398,6 +15398,30 @@ export type Database = {
         }
         Returns: Json
       }
+      cms_cashdesk_apply_dec_review: {
+        Args: { p_batch: string; p_hash: string; p_manifest: Json }
+        Returns: Json
+      }
+      cms_cashdesk_dec_fingerprint: { Args: { p_site: string }; Returns: Json }
+      cms_cashdesk_dec_review_preflight: {
+        Args: { p_hash: string; p_manifest: Json }
+        Returns: Json
+      }
+      cms_cashdesk_recognition_by_day: {
+        Args: { p_from: string; p_site: string; p_to: string }
+        Returns: {
+          business_date: string
+          held_count: number
+          module: string
+          recognized: number
+          replacement: number
+          reviewed_count: number
+        }[]
+      }
+      cms_cashdesk_revoke_dec_review: {
+        Args: { p_batch: string; p_hash: string }
+        Returns: Json
+      }
       cms_cctv_attendance_issues: {
         Args: { p_casino: string; p_month: string }
         Returns: Json
