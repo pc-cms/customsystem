@@ -454,11 +454,12 @@ export const useFinDayClosing = (businessDate?: string) => {
   });
 };
 
-export const useDayClosingList = (opts?: { from?: string; to?: string }) => {
+export const useDayClosingList = (opts?: { from?: string; to?: string; strict?: boolean }) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
     ...instantRangeOptions(opts?.from, opts?.to),
-    queryKey: ["fin-day-closing-list", activeCasinoId, opts?.from, opts?.to],
+    ...(opts?.strict ? { placeholderData: undefined, refetchOnMount: "always" as const, refetchOnWindowFocus: true } : {}),
+    queryKey: ["fin-day-closing-list", activeCasinoId, opts?.from, opts?.to, opts?.strict ?? false],
     queryFn: async () => {
       if (!activeCasinoId) return [];
       let q = supabase
