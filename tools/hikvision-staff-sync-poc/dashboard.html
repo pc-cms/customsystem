@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Очередь Hikvision</title>
+<style>
+:root{color-scheme:light dark;font:15px/1.5 system-ui;--line:light-dark(#d8dfe5,#354458);--panel:light-dark(#fff,#172232);--muted:light-dark(#3e5265,#b7c8d7)}
+body{margin:0;background:light-dark(#f2f5f8,#111923);color:light-dark(#132434,#e6edf4)}
+main{max-width:65rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+header,.filters{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(1.6rem,4vw,2.3rem)}
+p{color:var(--muted);margin:.3rem 0 1.3rem}
+select,button{font:inherit;padding:.4rem .65rem;background:var(--panel);border:1px solid var(--line);border-radius:.45rem}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);margin:.75rem 0}
+td,th{text-align:left;padding:.7rem .8rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{font-size:.83rem;color:var(--muted)}
+.badge{display:inline-block;border-radius:.42rem;padding:.12rem .48rem;background:light-dark(#e8edf2,#2f3d50)}
+.badge[data-state=verified]{color:light-dark(#11532e,#a1ebbd);background:light-dark(#daf4e3,#19412b)}
+.badge:is([data-state=review],[data-state=blocked]){color:light-dark(#663f08,#ffe1a3);background:light-dark(#fff1d2,#553a14)}
+@media(max-width:650px){table,tbody,tr{display:block}thead{position:absolute;width:1px;height:1px;overflow:hidden}tr{padding:.4rem .7rem;border-bottom:1px solid var(--line)}td{display:flex;justify-content:space-between;gap:1rem;border:0;padding:.28rem 0}td:before{content:attr(data-label);color:var(--muted)}}
+</style>
+<main>
+<header><h1>Очередь Hikvision</h1><button type="button" id="refresh">Обновить</button></header>
+<p>Синтетический стенд. Сотрудники и терминалы вымышлены.</p>
+<div class="filters"><div><label for="filter">Статус</label> <select id="filter">
+<option value="">Все</option><option value="queued">В очереди</option><option value="leased">У агента</option>
+<option value="retry">Повтор</option><option value="verified">Проверено</option>
+<option value="review">На проверку</option><option value="blocked">Отключено</option>
+</select></div><output id="count" aria-live="polite"></output></div>
+<table aria-label="Задания синхронизации"><thead><tr>
+<th>Employee ID</th><th>Терминал</th><th>Задание</th><th>Статус</th><th>Попытки</th><th>Результат</th>
+</tr></thead><tbody id="rows"></tbody></table>
+<p id="message" role="status"></p>
+</main>
+<script>
+const statuses={queued:"В очереди",leased:"У агента",retry:"Повтор",verified:"Проверено",review:"На проверку",blocked:"Отключено"};
+const kinds={"ensure-person":"Профиль","pull-portrait":"Получить фото","push-portrait":"Отправить фото"};
+const codes={created:"Создан и сверён",linked:"Сверена привязка","portrait-disabled":"Фото отключено","existing-conflict":"Конфликт профиля","readback-mismatch":"Результат не совпал","uncertain-create":"Ответ устройства потерян","invalid-profile":"Несовместимый профиль","terminal-unavailable":"Устройство недоступно","wrong-device":"Другой терминал",stale:"Назначение изменилось"};
+const cols=["Employee ID","Терминал","Задание","Статус","Попытки","Результат"];
+const el=id=>document.getElementById(id);
+let items=[];
+function draw(){
+  const filter=el("filter").value;
+  const selected=items.filter(row=>!filter||row.state===filter);
+  el("rows").replaceChildren(...selected.map(row=>{
+    const values=[row.employeeId,row.terminal,kinds[row.operation],statuses[row.state],row.attempts,codes[row.code]||"—"];
+    const tr=document.createElement("tr");
+    values.forEach((value,i)=>{
+      const td=document.createElement("td");
+      td.dataset.label=cols[i];
+      if(i===3){const span=document.createElement("span");span.className="badge";span.dataset.state=row.state;span.textContent=value;td.append(span);}
+      else td.textContent=value;
+      tr.append(td);
+    });
+    return tr;
+  }));
+  el("count").textContent=selected.length+" / "+items.length;
+}
+async function refresh(){
+  try{
+    const response=await fetch("/staff-sync/v1/status",{cache:"no-store"});
+    if(!response.ok) throw Error();
+    items=await response.json();draw();
+    el("message").textContent=items.length?"":"Очередь пуста";
+  }catch{el("message").textContent="Статус недоступен. Повторите обновление.";}
+}
+el("filter").onchange=draw;
+el("refresh").onclick=refresh;
+refresh();
+</script>
+</html>
