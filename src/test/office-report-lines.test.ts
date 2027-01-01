@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { businessDateOf } from "@/lib/business-day";
-import { currentBalance, cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances } from "@/lib/office-report-lines";
+import { currentBalance, cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayAggregates } from "@/lib/office-report-lines";
 it("uses signed transactions, including the open month", () => {
   expect(
     currentBalance(300, 200, { transactions_total: -100, expenses_total: 220 }),
@@ -34,7 +34,7 @@ it("adds signed closed shift balances, including multiple shifts and a genuine z
 });
 it("never includes open, submitted, or pre-December shifts", () => {
   const initial = emptyClosedVariance();
-  for (const status of ["open", "submitted", "reviewed", "cancelled"]) {
+  for (const status of ["draft", "open", "ready_for_review", "approved", "reversed"]) {
     expect(addClosedVariance(initial, { status, balance: 999999 }, "2026-12-31")).toBe(initial);
   }
   expect(addClosedVariance(initial, { status: "closed", balance: 42 }, "2026-11-30")).toBe(initial);
@@ -58,4 +58,11 @@ it("assigns Live Game variance by the 07:00 EAT business-day boundary, not calen
   expect(businessDateOf("2027-01-01T03:59:59.999Z")).toBe("2026-12-31");
   expect(businessDateOf("2027-01-01T04:00:00.000Z")).toBe("2027-01-01");
   expect(businessDateOf("2026-12-31T15:00:00Z")).toBe("2026-12-31");
+});
+
+it("blocks Day Closing edits until selected cashier aggregates loaded successfully", () => {
+  expect(canEditWithDayAggregates(false, false)).toBe(false); // initial load
+  expect(canEditWithDayAggregates(false, true)).toBe(false); // query failure
+  expect(canEditWithDayAggregates(true, true)).toBe(false); // failed refetch with cached data
+  expect(canEditWithDayAggregates(true, false)).toBe(true);
 });
