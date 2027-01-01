@@ -322,3 +322,28 @@ END;$a$;
  EXECUTE def;
  IF md5(pg_get_functiondef('public.fin_balance_totals(jsonb)'::regprocedure))<>'eed5a2923b517554d1d04eab5cc504f7' THEN RAISE EXCEPTION 'Wallet totals postcondition failed'; END IF;
 END $patch$;
+
+--> statement-breakpoint
+-- Read-only confirmation of the exact four-site document and current ledger.
+CREATE FUNCTION public.cms_cashdesk_dec_review_preflight(p_manifest jsonb,p_hash text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog','public','pg_temp' AS $f$
+DECLARE site uuid; scope uuid[]; reviewed_status text;
+BEGIN
+ IF auth.uid() IS NULL OR p_manifest IS NULL OR p_hash IS NULL OR md5(p_manifest::text)<>p_hash
+ OR p_manifest->'period' IS DISTINCT FROM '{"from":"2026-12-01","to":"2026-12-31"}'::jsonb
+ OR jsonb_typeof(p_manifest->'approvals') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p_manifest->'fingerprints') IS DISTINCT FROM 'object'
+ THEN RAISE EXCEPTION 'Exact approved December manifest required'; END IF;
+ SELECT array_agg(DISTINCT (x#>>'{shift,site}')::uuid) INTO scope FROM jsonb_array_elements(p_manifest->'approvals') x;
+ IF cardinality(scope) IS DISTINCT FROM 4 OR jsonb_array_length(p_manifest->'approvals')>2000 THEN RAISE EXCEPTION 'Complete four-site reviewed scope required'; END IF;
+ FOREACH site IN ARRAY scope LOOP PERFORM cms_cashdesk_private.guard_site(site); END LOOP;
+ SELECT status INTO reviewed_status FROM cms_cashdesk_private.review_batches WHERE period_start=DATE '2026-12-01';
+ IF FOUND THEN RETURN jsonb_build_object('status',reviewed_status,'hash',p_hash); END IF;
+ FOREACH site IN ARRAY scope LOOP
+  IF cms_cashdesk_private.period_fingerprint(site) IS DISTINCT FROM p_manifest->'fingerprints'->site::text
+  THEN RAISE EXCEPTION 'December ledger changed since review'; END IF;
+ END LOOP;
+ RETURN jsonb_build_object('status','ready','hash',p_hash);
+END $f$;
+REVOKE ALL ON FUNCTION public.cms_cashdesk_dec_review_preflight(jsonb,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.cms_cashdesk_dec_review_preflight(jsonb,text) TO authenticated;
