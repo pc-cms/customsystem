@@ -60,6 +60,7 @@ export type BalanceSnapshot = {
     card_balance: number;
     missed_chips: number;
     missed_cards: number;
+    cashdesk_variance?: number;
   };
   expenses_total: number;
   collections_total: number;
@@ -136,7 +137,8 @@ export const computeBalanceTotals = (s: BalanceSnapshot | undefined) => {
 
     (incomes.missed_chips || 0) +
 
-    (incomes.missed_cards || 0) -
+    (incomes.missed_cards || 0) +
+    (incomes.cashdesk_variance || 0) -
 
     (s.expenses_total || 0) -
     (s.collections_total || 0) -

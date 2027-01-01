@@ -1331,6 +1331,13 @@
       "when": 1798812975326,
       "tag": "0189_apply_pending_0188",
       "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798816199974,
+      "tag": "0190_cashdesk_dec_reconciliation",
+      "breakpoints": true
     }
   ]
 }

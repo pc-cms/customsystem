@@ -178,10 +178,10 @@ export const useUpsertFinBudgetCell = () => {
 
 
 /* =====================  WALLETS (per casino)  ===================== */
-export const useFinWallets = () => {
+export const useFinWallets = (opts?: { strict?: boolean }) => {
   const { activeCasinoId, isSummaryMode } = useCasino();
   return useQuery({
-    queryKey: ["fin-wallets", isSummaryMode ? "all" : activeCasinoId],
+    queryKey: ["fin-wallets", isSummaryMode ? "all" : activeCasinoId, ...(opts?.strict ? ["strict-day-closing"] : [])],
     queryFn: async () => {
       let q = supabase.from("fin_wallets").select("*, casinos(name, slug)").order("sort_order");
       if (!isSummaryMode && activeCasinoId) q = q.eq("casino_id", activeCasinoId);
@@ -192,6 +192,7 @@ export const useFinWallets = () => {
     },
     enabled: isSummaryMode || !!activeCasinoId,
     ...liveQueryOptions(), // 6h — wallets are configuration
+    ...(opts?.strict ? { placeholderData: undefined, refetchOnMount: "always" as const, refetchOnWindowFocus: true } : {}),
   });
 };
 
@@ -454,11 +455,12 @@ export const useFinDayClosing = (businessDate?: string) => {
   });
 };
 
-export const useDayClosingList = (opts?: { from?: string; to?: string }) => {
+export const useDayClosingList = (opts?: { from?: string; to?: string; strict?: boolean }) => {
   const { activeCasinoId } = useCasino();
   return useQuery({
     ...instantRangeOptions(opts?.from, opts?.to),
-    queryKey: ["fin-day-closing-list", activeCasinoId, opts?.from, opts?.to],
+    ...(opts?.strict ? { placeholderData: undefined, refetchOnMount: "always" as const, refetchOnWindowFocus: true } : {}),
+    queryKey: ["fin-day-closing-list", activeCasinoId, opts?.from, opts?.to, ...(opts?.strict ? ["strict-day-closing"] : [])],
     queryFn: async () => {
       if (!activeCasinoId) return [];
       let q = supabase

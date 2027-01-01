@@ -58,3 +58,12 @@ export function sumClosedVariances(values: ClosedVariance[]): ClosedVariance {
 export function canEditWithDayAggregates(loaded: boolean, failed: boolean): boolean {
   return loaded && !failed;
 }
+
+/** Persisted records and lock state must be current for the same scope. */
+export function dayClosingScopeKey(site: string | null | undefined, year: number, month: number) {
+  return `${site}:${year}:${month}`;
+}
+export type DayClosingLoad = { loaded: boolean; fetching: boolean; failed: boolean };
+export function canEditWithDayClosingSources(...sources: DayClosingLoad[]) {
+  return sources.every(s => s.loaded && !s.fetching && !s.failed);
+}
