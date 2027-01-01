@@ -1,4 +1,4 @@
-import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, type ClosedVariance } from "@/lib/office-report-lines";
+import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayAggregates, type ClosedVariance } from "@/lib/office-report-lines";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -166,6 +166,10 @@ export default function DayClosingsTab() {
   const monthTo = `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`;
   const { data: list = [] } = useDayClosingList({ from: monthFrom, to: monthTo });
   const { data: aggMap, isError: aggregateError } = useMonthAggregates(year, month);
+  const aggregatesReady = canEditWithDayAggregates(aggMap !== undefined, aggregateError);
+  const aggregateBlockedReason = aggregateError
+    ? "Cashier shift figures could not be loaded. Day Closing editing is disabled."
+    : "Loading cashier shift figures. Day Closing editing is disabled until available.";
   const { data: closureMap } = useMonthClosures(year, month);
   const { isManager, roles=[] } = useAuth() as any;
   const officeManager = roles.includes("manager") || roles.includes("general_manager");
@@ -228,7 +232,7 @@ export default function DayClosingsTab() {
   }, [list]);
 
   const rows: Row[] = useMemo(() => dates.map((date) => {
-    const agg = aggMap?.get(date) || emptyDayAgg();
+    const agg = (aggregatesReady ? aggMap?.get(date) : undefined) || emptyDayAgg();
     return {
       date,
       existing: byDate.get(date),
@@ -239,7 +243,7 @@ export default function DayClosingsTab() {
       closedByManager: closureMap?.has(date) ? !!closureMap.get(date) : null,
       hadActivity: agg.tables !== 0 || agg.missChips !== 0 || agg.missCards !== 0,
     };
-  }), [dates, byDate, aggMap, jpByDate, jpRowByDate, jpPositive, closureMap]);
+  }), [dates, byDate, aggMap, aggregatesReady, jpByDate, jpRowByDate, jpPositive, closureMap]);
 
 
   /* ---------- editing state (kept in the parent so row heights never shift) ---------- */
@@ -283,7 +287,7 @@ export default function DayClosingsTab() {
   const blocked = (r: Row) => restricted && (!officeManager || roles.includes("shift_manager") ||
     r.date !== previousDay || r.closedByManager === null || isLocked(r));
   const isEditable = (r: Row) =>
-    !blocked(r) && !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
+    aggregatesReady && !blocked(r) && !isOpenDay(r) && (!isLocked(r) || (!!isManager && !!unlocked[r.date]));
   const varianceOf = (r: Row) => {
     const v = val(r);
     // Slot figures have no shift-derived reference — only Table Result is compared.
@@ -299,6 +303,10 @@ export default function DayClosingsTab() {
   const [varianceNote, setVarianceNote] = useState("");
 
   const doSave = async (r: Row, noteOverride?: string) => {
+    if (!aggregatesReady) {
+      toast.error(aggregateBlockedReason);
+      return;
+    }
     if (restricted && (blocked(r) || openBusinessDate !== getBusinessDate())) {
       toast.error("Day unavailable. Refresh Day Closing.");
       return;
@@ -382,6 +390,10 @@ export default function DayClosingsTab() {
   };
 
   const onOk = (r: Row) => {
+    if (!aggregatesReady) {
+      toast.error(aggregateBlockedReason);
+      return;
+    }
     if (isOpenDay(r)) {
       toast.error("Business day is still open — close the day first");
       return;
@@ -641,6 +653,7 @@ export default function DayClosingsTab() {
                   size="sm"
                   variant="ghost"
                   className="h-7 w-7 p-0"
+                  disabled={!aggregatesReady}
                   onClick={() => setUnlocked((s) => ({ ...s, [r.date]: true }))}
                   title={`Locked ${r.existing?.locked_at ? fmtDate(r.existing.locked_at) : ""} · manager unlock`}
                 >
@@ -657,7 +670,7 @@ export default function DayClosingsTab() {
             size="sm"
             className="h-7 px-2"
             onClick={() => onOk(r)}
-            disabled={upsert.isPending || lock.isPending}
+            disabled={!aggregatesReady || upsert.isPending || lock.isPending}
           >
             {r.existing?.id ? <Lock className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
             <span className="ml-1 text-[11px]">OK</span>
@@ -693,7 +706,7 @@ export default function DayClosingsTab() {
 
 
       <PageSection bodyClassName="p-0">
-        {aggregateError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Cashier shift figures could not be loaded. Variance values may be unavailable.</p>}
+        {!aggregatesReady && <p role={aggregateError ? "alert" : "status"} className={cn("px-2 py-1 text-xs", aggregateError ? "text-destructive" : "text-muted-foreground")}>{aggregateBlockedReason} Variance values are unavailable.</p>}
         <div className="overflow-x-auto">
           <SmartTable<Row>
             data={rows}
@@ -743,7 +756,7 @@ export default function DayClosingsTab() {
         <ResponsiveDialogFooter>
           <Button variant="outline" onClick={() => setVarianceRow(null)}>Cancel</Button>
           <Button
-            disabled={varianceNote.trim().length < 3 || upsert.isPending || lock.isPending}
+            disabled={!aggregatesReady || varianceNote.trim().length < 3 || upsert.isPending || lock.isPending}
             onClick={() => {
               const r = varianceRow;
               if (!r) return;
