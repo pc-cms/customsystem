@@ -8,8 +8,9 @@ import { useExpenses, useCreateExpense, useApproveExpense, useDeleteExpense } fr
 import { useCreateSlotsExpense, useCancelExpenseAsManager } from "@/hooks/use-expenses";
 import { useCreateOfficeExpense } from "@/hooks/use-expense-categories";
 import { useFinCategories, useFinWallets } from "@/hooks/use-fin";
-import { useFinDailyRatesForDate } from "@/hooks/use-fin-daily-rates";
+import { useFinDailyRate, useFinDailyRatesForDate } from "@/hooks/use-fin-daily-rates";
 import { useMonthClosures } from "@/hooks/use-fin-month-closures";
+import { useMonthOpenings } from "@/hooks/use-fin-month-opening";
 
 import { useActiveShift } from "@/hooks/use-shift";
 import { useActiveCageSlotsShift } from "@/hooks/use-cage-slots";
@@ -37,7 +38,8 @@ import { Pencil } from "lucide-react";
 import { PlayerNameAutocomplete } from "@/components/PlayerNameAutocomplete";
 import { formatCurrency, formatCurrencyExact, formatNumberSpaces } from "@/lib/currency";
 import { hasExpenseManagementAccess, isExpenseSourceLocked } from "@/lib/expense-access";
-import { defaultPostingDate } from "@/lib/office-posting-date";
+import { defaultPostingDate, todayEatIso } from "@/lib/office-posting-date";
+import { officeExpenseDateBlocked } from "@/lib/office-expense-date";
 import type { ColumnDef, SortState } from "@/components/ui/smart-table";
 import { filterExpensePrintRows } from "@/lib/expense-print-source";
 
@@ -160,7 +162,10 @@ const Expenses = ({
   const businessDate = serverBusinessDate || getBusinessDate();
   const effectiveDate = businessDate;
   // Closed months block backdated office postings (server enforces it too).
-  const { data: monthClosures = [] } = useMonthClosures();
+  const closures = useMonthClosures();
+  const openings = useMonthOpenings();
+  const monthClosures = closures.data ?? [];
+  const openedMonthKeys = new Set((openings.data ?? []).map(o => `${o.year}-${o.month}`));
   const closedMonthKeys = useMemo(
     () => new Set((monthClosures as any[]).map((c) => `${c.year}-${c.month}`)),
     [monthClosures],
@@ -189,13 +194,23 @@ const Expenses = ({
   const [search, setSearch] = useSessionState<string>("search", "");
   const selectedFrom = officeEmbedded && periodFrom ? periodFrom : from;
   const selectedTo = officeEmbedded && periodTo ? periodTo : to;
-  const canBackdateOffice = roles.some(role => ["finance_manager", "super_admin", "general_manager"].includes(role));
-  const managerToday = roles.includes("manager") && !canBackdateOffice;
-  const historicalOffice = officeEmbedded && managerToday &&
-    (getBusinessDate() < selectedFrom || getBusinessDate() > selectedTo);
-  const draftDefaultDate = managerToday ? getBusinessDate() : officeEmbedded && periodFrom && periodTo
-    ? defaultPostingDate({ from: periodFrom, to: periodTo })
-    : businessDate;
+  const financeOffice = roles.some(role => ["finance_manager", "super_admin", "general_manager"].includes(role));
+  const managerOffice = roles.includes("manager") && !roles.includes("shift_manager") && !financeOffice;
+  const canBackdateOffice = financeOffice || managerOffice;
+  const managerDay = getBusinessDate();
+  const officeDateCap = managerOffice ? managerDay : todayEatIso();
+  const officeWindow = officeEmbedded && periodFrom && periodTo ? { from: periodFrom, to: periodTo } : null;
+  const isPostingDateBlocked = (iso: string) => {
+    const d = new Date(iso + "T00:00:00");
+    const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
+    return officeExpenseDateBlocked(iso, officeDateCap, officeWindow, closedMonthKeys.has(key),
+      managerOffice, managerDay, businessDate,
+      openings.isSuccess && closures.isSuccess && openedMonthKeys.has(key));
+  };
+  const draftDefaultDate = officeWindow
+    ? (managerOffice && managerDay >= officeWindow.from && managerDay <= officeWindow.to
+      ? managerDay : defaultPostingDate(officeWindow))
+    : managerOffice ? managerDay : businessDate;
 
   // Snap stale persisted date range forward after a business-day rollover so
   // newly-created expenses always show up on first paint.
@@ -609,7 +624,7 @@ const Expenses = ({
   const removeDraft = (uid: string) =>
     setDrafts((d) => (d.length > 1 ? d.filter((r) => r.uid !== uid) : d));
 
-  const submitDraft = async (uid: string) => {
+  const submitDraft = async (uid: string, selectedRate?: number | null) => {
     const row = drafts.find((r) => r.uid === uid);
     if (!row) return;
     if (row.source !== "office" && !row.target) return toast.error("Choose target");
@@ -639,17 +654,13 @@ const Expenses = ({
 
     try {
       if (row.source === "office") {
-        if (managerToday) {
-          const today = getBusinessDate();
-          if (row.business_date !== today || businessDate !== today ||
-              (officeEmbedded && (today < selectedFrom || today > selectedTo)))
-            return toast.error("Select the current business day and start a fresh entry");
-        }
+        if (!canBackdateOffice || isPostingDateBlocked(row.business_date))
+          return toast.error("Select a posting date in an open month");
         const wallet = wallets.find((w: any) => w.id === row.wallet_id);
         const cur = wallet?.currency || "TZS";
-        const rate = cur === "TZS" ? 1 : Number(dailyRates?.[cur]) || 0;
+        const rate = cur === "TZS" ? 1 : Number(row.business_date === businessDate ? dailyRates?.[cur] : selectedRate) || 0;
         if (cur !== "TZS" && !rate)
-          return toast.error(`No ${cur} rate set in Office → Rates`);
+          return toast.error(`No ${cur} rate set in Office → Rates for ${row.business_date}`);
         await createOffice.mutateAsync({
           category_code: opCategory,
           amount: amt,
@@ -799,7 +810,7 @@ const Expenses = ({
       )}
 
       {/* Entry table — every OK adds a fresh row (hidden in embedded/read-only mode) */}
-      {!embedded && !historicalOffice && (
+      {!embedded && (
         <div className="cms-panel overflow-visible mb-6 expense-entry">
           <div className="px-4 py-2 border-b border-border flex items-center justify-between">
             <h3 className="text-sm font-semibold text-card-foreground"><span className="md:hidden">New entries</span>
@@ -837,14 +848,11 @@ const Expenses = ({
                   wallets={wallets}
                   businessDate={businessDate}
                   canBackdate={canBackdateOffice}
-                  isMonthClosed={(iso: string) => {
-                    const d = new Date(iso + "T00:00:00");
-                    return closedMonthKeys.has(`${d.getFullYear()}-${d.getMonth() + 1}`);
-                  }}
+                  isPostingDateBlocked={isPostingDateBlocked}
 
                   onChange={(patch) => updateDraft(d.uid, patch)}
                   onRemove={() => removeDraft(d.uid)}
-                  onSubmit={() => submitDraft(d.uid)}
+                  onSubmit={(rate) => submitDraft(d.uid, rate)}
                   canRemove={drafts.length > 1}
                   isPending={create.isPending || createSlots.isPending || createOffice.isPending}
                 />
@@ -1011,7 +1019,7 @@ export default Expenses;
 // Draft row (per-source dynamic categories)
 // ──────────────────────────────────────────────────────────
 const DraftRowView = ({
-  draft, isManagerView, liveShift, slotsShift, wallets, businessDate, canBackdate, isMonthClosed,
+  draft, isManagerView, liveShift, slotsShift, wallets, businessDate, canBackdate, isPostingDateBlocked,
   onChange, onRemove, onSubmit, canRemove, isPending,
 }: {
   draft: DraftRow;
@@ -1021,10 +1029,10 @@ const DraftRowView = ({
   wallets: any[];
   businessDate: string;
   canBackdate: boolean;
-  isMonthClosed: (iso: string) => boolean;
+  isPostingDateBlocked: (iso: string) => boolean;
   onChange: (patch: Partial<DraftRow>) => void;
   onRemove: () => void;
-  onSubmit: () => void;
+  onSubmit: (selectedRate?: number | null) => void;
   canRemove: boolean;
   isPending: boolean;
 }) => {
@@ -1038,7 +1046,12 @@ const DraftRowView = ({
     (draft.source === "slots" && !slotsShift?.id);
   const postingDate = draft.business_date || businessDate;
   const isBackdated = isOffice && postingDate !== businessDate;
-  const dateBlocked = isOffice && isMonthClosed(postingDate);
+  const dateBlocked = isOffice && isPostingDateBlocked(postingDate);
+  const currency = wallets.find(w => w.id === draft.wallet_id)?.currency;
+  const { data: selectedRate } = useFinDailyRate(
+    isOffice && !dateBlocked && postingDate !== businessDate ? postingDate : undefined,
+    currency,
+  );
 
 
   return (
@@ -1053,7 +1066,7 @@ const DraftRowView = ({
             <SelectContent>
               <SelectItem value="live_game">Live Game{liveShift ? "" : " (no shift)"}</SelectItem>
               <SelectItem value="slots">Slots{slotsShift ? "" : " (no shift)"}</SelectItem>
-              {(canBackdate || (rowRoles.includes("manager") && !rowRoles.includes("shift_manager"))) &&
+              {canBackdate &&
                 <SelectItem value="office">Office (wallet)</SelectItem>}
             </SelectContent>
           </Select>
@@ -1120,7 +1133,7 @@ const DraftRowView = ({
                   isBackdated && "border-amber-500 text-amber-600 dark:text-amber-400",
                   dateBlocked && "border-destructive text-destructive",
                 )}
-                title={dateBlocked ? "Month is closed" : isBackdated ? `Backdated to ${fmtDateOnly(postingDate)}` : "Posting date"}
+                title={dateBlocked ? "Date unavailable for posting" : isBackdated ? `Backdated to ${fmtDateOnly(postingDate)}` : "Posting date"}
               >
                 <CalendarIcon className="w-3.5 h-3.5 mr-1.5 shrink-0" />
                 {fmtDateOnly(postingDate)}
@@ -1133,19 +1146,15 @@ const DraftRowView = ({
                 onSelect={(d) => {
                   if (!d) return;
                   const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                  if (isMonthClosed(iso)) {
-                    toast.error("This month is already closed");
+                  if (isPostingDateBlocked(iso)) {
+                    toast.error("Select a posting date in an open month");
                     return;
                   }
                   onChange({ business_date: iso });
                 }}
-                disabled={(d) => {
-                  const today = new Date(businessDate + "T00:00:00");
-                  if (d > today) return true;
-                  return isMonthClosed(
-                    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
-                  );
-                }}
+                disabled={(d) => isPostingDateBlocked(
+                  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+                )}
                 initialFocus
                 className={cn("p-3 pointer-events-auto")}
               />
@@ -1159,7 +1168,7 @@ const DraftRowView = ({
       </td>
       <td className="px-2 py-1.5 text-center">
         <div className="inline-flex gap-1">
-          <Button size="sm" className="h-8 px-3" onClick={onSubmit} disabled={isPending || shiftMissing || dateBlocked} title={dateBlocked ? "Month is closed" : shiftMissing ? "No open shift" : undefined}>
+          <Button size="sm" className="h-8 px-3" onClick={() => onSubmit(selectedRate)} disabled={isPending || shiftMissing || dateBlocked} title={dateBlocked ? "Date unavailable for posting" : shiftMissing ? "No open shift" : undefined}>
             OK
           </Button>
 
