@@ -1,5 +1,4 @@
 import { cardTotal, addClosedVariance, emptyClosedVariance, sumClosedVariances, canEditWithDayClosingSources, dayClosingScopeKey, type ClosedVariance } from "@/lib/office-report-lines";
-import { DecemberCashdeskReviewAdmin } from "@/components/office/DecemberCashdeskReviewAdmin";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState } from "react";
 import {
@@ -789,7 +788,6 @@ function DayClosingsBody() {
           />
         </div>
         {accountedError && <p role="alert" className="px-2 py-1 text-xs text-destructive">Accounted variance could not be loaded. Raw shift values do not imply accounting recognition.</p>}
-        {year === 2026 && month === 12 && roles.includes("super_admin") && <DecemberCashdeskReviewAdmin />}
         {(totals.slotsVariance.missing > 0 || totals.lgVariance.missing > 0) && <p className="px-2 py-1 text-[11px] text-muted-foreground">* A closed shift has no recorded variance. Totals include recorded values only.</p>}
       </PageSection>
 
