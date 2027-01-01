@@ -1352,6 +1352,13 @@
       "when": 1798823811188,
       "tag": "0192_report_all_local_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798824261466,
+      "tag": "0193_apply_pending_0192",
+      "breakpoints": true
     }
   ]
 }
