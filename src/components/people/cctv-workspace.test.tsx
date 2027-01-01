@@ -51,7 +51,7 @@ beforeEach(() => {
   state.rpc
     .mockReset()
     .mockImplementation(async (name) =>
-      name === "cms_report_board" ? null : name === "cms_cctv_report_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
+      name === "cms_report_board" ? null : name === "cms_cctv_options" ? list : name === "cms_cctv_write" ? { id: "demo1" } : [],
     );
 });
 afterEach(cleanup);
@@ -90,7 +90,7 @@ it("keeps the journal available without the site feature", async () => {
   state.rpc.mockRejectedValue(new Error("disabled"));
   mount();
   expect(await screen.findByText("Original journal")).toBeTruthy();
-  expect(state.rpc.mock.calls.map(([name]) => name).sort()).toEqual(["cms_cctv_report_options", "cms_report_board"]);
+  expect(state.rpc.mock.calls.map(([name]) => name).sort()).toEqual(["cms_cctv_options", "cms_report_board"]);
 });
 it("does not offer authoring or catalogue controls to read-only staff", async () => {
   state.write = false;
@@ -124,7 +124,7 @@ it("keeps bookmarked journals readable with one way back to Reports",async()=>{
 it.each(["/incidents","/incidents?cctv=Manager%20Inbox"])(
  "limits even an admin to the current workspace action at %s",async(route)=>{
  state.roles=["super_admin"];
- state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_report_options"
+ state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"
    ? {...list,managers:[{id:"operator",label:"Verified manager"}]} : []);
  mount(route);
  expect(await screen.findByRole("button",{name:"New incident"})).toBeTruthy();
@@ -157,7 +157,7 @@ it("unlocks only the author's pending report and relocks after one scoped update
   state.roles=["surveillance"];
   const own={id:"own",employee:"p",author:true,at:"2026-12-16T12:00",area:"floor",name:"Sample",
     kind:"Incident",state:"To review",type:"Service",facts:"Original description"};
-  state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_report_options"?list:
+  state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"?list:
     name==="cms_cctv_note"?{history:[]}:name==="cms_cctv_feed"?[own,{...own,id:"peer",author:false},{...own,id:"reviewed",state:"Reviewed"}]:[]);
   const eq=vi.fn().mockReturnThis(),update=vi.fn().mockReturnThis();
   state.source.mockReturnValue({update,eq,select:vi.fn().mockReturnThis(),single:async()=>({data:{id:"own"}})});
@@ -174,7 +174,7 @@ it("unlocks only the author's pending report and relocks after one scoped update
 import {peopleMenu} from "../hr/people-menu";
 const localEntry = (role:string, route="/incidents", code="DOD")=>{
   state.roles=[role]; state.code=code;
-  state.rpc.mockImplementation(async name=>name==="cms_cctv_report_options"
+  state.rpc.mockImplementation(async name=>name==="cms_cctv_options"
     ? {...list,managers:[{id:"operator",label:"Test Manager"}]}
     : name==="cms_case_link_options" ? {employees:[{id:"p",label:"Sample"}],managers:[{id:"operator",label:"Test Manager"}],hr:[{id:"controller",label:"Test HR"}]}
     : name==="cms_cctv_feed" ? [
@@ -244,33 +244,33 @@ it.each(["shift_manager","hr","finance_manager"])("keeps %s outside manager acti
  expect(state.rpc.mock.calls.some(([n])=>["cms_cctv_write","cms_case_open_v2","cms_cctv_feed"].includes(n))).toBe(false);
 });
 
-it("finds inactive and cross-department local staff in a report, not a standalone incident", async () => {
+it("finds active staff across departments in a report, not a standalone incident", async () => {
  state.roles=["surveillance"];
  const expanded={...list,staff:[...list.staff,
-  {id:"inactive-staff",name:"Historical Staff",department:"Office",position:"Clerk",payrollStatus:"inactive",present:null,plans:[]},
-  {id:"another-person",name:"Historical Staff",department:"Floor",position:"Server",payrollStatus:"active",present:false,plans:[]},
-  {id:"same-a",name:"Duplicate",department:"Office",position:"Clerk",payrollStatus:"inactive",present:null,plans:[]},
-  {id:"same-b",name:"Duplicate",department:"Office",position:"Clerk",payrollStatus:"inactive",present:null,plans:[]}]};
- state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_report_options"?expanded:name==="cms_cctv_write"?{id:"report1"}:[]);
+  {id:"office-staff",name:"Shared Name",department:"Office",position:"Clerk",present:null,plans:[]},
+  {id:"floor-staff",name:"Shared Name",department:"Floor",position:"Server",present:false,plans:[]},
+  {id:"same-a",name:"Duplicate",department:"Office",position:"Clerk",present:null,plans:[]},
+  {id:"same-b",name:"Duplicate",department:"Office",position:"Clerk",present:null,plans:[]}]};
+ state.rpc.mockImplementation(async name=>name==="cms_report_board"?null:name==="cms_cctv_options"?expanded:name==="cms_cctv_write"?{id:"report1"}:[]);
  mount();
  await screen.findByRole("button",{name:"New incident"});
  fireEvent.change(screen.getByLabelText("Area"),{target:{value:"floor"}});
- fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Historical Staff"}});
- expect(screen.queryByRole("option",{name:/Historical Staff.*Inactive/})).toBeNull();
+ fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Shared Name"}});
+ expect(screen.queryByRole("option",{name:/Shared Name.*Office/})).toBeNull();
  fireEvent.change(screen.getByLabelText("Record as"),{target:{value:"Observation"}});
- fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Historical Staff"}});
- expect(screen.getByRole("option",{name:/Historical Staff.*Office.*Inactive/})).toHaveProperty("value","inactive-staff");
- expect(screen.getByRole("option",{name:/Historical Staff.*Floor.*Active/})).toHaveProperty("value","another-person");
+ fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Shared Name"}});
+ expect(screen.getByRole("option",{name:/Shared Name.*Office/})).toHaveProperty("value","office-staff");
+ expect(screen.getByRole("option",{name:/Shared Name.*Floor/})).toHaveProperty("value","floor-staff");
  fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Duplicate"}});
  expect(screen.getAllByRole("option",{name:/Duplicate/}).every(o=>(o as HTMLOptionElement).disabled)).toBe(true);
- fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Historical Staff"}});
+ fireEvent.change(screen.getByLabelText("Find staff"),{target:{value:"Shared Name"}});
  fireEvent.change(screen.getByLabelText(/^Type/),{target:{value:"f"}});
- fireEvent.change(screen.getByLabelText(/^Participants/),{target:{value:"inactive-staff"}});
+ fireEvent.change(screen.getByLabelText(/^Participants/),{target:{value:"office-staff"}});
  fireEvent.change(screen.getByLabelText(/^Observed facts/),{target:{value:"Synthetic report"}});
  await waitFor(()=>expect(screen.getByRole("button",{name:"Save observation"})).toHaveProperty("disabled",false));
  fireEvent.click(screen.getByRole("button",{name:"Save observation"}));
  await waitFor(()=>expect(state.rpc.mock.calls.map(([name])=>name)).toContain("cms_cctv_write"));
  expect(state.rpc.mock.calls.find(([name])=>name==="cms_cctv_write")?.[1]).toMatchObject({
-  p_casino:"aru",p_action:"Record",p_data:{area:"floor",kind:"Observation",people:[{id:"inactive-staff",duty:"Employee",plan:""}]}
+  p_casino:"aru",p_action:"Record",p_data:{area:"floor",kind:"Observation",people:[{id:"office-staff",duty:"Employee",plan:""}]}
  });
 });
