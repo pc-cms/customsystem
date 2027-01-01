@@ -28,3 +28,28 @@ export function cardTotal(
     0,
   );
 }
+
+
+/** Sum only stored, finalized cashier variances. Missing is not a zero. */
+export type ClosedVariance = { amount: number | null; missing: number };
+export const emptyClosedVariance = (): ClosedVariance => ({ amount: null, missing: 0 });
+
+export function addClosedVariance(
+  total: ClosedVariance,
+  row: { status: string; balance: number | null },
+  businessDate: string,
+): ClosedVariance {
+  // The new Day Closing reconciliation starts with December 2026.
+  if (businessDate < "2026-12-01" || row.status !== "closed") return total;
+  if (row.balance == null || !Number.isFinite(Number(row.balance))) {
+    return { ...total, missing: total.missing + 1 };
+  }
+  return { amount: (total.amount ?? 0) + Number(row.balance), missing: total.missing };
+}
+
+export function sumClosedVariances(values: ClosedVariance[]): ClosedVariance {
+  return values.reduce<ClosedVariance>((a, v) => ({
+    amount: v.amount == null ? a.amount : (a.amount ?? 0) + v.amount,
+    missing: a.missing + v.missing,
+  }), emptyClosedVariance());
+}
