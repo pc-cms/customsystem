@@ -33,3 +33,4 @@ describe("Statistics Live Game: displayed Drop only", () => {
     expect(() => statisticsLiveGameDrop(10, -1)).toThrow();
   });
 });
+

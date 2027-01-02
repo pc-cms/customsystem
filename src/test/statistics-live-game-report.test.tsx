@@ -82,3 +82,4 @@ describe("Statistics Live Game report integration",()=>{
     expect(screen.queryByText("01/12/2026")).not.toBeInTheDocument();
   });
 });
+

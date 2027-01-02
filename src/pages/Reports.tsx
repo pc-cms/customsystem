@@ -756,3 +756,4 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
 
 export default Reports;
 
+

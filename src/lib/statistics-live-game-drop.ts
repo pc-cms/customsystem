@@ -25,3 +25,4 @@ export function closedStatisticsDays<T extends { business_date: string }>(rows: 
   const closed = new Set(closedDates);
   return rows.filter(r => closed.has(r.business_date));
 }
+
