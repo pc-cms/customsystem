@@ -7,6 +7,8 @@ import { useState, useMemo, lazy, Suspense } from "react";
 import { useSessionState } from "@/hooks/use-session-state";
 import { useTransactions, useExpenses } from "@/hooks/use-casino-data";
 import { useAuth } from "@/lib/auth-context";
+import { useCasino } from "@/lib/casino-context";
+import { clubPokerInByDay, statisticsLiveGameDrop, closedStatisticsDays } from "@/lib/statistics-live-game-drop";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -531,22 +533,58 @@ const eatTime = (iso: string) =>
 const DailyReport = ({ from, to }: { from: string; to: string }) => {
   const fmt = useFormatMoney();
   const { casinoId, roles } = useAuth();
+  const { activeCasino } = useCasino();
+  const siteReady = !!casinoId && activeCasino?.id === casinoId;
+  const excludeClub = siteReady && activeCasino?.code === "ARU";
   const showRoster = roles.some((role:string)=>['super_admin','manager','finance_manager','general_manager','boss','shift_manager'].includes(role));
   const roster = useDayShiftManagers(showRoster?casinoId:null,from,to);
   const navigate = useNavigate();
   const [reprintId, setReprintId] = useState<string | null>(null);
   const { data: closedSet } = useClosedBusinessDates(from, to);
 
-  const { data: rawRows = [], isLoading } = useQuery({
-    queryKey: ["daily-diff", casinoId, from, to],
+  const { data: rawRows = [], isLoading, isError } = useQuery({
+    queryKey: ["daily-diff", casinoId, from, to, excludeClub, excludeClub ? roles.slice().sort().join(",") : ""],
     queryFn: async () => {
       if (!casinoId || !from || !to || from > to) return [] as any[];
       const { data, error } = await (supabase as any).rpc("compute_daily_diff", {
         _casino_id: casinoId, _from: from, _to: to,
       });
       if (error) throw error;
-      return (data || []).map((r: any) => {
-        const drop = Number(r.drop_r || 0);
+      if (excludeClub && !Array.isArray(data)) throw new Error("Live Game Drop unavailable");
+      let clubIn: Record<string, number> = {};
+      let reportDays: any[] = data || [];
+      if (excludeClub) {
+        if (!roles.length) throw new Error("Statistics role unavailable");
+        const closures = await fetchPaged((lo, hi) => supabase.from("business_day_closures")
+          .select("business_date").eq("casino_id", casinoId).gte("business_date", from).lte("business_date", to)
+          .order("business_date").range(lo, hi));
+        reportDays = closedStatisticsDays(reportDays, closures.map(c => c.business_date));
+        if (!reportDays.length) return [];
+        const { data: tables, error: tableError } = await supabase.from("gaming_tables")
+          .select("id").eq("casino_id", casinoId).eq("game", "Club Poker");
+        if (tableError) throw tableError;
+        if (!tables?.length) throw new Error("Club Poker tables unavailable");
+        const tableIds = tables.map(t => t.id);
+        const closedDates = [...new Set(reportDays.map(r => String(r.business_date)))].sort();
+        // Query only closed days, so a new player on today's open day cannot invalidate historical totals.
+        for (let i = 0; i < closedDates.length; i += 60) {
+          const dates = closedDates.slice(i, i + 60);
+          const { count, error: countError } = await supabase.from("table_day_drop_cache")
+            .select("business_date", { count: "exact", head: true }).eq("casino_id", casinoId)
+            .in("table_id", tableIds).in("business_date", dates);
+          if (countError || count == null) throw countError || new Error("Club Poker Drop unavailable");
+          const cached = await fetchPaged((lo, hi) => supabase.from("table_day_drop_cache")
+            .select("business_date, in_at_table").eq("casino_id", casinoId)
+            .in("table_id", tableIds).in("business_date", dates)
+            .order("business_date").order("table_id").order("player_id").range(lo, hi));
+          if (cached.length !== count) throw new Error("Club Poker Drop incomplete");
+          Object.assign(clubIn, clubPokerInByDay(cached));
+        }
+      }
+      return reportDays.map((r: any) => {
+        if (excludeClub && r.drop_r == null) throw new Error("Live Game Drop unavailable");
+        const originalDrop = Number(r.drop_r || 0);
+        const drop = excludeClub ? statisticsLiveGameDrop(originalDrop, clubIn[r.business_date] ?? 0) : originalDrop;
         const result = Number(r.result || 0);
         const playerResult = Number(r.player_result || 0);
         const miss = Number(r.miss || 0);
@@ -561,8 +599,9 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
         };
       });
     },
-    enabled: !!casinoId,
+    enabled: siteReady,
     staleTime: 30_000,
+    refetchInterval: excludeClub ? 60_000 : false,
   });
 
   /* Closed live shift per business day — powers the Closed time column and
@@ -598,8 +637,8 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
   // Rule: show only CLOSED business days. Open (not-yet-closed) day is hidden
   // from the list, totals and KPIs.
   const rows = useMemo(
-    () => (closedSet ? rawRows.filter((r: any) => closedSet.has(r.date)) : []),
-    [rawRows, closedSet],
+    () => isError ? [] : excludeClub ? rawRows : closedSet ? rawRows.filter((r: any) => closedSet.has(r.date)) : [],
+    [rawRows, closedSet, isError, excludeClub],
   );
 
   const { sorted, sort, toggle } = useSorted(rows, { key: "date", dir: "desc" });
@@ -623,23 +662,28 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
   }, [rows]);
 
   const fmtHold = (v: number | null) => v == null ? "—" : `${v.toFixed(1)}%`;
+  const reportUnavailable = isError || isLoading || !siteReady || (!excludeClub && !closedSet);
 
   return (
     <div className="space-y-3">
       <StatStrip items={[
-        { label: "Days", value: String(rows.length) },
-        { label: "AVG Drop", value: fmt(totals.avgDrop) },
-        { label: "Drop", value: fmt(totals.drop) },
-        { label: "Table Result", value: fmt(totals.result), cls: signCls(totals.result) },
-        { label: "Hold %", value: fmtHold(totals.hold) },
+        { label: "Days", value: reportUnavailable ? "—" : String(rows.length) },
+        { label: "AVG Drop", value: reportUnavailable ? "—" : fmt(totals.avgDrop) },
+        { label: excludeClub ? "Drop (excl. Club Poker IN)" : "Drop", value: reportUnavailable ? "—" : fmt(totals.drop) },
+        { label: "Table Result", value: reportUnavailable ? "—" : fmt(totals.result), cls: signCls(totals.result) },
+        { label: "Hold %", value: reportUnavailable ? "—" : fmtHold(totals.hold) },
       ]} />
+      {excludeClub && <p className="text-xs text-muted-foreground" title="Reported player-day NEP minus raw Club Poker IN / buy-ins; Hold uses adjusted Drop. Table and Player Result stay unchanged.">
+        Drop excludes Club Poker IN (raw buy-ins). Hold uses this adjusted Drop.
+      </p>}
+      {isError && <p role="alert" className="text-sm text-destructive">Live Game Statistics unavailable. Refresh to retry.</p>}
 
       <DataTable className={statisticsTableClass}>
         <DTHead>
           <DTRow>
             <SortHeader label="Business Day" k="date" sort={sort} toggle={toggle} type="date" />{showRoster && <DTHeader>Manager on shift</DTHeader>}
             <DTHeader type="time">Closed</DTHeader>
-            <SortHeader label="Drop" k="drop" sort={sort} toggle={toggle} type="money" />
+            <SortHeader label={excludeClub ? "Drop (excl. CP IN)" : "Drop"} k="drop" sort={sort} toggle={toggle} type="money" />
             <SortHeader label="Table Result" k="result" sort={sort} toggle={toggle} type="money" />
             <SortHeader label="Hold %" k="hold" sort={sort} toggle={toggle} type="money" />
             <SortHeader label="Player Result" k="playerResult" sort={sort} toggle={toggle} type="money" />
@@ -662,7 +706,9 @@ const DailyReport = ({ from, to }: { from: string; to: string }) => {
           )}
         </DTHead>
         <DTBody>
-          {isLoading ? (
+          {isError ? (
+            <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-6">Statistics unavailable</DTCell></DTRow>
+          ) : isLoading || !siteReady || (!excludeClub && !closedSet) ? (
             <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-6">Loading…</DTCell></DTRow>
           ) : sorted.length === 0 ? (
             <DTRow><DTCell colSpan={9+Number(showRoster)} className="text-center text-muted-foreground py-6">No closed business days in range</DTCell></DTRow>
